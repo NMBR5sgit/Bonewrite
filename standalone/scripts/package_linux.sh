@@ -17,7 +17,7 @@ cd "$(dirname "$0")/.."
 SRC=$PWD
 OUT=${BW_OUT:-$SRC/target/packages}
 TARGET=${CARGO_TARGET_DIR:-$SRC/target}
-APP_ID=org.bonewrite.Studio
+APP_ID=com.bonewrite.Studio
 MAINTAINER=${BW_MAINTAINER:-"Lee Weaver <98245427+NMBR5sgit@users.noreply.github.com>"}
 VERSION=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}

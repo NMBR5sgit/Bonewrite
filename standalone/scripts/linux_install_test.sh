@@ -36,11 +36,11 @@ bonewrite --import "$WORK/out.bonewrite" --propose all --plugins-root "$WORK/sto
 grep -q '^proposal ' "$WORK/propose.txt" || { cat "$WORK/propose.txt"; exit 1; }
 # The Studio links and resolves its libraries (it cannot open a window here).
 ldd /usr/lib/bonewrite/bonewrite-studio | grep -q 'not found' && { ldd /usr/lib/bonewrite/bonewrite-studio; exit 1; }
-for f in /usr/share/applications/org.bonewrite.Studio.desktop \
-         /usr/share/icons/hicolor/256x256/apps/org.bonewrite.Studio.png \
-         /usr/share/icons/hicolor/16x16/apps/org.bonewrite.Studio.png \
-         /usr/share/metainfo/org.bonewrite.Studio.metainfo.xml \
-         /usr/share/mime/packages/org.bonewrite.Studio.xml \
+for f in /usr/share/applications/com.bonewrite.Studio.desktop \
+         /usr/share/icons/hicolor/256x256/apps/com.bonewrite.Studio.png \
+         /usr/share/icons/hicolor/16x16/apps/com.bonewrite.Studio.png \
+         /usr/share/metainfo/com.bonewrite.Studio.metainfo.xml \
+         /usr/share/mime/packages/com.bonewrite.Studio.xml \
          /usr/share/doc/bonewrite/copyright /usr/share/bonewrite/THIRD_PARTY.md \
          /usr/share/bonewrite/LICENSE-MIT /usr/share/bonewrite/LICENSE-APACHE; do
     [ -f "$f" ] || { echo "missing $f"; exit 1; }
