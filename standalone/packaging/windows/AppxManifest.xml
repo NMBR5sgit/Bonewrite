@@ -12,9 +12,9 @@
      - VisualElements required attributes DisplayName, Description,
        BackgroundColor, Square150x150Logo, Square44x44Logo (element-uap-visualelements).
 
-     Publisher: "CN=Bonewrite Placeholder" is a PLACEHOLDER. When the package
+     Publisher: "CN=Lee Weaver" (the owner, 2026-12-23). When the package
      is signed, the Identity Publisher must equal the signing certificate's
-     subject (e.g. CN=Your Company), and the owner must replace it here. -->
+     subject exactly: a code-signing certificate for "CN=Lee Weaver", or update this line to the certificate's subject. -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
@@ -22,10 +22,10 @@
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap uap3 desktop rescap">
-  <Identity Name="Bonewrite.Studio" Publisher="CN=Bonewrite Placeholder" Version="@VERSION@" ProcessorArchitecture="@ARCH@"/>
+  <Identity Name="Bonewrite.Studio" Publisher="CN=Lee Weaver" Version="@VERSION@" ProcessorArchitecture="@ARCH@"/>
   <Properties>
     <DisplayName>Bonewrite Studio</DisplayName>
-    <PublisherDisplayName>Bonewrite</PublisherDisplayName>
+    <PublisherDisplayName>Lee Weaver</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>Bonewrite standalone 3D rigging studio: import, rig, skin and export.</Description>
   </Properties>

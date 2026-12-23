@@ -3,9 +3,9 @@
      Open Source Maintenance Fee: the fee starts with WiX v6).
      scripts/package_windows_msi.ps1 passes -d Version, BinDir, DocDir, IconFile.
      UpgradeCode is a fixed GUID generated for Bonewrite; keep it stable for
-     upgrades. Manufacturer is a placeholder the owner replaces. -->
+     upgrades. Manufacturer: the publisher, Lee Weaver (owner, 2026-12-23). -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="Bonewrite" Manufacturer="Bonewrite (placeholder publisher)" Version="$(Version)"
+  <Package Name="Bonewrite" Manufacturer="Lee Weaver" Version="$(Version)"
            UpgradeCode="6f1c2a4e-3b8d-4c57-9a1e-5d2f7b0c8e41" Scope="perMachine" Compressed="yes">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Bonewrite is already installed." />
     <MediaTemplate EmbedCab="yes" />

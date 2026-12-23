@@ -59,7 +59,7 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "Bonewrite\0"
+            VALUE "CompanyName", "Lee Weaver\0"
             VALUE "FileDescription", "{description}\0"
             VALUE "FileVersion", "{version_string}\0"
             VALUE "InternalName", "Bonewrite\0"
