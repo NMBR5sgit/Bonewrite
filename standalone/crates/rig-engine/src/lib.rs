@@ -1,0 +1,91 @@
+//! Bonewrite rigging engine (spec §9.2 layer 3): pose evaluation, morph
+//! targets and CPU linear-blend skinning (ADR-0007), in the skinning space of
+//! ADR-0012:
+//!
+//! `v_world = NodeWorld · Σ_b w_b · PoseWorld_b · IBM_b · v`
+//!
+//! The renderer draws deformed vertices in skeleton space and uses the
+//! carrying node's world matrix as the model matrix.
+//!
+//! Every function is deterministic: fixed iteration and summation order, no
+//! time. Skinning of large meshes is split over threads in fixed contiguous
+//! vertex chunks, each vertex computed by the same code and written by one
+//! thread, so the output is bit-identical for any thread count (ADR-0040;
+//! `BONEWRITE_THREADS=1` forces sequential). The engine never edits the scene. Weights are
+//! normalised for evaluation only, and anything unusual (unweighted vertices,
+//! renormalised sets, invalid influences) is counted in [`SkinStats`] so the
+//! UI can report it.
+
+mod constraints;
+pub mod expression;
+pub mod motion;
+mod par;
+mod pose;
+mod skin;
+
+pub use constraints::{ConstraintStats, Problem, apply_constraints, path_point, read_channel, skeleton_node_world, write_channel};
+pub use pose::{Pose, ScenePose, node_world_matrices};
+pub use skin::{Palette, SkinCache, SkinMethod, SkinStats, apply_morphs, palette};
+
+/// Deform one mesh of `scene` with `pose`: morph targets first, then skinning.
+/// Writes skeleton-space positions and normals into `out`, resizing it.
+/// Meshes without a skin come back morphed only. Returns the skin's
+/// stats, if the mesh has a skin.
+pub fn deform_mesh(
+    scene: &bw_ir::IrScene,
+    mesh_index: usize,
+    pose: &ScenePose,
+    morph_weights: Option<&[f32]>,
+    cache: Option<&SkinCache>,
+    out: &mut Deformed,
+) -> Option<SkinStats> {
+    deform_mesh_with(scene, mesh_index, pose, morph_weights, cache, SkinMethod::Linear, out)
+}
+
+/// [`deform_mesh`] with a choice of blending (LBS or DQS preview).
+pub fn deform_mesh_with(
+    scene: &bw_ir::IrScene,
+    mesh_index: usize,
+    pose: &ScenePose,
+    morph_weights: Option<&[f32]>,
+    cache: Option<&SkinCache>,
+    method: SkinMethod,
+    out: &mut Deformed,
+) -> Option<SkinStats> {
+    let mesh = scene.meshes.get(mesh_index)?;
+    apply_morphs(&mesh.positions, &mesh.blend_shapes, morph_weights, &mut out.morphed);
+    let normals: &[[f32; 3]] = &mesh.normals;
+    let skin = mesh.skin.as_ref()?;
+    let s = scene.skeletons.iter().position(|k| k.id == skin.skeleton)?;
+    let sk = &scene.skeletons[s];
+    let owned;
+    let cache = match cache {
+        Some(c) => c,
+        None => {
+            owned = SkinCache::new(skin, mesh.positions.len(), sk.bones.len());
+            &owned
+        }
+    };
+    let world = pose.skeletons.get(s).map_or_else(|| Pose::rest(sk).world(sk), |p| p.world(sk));
+    let pal = palette(sk, &world, &skin.inverse_bind_matrices);
+    let morphed = std::mem::take(&mut out.morphed);
+    match method {
+        SkinMethod::Linear => cache.deform(&pal, &morphed, normals, &mut out.positions, &mut out.normals),
+        SkinMethod::DualQuaternion => cache.deform_dqs(&pal, &morphed, normals, &mut out.positions, &mut out.normals),
+    }
+    out.morphed = morphed;
+    Some(cache.stats)
+}
+
+/// Reusable output buffers for [`deform_mesh`].
+#[derive(Debug, Default, Clone)]
+pub struct Deformed {
+    pub morphed: Vec<[f32; 3]>,
+    pub positions: Vec<[f32; 3]>,
+    pub normals: Vec<[f32; 3]>,
+}
+
+#[cfg(test)]
+mod constraint_tests;
+#[cfg(test)]
+mod tests;

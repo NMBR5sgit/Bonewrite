@@ -1,0 +1,13 @@
+[package]
+name = "bw_plugin_abi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"   # plugin ABI/header is MIT so closed-source plugins are allowed (spec §13, ADR-0009)
+publish.workspace = true
+description = "Bonewrite plugin C ABI (RIG_API_VERSION 1) + plugin-side Rust SDK. No dependency on the IR."
+
+[dependencies]
+
+[lints]
+workspace = true

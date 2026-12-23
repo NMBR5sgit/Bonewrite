@@ -1,0 +1,31 @@
+[package]
+name = "bw_cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite headless command line: import, validate and export through the plugin host (spec §9.12)."
+
+[[bin]]
+name = "bonewrite"
+path = "src/main.rs"
+
+[dependencies]
+bw_core = { path = "../core" }
+bw_ir = { path = "../ir" }
+bw_project = { path = "../project" }
+bw_plugin_host = { path = "../plugin-host" }
+bw_builtins = { path = "../builtins" }
+bw_roundtrip = { path = "../roundtrip" }
+bw_conformance = { path = "../conformance" }
+bw_autorig = { path = "../autorig" }
+bw_platform = { path = "../../platform" }
+bw_crash = { path = "../crash" }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+fmt_gltf = { path = "../../formats/gltf" }
+
+[lints]
+workspace = true

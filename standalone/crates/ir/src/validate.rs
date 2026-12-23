@@ -1,0 +1,552 @@
+//! IR invariants (DATA_MODEL.md "Invariants"). Every issue has a stable code.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{BoneKey, ConstraintKind, DriverSource, IrExtensionBag, IrScene, Range, Target};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IssueLevel {
+    Info,
+    Warning,
+    Error,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Issue {
+    pub code: &'static str,
+    pub level: IssueLevel,
+    pub message: String,
+}
+
+fn err(out: &mut Vec<Issue>, code: &'static str, message: String) {
+    out.push(Issue { code, level: IssueLevel::Error, message });
+}
+fn warn(out: &mut Vec<Issue>, code: &'static str, message: String) {
+    out.push(Issue { code, level: IssueLevel::Warning, message });
+}
+
+pub const WEIGHT_SUM_TOL: f32 = 1e-4;
+
+/// Validate the scene. Deterministic order: skeletons, meshes, nodes, bag.
+pub fn validate(scene: &IrScene) -> Vec<Issue> {
+    let mut out = Vec::new();
+
+    for sk in &scene.skeletons {
+        let mut ids = std::collections::BTreeSet::new();
+        let mut roots = 0u32;
+        for (i, b) in sk.bones.iter().enumerate() {
+            if !ids.insert(b.id) {
+                err(&mut out, "BONE_ID_DUPLICATE", format!("skeleton {} bone id {} duplicated", sk.id, b.id));
+            }
+            if b.parent_index < 0 {
+                roots += 1;
+            } else if b.parent_index as usize >= i {
+                err(&mut out, "BONE_PARENT_ORDER",
+                    format!("skeleton {} bone {} parent_index {} not before itself (topological order / cycle)", sk.id, b.id, b.parent_index));
+            }
+            for trs in [&b.rest_local, &b.bind_local] {
+                let ql = trs.r.iter().map(|v| v * v).sum::<f64>().sqrt();
+                if (ql - 1.0).abs() > 1e-6 {
+                    err(&mut out, "BONE_QUAT_NOT_UNIT", format!("skeleton {} bone {} quaternion length {ql}", sk.id, b.id));
+                }
+                if trs.s.iter().any(|s| s.abs() < 1e-12) {
+                    warn(&mut out, "BONE_ZERO_SCALE", format!("skeleton {} bone {} has zero scale", sk.id, b.id));
+                }
+                if trs.t.iter().chain(trs.r.iter()).chain(trs.s.iter()).any(|v| !v.is_finite()) {
+                    err(&mut out, "BONE_NON_FINITE", format!("skeleton {} bone {} has non-finite transform", sk.id, b.id));
+                }
+            }
+            if b.length <= 0.0 {
+                warn(&mut out, "BONE_ZERO_LENGTH", format!("skeleton {} bone {} '{}' has length {}", sk.id, b.id, b.name, b.length));
+            }
+        }
+        if roots != sk.root_count {
+            err(&mut out, "ROOT_COUNT_MISMATCH", format!("skeleton {} root_count {} but {} roots", sk.id, sk.root_count, roots));
+        }
+        if !sk.bones.is_empty() && roots == 0 {
+            err(&mut out, "NO_ROOT", format!("skeleton {} has no root", sk.id));
+        }
+    }
+
+    for m in &scene.meshes {
+        let n = m.positions.len();
+        if m.indices.len() % 3 != 0 {
+            err(&mut out, "MESH_INDICES_NOT_TRIANGLES", format!("mesh {} index count {}", m.id, m.indices.len()));
+        }
+        if let Some(bad) = m.indices.iter().find(|&&i| i as usize >= n) {
+            err(&mut out, "MESH_INDEX_OOB", format!("mesh {} index {} >= vertex count {}", m.id, bad, n));
+        }
+        if !m.normals.is_empty() && m.normals.len() != n {
+            err(&mut out, "MESH_NORMAL_COUNT", format!("mesh {} normals {} != positions {}", m.id, m.normals.len(), n));
+        }
+        for (k, uv) in m.uvs.iter().enumerate() {
+            if uv.len() != n {
+                err(&mut out, "MESH_UV_COUNT", format!("mesh {} uv set {} has {} != {}", m.id, k, uv.len(), n));
+            }
+        }
+        if m.positions.iter().flatten().any(|v| !v.is_finite()) {
+            err(&mut out, "MESH_NON_FINITE", format!("mesh {} has non-finite positions", m.id));
+        }
+        for bs in &m.blend_shapes {
+            if bs.position_deltas.len() != n {
+                err(&mut out, "MORPH_COUNT", format!("mesh {} morph '{}' deltas {} != {}", m.id, bs.name, bs.position_deltas.len(), n));
+            }
+        }
+        if let Some(skin) = &m.skin {
+            match scene.skeleton(skin.skeleton) {
+                None => err(&mut out, "SKIN_SKELETON_MISSING", format!("mesh {} skin references skeleton {}", m.id, skin.skeleton)),
+                Some(sk) => {
+                    if skin.inverse_bind_matrices.len() != sk.bones.len() {
+                        err(&mut out, "SKIN_IBM_COUNT",
+                            format!("mesh {} has {} inverse bind matrices for {} bones", m.id, skin.inverse_bind_matrices.len(), sk.bones.len()));
+                    }
+                    if skin.influences_per_vertex.len() != n {
+                        err(&mut out, "SKIN_VERTEX_COUNT",
+                            format!("mesh {} influences for {} vertices, mesh has {}", m.id, skin.influences_per_vertex.len(), n));
+                    }
+                    let mut unweighted = 0usize;
+                    let mut bad_sum = 0usize;
+                    for infl in &skin.influences_per_vertex {
+                        if infl.is_empty() {
+                            unweighted += 1;
+                            continue;
+                        }
+                        let mut sum = 0.0f32;
+                        for i in infl {
+                            if i.bone_index as usize >= sk.bones.len() {
+                                err(&mut out, "SKIN_BONE_OOB", format!("mesh {} influence bone {} out of range", m.id, i.bone_index));
+                            }
+                            if !i.weight.is_finite() || i.weight < 0.0 {
+                                err(&mut out, "SKIN_WEIGHT_INVALID", format!("mesh {} weight {}", m.id, i.weight));
+                            }
+                            sum += i.weight;
+                        }
+                        if (sum - 1.0).abs() > WEIGHT_SUM_TOL {
+                            bad_sum += 1;
+                        }
+                    }
+                    if unweighted > 0 {
+                        err(&mut out, "SKIN_UNWEIGHTED_VERTICES", format!("mesh {} has {} unweighted vertices", m.id, unweighted));
+                    }
+                    if bad_sum > 0 {
+                        warn(&mut out, "SKIN_WEIGHTS_NOT_NORMALIZED", format!("mesh {} has {} vertices whose weights do not sum to 1", m.id, bad_sum));
+                    }
+                }
+            }
+        }
+    }
+
+    let node_ids: std::collections::BTreeSet<_> = scene.nodes.iter().map(|n| n.id).collect();
+    if node_ids.len() != scene.nodes.len() {
+        err(&mut out, "NODE_ID_DUPLICATE", "duplicate node ids".into());
+    }
+    for n in &scene.nodes {
+        if let Some(p) = n.parent
+            && !node_ids.contains(&p)
+        {
+            err(&mut out, "NODE_PARENT_MISSING", format!("node {} parent {} missing", n.id, p));
+        }
+        if let Some(mid) = n.mesh
+            && scene.mesh(mid).is_none()
+        {
+            err(&mut out, "NODE_MESH_MISSING", format!("node {} references mesh {}", n.id, mid));
+        }
+    }
+    // node cycles
+    for n in &scene.nodes {
+        let mut cur = n.parent;
+        let mut steps = 0usize;
+        while let Some(p) = cur {
+            steps += 1;
+            if p == n.id || steps > scene.nodes.len() {
+                err(&mut out, "NODE_CYCLE", format!("node {} is in a parent cycle", n.id));
+                break;
+            }
+            cur = scene.nodes.iter().find(|x| x.id == p).and_then(|x| x.parent);
+        }
+    }
+
+    for k in scene.extensions.data.keys() {
+        if !IrExtensionBag::is_valid_key(k) {
+            err(&mut out, "EXT_KEY_INVALID", format!("extension key '{k}' is not 'namespace:key'"));
+        }
+    }
+    validate_rig(scene, &mut out);
+    out
+}
+
+fn bone_index(scene: &IrScene, k: BoneKey) -> Option<(&crate::IrSkeleton, usize)> {
+    let sk = scene.skeleton(k.skeleton)?;
+    Some((sk, sk.index_of(k.bone)?))
+}
+
+/// Bones, constraints, attributes, selection sets (ADR-0018).
+fn validate_rig(scene: &IrScene, out: &mut Vec<Issue>) {
+    for sk in &scene.skeletons {
+        for b in &sk.bones {
+            if let Some(p) = b.symmetry_partner
+                && (p == b.id || sk.index_of(p).is_none())
+            {
+                warn(out, "BONE_PARTNER_INVALID", format!("skeleton {} bone {} symmetry partner {p} is itself or missing", sk.id, b.id));
+            }
+            for k in b.extensions.keys() {
+                if !IrExtensionBag::is_valid_key(k) {
+                    err(out, "EXT_KEY_INVALID", format!("skeleton {} bone {} property '{k}' is not 'namespace:key'", sk.id, b.id));
+                }
+            }
+            if b.display.shape == crate::BoneShape::Custom && (b.display.custom.len() < 2 || b.display.custom.iter().flatten().any(|v| !v.is_finite())) {
+                warn(out, "BONE_SHAPE_INVALID", format!("skeleton {} bone {} custom shape needs at least 2 finite points", sk.id, b.id));
+            }
+        }
+    }
+
+    let rig = &scene.rig;
+    let mut ids = std::collections::BTreeSet::new();
+    for c in &rig.constraints {
+        let at = format!("constraint {} '{}'", c.id, c.name);
+        if !ids.insert(c.id) {
+            err(out, "CONSTRAINT_ID_DUPLICATE", format!("{at}: id duplicated"));
+        }
+        let Some((sk, idx)) = bone_index(scene, c.owner) else {
+            err(out, "CONSTRAINT_OWNER_MISSING", format!("{at}: owner bone {}/{} missing", c.owner.skeleton, c.owner.bone));
+            continue;
+        };
+        if !(0.0..=1.0).contains(&c.influence) {
+            err(out, "CONSTRAINT_INFLUENCE", format!("{at}: influence {} outside 0..1", c.influence));
+        }
+        // Chain must fit above the owner.
+        let need = c.kind.chain_len();
+        let mut depth = 1u32;
+        let mut i = idx;
+        while sk.bones[i].parent_index >= 0 && depth < need {
+            i = sk.bones[i].parent_index as usize;
+            depth += 1;
+        }
+        if need == 0 || depth < need {
+            err(out, "CONSTRAINT_CHAIN_TOO_LONG", format!("{at}: needs a chain of {need} bones, owner has {depth}"));
+        }
+        for t in c.kind.targets() {
+            match t {
+                Target::Bone { skeleton, bone } => {
+                    if bone_index(scene, BoneKey { skeleton, bone }).is_none() {
+                        err(out, "CONSTRAINT_TARGET_MISSING", format!("{at}: target bone {skeleton}/{bone} missing"));
+                    } else if skeleton == c.owner.skeleton && bone == c.owner.bone {
+                        err(out, "CONSTRAINT_TARGET_SELF", format!("{at}: targets its own owner"));
+                    }
+                }
+                Target::Node { node } => {
+                    if !scene.nodes.iter().any(|n| n.id == node) {
+                        err(out, "CONSTRAINT_TARGET_MISSING", format!("{at}: target node {node} missing"));
+                    }
+                }
+                Target::Point { position } => {
+                    if position.iter().any(|v| !v.is_finite()) {
+                        err(out, "CONSTRAINT_NON_FINITE", format!("{at}: non-finite target point"));
+                    }
+                }
+            }
+        }
+        match &c.kind {
+            ConstraintKind::Hinge { axis, .. } | ConstraintKind::Slider { axis, .. } | ConstraintKind::Aim { aim_axis: axis, .. } => {
+                let l = axis.iter().map(|v| v * v).sum::<f64>().sqrt();
+                if !l.is_finite() || l < 1e-9 {
+                    err(out, "CONSTRAINT_AXIS_INVALID", format!("{at}: axis {axis:?} is zero or non-finite"));
+                }
+            }
+            ConstraintKind::Path { points, .. } => {
+                if points.len() < 2 || points.iter().flatten().any(|v| !v.is_finite()) {
+                    err(out, "CONSTRAINT_PATH_INVALID", format!("{at}: path needs at least 2 finite points"));
+                }
+            }
+            ConstraintKind::ChildOf { spaces, offsets, active } => {
+                if spaces.is_empty() || spaces.len() != offsets.len() || *active as usize >= spaces.len() {
+                    err(out, "CONSTRAINT_SPACES_INVALID", format!("{at}: {} spaces, {} offsets, active {active}", spaces.len(), offsets.len()));
+                }
+            }
+            ConstraintKind::Driver { source: DriverSource::Attribute { name }, .. } if rig.attribute(name).is_none() => {
+                err(out, "CONSTRAINT_ATTRIBUTE_MISSING", format!("{at}: attribute '{name}' missing"));
+            }
+            _ => {}
+        }
+        for (lo_hi, what) in range_fields(&c.kind) {
+            // NaN bounds are invalid too.
+            if lo_hi.min.partial_cmp(&lo_hi.max).is_none_or(|o| o == std::cmp::Ordering::Greater) {
+                err(out, "CONSTRAINT_RANGE_INVALID", format!("{at}: {what} min {} > max {}", lo_hi.min, lo_hi.max));
+            }
+        }
+        for k in c.properties.keys() {
+            if !IrExtensionBag::is_valid_key(k) {
+                err(out, "EXT_KEY_INVALID", format!("{at}: property '{k}' is not 'namespace:key'"));
+            }
+        }
+    }
+    if !rig.opaque_constraints.is_empty() {
+        warn(out, "CONSTRAINT_OPAQUE", format!("{} constraint record(s) are kept but not evaluated by this build", rig.opaque_constraints.len()));
+    }
+    let mut names = std::collections::BTreeSet::new();
+    for a in &rig.attributes {
+        if !names.insert(a.name.as_str()) {
+            err(out, "ATTRIBUTE_DUPLICATE", format!("attribute '{}' duplicated", a.name));
+        }
+        if !a.value.is_finite() {
+            err(out, "ATTRIBUTE_NON_FINITE", format!("attribute '{}' value {}", a.name, a.value));
+        }
+    }
+    for s in &rig.selection_sets {
+        let missing = s.bones.iter().filter(|k| bone_index(scene, **k).is_none()).count();
+        if missing > 0 {
+            warn(out, "SELECTION_SET_STALE", format!("selection set '{}' has {missing} missing bone(s)", s.name));
+        }
+    }
+    validate_expressions(scene, out);
+}
+
+/// Expressions (schema 1.3, spec §6.4.3). Duplicates and non-finite data
+/// are errors; references to meshes, shapes or bones that no longer exist
+/// are warnings (evaluation skips them, like stale selection sets).
+fn validate_expressions(scene: &IrScene, out: &mut Vec<Issue>) {
+    let mut ids = std::collections::BTreeSet::new();
+    let mut names = std::collections::BTreeSet::new();
+    for x in &scene.rig.expressions {
+        let at = format!("expression {} '{}'", x.id, x.name);
+        if !ids.insert(x.id) {
+            err(out, "EXPRESSION_ID_DUPLICATE", format!("{at}: id duplicated"));
+        }
+        if x.name.is_empty() {
+            err(out, "EXPRESSION_NAME_EMPTY", format!("{at}: name is empty"));
+        } else if !names.insert(x.name.as_str()) {
+            err(out, "EXPRESSION_NAME_DUPLICATE", format!("{at}: name duplicated"));
+        }
+        if let Some(p) = &x.preset
+            && !p.split_once(':').is_some_and(|(ns, key)| !ns.is_empty() && !key.is_empty())
+        {
+            warn(out, "EXPRESSION_PRESET_INVALID", format!("{at}: preset '{p}' is not 'namespace:name'"));
+        }
+        let (mut stale_meshes, mut stale_shapes, mut stale_bones) = (0usize, 0usize, 0usize);
+        for m in &x.morphs {
+            if !m.weight.is_finite() {
+                err(out, "EXPRESSION_NON_FINITE", format!("{at}: morph '{}' has a non-finite weight", m.shape));
+            }
+            match scene.mesh(m.mesh) {
+                None => stale_meshes += 1,
+                Some(mesh) if !mesh.blend_shapes.iter().any(|b| b.name == m.shape) => stale_shapes += 1,
+                Some(_) => {}
+            }
+        }
+        for b in &x.bones {
+            let t = &b.offset;
+            if t.t.iter().chain(t.r.iter()).chain(t.s.iter()).any(|v| !v.is_finite()) {
+                err(out, "EXPRESSION_NON_FINITE", format!("{at}: bone {}/{} offset is non-finite", b.skeleton, b.bone));
+            } else {
+                let ql = t.r.iter().map(|v| v * v).sum::<f64>().sqrt();
+                if (ql - 1.0).abs() > 1e-6 {
+                    err(out, "EXPRESSION_QUAT_NOT_UNIT", format!("{at}: bone {}/{} offset quaternion length {ql}", b.skeleton, b.bone));
+                }
+            }
+            if bone_index(scene, b.key()).is_none() {
+                stale_bones += 1;
+            }
+        }
+        if stale_meshes > 0 {
+            warn(out, "EXPRESSION_MESH_MISSING", format!("{at}: {stale_meshes} morph binding(s) refer to a missing mesh"));
+        }
+        if stale_shapes > 0 {
+            warn(out, "EXPRESSION_SHAPE_MISSING", format!("{at}: {stale_shapes} morph binding(s) refer to a blend shape the mesh does not have"));
+        }
+        if stale_bones > 0 {
+            warn(out, "EXPRESSION_BONE_MISSING", format!("{at}: {stale_bones} bone offset(s) refer to a missing bone"));
+        }
+    }
+}
+
+fn range_fields(k: &ConstraintKind) -> Vec<(Range, &'static str)> {
+    match k {
+        ConstraintKind::LimitRotation { axes } => axes.iter().zip(["x", "y", "z"]).filter_map(|(r, n)| r.map(|r| (r, n))).collect(),
+        ConstraintKind::Distance { range, .. } => vec![(*range, "distance")],
+        ConstraintKind::Hinge { limits: Some(r), .. } | ConstraintKind::Slider { limits: Some(r), .. } => vec![(*r, "limits")],
+        ConstraintKind::Ball { twist: Some(r), .. } => vec![(*r, "twist")],
+        ConstraintKind::Driver { clamp: Some(r), .. } => vec![(*r, "clamp")],
+        _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::*;
+    use bw_math::Trs;
+
+    fn two_bone() -> IrScene {
+        let mut s = IrScene::default();
+        let mut sk = IrSkeleton { id: 0, name: "rig".into(), bones: vec![], root_count: 0 };
+        sk.bones.push(IrBone::new(0, -1, "root", Trs::IDENTITY, 1.0));
+        sk.bones.push(IrBone::new(1, 0, "tip", Trs { t: [0.0, 1.0, 0.0], ..Trs::IDENTITY }, 1.0));
+        sk.recount_roots();
+        s.skeletons.push(sk);
+        s
+    }
+
+    #[test]
+    fn clean_scene_has_no_errors() {
+        assert!(validate(&two_bone()).is_empty());
+    }
+
+    #[test]
+    fn detects_bad_parent_order_and_root_count() {
+        let mut s = two_bone();
+        s.skeletons[0].bones[0].parent_index = 1;
+        let codes: Vec<_> = validate(&s).iter().map(|i| i.code).collect();
+        assert!(codes.contains(&"BONE_PARENT_ORDER"));
+        assert!(codes.contains(&"ROOT_COUNT_MISMATCH"));
+    }
+
+    #[test]
+    fn multi_root_is_valid() {
+        let mut s = two_bone();
+        s.skeletons[0].bones.push(IrBone::new(2, -1, "root_b", Trs::IDENTITY, 0.5));
+        s.skeletons[0].recount_roots();
+        assert_eq!(s.skeletons[0].root_count, 2);
+        assert!(validate(&s).is_empty());
+    }
+
+    fn codes(s: &IrScene) -> Vec<&'static str> {
+        validate(s).iter().map(|i| i.code).collect()
+    }
+
+    fn con(id: u32, bone: u32, kind: ConstraintKind) -> IrConstraint {
+        IrConstraint { id, name: format!("c{id}"), owner: BoneKey { skeleton: 0, bone }, enabled: true, influence: 1.0, kind, properties: Default::default() }
+    }
+
+    #[test]
+    fn rig_references_are_checked() {
+        let p = Target::Point { position: [0.0, 1.0, 0.0] };
+        let mut s = two_bone();
+        s.rig.constraints.push(con(0, 1, ConstraintKind::TwoBoneIk { target: p, pole: None }));
+        s.rig.constraints.push(con(1, 1, ConstraintKind::Hinge { axis: [1.0, 0.0, 0.0], limits: Some(Range { min: -1.0, max: 1.0 }), spring: None, damping: None }));
+        assert!(validate(&s).is_empty(), "{:?}", validate(&s));
+
+        let mut bad = s.clone();
+        bad.rig.constraints.push(con(1, 7, ConstraintKind::Fixed));
+        bad.rig.constraints.push(con(2, 0, ConstraintKind::TwoBoneIk { target: p, pole: None }));
+        bad.rig.constraints.push(con(3, 0, ConstraintKind::Fabrik { target: Target::Bone { skeleton: 0, bone: 9 }, chain_len: 0, iterations: 4, tolerance: 0.0 }));
+        bad.rig.constraints.push(con(4, 1, ConstraintKind::Aim { target: Target::Bone { skeleton: 0, bone: 1 }, aim_axis: [0.0; 3], up_axis: [0.0, 0.0, 1.0], up_target: None }));
+        bad.rig.constraints.push(con(5, 1, ConstraintKind::Distance { target: Target::Node { node: 42 }, range: Range { min: 2.0, max: 1.0 } }));
+        bad.rig.constraints.push(con(6, 1, ConstraintKind::Path { points: vec![[0.0; 3]], closed: false, offset: 0.0, follow: false }));
+        bad.rig.constraints.push(con(7, 1, ConstraintKind::ChildOf { spaces: vec![p], offsets: vec![], active: 0 }));
+        bad.rig.constraints.push(con(8, 1, ConstraintKind::Driver { source: DriverSource::Attribute { name: "nope".into() }, channel: Channel::RotateX, ratio: 1.0, offset: 0.0, clamp: None }));
+        let mut c = con(9, 1, ConstraintKind::Fixed);
+        c.influence = 1.5;
+        c.properties.insert("Bad Key".into(), serde_json::json!(1));
+        bad.rig.constraints.push(c);
+        bad.rig.opaque_constraints.push(serde_json::json!({"x": 1}));
+        bad.rig.attributes = vec![
+            IrAttribute { name: "a".into(), value: f64::NAN, default: 0.0, range: None },
+            IrAttribute { name: "a".into(), value: 0.0, default: 0.0, range: None },
+        ];
+        bad.rig.selection_sets.push(SelectionSet { name: "s".into(), bones: vec![BoneKey { skeleton: 0, bone: 99 }] });
+        bad.skeletons[0].bones[0].symmetry_partner = Some(0);
+        bad.skeletons[0].bones[1].display.shape = BoneShape::Custom;
+        let got = codes(&bad);
+        for want in [
+            "CONSTRAINT_ID_DUPLICATE",
+            "CONSTRAINT_OWNER_MISSING",
+            "CONSTRAINT_CHAIN_TOO_LONG",
+            "CONSTRAINT_TARGET_MISSING",
+            "CONSTRAINT_TARGET_SELF",
+            "CONSTRAINT_AXIS_INVALID",
+            "CONSTRAINT_RANGE_INVALID",
+            "CONSTRAINT_PATH_INVALID",
+            "CONSTRAINT_SPACES_INVALID",
+            "CONSTRAINT_ATTRIBUTE_MISSING",
+            "CONSTRAINT_INFLUENCE",
+            "EXT_KEY_INVALID",
+            "CONSTRAINT_OPAQUE",
+            "ATTRIBUTE_DUPLICATE",
+            "ATTRIBUTE_NON_FINITE",
+            "SELECTION_SET_STALE",
+            "BONE_PARTNER_INVALID",
+            "BONE_SHAPE_INVALID",
+        ] {
+            assert!(got.contains(&want), "{want} missing from {got:?}");
+        }
+    }
+
+    fn face_scene() -> IrScene {
+        let mut s = two_bone();
+        s.meshes.push(IrMesh {
+            id: 5,
+            name: "face".into(),
+            positions: vec![[0.0; 3]; 3],
+            indices: vec![0, 1, 2],
+            blend_shapes: vec![IrBlendShape { name: "jawOpen".into(), position_deltas: vec![[0.0, -1.0, 0.0]; 3], normal_deltas: None, default_weight: 0.0 }],
+            ..Default::default()
+        });
+        let mut x = IrExpression::new(0, "aa");
+        x.category = ExpressionCategory::LipSync;
+        x.morphs.push(MorphBinding { mesh: 5, shape: "jawOpen".into(), weight: 1.0 });
+        x.bones.push(BonePoseOffset { skeleton: 0, bone: 1, offset: Trs { t: [0.0, -0.01, 0.0], ..Trs::IDENTITY } });
+        s.rig.expressions.push(x);
+        s
+    }
+
+    #[test]
+    fn expressions_validate_and_roundtrip() {
+        let s = face_scene();
+        assert!(validate(&s).is_empty(), "{:?}", validate(&s));
+        let j = serde_json::to_string(&s).unwrap();
+        let back: IrScene = serde_json::from_str(&j).unwrap();
+        assert_eq!(back, s);
+        assert!(j.contains(r#""category":"lip_sync""#));
+        // Empty list stays out of the file, so older-shaped files are unchanged.
+        let plain = serde_json::to_value(two_bone()).unwrap();
+        assert!(plain["rig"].get("expressions").is_none());
+        // A 1.2 rig without the field loads with no expressions.
+        let mut v = plain;
+        v["schema_version"] = "1.2".into();
+        let old: IrScene = serde_json::from_value(v).unwrap();
+        assert!(old.rig.expressions.is_empty());
+        // Minimal expression record: every optional field defaults.
+        let x: IrExpression = serde_json::from_str(r#"{"id":3,"name":"x"}"#).unwrap();
+        assert_eq!(x, IrExpression::new(3, "x"));
+    }
+
+    #[test]
+    fn expression_problems_are_classified() {
+        let level = |s: &IrScene, code: &str| validate(s).into_iter().find(|i| i.code == code).map(|i| i.level);
+        let mut s = face_scene();
+        let mut dup = s.rig.expressions[0].clone();
+        dup.morphs.clear();
+        s.rig.expressions.push(dup);
+        assert_eq!(level(&s, "EXPRESSION_ID_DUPLICATE"), Some(IssueLevel::Error));
+        assert_eq!(level(&s, "EXPRESSION_NAME_DUPLICATE"), Some(IssueLevel::Error));
+
+        let mut s = face_scene();
+        s.rig.expressions[0].name.clear();
+        s.rig.expressions[0].morphs[0].weight = f32::NAN;
+        s.rig.expressions[0].bones[0].offset.t[0] = f64::INFINITY;
+        assert_eq!(level(&s, "EXPRESSION_NAME_EMPTY"), Some(IssueLevel::Error));
+        assert_eq!(level(&s, "EXPRESSION_NON_FINITE"), Some(IssueLevel::Error));
+
+        let mut s = face_scene();
+        s.rig.expressions[0].bones[0].offset.r = [0.0, 0.0, 0.0, 2.0];
+        assert_eq!(level(&s, "EXPRESSION_QUAT_NOT_UNIT"), Some(IssueLevel::Error));
+
+        let mut s = face_scene();
+        s.rig.expressions[0].morphs.push(MorphBinding { mesh: 99, shape: "x".into(), weight: 1.0 });
+        s.rig.expressions[0].morphs.push(MorphBinding { mesh: 5, shape: "nope".into(), weight: 1.0 });
+        s.rig.expressions[0].bones.push(BonePoseOffset { skeleton: 0, bone: 77, offset: Trs::IDENTITY });
+        s.rig.expressions[0].preset = Some("nocolon".into());
+        for c in ["EXPRESSION_MESH_MISSING", "EXPRESSION_SHAPE_MISSING", "EXPRESSION_BONE_MISSING", "EXPRESSION_PRESET_INVALID"] {
+            assert_eq!(level(&s, c), Some(IssueLevel::Warning), "{c}");
+        }
+        assert!(validate(&s).iter().all(|i| i.level != IssueLevel::Error));
+    }
+
+    #[test]
+    fn ext_keys() {
+        assert!(IrExtensionBag::is_valid_key("vrm:springBone:0"));
+        assert!(!IrExtensionBag::is_valid_key("nokey"));
+        assert!(!IrExtensionBag::is_valid_key("Bad:x"));
+    }
+}

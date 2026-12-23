@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bonewrite MSI (ADR-0038), built with WiX Toolset 5.0.2 (MS-RL, no
+     Open Source Maintenance Fee: the fee starts with WiX v6).
+     scripts/package_windows_msi.ps1 passes -d Version, BinDir, DocDir, IconFile.
+     UpgradeCode is a fixed GUID generated for Bonewrite; keep it stable for
+     upgrades. Manufacturer is a placeholder the owner replaces. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Bonewrite" Manufacturer="Bonewrite (placeholder publisher)" Version="$(Version)"
+           UpgradeCode="6f1c2a4e-3b8d-4c57-9a1e-5d2f7b0c8e41" Scope="perMachine" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Bonewrite is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="BonewriteIcon" SourceFile="$(IconFile)" />
+    <Property Id="ARPPRODUCTICON" Value="BonewriteIcon" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Bonewrite" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="StartMenuDir" Name="Bonewrite" />
+    </StandardDirectory>
+
+    <!-- The worker must sit next to the Studio (ADR-0029). -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="StudioExe">
+        <File Id="StudioFile" Source="$(BinDir)\bonewrite-studio.exe" KeyPath="yes">
+          <Shortcut Id="StudioShortcut" Directory="StartMenuDir" Name="Bonewrite Studio" WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+        </File>
+        <RemoveFolder Id="RemoveStartMenuDir" Directory="StartMenuDir" On="uninstall" />
+        <ProgId Id="Bonewrite.Project" Description="Bonewrite project" Icon="StudioFile" IconIndex="0">
+          <Extension Id="bonewrite" ContentType="application/x-bonewrite-project">
+            <Verb Id="open" Command="Open" TargetFile="StudioFile" Argument="&quot;%1&quot;" />
+          </Extension>
+        </ProgId>
+      </Component>
+      <Component Id="CliExe">
+        <File Source="$(BinDir)\bonewrite.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="WorkerExe">
+        <File Source="$(BinDir)\bonewrite-worker.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="DocThirdParty"><File Source="$(DocDir)\THIRD_PARTY.md" KeyPath="yes" /></Component>
+      <Component Id="DocLicenseMit"><File Source="$(DocDir)\LICENSE-MIT" KeyPath="yes" /></Component>
+      <Component Id="DocLicenseApache"><File Source="$(DocDir)\LICENSE-APACHE" KeyPath="yes" /></Component>
+      <Component Id="DocPluginGuide"><File Source="$(DocDir)\PLUGIN_GUIDE.md" KeyPath="yes" /></Component>
+      <Component Id="DocReadme"><File Source="$(DocDir)\README.md" KeyPath="yes" /></Component>
+      <Component Id="DocUserGuide" Subdirectory="docs"><File Source="$(DocDir)\docs\USER_GUIDE.md" KeyPath="yes" /></Component>
+      <Component Id="DocCliReference" Subdirectory="docs"><File Source="$(DocDir)\docs\CLI_REFERENCE.md" KeyPath="yes" /></Component>
+      <Component Id="DocFormatMatrix" Subdirectory="docs"><File Source="$(DocDir)\docs\FORMAT_CAPABILITY_MATRIX.md" KeyPath="yes" /></Component>
+      <Component Id="IconFileComp">
+        <File Source="$(IconFile)" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="Bonewrite" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+    </Feature>
+  </Package>
+</Wix>

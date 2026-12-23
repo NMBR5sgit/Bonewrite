@@ -1,0 +1,124 @@
+//! The one place that names concrete format plugins (ADR-0013). Core, rig
+//! engine and UI code never do; binaries get their registry from here.
+
+use bw_plugin_abi::PluginEntry;
+use bw_plugin_host::{Registry, Trust};
+use std::path::{Path, PathBuf};
+
+/// Format plugins compiled into the binaries, in registration order.
+pub fn entries() -> Vec<PluginEntry> {
+    vec![fmt_gltf::ENTRY, fmt_fbx::ENTRY, fmt_obj::ENTRY, fmt_stl::ENTRY]
+}
+
+/// Where native plugin packages run (spec §9.9 crash isolation).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Isolation {
+    /// In a `bonewrite-worker` process (ADR-0029).
+    Worker(PathBuf),
+    /// In this process: no worker executable was found next to it.
+    InProcess,
+}
+
+impl Isolation {
+    /// What [`add_loaders`] will use for this executable.
+    pub fn detect() -> Self {
+        bw_worker::WorkerLoader::find_exe().map_or(Self::InProcess, Self::Worker)
+    }
+
+    /// One line for the plugin manager and `--list-plugins`.
+    pub fn describe(&self) -> String {
+        match self {
+            Self::Worker(p) => format!("native plugin packages run in a worker process ({}); a crash fails only that operation", p.display()),
+            Self::InProcess => format!(
+                "{}{} not found next to this program: native plugin packages run in-process, so a crashing plugin can close the application",
+                bw_worker::WORKER_EXE,
+                std::env::consts::EXE_SUFFIX
+            ),
+        }
+    }
+}
+
+/// Package loaders beyond the native one (ADR-0025), in order: sandboxed
+/// WASM modules (`module.wasm`, ADR-0027), then the worker process for
+/// native packages (ADR-0029) when its executable is installed. Built-ins
+/// always run in-process. Returns where native packages will run.
+pub fn add_loaders(reg: &mut Registry) -> Isolation {
+    reg.add_loader(Box::new(bw_plugin_wasm::WasmLoader::new()));
+    let iso = Isolation::detect();
+    if let Isolation::Worker(exe) = &iso {
+        reg.add_loader(Box::new(bw_worker::WorkerLoader::new(exe.clone())));
+    }
+    iso
+}
+
+/// A registry with every built-in and the package loaders, then the
+/// packages found in each of `plugin_dirs`, in order. Returns failed loads
+/// as (path, message); they are never silently ignored.
+pub fn registry(trust: Trust, plugin_dirs: &[impl AsRef<Path>]) -> (Registry, Vec<(PathBuf, String)>) {
+    let mut reg = Registry::new(trust);
+    let _ = add_loaders(&mut reg); // callers show `Isolation::detect()`
+    let mut failed = Vec::new();
+    for e in entries() {
+        if let Err(e) = reg.register_builtin(e) {
+            failed.push((PathBuf::from("<builtin>"), e.to_string()));
+        }
+    }
+    for d in plugin_dirs {
+        let d = d.as_ref();
+        if !d.is_dir() {
+            failed.push((d.to_path_buf(), "plugin directory does not exist".into()));
+            continue;
+        }
+        for (p, r) in reg.load_dir(d) {
+            if let Err(e) = r {
+                failed.push((p, e.to_string()));
+            }
+        }
+    }
+    (reg, failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtins_register_and_missing_dirs_are_reported() {
+        let missing = std::env::temp_dir().join("bw_builtins_no_such_dir_7f3a");
+        let (reg, failed) = registry(Trust::default(), &[&missing]);
+        assert_eq!(reg.plugins().len(), entries().len());
+        for id in [fmt_gltf::PLUGIN_ID, fmt_fbx::PLUGIN_ID] {
+            assert!(reg.get(id).is_some_and(|p| p.has_importer() && p.has_exporter()), "{id}");
+        }
+        // Geometry-only formats: import, no export.
+        for id in [fmt_obj::PLUGIN_ID, fmt_stl::PLUGIN_ID] {
+            assert!(reg.get(id).is_some_and(|p| p.has_importer() && !p.has_exporter()), "{id}");
+        }
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].0, missing);
+    }
+
+    /// OBJ and STL by path through the full registry (content sniffing and
+    /// extensions decide among all built-ins); neither can be an export target.
+    #[test]
+    fn obj_and_stl_import_by_path_and_have_no_exporter() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures");
+        let (reg, failed) = registry(Trust::default(), &[] as &[PathBuf]);
+        assert!(failed.is_empty(), "{failed:?}");
+        for (file, id, meshes, verts) in [("quad_ngon.obj", fmt_obj::PLUGIN_ID, 1, 9), ("cube_ascii.stl", fmt_stl::PLUGIN_ID, 1, 8)] {
+            let out = reg.import(&fixtures.join(file), bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("{file}: {e:?}"));
+            assert_eq!(out.plugin_id, id, "{file}");
+            assert_eq!(out.scene.meshes.len(), meshes, "{file}");
+            assert_eq!(out.scene.meshes[0].positions.len(), verts, "{file}");
+            assert!(out.scene.skeletons.is_empty(), "{file}");
+            assert!(!out.report.has_errors(), "{file}: {}", out.report.to_text());
+            let ext = Path::new(file).extension().unwrap().to_string_lossy().into_owned();
+            let target = std::env::temp_dir().join(format!("bw_builtins_noexp.{ext}"));
+            assert!(
+                matches!(reg.export(&out.scene, &target, bw_plugin_host::OpOptions::default()), Err(bw_plugin_host::HostError::NoExporter(_))),
+                "{file}"
+            );
+            assert!(!target.exists());
+        }
+    }
+}

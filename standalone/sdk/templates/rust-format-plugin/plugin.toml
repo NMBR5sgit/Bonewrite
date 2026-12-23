@@ -1,0 +1,17 @@
+id = "com.example.bonelist"
+name = "Bone list (Rust template)"
+version = "0.1.0"
+api_version = "1"
+kinds = ["importer", "exporter"]
+license = "MIT"
+capabilities = ["read_files", "write_files"]
+library = "rust_format_plugin"
+description = "Template format plugin: a toy text skeleton format (.bonelist)."
+
+[importer]
+extensions = ["bonelist"]
+sniff_bytes = 16
+
+[exporter]
+extensions = ["bonelist"]
+requires = ["skeleton"]

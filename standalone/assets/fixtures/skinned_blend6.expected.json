@@ -1,0 +1,78 @@
+{
+  "fixture": "skinned_blend6",
+  "generated_from": "skinned_blend6.glb (Blender 5.3.0, glTF 2.0, Y-up, metres)",
+  "bones": [
+    {
+      "name": "b0",
+      "parent": null
+    },
+    {
+      "name": "b1",
+      "parent": 0
+    },
+    {
+      "name": "b2",
+      "parent": 1
+    },
+    {
+      "name": "b3",
+      "parent": 2
+    },
+    {
+      "name": "b4",
+      "parent": 3
+    },
+    {
+      "name": "b5",
+      "parent": 4
+    },
+    {
+      "name": "b6",
+      "parent": 5
+    },
+    {
+      "name": "b7",
+      "parent": 6
+    }
+  ],
+  "bone_count": 8,
+  "root_count": 1,
+  "skinned": true,
+  "vertex_count": 380,
+  "influence_histogram": {
+    "4": 380
+  },
+  "max_influences_per_vertex": 6,
+  "weight_sum_min": 1.0,
+  "weight_sum_max": 1.0,
+  "design": "smooth skinning, 8-bone chain, vertices carry 4-6 influences, max exactly 6",
+  "format_influence_notes": "Exported with export_influence_nb=8 so the GLB carries two weight sets (JOINTS_0/WEIGHTS_0 + JOINTS_1/WEIGHTS_1, each VEC4 per glTF 2.0 spec, total capacity 8; this fixture uses up to 6). Re-import shows the full 4/5/6 spread preserved. Earlier 4-cap note was wrong: the VEC4 limit is PER WEIGHT SET, not per vertex.",
+  "reimport_verified_fbx_hist": {
+    "4": 80,
+    "5": 80,
+    "6": 180
+  },
+  "glb_exporter": "Blender 5.3 glTF default export_influence_nb=4 (spec maximum)",
+  "blender_fixture_truth": {
+    "max_influences_per_vertex": 6,
+    "influence_histogram": {
+      "4": 80,
+      "5": 80,
+      "6": 180
+    },
+    "note": "The fixture as authored in Blender HAS vertices with 6 influences. glTF 2.0 spec caps JOINTS_0/WEIGHTS_0 at VEC4, so the .glb top-4-truncates; the .fbx and .blend retain 4/5/6 (verified by re-import: see reimport_verified_fbx_hist)."
+  },
+  "glb_max_influences_capped": null,
+  "glb_weight_sets": [
+    "JOINTS_0",
+    "WEIGHTS_0",
+    "JOINTS_1",
+    "WEIGHTS_1"
+  ],
+  "glb_export_influence_nb": 8,
+  "glb_reimport_influence_histogram": {
+    "4": 120,
+    "5": 80,
+    "6": 180
+  }
+}

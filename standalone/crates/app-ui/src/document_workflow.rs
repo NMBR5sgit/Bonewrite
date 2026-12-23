@@ -1,0 +1,147 @@
+//! M5 specialised workflows on the [`Document`] (spec §6.2.1, §6.3.4,
+//! §6.4.2, §6.4.3): rigid flood-fill rigging of hard-surface meshes,
+//! expressions and their presets, and the T/A rest-pose normaliser. Every
+//! edit is one undo step built from existing commands; nothing here
+//! depends on the UI.
+
+use crate::document::Document;
+use bw_core::Cmd;
+use bw_ir::{BoneKey, ExpressionCategory, IrExpression, MeshId};
+use bw_rig_engine::expression::{PresetReport, PresetSet, propose_expressions};
+use bw_rig_engine::motion::{ReferencePose, normalize_rest_pose};
+use bw_skinning::rigid::{RigidOptions, RigidTarget, rigid_rig};
+use bw_templates::{AttachOptions, LandmarkPositions, ParamValues, Target, Template, attach_group, generate};
+
+fn msg(e: bw_core::CmdError) -> String {
+    format!("{}: {}", e.code, e.message)
+}
+
+/// What [`Document::rigid_bind`] did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RigidSummary {
+    pub skeleton: bw_ir::SkeletonId,
+    /// Part bones created, in island order.
+    pub bones: Vec<u32>,
+    /// Islands found (including those that got no bone).
+    pub parts: usize,
+}
+
+impl Document {
+    /// Generate a rig template (spec §6.2.1 Guided Preset, §6.2.5) with
+    /// these parameters and placed landmarks, as one undo step. The new
+    /// bones become the selection; the generator's notes are kept in
+    /// [`Document::notes`]. Returns the number of bones created.
+    pub fn generate_template(&mut self, template: &Template, params: &ParamValues, landmarks: &LandmarkPositions, target: Target) -> Result<usize, String> {
+        let g = generate(&self.scene, template, params, landmarks, target).map_err(|e| e.to_string())?;
+        let n = g.created.len();
+        self.apply_tool(Ok(g.into_tool_output()), &[])?;
+        Ok(n)
+    }
+
+    /// Modular creature builder (spec §6.2.1 pillar 2): drop modules of
+    /// `template` (and what they carry) onto bone `bone`, as one undo step.
+    pub fn attach_template_modules(&mut self, skeleton: bw_ir::SkeletonId, bone: u32, template: &Template, modules: &[&str], params: &ParamValues, options: &AttachOptions) -> Result<usize, String> {
+        let g = attach_group(&self.scene, skeleton, bone, template, modules, params, options).map_err(|e| e.to_string())?;
+        let n = g.created.len();
+        self.apply_tool(Ok(g.into_tool_output()), &[])?;
+        Ok(n)
+    }
+
+    /// Rigid flood-fill binding (spec §6.2.1 pillar 3): one bone per
+    /// connected element of `mesh` at its pivot, 100 % weights, optional
+    /// joints; one undo step. The new bones become the selection and the
+    /// tool's notes are kept in [`Document::notes`].
+    pub fn rigid_bind(&mut self, mesh: MeshId, target: &RigidTarget, options: &RigidOptions) -> Result<RigidSummary, String> {
+        let out = rigid_rig(&self.scene, mesh, target, options).map_err(msg)?;
+        let label = out.cmd.label();
+        let cmd = out.cmd;
+        self.group(&label, |d| d.run(cmd))?;
+        self.notes = out.notes.iter().map(|n| format!("{}: {}", n.code, n.message)).collect();
+        let keys: Vec<BoneKey> = out.created.iter().map(|&bone| BoneKey { skeleton: out.skeleton, bone }).collect();
+        self.select_keys(&keys);
+        Ok(RigidSummary { skeleton: out.skeleton, bones: out.created, parts: out.parts.len() })
+    }
+
+    /// Add or replace an expression (matched by id).
+    pub fn set_expression(&mut self, x: IrExpression) -> Result<(), String> {
+        self.run(Cmd::SetExpression { id: x.id, expression: Some(x), index: None })
+    }
+
+    pub fn remove_expression(&mut self, id: u32) -> Result<(), String> {
+        self.run(Cmd::SetExpression { id, expression: None, index: None })
+    }
+
+    /// A new empty expression with a unique name derived from `base`.
+    pub fn add_expression(&mut self, base: &str, category: ExpressionCategory) -> Result<u32, String> {
+        let taken = |n: &str| self.scene.rig.expressions.iter().any(|x| x.name == n);
+        let mut name = base.trim().to_string();
+        if name.is_empty() {
+            name = "expression".into();
+        }
+        while taken(&name) {
+            name = bw_core::rig_tools::next_in_sequence(&name);
+        }
+        let id = self.scene.rig.next_expression_id();
+        let mut x = IrExpression::new(id, name);
+        x.category = category;
+        self.set_expression(x)?;
+        Ok(id)
+    }
+
+    /// Bind the ARKit-52 or VRM preset expressions to the meshes' blend
+    /// shapes by name (spec §6.4.3) as one undo step. Nothing is guessed:
+    /// unmatched and ambiguous presets are in the report (and in
+    /// [`Document::notes`]).
+    pub fn apply_expression_presets(&mut self, set: PresetSet) -> Result<PresetReport, String> {
+        let (proposed, report) = propose_expressions(&self.scene, set);
+        let mut notes = vec![report.summary()];
+        if !report.unmatched.is_empty() {
+            notes.push(format!("No matching blend shape: {}", report.unmatched.join(", ")));
+        }
+        for a in &report.ambiguous {
+            notes.push(format!("'{}' is ambiguous on mesh {}: {} (not bound)", a.preset, a.mesh, a.candidates.join(" / ")));
+        }
+        if !proposed.is_empty() {
+            let cmds = proposed.into_iter().map(|x| Cmd::SetExpression { id: x.id, expression: Some(x), index: None }).collect();
+            self.run(Cmd::Batch { label: format!("{} expression presets", set.namespace()), cmds })?;
+        }
+        self.notes = notes;
+        Ok(report)
+    }
+
+    /// Straighten arm-like limb chains into a T or A rest pose (spec
+    /// §6.3.4 A/T-pose normaliser) as one undo step. On a skeleton no
+    /// mesh is bound to, the bind pose follows the rest pose; on a bound
+    /// skeleton only the rest pose changes (rebind to make it the bind
+    /// pose) and a note says so. Returns the number of bones changed.
+    pub fn normalize_rest_pose(&mut self, pose: ReferencePose) -> Result<usize, String> {
+        let r = normalize_rest_pose(&self.scene, pose);
+        let mut notes = r.notes;
+        let bound = |sk: bw_ir::SkeletonId| self.scene.meshes.iter().any(|m| m.skin.as_ref().is_some_and(|s| s.skeleton == sk));
+        let mut cmds = Vec::with_capacity(r.adjustments.len());
+        let mut kept_bind = false;
+        for a in &r.adjustments {
+            if bound(a.skeleton_id) {
+                kept_bind = true;
+                cmds.push(Cmd::SetRestTransform { skeleton: a.skeleton_id, bone_id: a.bone_id, rest_local: a.rest_local });
+            } else {
+                cmds.push(Cmd::SetBoneLocals { skeleton: a.skeleton_id, bone_id: a.bone_id, rest_local: a.rest_local, bind_local: a.rest_local });
+            }
+        }
+        if kept_bind {
+            notes.push("The skeleton is bound: only the rest pose changed; rebind to make it the bind pose".into());
+        }
+        let n = cmds.len();
+        if n > 0 {
+            let label = match pose {
+                ReferencePose::T => "normalise to T-pose",
+                ReferencePose::A => "normalise to A-pose",
+            };
+            self.run(Cmd::Batch { label: label.into(), cmds })?;
+        } else {
+            notes.push("No arm-like limb chain (Limb role, Left/Right side) needed changing".into());
+        }
+        self.notes = notes;
+        Ok(n)
+    }
+}

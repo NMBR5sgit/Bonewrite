@@ -1,0 +1,24 @@
+# Bonewrite fixture (CC0): a concave pentagon (ngon) and a quad in one
+# object, two materials from quad_ngon.mtl. Hand-written.
+mtllib quad_ngon.mtl
+o quad_ngon
+v 0 0 0
+v 4 0 0
+v 4 4 0
+v 2 1 0
+v 0 4 0
+v 6 0 0
+v 8 0 0
+v 8 2 0
+v 6 2 0
+vt 0 0
+vt 1 0
+vt 1 1
+vt 0.5 0.25
+vt 0 1
+vn 0 0 1
+s off
+usemtl red
+f 1/1/1 2/2/1 3/3/1 4/4/1 5/5/1
+usemtl blue
+f 6/1/1 7/2/1 8/3/1 9/5/1

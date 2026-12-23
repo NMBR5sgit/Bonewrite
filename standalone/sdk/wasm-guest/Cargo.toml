@@ -1,0 +1,17 @@
+[package]
+name = "bonewrite_wasm_guest"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"   # guest SDK is MIT like the plugin ABI, so closed-source plugins are allowed (ADR-0009)
+publish.workspace = true
+description = "Guest-side SDK for Bonewrite WASM plugins (ABI bonewrite-wasm/1): exports, envelopes, host imports."
+
+[dependencies]
+bw_ir = { path = "../../crates/ir" }
+bw_core = { path = "../../crates/core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

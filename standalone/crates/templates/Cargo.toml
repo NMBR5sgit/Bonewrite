@@ -1,0 +1,19 @@
+[package]
+name = "bw_templates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Data-driven rig templates (TOML), landmark fitting, the template generator and the modular creature builder."
+
+[dependencies]
+bw_math = { path = "../math" }
+bw_ir = { path = "../ir" }
+bw_core = { path = "../core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+
+[lints]
+workspace = true

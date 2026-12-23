@@ -1,0 +1,342 @@
+//! Assist panel (spec §11 Stage A/B, M7): review automation proposals.
+//! Each proposal shows its confidence, metrics, evidence and warnings and a
+//! viewport preview that never touches the document. Accept applies it as
+//! one undo step; the result is then edited with the normal tools.
+
+use super::Studio;
+use bw_autorig::analysis::MeshAnalysis;
+use bw_autorig::suite::SuiteOutput;
+use bw_autorig::{AutoError, Confidence, Limits, Proposal};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::Instant;
+use bw_render::LineVertex;
+
+use eframe::egui;
+
+/// Proposals under review and the analyses that produced nothing.
+#[derive(Default)]
+pub struct AssistUi {
+    pub proposals: Vec<Proposal>,
+    /// (analysis, why it produced nothing).
+    pub failures: Vec<(String, String)>,
+    /// Index into `proposals` previewed in the viewport.
+    pub selected: Option<usize>,
+    pub show_preview: bool,
+    /// Document revision the proposals were computed for; they are marked
+    /// stale when the document changes.
+    pub computed_for: Option<u64>,
+    /// Statistics of the analysed mesh from the last Analyse run.
+    pub analysis: Option<MeshAnalysis>,
+    /// The Analyse run in progress (ADR-0041).
+    pub job: Option<AnalysisJob>,
+}
+
+/// An Analyse run on a worker thread: it analyses a copy of the scene, so
+/// the document stays editable; Cancel stops it at the next check.
+pub struct AnalysisJob {
+    cancel: Arc<AtomicBool>,
+    rx: mpsc::Receiver<Result<SuiteOutput, AutoError>>,
+    /// Document epoch and revision the copy was taken at.
+    epoch: u64,
+    revision: u64,
+    pub started: Instant,
+}
+
+const PREVIEW_BONE: [f32; 4] = [0.2, 0.85, 1.0, 1.0];
+const PREVIEW_POINT: [f32; 4] = [1.0, 0.35, 0.9, 1.0];
+const PREVIEW_PLANE: [f32; 4] = [0.4, 0.6, 1.0, 0.7];
+
+fn v3(p: [f64; 3]) -> glam::Vec3 {
+    glam::Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32)
+}
+
+impl AssistUi {
+    pub fn current(&self) -> Option<&Proposal> {
+        self.selected.and_then(|i| self.proposals.get(i))
+    }
+
+    /// Viewport lines for the selected proposal: bones as segments,
+    /// points as small markers, the plane as a square of size `extent`.
+    pub fn preview_lines(&self, extent: f32) -> Vec<LineVertex> {
+        let mut out = Vec::new();
+        let Some(p) = self.current().filter(|_| self.show_preview) else { return out };
+        let line = |out: &mut Vec<LineVertex>, a: glam::Vec3, b: glam::Vec3, color: [f32; 4]| {
+            out.push(LineVertex { position: a.into(), color });
+            out.push(LineVertex { position: b.into(), color });
+        };
+        for b in &p.preview.bones {
+            line(&mut out, v3(b.head), v3(b.tail), PREVIEW_BONE);
+        }
+        for (_, pt) in &p.preview.points {
+            out.extend(crate::scene_view::brush_lines(v3(*pt), 0.01 * extent, PREVIEW_POINT));
+        }
+        if let Some(plane) = &p.preview.plane {
+            let n = v3(plane.normal).normalize_or(glam::Vec3::X);
+            let c = n * plane.offset as f32;
+            let u = n.any_orthonormal_vector() * 0.6 * extent;
+            let w = n.cross(u);
+            let q = [c + u + w, c - u + w, c - u - w, c + u - w];
+            for i in 0..4 {
+                line(&mut out, q[i], q[(i + 1) % 4], PREVIEW_PLANE);
+            }
+        }
+        out
+    }
+}
+
+impl Studio {
+    /// Show these proposals (best first) and failures; the first one is
+    /// selected for preview.
+    pub fn set_proposals(&mut self, mut proposals: Vec<Proposal>, failures: Vec<(String, String)>) {
+        bw_autorig::rank(&mut proposals);
+        self.assist.selected = if proposals.is_empty() { None } else { Some(0) };
+        self.assist.proposals = proposals;
+        self.assist.failures = failures;
+        self.assist.show_preview = true;
+        self.assist.computed_for = Some(self.doc.history.revision());
+    }
+
+    /// Apply proposal `i` as one undo step. It leaves the list (the others
+    /// may no longer fit the changed scene and are marked stale).
+    pub fn accept_proposal(&mut self, i: usize) -> bool {
+        let Some(p) = self.assist.proposals.get(i).cloned() else { return false };
+        match self.doc.run(p.cmd) {
+            Ok(()) => {
+                self.assist.proposals.remove(i);
+                self.assist.selected = None;
+                self.status = format!("Applied: {} (one undo step; edit it with the rig tools)", p.label);
+                true
+            }
+            Err(e) => {
+                self.status = format!("Could not apply {}: {e}", p.label);
+                false
+            }
+        }
+    }
+
+    pub fn reject_proposal(&mut self, i: usize) {
+        if i < self.assist.proposals.len() {
+            let p = self.assist.proposals.remove(i);
+            self.status = format!("Dismissed: {}", p.label);
+            self.assist.selected = match self.assist.selected {
+                Some(s) if s == i => None,
+                Some(s) if s > i => Some(s - 1),
+                s => s,
+            };
+        }
+    }
+
+    /// The mesh of the selected node, if it has one.
+    fn selected_mesh(&self) -> Option<bw_ir::MeshId> {
+        match self.doc.selection {
+            Some(crate::document::Selection::Node(n)) => self.doc.scene.nodes.iter().find(|x| x.id == n).and_then(|x| x.mesh),
+            _ => None,
+        }
+    }
+
+    /// Run every analyser (`bw_autorig::suite`) on the selected node's mesh,
+    /// or on the first mesh with triangles, and wait for the results (tests,
+    /// headless use; the Analyse button uses [`Studio::start_analysis`]).
+    /// Returns false when nothing was proposed (the reason is in the status).
+    pub fn analyse(&mut self) -> bool {
+        self.start_analysis() && self.poll_analysis(true) == Some(true)
+    }
+
+    /// Start Analyse on a worker thread with a copy of the scene. Returns
+    /// false when a run is already in progress or the thread cannot start.
+    pub fn start_analysis(&mut self) -> bool {
+        self.start_analysis_with(Arc::new(AtomicBool::new(false)))
+    }
+
+    /// [`Studio::start_analysis`] with the run's cancel flag (tests pass one
+    /// that is already set, which makes cancellation deterministic).
+    pub(crate) fn start_analysis_with(&mut self, cancel: Arc<AtomicBool>) -> bool {
+        if self.assist.job.is_some() {
+            self.status = "Analyse is already running".into();
+            return false;
+        }
+        let scene = self.doc.scene.clone();
+        let mesh = self.selected_mesh();
+        let limits = Limits { cancel: Some(cancel.clone()), ..Default::default() };
+        let (tx, rx) = mpsc::channel();
+        let spawned = std::thread::Builder::new().name("bonewrite-analyse".into()).spawn(move || {
+            let _ = tx.send(bw_autorig::suite::propose(&scene, mesh, &bw_autorig::suite::KINDS, &limits));
+        });
+        if let Err(e) = spawned {
+            self.status = format!("Could not start Analyse: {e}");
+            return false;
+        }
+        self.assist.job = Some(AnalysisJob { cancel, rx, epoch: self.epoch, revision: self.doc.history.revision(), started: Instant::now() });
+        self.status = "Analysing…".into();
+        true
+    }
+
+    /// Install a run whose result the test sends (deterministic timing).
+    #[cfg(test)]
+    pub(crate) fn test_analysis_job(&mut self) -> (mpsc::Sender<Result<SuiteOutput, AutoError>>, Arc<AtomicBool>) {
+        let (tx, rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.assist.job = Some(AnalysisJob { cancel: cancel.clone(), rx, epoch: self.epoch, revision: self.doc.history.revision(), started: Instant::now() });
+        (tx, cancel)
+    }
+    pub fn cancel_analysis(&mut self) {
+        if let Some(j) = &self.assist.job {
+            j.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn analysis_running(&self) -> bool {
+        self.assist.job.is_some()
+    }
+
+    /// Take the result of a finished run; `block` waits for it. `None` while
+    /// it runs (or when none runs); `Some(true)` when proposals were shown.
+    /// A result for a document that was replaced (New/Open) is discarded; a
+    /// result for an edited document is shown and marked stale.
+    pub fn poll_analysis(&mut self, block: bool) -> Option<bool> {
+        let job = self.assist.job.as_ref()?;
+        let r = if block {
+            job.rx.recv().map_err(|_| ())
+        } else {
+            match job.rx.try_recv() {
+                Ok(r) => Ok(r),
+                Err(mpsc::TryRecvError::Empty) => return None,
+                Err(mpsc::TryRecvError::Disconnected) => Err(()),
+            }
+        };
+        let job = self.assist.job.take()?;
+        match r {
+            Err(()) => {
+                self.status = "Analyse failed: the worker stopped unexpectedly; nothing changed".into();
+                Some(false)
+            }
+            Ok(Err(AutoError::Cancelled)) => {
+                self.status = "Analyse cancelled; nothing changed".into();
+                Some(false)
+            }
+            Ok(_) if job.epoch != self.epoch => {
+                self.status = "A different document was opened while analysing; result discarded".into();
+                Some(false)
+            }
+            Ok(Ok(out)) => {
+                let n = out.proposals.len();
+                self.set_proposals(out.proposals, out.failures);
+                self.assist.computed_for = Some(job.revision);
+                self.assist.analysis = out.analysis;
+                self.status = format!("Analysed: {n} proposal(s); review them in the Assist panel");
+                Some(true)
+            }
+            Ok(Err(e)) => {
+                self.set_proposals(Vec::new(), vec![("analysis".into(), e.to_string())]);
+                self.assist.computed_for = Some(job.revision);
+                self.assist.analysis = None;
+                self.status = format!("Nothing to analyse: {e}");
+                Some(false)
+            }
+        }
+    }
+
+    /// True when the document changed after the proposals were computed.
+    pub fn proposals_stale(&self) -> bool {
+        self.assist.computed_for.is_some_and(|r| r != self.doc.history.revision())
+    }
+
+    pub(crate) fn assist_panel(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Assist");
+        ui.label("Suggestions you review before anything changes. Accepting is one undo step.");
+        ui.horizontal(|ui| {
+            let running = self.analysis_running();
+            if ui
+                .add_enabled(!running, egui::Button::new("Analyse"))
+                .on_hover_text("Suggest symmetry, a skeleton, a humanoid rig, rigid parts and weights for the selected (or first) mesh")
+                .clicked()
+            {
+                self.start_analysis();
+            }
+            ui.checkbox(&mut self.assist.show_preview, "Preview in viewport");
+        });
+        if let Some(job) = &self.assist.job {
+            let secs = job.started.elapsed().as_secs();
+            let mut cancel = false;
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(format!("Analysing… {secs} s (you can keep working)"));
+                cancel = ui.button("Cancel").on_hover_text("Stop the analysis; nothing changes").clicked();
+            });
+            if cancel {
+                self.cancel_analysis();
+            }
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if let Some(a) = &self.assist.analysis {
+            ui.label(format!("{} vertices ({} welded), {} triangles, {} island(s)", a.vertices, a.welded_vertices, a.triangles, a.islands));
+            for q in &a.quality {
+                ui.colored_label(ui.visuals().warn_fg_color, q);
+            }
+        }
+        if self.proposals_stale() && !self.assist.proposals.is_empty() {
+            ui.colored_label(ui.visuals().warn_fg_color, "The scene changed since these were computed; analyse again.");
+        }
+        ui.separator();
+        let mut accept = None;
+        let mut reject = None;
+        egui::ScrollArea::vertical().id_salt("assist").show(ui, |ui| {
+            if self.assist.proposals.is_empty() {
+                ui.label("No proposals.");
+            }
+            for (i, p) in self.assist.proposals.iter().enumerate() {
+                let level = p.level();
+                let color = match level {
+                    Confidence::High => egui::Color32::from_rgb(90, 200, 110),
+                    Confidence::Medium => egui::Color32::from_rgb(220, 180, 60),
+                    Confidence::Low => egui::Color32::from_rgb(230, 90, 80),
+                };
+                ui.horizontal(|ui| {
+                    let sel = self.assist.selected == Some(i);
+                    if ui.selectable_label(sel, &p.label).clicked() {
+                        self.assist.selected = Some(i);
+                    }
+                    ui.colored_label(color, format!("{} ({:.0}%)", level.label(), p.confidence * 100.0));
+                });
+                if self.assist.selected == Some(i) {
+                    ui.indent(("proposal", i), |ui| {
+                        for e in &p.evidence {
+                            ui.label(format!("• {e}"));
+                        }
+                        for w in &p.warnings {
+                            ui.colored_label(ui.visuals().warn_fg_color, format!("⚠ {w}"));
+                        }
+                        egui::Grid::new(("metrics", i)).striped(true).show(ui, |ui| {
+                            for m in &p.metrics {
+                                ui.label(&m.id).on_hover_text(&m.note);
+                                ui.label(if m.unit.is_empty() { format!("{:.4}", m.value) } else { format!("{:.4} {}", m.value, m.unit) });
+                                ui.end_row();
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            if ui.button("Accept").clicked() {
+                                accept = Some(i);
+                            }
+                            if ui.button("Dismiss").clicked() {
+                                reject = Some(i);
+                            }
+                        });
+                    });
+                }
+            }
+            if !self.assist.failures.is_empty() {
+                ui.separator();
+                ui.strong("Not proposed");
+                for (what, why) in &self.assist.failures {
+                    ui.label(format!("{what}: {why}"));
+                }
+            }
+        });
+        if let Some(i) = accept {
+            self.accept_proposal(i);
+        } else if let Some(i) = reject {
+            self.reject_proposal(i);
+        }
+    }
+}

@@ -1,0 +1,192 @@
+{
+  "chain_3bone.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "chain_3bone_demo.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "cylinder_2bone.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "cylinder_2bone_demo.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "malformed\\corrupt_header.fbx": {
+    "error": "no FBX magic (corrupted header)"
+  },
+  "multiroot_skeleton.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "multiroot_skeleton_demo.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "nonuniform_scale.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "nonuniform_scale_demo.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "quadruped_skeleton.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "quadruped_skeleton_demo.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "rigid_parts_piston.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "robot_arm_hinges.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "robot_arm_hinges_demo.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "skinned_blend4.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "skinned_blend6.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "snake_16bone.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  },
+  "snake_16bone_demo.fbx": {
+    "fbx_version": 7400,
+    "UpAxis": 1,
+    "UpAxisSign": 1,
+    "FrontAxis": 2,
+    "FrontAxisSign": 1,
+    "UnitScaleFactor": 1.0,
+    "UnitName": null,
+    "UpAxis_label": "Y",
+    "FrontAxis_label": "Z"
+  }
+}

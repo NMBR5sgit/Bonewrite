@@ -1,0 +1,30 @@
+[package]
+name = "bw_bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Bonewrite performance bench (M8): one release binary timing every stage at ~1M triangles."
+
+[[bin]]
+name = "bonewrite-bench"
+path = "src/main.rs"
+
+[dependencies]
+bw_math = { path = "../math" }
+bw_ir = { path = "../ir" }
+bw_core = { path = "../core" }
+bw_skinning = { path = "../skinning" }
+bw_rig_engine = { path = "../rig-engine" }
+bw_autorig = { path = "../autorig" }
+bw_project = { path = "../project" }
+bw_plugin_host = { path = "../plugin-host" }
+bw_builtins = { path = "../builtins" }
+bw_render = { path = "../render" }
+bw_app_ui = { path = "../app-ui" }
+serde_json = { workspace = true }
+glam = { workspace = true }
+
+[lints]
+workspace = true

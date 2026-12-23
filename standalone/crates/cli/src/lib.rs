@@ -1,0 +1,448 @@
+//! `bonewrite` headless command line (spec §9.12).
+//!
+//! Imports one asset (any registered importer, or a native `.bonewrite`
+//! project), optionally exports it to one or more targets, and prints every
+//! fidelity report. Format handling goes through the plugin host and never
+//! special-cases an interchange format; only the native project format is
+//! handled directly.
+//!
+//! Enabled packages of the plugin store (`<user data>/plugins`, or
+//! `--plugins-root`) load after the built-ins and `--plugin-dir` packages,
+//! with the approvals recorded at install. `bonewrite plugin ...` manages
+//! that store ([`plugin_cmd`]).
+//!
+//! Exit codes: 0 success, 2 usage, 3 import failed, 4 an export failed,
+//! 5 a plugin package failed to load (all requested work still ran),
+//! 6 the `--report-file` could not be written, 7 a `--round-trip` changed
+//! data without any report entry saying so, 8 a `plugin` store command was
+//! refused or failed, 9 `plugin test` found failing conformance checks,
+//! 10 `--propose`/`--apply` failed (no mesh, unknown proposal id, the
+//! proposal did not apply). The first failure decides.
+
+use bw_core::FidelityReport;
+use bw_core::naming::{CLI_BINARY, PRODUCT, PROJECT_EXTENSION, PROJECT_FORMAT_ID};
+use bw_ir::IrScene;
+use bw_plugin_host::store::PluginStore;
+use bw_plugin_host::{HostError, OpOptions, Registry, Trust};
+use serde_json::{Value, json};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+pub const EXIT_OK: i32 = 0;
+pub const EXIT_USAGE: i32 = 2;
+pub const EXIT_IMPORT: i32 = 3;
+pub const EXIT_EXPORT: i32 = 4;
+pub const EXIT_PLUGIN_LOAD: i32 = 5;
+pub const EXIT_REPORT_FILE: i32 = 6;
+pub const EXIT_SILENT_LOSS: i32 = 7;
+pub const EXIT_STORE: i32 = 8;
+pub const EXIT_CONFORMANCE: i32 = 9;
+pub const EXIT_AUTOMATION: i32 = 10;
+
+pub mod plugin_cmd;
+pub mod propose_cmd;
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ExportTarget {
+    pub path: PathBuf,
+    pub plugin_id: Option<String>,
+    pub options_json: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ReportFormat {
+    #[default]
+    Text,
+    Json,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Args {
+    pub import: Option<PathBuf>,
+    pub importer: Option<String>,
+    pub import_options: Option<String>,
+    pub exports: Vec<ExportTarget>,
+    /// Export here, import back, and diff against the imported scene.
+    pub round_trips: Vec<PathBuf>,
+    pub force: bool,
+    pub plugin_dirs: Vec<PathBuf>,
+    /// Plugin store root (default: `<user data>/plugins`).
+    pub plugins_root: Option<PathBuf>,
+    /// (plugin id, capability) approvals for package plugins.
+    pub allow: Vec<(String, String)>,
+    pub report: ReportFormat,
+    pub report_file: Option<PathBuf>,
+    pub list_plugins: bool,
+    /// Analysers to run (`bw_autorig::suite::KINDS`); `None` = no automation.
+    pub propose: Option<Vec<&'static str>>,
+    /// Proposal ids to apply, in order, before exporting.
+    pub apply: Vec<String>,
+    pub help: bool,
+    pub version: bool,
+}
+
+pub fn usage() -> String {
+    format!(
+        "{PRODUCT} headless command line
+
+USAGE:
+    {CLI_BINARY} [--headless] --import <file> [--export <file> ...] [OPTIONS]
+    {CLI_BINARY} --list-plugins [--plugin-dir <dir> ...]
+    {CLI_BINARY} plugin <list|inspect|install|uninstall|enable|disable|rollback|approve|revoke|pack|test> ...
+                                 Manage the plugin store (see `{CLI_BINARY} plugin --help`)
+
+OPTIONS:
+    --import <file>              Asset to read (any registered importer, or a .{PROJECT_EXTENSION} project)
+    --importer <plugin-id>       Use this plugin instead of probing
+    --import-options <json>      Importer options (validated against the plugin's schema)
+    --export <file>              Write the scene here; repeatable. The format follows the extension
+    --exporter <plugin-id>       Plugin for the preceding --export
+    --export-options <json>      Options for the preceding --export
+    --round-trip <file>          Export to <file>, import it back and list what changed; repeatable
+    --propose <list>             Run automation analysers (all, or a comma list of
+                                 symmetry,skeleton,humanoid,rigid,weights) and print the proposals
+    --apply <proposal-id>        Apply this proposal before exporting; repeatable, in order.
+                                 Analysers run again after each one (implies --propose all)
+    --force                      Export even when the pre-flight report has errors
+    --plugin-dir <dir>           Load plugin packages from <dir>; repeatable
+    --plugins-root <dir>         Plugin store whose enabled packages load (default: <user data>/plugins)
+    --allow <plugin-id>:<cap>    Approve a declared capability for a package plugin; repeatable
+    --report text|json           Report format on stdout (default text)
+    --report-file <file>         Also write the JSON report to <file>
+    --list-plugins               List registered plugins and exit
+    --headless                   Accepted for pipeline compatibility; this binary never opens a window
+    -h, --help                   Show this help
+    -V, --version                Show the version
+
+EXIT CODES:
+    0 success, 2 usage error, 3 import failed, 4 an export failed,
+    5 a plugin package failed to load, 6 the report file could not be written,
+    7 a round trip changed data that no report entry mentions,
+    8 a `plugin` store command was refused or failed,
+    9 `plugin test` found failing conformance checks,
+    10 --propose/--apply failed
+"
+    )
+}
+
+pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, String> {
+    let mut a = Args::default();
+    let mut it = args.into_iter();
+    fn value(it: &mut impl Iterator<Item = String>, flag: &str) -> Result<String, String> {
+        match it.next() {
+            Some(v) if !v.starts_with("--") => Ok(v),
+            _ => Err(format!("{flag} needs a value")),
+        }
+    }
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--headless" => {}
+            "-h" | "--help" => a.help = true,
+            "-V" | "--version" => a.version = true,
+            "--force" => a.force = true,
+            "--list-plugins" => a.list_plugins = true,
+            "--import" => {
+                if a.import.is_some() {
+                    return Err("--import given more than once (one scene per run)".into());
+                }
+                a.import = Some(value(&mut it, &arg)?.into());
+            }
+            "--importer" => a.importer = Some(value(&mut it, &arg)?),
+            "--import-options" => a.import_options = Some(value(&mut it, &arg)?),
+            "--export" => a.exports.push(ExportTarget { path: value(&mut it, &arg)?.into(), ..Default::default() }),
+            "--exporter" | "--export-options" => {
+                let v = value(&mut it, &arg)?;
+                let Some(t) = a.exports.last_mut() else {
+                    return Err(format!("{arg} must follow an --export"));
+                };
+                let slot = if arg == "--exporter" { &mut t.plugin_id } else { &mut t.options_json };
+                if slot.replace(v).is_some() {
+                    return Err(format!("{arg} given twice for --export {}", t.path.display()));
+                }
+            }
+            "--round-trip" => a.round_trips.push(value(&mut it, &arg)?.into()),
+            "--plugin-dir" => a.plugin_dirs.push(value(&mut it, &arg)?.into()),
+            "--plugins-root" => a.plugins_root = Some(value(&mut it, &arg)?.into()),
+            "--allow" => {
+                let v = value(&mut it, &arg)?;
+                match v.split_once(':') {
+                    Some((id, cap)) if !id.is_empty() && !cap.is_empty() => a.allow.push((id.into(), cap.into())),
+                    _ => return Err(format!("--allow expects <plugin-id>:<capability>, got '{v}'")),
+                }
+            }
+            "--report" => {
+                a.report = match value(&mut it, &arg)?.as_str() {
+                    "text" => ReportFormat::Text,
+                    "json" => ReportFormat::Json,
+                    other => return Err(format!("--report must be text or json, got '{other}'")),
+                }
+            }
+            "--report-file" => a.report_file = Some(value(&mut it, &arg)?.into()),
+            "--propose" => a.propose = Some(bw_autorig::suite::parse_kinds(&value(&mut it, &arg)?).map_err(|e| format!("--propose: {e}"))?),
+            "--apply" => a.apply.push(value(&mut it, &arg)?),
+            other => return Err(format!("unknown argument '{other}' (see --help)")),
+        }
+    }
+    if !(a.help || a.version || a.list_plugins) && a.import.is_none() {
+        return Err("--import <file> is required".into());
+    }
+    if a.import.is_none() && !a.exports.is_empty() {
+        return Err("--export needs an --import".into());
+    }
+    if a.propose.is_none() && !a.apply.is_empty() {
+        a.propose = Some(bw_autorig::suite::KINDS.to_vec());
+    }
+    if a.import.is_none() && a.propose.is_some() {
+        return Err("--propose and --apply need an --import".into());
+    }
+    if a.import.is_none() && !a.round_trips.is_empty() {
+        return Err("--round-trip needs an --import".into());
+    }
+    Ok(a)
+}
+
+fn is_project(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case(PROJECT_EXTENSION))
+}
+
+/// Report attached to a host error, if the error carries one.
+fn error_report(e: &HostError) -> Option<&FidelityReport> {
+    match e {
+        HostError::Plugin { report, .. } | HostError::ExportBlocked { report } => Some(report),
+        _ => None,
+    }
+}
+
+struct Run {
+    doc: Value,
+    code: i32,
+}
+
+impl Run {
+    fn fail(&mut self, code: i32) {
+        if self.code == EXIT_OK {
+            self.code = code;
+        }
+    }
+}
+
+fn import(reg: &Registry, a: &Args, path: &Path, run: &mut Run, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> Option<IrScene> {
+    let result: Result<(IrScene, FidelityReport, String), (String, Option<FidelityReport>)> = if is_project(path) {
+        bw_project::load(path).map(|(s, r)| (s, r, PROJECT_FORMAT_ID.to_string())).map_err(|e| (e.to_string(), None))
+    } else {
+        let op = OpOptions { plugin_id: a.importer.clone(), options_json: a.import_options.clone(), ..Default::default() };
+        reg.import(path, op).map(|o| (o.scene, o.report, o.plugin_id)).map_err(|e| (e.to_string(), error_report(&e).cloned()))
+    };
+    match result {
+        Ok((scene, report, plugin)) => {
+            if text {
+                let _ = write!(out, "{}", report.to_text());
+            }
+            let failed = report.has_errors();
+            run.doc["import"] = json!({ "path": path, "plugin": plugin, "ok": !failed, "report": report });
+            if failed {
+                let _ = writeln!(err, "error: import of {} reported errors", path.display());
+                run.fail(EXIT_IMPORT);
+                return None;
+            }
+            Some(scene)
+        }
+        Err((msg, report)) => {
+            let _ = writeln!(err, "error: import of {} failed: {msg}", path.display());
+            if text && let Some(r) = &report {
+                let _ = write!(out, "{}", r.to_text());
+            }
+            run.doc["import"] = json!({ "path": path, "ok": false, "error": msg, "report": report });
+            run.fail(EXIT_IMPORT);
+            None
+        }
+    }
+}
+
+fn export(reg: &Registry, a: &Args, scene: &IrScene, t: &ExportTarget, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+    let result: Result<(FidelityReport, String), (String, Option<FidelityReport>)> = if is_project(&t.path) && t.plugin_id.is_none() {
+        if t.options_json.is_some() {
+            Err(("the native project writer takes no options".into(), None))
+        } else {
+            bw_project::save(scene, &t.path)
+                .map(|()| (FidelityReport::new("export", PROJECT_FORMAT_ID), PROJECT_FORMAT_ID.to_string()))
+                .map_err(|e| (e.to_string(), None))
+        }
+    } else {
+        let op = OpOptions { plugin_id: t.plugin_id.clone(), options_json: t.options_json.clone(), force: a.force, ..Default::default() };
+        reg.export(scene, &t.path, op).map(|o| (o.report, o.plugin_id)).map_err(|e| (e.to_string(), error_report(&e).cloned()))
+    };
+    match result {
+        Ok((report, plugin)) => {
+            if text {
+                let _ = write!(out, "{}", report.to_text());
+            }
+            // With --force, errors were accepted explicitly; without it the
+            // host blocks such an export before anything is written.
+            let ok = !report.has_errors() || a.force;
+            if !ok {
+                let _ = writeln!(err, "error: export to {} reported errors", t.path.display());
+            }
+            (json!({ "path": t.path, "plugin": plugin, "ok": ok, "report": report }), ok)
+        }
+        Err((msg, report)) => {
+            let _ = writeln!(err, "error: export to {} failed: {msg}", t.path.display());
+            if text && let Some(r) = &report {
+                let _ = write!(out, "{}", r.to_text());
+            }
+            (json!({ "path": t.path, "ok": false, "error": msg, "report": report }), false)
+        }
+    }
+}
+
+/// Export + re-import + diff. Native projects go through `bw_project`.
+fn round_trip(reg: &Registry, scene: &IrScene, p: &Path, run: &mut Run, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> Value {
+    let opt = bw_roundtrip::DiffOptions::default();
+    let result = if is_project(p) {
+        bw_project::save(scene, p).and_then(|()| bw_project::load(p)).map_err(|e| e.to_string()).map(|(back, report)| bw_roundtrip::RoundTrip {
+            file: p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
+            exporter: PROJECT_FORMAT_ID.into(),
+            importer: PROJECT_FORMAT_ID.into(),
+            export: FidelityReport::new("export", PROJECT_FORMAT_ID),
+            import: report,
+            differences: bw_roundtrip::diff_scenes(scene, &back, &opt),
+        })
+    } else {
+        bw_roundtrip::round_trip(reg, scene, p, &opt).map_err(|e| e.to_string())
+    };
+    match result {
+        Ok(rt) => {
+            if text {
+                let _ = write!(out, "{}", rt.to_text());
+            }
+            if rt.is_silent_loss() {
+                let _ = writeln!(err, "error: round trip via {} changed data without reporting it", p.display());
+                run.fail(EXIT_SILENT_LOSS);
+            }
+            let mut v = rt.to_json();
+            v["path"] = json!(p);
+            v
+        }
+        Err(msg) => {
+            let _ = writeln!(err, "error: round trip via {} failed: {msg}", p.display());
+            run.fail(EXIT_EXPORT);
+            json!({ "path": p, "ok": false, "error": msg })
+        }
+    }
+}
+
+/// Build the registry from `--allow` and `--plugin-dir` (see `bw_builtins`),
+/// then load the enabled packages of the plugin store with its approvals.
+/// A store root that does not exist yet simply has no packages.
+pub fn registry(a: &Args) -> (Registry, Vec<(PathBuf, String)>) {
+    let mut trust = Trust::default();
+    for (id, cap) in &a.allow {
+        trust.approve(id, cap);
+    }
+    let (mut reg, mut failed) = bw_builtins::registry(trust, &a.plugin_dirs);
+    if let Some(root) = a.plugins_root.clone().or_else(plugin_cmd::default_plugins_root) {
+        match PluginStore::open(&root) {
+            Ok(store) => {
+                for (p, r) in store.load_into(&mut reg) {
+                    if let Err(e) = r {
+                        failed.push((p, e.to_string()));
+                    }
+                }
+            }
+            Err(e) => failed.push((root, e.to_string())),
+        }
+    }
+    (reg, failed)
+}
+
+/// Run with already-split arguments (program name excluded). Returns the exit code.
+pub fn run<I: IntoIterator<Item = String>>(args: I, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let args: Vec<String> = args.into_iter().collect();
+    if args.first().is_some_and(|a| a == "plugin") {
+        return plugin_cmd::run_plugin(args[1..].to_vec(), out, err);
+    }
+    let a = match parse_args(args) {
+        Ok(a) => a,
+        Err(m) => {
+            let _ = writeln!(err, "error: {m}\n\n{}", usage());
+            return EXIT_USAGE;
+        }
+    };
+    if a.help {
+        let _ = write!(out, "{}", usage());
+        return EXIT_OK;
+    }
+    if a.version {
+        let _ = writeln!(out, "{CLI_BINARY} {}", env!("CARGO_PKG_VERSION"));
+        return EXIT_OK;
+    }
+    let text = a.report == ReportFormat::Text;
+    let (reg, failed) = registry(&a);
+    let mut run = Run { doc: json!({ "tool": CLI_BINARY, "version": env!("CARGO_PKG_VERSION") }), code: EXIT_OK };
+    for (p, m) in &failed {
+        let _ = writeln!(err, "warning: plugin package {} not loaded: {m}", p.display());
+    }
+    run.doc["plugin_load_failures"] = failed.iter().map(|(p, m)| json!({ "path": p, "error": m })).collect();
+
+    if a.list_plugins {
+        let mut list = Vec::new();
+        for p in reg.plugins() {
+            let (i, e) = (p.has_importer(), p.has_exporter());
+            if text {
+                let _ = writeln!(out, "{}  {}{}  {}  [{}]", p.id(), if i { "import " } else { "" }, if e { "export" } else { "" }, p.adapter(), p.backend());
+            }
+            list.push(json!({ "id": p.id(), "adapter": p.adapter(), "importer": i, "exporter": e, "backend": p.backend(), "kinds": p.manifest.kinds }));
+        }
+        run.doc["plugins"] = Value::Array(list);
+        let iso = bw_builtins::Isolation::detect().describe();
+        if text {
+            let _ = writeln!(out, "isolation: {iso}");
+        }
+        run.doc["plugin_isolation"] = Value::String(iso);
+    }
+
+    if let Some(path) = &a.import
+        && let Some(mut scene) = import(&reg, &a, path, &mut run, out, err, text)
+    {
+        if let Some(kinds) = &a.propose {
+            let (v, ok) = propose_cmd::run_propose(&mut scene, kinds, &a.apply, out, err, text);
+            run.doc["automation"] = v;
+            if !ok {
+                run.fail(EXIT_AUTOMATION);
+            }
+        }
+        let mut results = Vec::new();
+        for t in &a.exports {
+            let (v, ok) = export(&reg, &a, &scene, t, out, err, text);
+            if !ok {
+                run.fail(EXIT_EXPORT);
+            }
+            results.push(v);
+        }
+        run.doc["exports"] = Value::Array(results);
+        let mut trips = Vec::new();
+        for p in &a.round_trips {
+            trips.push(round_trip(&reg, &scene, p, &mut run, out, err, text));
+        }
+        run.doc["round_trips"] = Value::Array(trips);
+    }
+    if !failed.is_empty() {
+        run.fail(EXIT_PLUGIN_LOAD);
+    }
+    run.doc["exit_code"] = run.code.into();
+
+    let pretty = serde_json::to_string_pretty(&run.doc).unwrap_or_default();
+    if !text {
+        let _ = writeln!(out, "{pretty}");
+    }
+    if let Some(f) = &a.report_file
+        && let Err(e) = std::fs::write(f, format!("{pretty}\n"))
+    {
+        let _ = writeln!(err, "error: cannot write report file {}: {e}", f.display());
+        run.fail(EXIT_REPORT_FILE);
+    }
+    run.code
+}
+
+#[cfg(test)]
+mod tests;

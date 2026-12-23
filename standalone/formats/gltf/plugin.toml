@@ -1,0 +1,31 @@
+id = "bonewrite.gltf"
+name = "glTF 2.0 (GLB / glTF)"
+version = "0.1.0"
+api_version = "1"
+kinds = ["importer", "exporter"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files", "write_files"]
+library = "fmt_gltf_plugin"
+description = "Imports .glb/.gltf (embedded, data: or sibling buffers); writes GLB or self-contained glTF. Mapping: ADR-0012."
+
+[importer]
+extensions = ["glb", "gltf"]
+mime = ["model/gltf-binary", "model/gltf+json"]
+sniff_bytes = 256
+
+[exporter]
+extensions = ["glb", "gltf"]
+requires = []
+
+[features]
+skeleton = "full"
+multi_root = "full"
+skin_weights = "full"
+influences_per_vertex = "unlimited"
+inverse_bind_matrices = "full"
+bind_vs_rest = "ibm-derived"
+morph_targets = "full"
+materials = "pbr-factors"
+textures = "none"
+animations = "none"
+extension_bag = "full"

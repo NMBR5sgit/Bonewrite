@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AppxManifest template for the Bonewrite MSIX (ADR-0038).
+     scripts/package_windows_msix.ps1 substitutes @VERSION@ (x.y.z.w) and
+     @ARCH@ (x64) and packs the result with makeappx.exe.
+
+     Schema verified 2026-12-22 against learn.microsoft.com:
+     - full-trust desktop app: EntryPoint="Windows.FullTrustApplication" and
+       the rescap:Capability runFullTrust (app-capability-declarations);
+     - execution alias: uap3:Extension Category="windows.appExecutionAlias"
+       with desktop:ExecutionAlias (desktop-to-uwp-extensions);
+     - file association: uap3:FileTypeAssociation with uap:SupportedFileTypes;
+     - VisualElements required attributes DisplayName, Description,
+       BackgroundColor, Square150x150Logo, Square44x44Logo (element-uap-visualelements).
+
+     Publisher: "CN=Bonewrite Placeholder" is a PLACEHOLDER. When the package
+     is signed, the Identity Publisher must equal the signing certificate's
+     subject (e.g. CN=Your Company), and the owner must replace it here. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 desktop rescap">
+  <Identity Name="Bonewrite.Studio" Publisher="CN=Bonewrite Placeholder" Version="@VERSION@" ProcessorArchitecture="@ARCH@"/>
+  <Properties>
+    <DisplayName>Bonewrite Studio</DisplayName>
+    <PublisherDisplayName>Bonewrite</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Bonewrite standalone 3D rigging studio: import, rig, skin and export.</Description>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0"/>
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us"/>
+  </Resources>
+  <Applications>
+    <Application Id="Bonewrite.Studio" Executable="bonewrite-studio.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Bonewrite Studio"
+        Description="Bonewrite standalone 3D rigging studio: import, rig, skin and export."
+        BackgroundColor="#1E1E1E"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+      </uap:VisualElements>
+      <Extensions>
+        <!-- CLI execution alias: puts bonewrite.exe on %LOCALAPPDATA%\Microsoft\WindowsApps -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="bonewrite.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="bonewrite.exe"/>
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+        <!-- .bonewrite project files: shown in Open with / Set default apps -->
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="bonewrite" MultiSelectModel="Player">
+            <uap:SupportedFileTypes>
+              <uap:FileType>.bonewrite</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust"/>
+  </Capabilities>
+</Package>

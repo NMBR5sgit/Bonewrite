@@ -1,0 +1,15 @@
+[package]
+name = "bw_rig_engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite rigging engine: pose evaluation, morph targets and CPU linear-blend skinning. Format-agnostic, headless, deterministic."
+
+[dependencies]
+bw_math = { path = "../math" }
+bw_ir = { path = "../ir" }
+
+[lints]
+workspace = true

@@ -1,0 +1,83 @@
+# Robot: humanoid layout of hinge joints with explicit limits. Forward is -Z, +X is left.
+format = "bonewrite.template/1"
+id = "robot"
+name = "Robot"
+family = "robot"
+description = "Humanoid robot: torso, head, arms and legs built from hinge joints with limits (ball shoulders and hips)."
+reference_size = 1.6
+
+[export]
+notes = ["Rigid parts: bind with rigid weighting."]
+
+[[parameters]]
+name = "arm_scale"
+type = "float"
+default = 1.0
+min = 0.5
+max = 2.0
+
+[[parameters]]
+name = "leg_scale"
+type = "float"
+default = 1.0
+min = 0.5
+max = 2.0
+
+[[landmarks]]
+name = "pelvis"
+pos = [0.0, 0.85, 0.0]
+
+[[landmarks]]
+name = "chest"
+pos = [0.0, 1.3, 0.0]
+
+[[landmarks]]
+name = "head_top"
+pos = [0.0, 1.62, 0.0]
+
+[[modules]]
+id = "torso"
+kind = "spine"
+path = ["pelvis", "chest"]
+segments = 2
+weighting = "rigid"
+
+[[modules]]
+id = "head"
+kind = "head"
+attach = "torso@last"
+path = ["chest", "head_top"]
+weighting = "rigid"
+constraints = [{ type = "hinge", on = 1, axis = [0.0, 1.0, 0.0], limits = [-80.0, 80.0] }]
+
+[[modules]]
+id = "arm"
+kind = "arm"
+attach = "torso@last"
+path = [[0.2, -0.05, 0.0], [0.45, -0.05, 0.0], [0.7, -0.05, 0.0], [0.8, -0.05, 0.0]]
+length_scale = "${arm_scale}"
+segment_names = ["upperarm", "forearm", "hand"]
+repeat = { mirror = true }
+weighting = "rigid"
+ik = { kind = "two_bone", at = 2, target = "control", pole = [0.0, 0.0, 0.5], pattern = "ik_hand" }
+constraints = [
+    { type = "ball", on = 1, swing = 100.0, twist = [-60.0, 60.0] },
+    { type = "hinge", on = 2, axis = [0.0, 1.0, 0.0], limits = [-130.0, 0.0] },
+    { type = "hinge", on = 3, axis = [0.0, 0.0, 1.0], limits = [-45.0, 45.0] },
+]
+
+[[modules]]
+id = "leg"
+kind = "leg"
+attach = "torso@first"
+path = [[0.1, 0.0, 0.0], [0.1, -0.4, 0.0], [0.1, -0.8, 0.0], [0.1, -0.85, -0.12]]
+length_scale = "${leg_scale}"
+segment_names = ["thigh", "shin", "foot"]
+repeat = { mirror = true }
+weighting = "rigid"
+ik = { kind = "two_bone", at = 2, target = "control", pole = [0.0, 0.0, -0.5], pattern = "ik_foot" }
+constraints = [
+    { type = "ball", on = 1, swing = 90.0, twist = [-30.0, 30.0] },
+    { type = "hinge", on = 2, axis = [1.0, 0.0, 0.0], limits = [0.0, 140.0] },
+    { type = "hinge", on = 3, axis = [1.0, 0.0, 0.0], limits = [-40.0, 40.0] },
+]

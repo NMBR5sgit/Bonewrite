@@ -1,0 +1,24 @@
+[package]
+name = "fmt_fbx"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite FBX adapter: ufbx-based importer + in-house FBX 7.4 binary writer, as a RIG_API_VERSION 1 plugin."
+
+[dependencies]
+bw_plugin_abi = { path = "../../crates/plugin-abi" }
+bw_math = { path = "../../crates/math" }
+ufbx = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+bw_plugin_host = { path = "../../crates/plugin-host" }
+bw_ir = { path = "../../crates/ir" }
+bw_core = { path = "../../crates/core" }
+# Test-only: glTF fixtures as IR sources for FBX round trips.
+fmt_gltf = { path = "../gltf" }
+
+[lints]
+workspace = true

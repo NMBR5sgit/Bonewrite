@@ -1,0 +1,4 @@
+# Build output, local packages and RC results (never committed).
+/target/
+/dist/
+/rc/

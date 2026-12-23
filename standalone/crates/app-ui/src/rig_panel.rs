@@ -1,0 +1,623 @@
+//! The Rig panel (spec §6.2.2–§6.2.4): bone tools, batch bone properties,
+//! symmetry, constraints, attributes, selection sets and pose mode. Every
+//! button goes through [`Document`](crate::document::Document) commands,
+//! so each action is one undo step and works the same headless.
+
+use super::Studio;
+use crate::document::BoneRef;
+use crate::pose_mode::PoseMode;
+use bw_core::rig_tools::{self, CONSTRAINT_TYPES, RenameRule, head_of, next_in_sequence, tail_of};
+use bw_ir::{BoneKey, BoneRole, BoneShape, BoneSide, IrAttribute, IrConstraint, IrScene, Range, SkeletonId, Target};
+use bw_math::{Vec3, add, normalize, scale, sub};
+use eframe::egui;
+
+const AXES: [(&str, Vec3); 3] = [("X", [1.0, 0.0, 0.0]), ("Y", [0.0, 1.0, 0.0]), ("Z", [0.0, 0.0, 1.0])];
+const SIDES: [BoneSide; 4] = [BoneSide::None, BoneSide::Left, BoneSide::Right, BoneSide::Center];
+const ROLES: [BoneRole; 12] = [
+    BoneRole::Free,
+    BoneRole::Root,
+    BoneRole::Spine,
+    BoneRole::Limb,
+    BoneRole::Digit,
+    BoneRole::Tail,
+    BoneRole::Wing,
+    BoneRole::Jaw,
+    BoneRole::Eye,
+    BoneRole::Wheel,
+    BoneRole::Piston,
+    BoneRole::Hinge,
+];
+const SHAPES: [BoneShape; 9] =
+    [BoneShape::Octahedral, BoneShape::Stick, BoneShape::Sphere, BoneShape::Box, BoneShape::Circle, BoneShape::Square, BoneShape::Diamond, BoneShape::Arrow, BoneShape::Custom];
+
+/// Rig panel inputs that are not scene data.
+pub(crate) struct RigUi {
+    pub new_length: f64,
+    pub split_parts: u32,
+    pub roll_deg: f64,
+    pub align_axis: usize,
+    pub chain_count: u32,
+    pub radial_count: u32,
+    pub radial_axis: usize,
+    pub radial_center: Vec3,
+    pub rename: RenameRule,
+    pub set_name: String,
+    pub attr_name: String,
+    pub constraint_type: usize,
+    /// JSON being edited for one constraint's settings.
+    pub json: Option<(u32, String)>,
+}
+
+impl Default for RigUi {
+    fn default() -> Self {
+        Self {
+            new_length: 0.25,
+            split_parts: 2,
+            roll_deg: 15.0,
+            align_axis: 2,
+            chain_count: 3,
+            radial_count: 4,
+            radial_axis: 1,
+            radial_center: [0.0; 3],
+            rename: RenameRule { find: String::new(), replace: String::new(), template: "{name}".into() },
+            set_name: String::new(),
+            attr_name: String::new(),
+            constraint_type: 0,
+            json: None,
+        }
+    }
+}
+
+/// Head and tail of a bone in skeleton space (rest pose).
+pub fn bone_ends(scene: &IrScene, b: BoneRef) -> Option<(Vec3, Vec3)> {
+    let sk = scene.skeletons.get(b.skeleton)?;
+    let w = *sk.world_rest_matrices().get(b.bone)?;
+    Some((head_of(&w), tail_of(&w, sk.bones[b.bone].length)))
+}
+
+/// A bone name not used in skeleton `index`, derived from `base`.
+pub fn unique_bone_name(scene: &IrScene, index: usize, base: &str) -> String {
+    let taken = |n: &str| scene.skeletons.get(index).is_some_and(|s| s.bones.iter().any(|b| b.name == n));
+    let mut name = base.to_string();
+    while taken(&name) {
+        name = next_in_sequence(&name);
+    }
+    name
+}
+
+impl Studio {
+    /// Enter or leave pose mode. Leaving discards the pose (it is not
+    /// scene data).
+    pub fn set_pose_mode(&mut self, on: bool) {
+        if on == self.pose.is_some() {
+            return;
+        }
+        self.doc.end_edit();
+        self.buffers.tx_widget = None;
+        self.pose = on.then(|| PoseMode::new(&self.doc.scene));
+        self.status = if on { "Pose mode: transforms move the pose; constraints are evaluated".into() } else { "Rig mode: transforms edit the rest pose".into() };
+    }
+
+    pub(crate) fn drag_tx(&mut self, label: &str, widget: egui::Id) {
+        self.doc.begin_edit(label);
+        self.buffers.tx_widget = Some(widget);
+    }
+
+    fn tool(&mut self, r: Result<rig_tools::ToolOutput, bw_core::CmdError>, moved: &[BoneKey]) {
+        self.doc.end_edit();
+        self.buffers.tx_widget = None;
+        let r = self.doc.apply_tool(r, moved);
+        if r.is_ok() && !self.doc.notes.is_empty() {
+            self.status = format!("Done with {} note(s), see the Rig panel", self.doc.notes.len());
+        }
+        self.edit(r);
+    }
+
+    pub(crate) fn rig_panel(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Rig");
+        ui.horizontal(|ui| {
+            let mut pose = self.pose.is_some();
+            if ui.checkbox(&mut pose, "Pose mode").on_hover_text("Move bones in a test pose with constraints evaluated (not saved)").changed() {
+                self.set_pose_mode(pose);
+            }
+            if ui.button("New skeleton").clicked() {
+                let name = format!("skeleton_{}", self.doc.scene.skeletons.len() + 1);
+                let r = self.doc.new_skeleton(&name, self.rig.new_length).map(|_| ());
+                self.edit(r);
+                if let Some(b) = self.doc.selected_bone() {
+                    self.expanded_skeletons.insert(b.skeleton);
+                }
+            }
+        });
+        if let Some(p) = &mut self.pose {
+            if ui.button("Reset pose").on_hover_text("Every bone back to its rest transform").clicked() {
+                p.reset(&self.doc.scene);
+            }
+            if let Some(s) = &self.constraint_stats {
+                ui.label(format!("Constraints: {} applied, {} skipped, {} out of reach", s.applied, s.skipped, s.unreached.len()));
+                for (id, prob) in &s.problems {
+                    let name = self.doc.scene.rig.constraint(*id).map_or("?", |c| c.name.as_str());
+                    ui.colored_label(ui.visuals().warn_fg_color, format!("'{name}': {prob:?}"));
+                }
+            }
+        }
+        let selected = self.doc.selected_bones();
+        if !selected.is_empty() {
+            ui.label(format!("{} bone(s) selected (Ctrl+click to add)", selected.len()));
+        }
+        egui::CollapsingHeader::new("Bone tools").default_open(true).show(ui, |ui| self.tools_section(ui));
+        if !selected.is_empty() {
+            egui::CollapsingHeader::new("Bone properties").default_open(true).show(ui, |ui| self.props_section(ui, &selected));
+        }
+        egui::CollapsingHeader::new("Symmetry").default_open(true).show(ui, |ui| self.symmetry_section(ui));
+        if let Some(&active) = selected.first() {
+            egui::CollapsingHeader::new("Constraints").default_open(true).show(ui, |ui| self.constraints_section(ui, active));
+        }
+        egui::CollapsingHeader::new("Attributes").default_open(true).show(ui, |ui| self.attributes_section(ui));
+        egui::CollapsingHeader::new("Selection sets").default_open(true).show(ui, |ui| self.sets_section(ui));
+    }
+
+    fn tools_section(&mut self, ui: &mut egui::Ui) {
+        let Some(active) = self.doc.selected_bone() else {
+            ui.label("Select a bone, or create a skeleton, to use the bone tools.");
+            return;
+        };
+        let (Some(key), Some(bone), Some((head, tail))) = (self.doc.bone_key(active), self.doc.bone(active).cloned(), bone_ends(&self.doc.scene, active)) else { return };
+        let sk: SkeletonId = key.skeleton;
+        let dir = normalize(sub(tail, head)).unwrap_or([0.0, 1.0, 0.0]);
+        let len = self.rig.new_length;
+        let parent_id = usize::try_from(bone.parent_index).ok().and_then(|p| self.doc.scene.skeletons[active.skeleton].bones.get(p)).map(|p| p.id);
+        let (_, ids) = self.doc.selected_in_active_skeleton().unwrap_or((sk, vec![key.bone]));
+
+        ui.horizontal(|ui| {
+            ui.label("New bone length");
+            ui.add(egui::DragValue::new(&mut self.rig.new_length).speed(0.01).range(0.001..=1000.0));
+        });
+        ui.horizontal_wrapped(|ui| {
+            let name = unique_bone_name(&self.doc.scene, active.skeleton, &next_in_sequence(&bone.name));
+            if ui.button("Add child").on_hover_text("New bone from this bone's tail").clicked() {
+                let r = rig_tools::add_bone(&self.doc.scene, sk, Some(key.bone), &name, tail, add(tail, scale(dir, len)));
+                self.tool(r, &[]);
+            }
+            if ui.button("Add sibling").on_hover_text("New bone under the same parent, beside this one").clicked() {
+                let h = add(head, [len * 0.5, 0.0, 0.0]);
+                let r = rig_tools::add_bone(&self.doc.scene, sk, parent_id, &name, h, add(h, scale(dir, len)));
+                self.tool(r, &[]);
+            }
+            if ui.button("Add root").on_hover_text("New root bone in this skeleton").clicked() {
+                let h = add(head, [len, 0.0, 0.0]);
+                let r = rig_tools::add_bone(&self.doc.scene, sk, None, &name, h, add(h, [0.0, len, 0.0]));
+                self.tool(r, &[]);
+            }
+            if ui.button("Extrude").on_hover_text("Continue this bone with a child of the same length").clicked() {
+                let r = rig_tools::extrude(&self.doc.scene, sk, key.bone, None);
+                self.tool(r, &[]);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.add(egui::DragValue::new(&mut self.rig.chain_count).range(1..=256).prefix("× "));
+            if ui.button("Chain").on_hover_text("Connected chain continuing from the tail").clicked() {
+                let pts: Vec<Vec3> = (0..=self.rig.chain_count).map(|k| add(tail, scale(dir, len * k as f64))).collect();
+                let base = unique_bone_name(&self.doc.scene, active.skeleton, &format!("{}_chain", bone.name));
+                let r = rig_tools::chain_through_points(&self.doc.scene, sk, Some(key.bone), &base, &pts);
+                self.tool(r, &[]);
+            }
+            ui.add(egui::DragValue::new(&mut self.rig.split_parts).range(2..=256).prefix("÷ "));
+            if ui.button("Split").clicked() {
+                let r = rig_tools::split_bone(&self.doc.scene, sk, key.bone, self.rig.split_parts);
+                self.tool(r, &[]);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(parent_id.is_some(), egui::Button::new("Merge into parent")).clicked() {
+                let r = rig_tools::merge_into_parent(&self.doc.scene, sk, key.bone);
+                self.tool(r, &[]);
+            }
+            if ui.button("Align to children").clicked() {
+                let r = rig_tools::align_to_children(&self.doc.scene, sk, key.bone);
+                self.tool(r, &[key]);
+            }
+            let two = ids.len() == 2;
+            if ui.add_enabled(two, egui::Button::new("Reverse chain")).on_hover_text("Select the chain root, then Ctrl+click its tip").clicked() {
+                let r = rig_tools::reverse_chain(&self.doc.scene, sk, ids[0], ids[1]);
+                self.tool(r, &[]);
+            }
+            if ui.button("Delete (Del)").clicked() {
+                self.delete_selected();
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Roll");
+            ui.add(egui::DragValue::new(&mut self.rig.roll_deg).speed(1.0).suffix("°"));
+            for (t, sign) in [("−", -1.0), ("+", 1.0)] {
+                if ui.button(t).on_hover_text("Roll about the bone axis").clicked() {
+                    let r = rig_tools::roll_bone(&self.doc.scene, sk, key.bone, sign * self.rig.roll_deg.to_radians());
+                    self.tool(r, &[key]);
+                }
+            }
+            egui::ComboBox::from_id_salt("align_axis").width(40.0).selected_text(AXES[self.rig.align_axis].0).show_ui(ui, |ui| {
+                for (i, (n, _)) in AXES.iter().enumerate() {
+                    ui.selectable_value(&mut self.rig.align_axis, i, *n);
+                }
+            });
+            if ui.button("Align roll").on_hover_text("Roll so local +Z points along the axis").clicked() {
+                let r = rig_tools::align_roll(&self.doc.scene, sk, key.bone, AXES[self.rig.align_axis].1);
+                self.tool(r, &[key]);
+            }
+        });
+        // Pivot editing in skeleton space.
+        egui::Grid::new("bone_ends").num_columns(4).show(ui, |ui| {
+            for (label, p, is_head) in [("Head", head, true), ("Tail", tail, false)] {
+                ui.label(label);
+                let mut v = p;
+                let mut changed = None;
+                for (axis, x) in ["X", "Y", "Z"].iter().zip(v.iter_mut()) {
+                    let r = ui.add(egui::DragValue::new(x).speed(0.005).max_decimals(5)).on_hover_text(format!("{label} {axis} (skeleton space)"));
+                    if r.changed() {
+                        changed = Some(r.id);
+                    }
+                }
+                ui.end_row();
+                if let Some(id) = changed
+                    && self.pose.is_none()
+                {
+                    self.drag_tx(if is_head { "move head" } else { "move tail" }, id);
+                    let out = if is_head { rig_tools::move_head(&self.doc.scene, sk, key.bone, v) } else { rig_tools::move_tail(&self.doc.scene, sk, key.bone, v) };
+                    let r = self.doc.apply_tool(out, &[key]);
+                    self.edit(r);
+                }
+            }
+        });
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Mirror selected").on_hover_text("Copy the selected subtrees across the symmetry plane").clicked() {
+                let r = rig_tools::mirror_bones(&self.doc.scene, sk, &ids);
+                self.tool(r, &[]);
+            }
+            if ui.button("Auto-pair").on_hover_text("Pair bones that mirror each other within the tolerance").clicked() {
+                let r = rig_tools::auto_pair_symmetry(&self.doc.scene, sk);
+                self.tool(r, &[]);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.add(egui::DragValue::new(&mut self.rig.radial_count).range(2..=360).prefix("× "));
+            egui::ComboBox::from_id_salt("radial_axis").width(40.0).selected_text(AXES[self.rig.radial_axis].0).show_ui(ui, |ui| {
+                for (i, (n, _)) in AXES.iter().enumerate() {
+                    ui.selectable_value(&mut self.rig.radial_axis, i, *n);
+                }
+            });
+            for x in &mut self.rig.radial_center {
+                ui.add(egui::DragValue::new(x).speed(0.01)).on_hover_text("Radial centre (skeleton space)");
+            }
+            if ui.button("Radial array").on_hover_text("Copies of the subtree rotated about the axis through the centre").clicked() {
+                let r = rig_tools::radial_array(&self.doc.scene, sk, key.bone, self.rig.radial_count, AXES[self.rig.radial_axis].1, self.rig.radial_center);
+                self.tool(r, &[]);
+            }
+        });
+        ui.separator();
+        egui::Grid::new("rename").num_columns(2).show(ui, |ui| {
+            ui.label("Find");
+            ui.text_edit_singleline(&mut self.rig.rename.find);
+            ui.end_row();
+            ui.label("Replace");
+            ui.text_edit_singleline(&mut self.rig.rename.replace);
+            ui.end_row();
+            ui.label("Template").on_hover_text("{name}, {n}, {n2}, {n3}, {side}");
+            ui.text_edit_singleline(&mut self.rig.rename.template);
+            ui.end_row();
+        });
+        if ui.button(format!("Rename {} bone(s)", ids.len())).clicked() {
+            let r = rig_tools::batch_rename(&self.doc.scene, sk, &ids, &self.rig.rename);
+            self.tool(r, &[]);
+        }
+        for n in &self.doc.notes {
+            ui.colored_label(ui.visuals().warn_fg_color, format!("note: {n}"));
+        }
+    }
+
+    fn props_section(&mut self, ui: &mut egui::Ui, selected: &[BoneRef]) {
+        let Some(bone) = self.doc.bone(selected[0]).cloned() else { return };
+        let many = selected.len() > 1;
+        if many {
+            ui.label(format!("Changes apply to all {} selected bones", selected.len()));
+        }
+        let partner = bone.symmetry_partner.and_then(|p| self.doc.scene.skeletons[selected[0].skeleton].bones.iter().find(|b| b.id == p)).map_or("none".to_string(), |b| b.name.clone());
+        let mut r: Option<Result<(), String>> = None;
+        egui::Grid::new("bone_props").num_columns(2).show(ui, |ui| {
+            ui.label("Deform");
+            let mut deform = bone.deform;
+            if ui.checkbox(&mut deform, "").on_hover_text("Off for animator controls").changed() {
+                r = Some(self.doc.edit_props(selected, |p| p.deform = deform));
+            }
+            ui.end_row();
+            ui.label("Side");
+            let mut side = bone.side;
+            egui::ComboBox::from_id_salt("side").selected_text(format!("{side:?}")).show_ui(ui, |ui| {
+                for s in SIDES {
+                    ui.selectable_value(&mut side, s, format!("{s:?}"));
+                }
+            });
+            if side != bone.side {
+                r = Some(self.doc.edit_props(selected, |p| p.side = side));
+            }
+            ui.end_row();
+            ui.label("Role");
+            let mut role = bone.role;
+            egui::ComboBox::from_id_salt("role").selected_text(format!("{role:?}")).show_ui(ui, |ui| {
+                for s in &ROLES {
+                    ui.selectable_value(&mut role, *s, format!("{s:?}"));
+                }
+            });
+            if role != bone.role {
+                r = Some(self.doc.edit_props(selected, |p| p.role = role));
+            }
+            ui.end_row();
+            ui.label("Length");
+            let mut len = bone.length;
+            let resp = ui.add(egui::DragValue::new(&mut len).speed(0.005).range(0.0..=1.0e6));
+            if resp.changed() {
+                self.drag_tx("bone length", resp.id);
+                r = Some(self.doc.edit_props(selected, |p| p.length = len));
+            }
+            ui.end_row();
+            ui.label("Shape");
+            let mut shape = bone.display.shape;
+            egui::ComboBox::from_id_salt("shape").selected_text(format!("{shape:?}")).show_ui(ui, |ui| {
+                for s in SHAPES {
+                    ui.selectable_value(&mut shape, s, format!("{s:?}"));
+                }
+            });
+            if shape != bone.display.shape {
+                r = Some(self.doc.edit_props(selected, |p| p.display.shape = shape));
+            }
+            ui.end_row();
+            ui.label("Shape size");
+            let mut size = bone.display.size;
+            let resp = ui.add(egui::DragValue::new(&mut size).speed(0.01).range(0.01..=100.0));
+            if resp.changed() {
+                self.drag_tx("shape size", resp.id);
+                r = Some(self.doc.edit_props(selected, |p| p.display.size = size));
+            }
+            ui.end_row();
+            ui.label("Colour");
+            ui.horizontal(|ui| {
+                let mut custom = bone.display.color.is_some();
+                if ui.checkbox(&mut custom, "custom").changed() {
+                    let c = custom.then_some([0.9, 0.3, 0.3, 1.0]);
+                    r = Some(self.doc.edit_props(selected, |p| p.display.color = c));
+                }
+                if let Some(mut c) = bone.display.color
+                    && ui.color_edit_button_rgba_unmultiplied(&mut c).changed()
+                {
+                    r = Some(self.doc.edit_props(selected, |p| p.display.color = Some(c)));
+                }
+            });
+            ui.end_row();
+            ui.label("Hidden");
+            let mut hidden = bone.display.hidden;
+            if ui.checkbox(&mut hidden, "").on_hover_text("Hidden bones are neither drawn nor pickable").changed() {
+                r = Some(self.doc.edit_props(selected, |p| p.display.hidden = hidden));
+            }
+            ui.end_row();
+            ui.label("Collections");
+            let mut text = bone.display.collections.join(", ");
+            let resp = ui.text_edit_singleline(&mut text).on_hover_text("Comma-separated (Enter to apply)");
+            if resp.lost_focus() {
+                let list: Vec<String> = text.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+                r = Some(self.doc.edit_props(selected, |p| p.display.collections.clone_from(&list)));
+            }
+            ui.end_row();
+            ui.label("Tags");
+            let mut text = bone.semantic_tags.join(", ");
+            if ui.text_edit_singleline(&mut text).on_hover_text("Semantic tags, comma-separated").lost_focus() {
+                let list: Vec<String> = text.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+                r = Some(self.doc.edit_props(selected, |p| p.semantic_tags.clone_from(&list)));
+            }
+            ui.end_row();
+            ui.label("Roll");
+            ui.label(format!("{:.2}°", bone.roll.to_degrees()));
+            ui.end_row();
+            ui.label("Partner");
+            ui.label(partner);
+            ui.end_row();
+        });
+        if let Some(r) = r {
+            self.edit(r);
+        }
+    }
+
+    fn symmetry_section(&mut self, ui: &mut egui::Ui) {
+        let mut s = self.doc.scene.rig.symmetry.clone();
+        let axis = AXES.iter().position(|(_, a)| *a == s.normal);
+        let mut widget = None;
+        egui::Grid::new("symmetry").num_columns(2).show(ui, |ui| {
+            ui.label("Plane normal");
+            egui::ComboBox::from_id_salt("sym_axis").selected_text(axis.map_or("custom", |i| AXES[i].0)).show_ui(ui, |ui| {
+                for (n, a) in AXES {
+                    ui.selectable_value(&mut s.normal, a, n);
+                }
+            });
+            ui.end_row();
+            ui.label("Offset");
+            let r = ui.add(egui::DragValue::new(&mut s.offset).speed(0.005));
+            if r.changed() {
+                widget = Some(r.id);
+            }
+            ui.end_row();
+            ui.label("Tolerance");
+            let r = ui.add(egui::DragValue::new(&mut s.tolerance).speed(0.0005).range(0.0..=10.0).max_decimals(5));
+            if r.changed() {
+                widget = Some(r.id);
+            }
+            ui.end_row();
+            ui.label("Linked edits");
+            ui.checkbox(&mut s.linked, "").on_hover_text("Editing a bone moves its mirror partner too");
+            ui.end_row();
+        });
+        if let Some(id) = widget {
+            self.drag_tx("symmetry", id);
+        }
+        if s != self.doc.scene.rig.symmetry {
+            let r = self.doc.set_symmetry(s);
+            self.edit(r);
+        }
+    }
+
+    fn constraints_section(&mut self, ui: &mut egui::Ui, active: BoneRef) {
+        let Some(key) = self.doc.bone_key(active) else { return };
+        ui.horizontal(|ui| {
+            egui::ComboBox::from_id_salt("constraint_type").selected_text(CONSTRAINT_TYPES[self.rig.constraint_type]).show_ui(ui, |ui| {
+                for (i, t) in CONSTRAINT_TYPES.iter().enumerate() {
+                    ui.selectable_value(&mut self.rig.constraint_type, i, *t);
+                }
+            });
+            if ui.button("Add").on_hover_text("Target: the second selected bone, else a point at the tail").clicked() {
+                let r = self.doc.add_constraint(CONSTRAINT_TYPES[self.rig.constraint_type]).map(|_| ());
+                self.edit(r);
+            }
+        });
+        let owned: Vec<IrConstraint> = self.doc.scene.rig.constraints.iter().filter(|c| c.owner == key).cloned().collect();
+        if owned.is_empty() {
+            ui.label("No constraints on this bone.");
+        }
+        let second = self.doc.selected_bones().get(1).and_then(|b| self.doc.bone_key(*b));
+        for c in owned {
+            ui.push_id(("constraint", c.id), |ui| self.constraint_row(ui, c, second));
+        }
+    }
+
+    fn constraint_row(&mut self, ui: &mut egui::Ui, c: IrConstraint, second: Option<BoneKey>) {
+        let mut edited = c.clone();
+        let mut act: Option<Result<(), String>> = None;
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut edited.enabled, "").on_hover_text("Enabled");
+            ui.strong(&c.name);
+            ui.label(format!("({})", c.kind.type_name()));
+        });
+        let r = ui.add(egui::Slider::new(&mut edited.influence, 0.0..=1.0).text("influence"));
+        if r.changed() {
+            self.drag_tx("constraint influence", r.id);
+        }
+        ui.horizontal(|ui| {
+            if ui.small_button("▲").on_hover_text("Evaluate earlier").clicked() {
+                act = Some(self.doc.move_constraint(c.id, -1));
+            }
+            if ui.small_button("▼").on_hover_text("Evaluate later").clicked() {
+                act = Some(self.doc.move_constraint(c.id, 1));
+            }
+            let has_target = !c.kind.targets().is_empty() && !matches!(c.kind, bw_ir::ConstraintKind::ChildOf { .. });
+            if ui.add_enabled(has_target && second.is_some(), egui::Button::new("Target ← selected")).on_hover_text("Use the second selected bone as the main target").clicked()
+                && let Some(k) = second
+            {
+                set_main_target(&mut edited.kind, Target::bone(k));
+            }
+            if ui.small_button("Settings…").clicked() {
+                self.rig.json = match &self.rig.json {
+                    Some((id, _)) if *id == c.id => None,
+                    _ => Some((c.id, serde_json::to_string_pretty(&c.kind).unwrap_or_default())),
+                };
+            }
+            if ui.small_button("Remove").clicked() {
+                act = Some(self.doc.remove_constraint(c.id));
+            }
+        });
+        if let Some((id, text)) = &mut self.rig.json
+            && *id == c.id
+        {
+            ui.add(egui::TextEdit::multiline(text).code_editor().desired_rows(6).desired_width(f32::INFINITY));
+            if ui.button("Apply settings").clicked() {
+                match serde_json::from_str(text) {
+                    Ok(kind) => edited.kind = kind,
+                    Err(e) => self.status = format!("Constraint settings: {e}"),
+                }
+            }
+        }
+        if act.is_none() && edited != c {
+            act = Some(self.doc.set_constraint(edited));
+        }
+        if let Some(r) = act {
+            if r.is_ok() && self.rig.json.as_ref().is_some_and(|(id, _)| *id == c.id) {
+                self.rig.json = self.doc.scene.rig.constraint(c.id).map(|n| (c.id, serde_json::to_string_pretty(&n.kind).unwrap_or_default()));
+            }
+            self.edit(r);
+        }
+    }
+
+    fn attributes_section(&mut self, ui: &mut egui::Ui) {
+        let attrs = self.doc.scene.rig.attributes.clone();
+        let mut act: Option<Result<(), String>> = None;
+        for a in attrs {
+            ui.horizontal(|ui| {
+                let mut v = a.value;
+                let range = a.range.unwrap_or(Range { min: -1.0, max: 1.0 });
+                let r = ui.add(egui::Slider::new(&mut v, range.min..=range.max).text(&a.name));
+                if r.changed() {
+                    self.drag_tx("attribute", r.id);
+                    act = Some(self.doc.set_attribute(IrAttribute { value: v, ..a.clone() }));
+                }
+                if ui.small_button("Reset").clicked() {
+                    act = Some(self.doc.set_attribute(IrAttribute { value: a.default, ..a.clone() }));
+                }
+                if ui.small_button("Remove").clicked() {
+                    act = Some(self.doc.remove_attribute(&a.name));
+                }
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.text_edit_singleline(&mut self.rig.attr_name).on_hover_text("New attribute name");
+            if ui.button("Add attribute").clicked() {
+                act = Some(self.doc.add_attribute(&self.rig.attr_name));
+                self.rig.attr_name.clear();
+            }
+        });
+        if let Some(r) = act {
+            self.edit(r);
+        }
+    }
+
+    fn sets_section(&mut self, ui: &mut egui::Ui) {
+        let sets: Vec<(String, usize)> = self.doc.scene.rig.selection_sets.iter().map(|s| (s.name.clone(), s.bones.len())).collect();
+        let mut act: Option<Result<(), String>> = None;
+        for (name, n) in sets {
+            ui.horizontal(|ui| {
+                if ui.button(format!("{name} ({n})")).on_hover_text("Select these bones").clicked() {
+                    self.doc.end_edit();
+                    self.doc.select_set(&name);
+                }
+                if ui.small_button("Remove").clicked() {
+                    act = Some(self.doc.remove_selection_set(&name));
+                }
+            });
+        }
+        ui.horizontal(|ui| {
+            ui.text_edit_singleline(&mut self.rig.set_name).on_hover_text("Set name");
+            if ui.button("Save selection").clicked() {
+                act = Some(self.doc.save_selection_set(&self.rig.set_name));
+            }
+        });
+        if let Some(r) = act {
+            self.edit(r);
+        }
+    }
+}
+
+/// Replace the primary target of a constraint (the first one
+/// [`bw_ir::ConstraintKind::targets`] lists).
+pub fn set_main_target(kind: &mut bw_ir::ConstraintKind, t: Target) {
+    use bw_ir::{ConstraintKind as K, DriverSource};
+    match kind {
+        K::TwoBoneIk { target, .. } | K::Fabrik { target, .. } | K::Ccd { target, .. } | K::Aim { target, .. } | K::Distance { target, .. } => *target = t,
+        K::CopyTransform { source, .. } => *source = t,
+
+        K::Driver { source: DriverSource::Bone { skeleton, bone, .. }, .. } => {
+            if let Some(k) = t.bone_key() {
+                *skeleton = k.skeleton;
+                *bone = k.bone;
+            }
+        }
+        _ => {}
+    }
+}
+
+

@@ -1,0 +1,170 @@
+# Bird. Forward is -Z, +X is the left side.
+format = "bonewrite.template/1"
+id = "bird"
+name = "Bird"
+family = "bird"
+description = "Bird with spine, neck, head, beak, tail fan, wings with finger bones and digitigrade legs."
+reference_size = 0.4
+
+[[parameters]]
+name = "neck_segments"
+type = "int"
+default = 4
+min = 2
+max = 12
+
+[[parameters]]
+name = "tail_segments"
+type = "int"
+default = 3
+min = 1
+max = 8
+
+[[parameters]]
+name = "wing_scale"
+type = "float"
+default = 1.0
+min = 0.3
+max = 3.0
+
+[[parameters]]
+name = "feather_bones"
+type = "bool"
+default = true
+label = "Primary feather bones"
+
+[[landmarks]]
+name = "pelvis"
+pos = [0.0, 0.18, 0.06]
+
+[[landmarks]]
+name = "chest"
+pos = [0.0, 0.22, -0.06]
+
+[[landmarks]]
+name = "head_base"
+pos = [0.0, 0.32, -0.12]
+
+[[landmarks]]
+name = "head_top"
+pos = [0.0, 0.34, -0.19]
+
+[[landmarks]]
+name = "beak_tip"
+pos = [0.0, 0.32, -0.26]
+
+[[landmarks]]
+name = "wing_root"
+pos = [0.04, 0.24, -0.04]
+mirror = "wing_root_r"
+
+[[landmarks]]
+name = "wing_elbow"
+pos = [0.16, 0.26, 0.02]
+mirror = "wing_elbow_r"
+
+[[landmarks]]
+name = "wing_wrist"
+pos = [0.28, 0.25, -0.02]
+mirror = "wing_wrist_r"
+
+[[landmarks]]
+name = "wing_tip"
+pos = [0.52, 0.22, 0.04]
+mirror = "wing_tip_r"
+
+[[landmarks]]
+name = "hip"
+pos = [0.035, 0.17, 0.05]
+mirror = "hip_r"
+
+[[landmarks]]
+name = "knee"
+pos = [0.04, 0.12, 0.0]
+mirror = "knee_r"
+
+[[landmarks]]
+name = "ankle"
+pos = [0.04, 0.06, 0.06]
+mirror = "ankle_r"
+
+[[landmarks]]
+name = "toe"
+pos = [0.04, 0.0, 0.0]
+mirror = "toe_r"
+
+[[modules]]
+id = "spine"
+kind = "spine"
+path = ["pelvis", "chest"]
+segments = 3
+weighting = "smooth"
+
+[[modules]]
+id = "neck"
+kind = "neck"
+attach = "spine@last"
+path = ["chest", "head_base"]
+segments = "${neck_segments}"
+weighting = "smooth"
+
+[[modules]]
+id = "head"
+kind = "head"
+attach = "neck@last"
+path = ["head_base", "head_top"]
+
+[[modules]]
+id = "beak"
+kind = "jaw"
+attach = "head@last"
+path = ["head_top", "beak_tip"]
+deform = true
+
+[[modules]]
+id = "tail"
+kind = "tail"
+attach = "spine@first"
+path = [[0.0, 0.0, 0.0], [0.0, 0.01, 0.16]]
+segments = "${tail_segments}"
+weighting = "smooth"
+
+[[modules]]
+id = "wing"
+kind = "wing"
+attach = "spine@last"
+path = ["wing_root", "wing_elbow", "wing_wrist"]
+length_scale = "${wing_scale}"
+segment_names = ["humerus", "forearm"]
+repeat = { mirror = true }
+weighting = "smooth"
+
+[[modules]]
+id = "wingtip"
+kind = "digit"
+attach = "wing@last"
+path = [[0.0, 0.0, 0.0], [0.24, -0.03, 0.05]]
+length_scale = "${wing_scale}"
+segments = 2
+repeat = { mirror = false }
+weighting = "smooth"
+
+[[modules]]
+id = "feather"
+kind = "digit"
+when = "feather_bones"
+attach = "wingtip@last"
+path = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.1]]
+role = "free"
+tags = ["feather"]
+
+[[modules]]
+id = "leg"
+kind = "leg"
+attach = "spine@first"
+path = ["hip", "knee", "ankle", "toe"]
+segment_names = ["thigh", "shin", "tarsus"]
+repeat = { mirror = true }
+ik = { kind = "two_bone", at = 2, target = "control", pole = [0.0, 0.0, -0.2], pattern = "ik_foot" }
+constraints = [{ type = "hinge", on = 2, axis = [1.0, 0.0, 0.0], limits = [-140.0, 0.0] }]
+weighting = "smooth"

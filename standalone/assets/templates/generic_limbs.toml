@@ -1,0 +1,52 @@
+# Generic N-limb creature: a body with `limb_count` limbs of `segments` bones spread evenly around it.
+format = "bonewrite.template/1"
+id = "generic_limbs"
+name = "Generic N-limb"
+family = "generic"
+description = "A body bone and any number of identical limbs (0 allowed) arranged radially."
+reference_size = 1.0
+
+[[parameters]]
+name = "limb_count"
+type = "int"
+default = 4
+min = 0
+max = 24
+
+[[parameters]]
+name = "segments"
+type = "int"
+default = 3
+min = 1
+max = 10
+
+[[parameters]]
+name = "limb_length"
+type = "float"
+default = 1.0
+min = 0.1
+max = 4.0
+
+[[landmarks]]
+name = "body_base"
+pos = [0.0, 0.5, 0.0]
+
+[[landmarks]]
+name = "body_top"
+pos = [0.0, 0.7, 0.0]
+
+[[modules]]
+id = "body"
+kind = "body"
+path = ["body_base", "body_top"]
+weighting = "smooth"
+
+[[modules]]
+id = "limb"
+kind = "leg"
+attach = "body@first"
+path = [[0.05, 0.0, 0.0], [0.3, -0.1, 0.0], [0.5, -0.4, 0.0]]
+segments = "${segments}"
+length_scale = "${limb_length}"
+repeat = { count = "${limb_count}", angle = "even", axis = [0.0, 1.0, 0.0], center = [0.0, 0.0, 0.0] }
+weighting = "smooth"

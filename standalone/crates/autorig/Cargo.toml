@@ -1,0 +1,21 @@
+[package]
+name = "bw_autorig"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite automation (spec §11 Stage A/B): mesh analysis and editable, measured rig proposals that apply as one undo step. Headless, deterministic."
+
+[dependencies]
+bw_math = { path = "../math" }
+bw_ir = { path = "../ir" }
+bw_core = { path = "../core" }
+bw_skinning = { path = "../skinning" }
+bw_templates = { path = "../templates" }
+bw_rig_engine = { path = "../rig-engine" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

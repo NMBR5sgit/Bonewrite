@@ -1,0 +1,309 @@
+//! Rig editing on the [`Document`] (spec §6.2.2–§6.2.4): multi-selection,
+//! bone tools, bone properties, constraints, attributes, selection sets,
+//! symmetry and skeleton files. Every edit is one undo step, and nothing
+//! here depends on the UI.
+
+use crate::document::{BoneRef, Document, Selection};
+use bw_core::rig_tools::{self, ToolOutput};
+use bw_core::{BoneProps, Cmd, CmdError, FidelityReport};
+use bw_ir::{BoneKey, IrAttribute, IrConstraint, IrSkeleton, SelectionSet, SkeletonId, SymmetrySettings, Target};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+fn msg(e: CmdError) -> String {
+    format!("{}: {}", e.code, e.message)
+}
+
+impl Document {
+    pub fn bone_key(&self, b: BoneRef) -> Option<BoneKey> {
+        let sk = self.scene.skeletons.get(b.skeleton)?;
+        Some(BoneKey { skeleton: sk.id, bone: sk.bones.get(b.bone)?.id })
+    }
+
+    pub fn bone_ref(&self, k: BoneKey) -> Option<BoneRef> {
+        let s = self.scene.skeletons.iter().position(|s| s.id == k.skeleton)?;
+        Some(BoneRef { skeleton: s, bone: self.scene.skeletons[s].index_of(k.bone)? })
+    }
+
+    pub(crate) fn active_key(&self) -> Option<BoneKey> {
+        self.selected_bone().and_then(|b| self.bone_key(b))
+    }
+
+    /// Every selected bone, the active one first.
+    pub fn selected_bones(&self) -> Vec<BoneRef> {
+        let mut out: Vec<BoneRef> = self.selected_bone().into_iter().collect();
+        for b in self.multi.iter().filter_map(|k| self.bone_ref(*k)) {
+            if !out.contains(&b) {
+                out.push(b);
+            }
+        }
+        out
+    }
+
+    /// Selected bones of the active bone's skeleton, as bone ids.
+    pub fn selected_in_active_skeleton(&self) -> Option<(SkeletonId, Vec<u32>)> {
+        let active = self.active_key()?;
+        let ids = self.selected_bones().iter().filter_map(|b| self.bone_key(*b)).filter(|k| k.skeleton == active.skeleton).map(|k| k.bone).collect();
+        Some((active.skeleton, ids))
+    }
+
+    /// Click on a bone. `toggle` (Ctrl+click) adds it to or removes it
+    /// from the selection; otherwise it becomes the only selected bone.
+    pub fn click_bone(&mut self, b: BoneRef, toggle: bool) {
+        let Some(key) = self.bone_key(b) else { return };
+        if !toggle || self.selected_bone().is_none() {
+            self.multi.clear();
+            self.selection = Some(Selection::Bone(b));
+            return;
+        }
+        if self.selected_bone() == Some(b) {
+            self.selection = None;
+            self.fix_selection(None); // promotes the next selected bone
+        } else if let Some(i) = self.multi.iter().position(|k| *k == key) {
+            self.multi.remove(i);
+        } else {
+            self.multi.push(key);
+        }
+    }
+
+    /// Select exactly these bones (first = active).
+    pub fn select_keys(&mut self, keys: &[BoneKey]) {
+        let mut refs = keys.iter().filter_map(|k| self.bone_ref(*k));
+        self.selection = refs.next().map(Selection::Bone);
+        let active = self.active_key();
+        self.multi = keys.iter().copied().filter(|k| Some(*k) != active && self.bone_ref(*k).is_some()).collect();
+    }
+
+    /// Run `f` as one undo step. Inside an open transaction (an inspector
+    /// drag) it simply joins it; otherwise a failure rolls back every
+    /// command `f` applied.
+    pub fn group(&mut self, label: &str, f: impl FnOnce(&mut Self) -> Result<(), String>) -> Result<(), String> {
+        if self.history.transaction_open() {
+            return f(self);
+        }
+        self.history.begin(label).map_err(msg)?;
+        match f(self) {
+            Ok(()) => self.history.commit().map_err(msg),
+            Err(m) => {
+                let active = self.active_key();
+                let _ = self.history.rollback(&mut self.scene);
+                self.fix_selection(active);
+                Err(m)
+            }
+        }
+    }
+
+    /// Move the bones that follow `bone` (linked mirror partner, radial
+    /// copies) to match it.
+    pub(crate) fn follow_linked(&mut self, skeleton: SkeletonId, bone: u32) -> Result<(), String> {
+        match rig_tools::linked_edits(&self.scene, skeleton, bone).map_err(msg)? {
+            Some(out) => self.run(out.cmd),
+            None => Ok(()),
+        }
+    }
+
+    /// Apply a tool's output as one undo step, then let the bones linked
+    /// to each of `moved` follow. Created bones become the selection; the
+    /// tool's notes are kept in [`Document::notes`].
+    pub fn apply_tool(&mut self, out: Result<ToolOutput, CmdError>, moved: &[BoneKey]) -> Result<(), String> {
+        let out = out.map_err(msg)?;
+        let label = out.cmd.label();
+        let skeleton = match &out.cmd {
+            Cmd::Batch { cmds, .. } => cmds.iter().find_map(|c| match c {
+                Cmd::AddBone { skeleton, .. } => Some(*skeleton),
+                _ => None,
+            }),
+            _ => None,
+        };
+        let ToolOutput { cmd, created, notes } = out;
+        self.group(&label, |d| {
+            d.run(cmd)?;
+            for k in moved {
+                if d.bone_ref(*k).is_some() {
+                    d.follow_linked(k.skeleton, k.bone)?;
+                }
+            }
+            Ok(())
+        })?;
+        self.notes = notes;
+        if let Some(skeleton) = skeleton
+            && !created.is_empty()
+        {
+            let keys: Vec<BoneKey> = created.iter().map(|&bone| BoneKey { skeleton, bone }).collect();
+            self.select_keys(&keys);
+        }
+        Ok(())
+    }
+
+    /// Delete every selected bone (all skeletons) as one undo step.
+    pub fn delete_selected_bones(&mut self) -> Result<usize, String> {
+        let mut by_skeleton: BTreeMap<SkeletonId, Vec<u32>> = BTreeMap::new();
+        for k in self.selected_bones().iter().filter_map(|b| self.bone_key(*b)) {
+            by_skeleton.entry(k.skeleton).or_default().push(k.bone);
+        }
+        let n = by_skeleton.values().map(Vec::len).sum();
+        if n == 0 {
+            return Ok(0);
+        }
+        let mut notes = Vec::new();
+        self.group("delete bones", |d| {
+            for (sk, bones) in &by_skeleton {
+                let out = rig_tools::delete_bones(&d.scene, *sk, bones).map_err(msg)?;
+                notes.extend(out.notes);
+                d.run(out.cmd)?;
+            }
+            Ok(())
+        })?;
+        self.selection = None;
+        self.multi.clear();
+        self.notes = notes;
+        Ok(n)
+    }
+
+    /// Edit the properties of several bones at once (batch edit).
+    pub fn edit_props(&mut self, bones: &[BoneRef], f: impl Fn(&mut BoneProps)) -> Result<(), String> {
+        let mut cmds = Vec::new();
+        for b in bones {
+            let (Some(k), Some(bone)) = (self.bone_key(*b), self.bone(*b)) else { continue };
+            let mut p = BoneProps::of(bone);
+            let before = p.clone();
+            f(&mut p);
+            if p != before {
+                cmds.push(Cmd::SetBoneProps { skeleton: k.skeleton, bone_id: k.bone, props: p });
+            }
+        }
+        if cmds.is_empty() {
+            return Ok(());
+        }
+        self.run(Cmd::Batch { label: "bone properties".into(), cmds })
+    }
+
+    /// A new skeleton with one root bone `root` (0 → +Y × `length`),
+    /// selected.
+    pub fn new_skeleton(&mut self, name: &str, length: f64) -> Result<SkeletonId, String> {
+        let id = self.scene.skeletons.iter().map(|s| s.id + 1).max().unwrap_or(0);
+        let skeleton = IrSkeleton { id, name: name.into(), bones: Vec::new(), root_count: 0 };
+        let mut created = Vec::new();
+        self.group("new skeleton", |d| {
+            d.run(Cmd::AddSkeleton { skeleton })?;
+            let out = rig_tools::add_bone(&d.scene, id, None, "root", [0.0; 3], [0.0, length, 0.0]).map_err(msg)?;
+            created = out.created;
+            d.run(out.cmd)
+        })?;
+        let keys: Vec<BoneKey> = created.iter().map(|&bone| BoneKey { skeleton: id, bone }).collect();
+        self.select_keys(&keys);
+        Ok(id)
+    }
+
+    // ------------------------------------------------------------ constraints
+
+    /// Add a constraint of `type_name` to the active bone. The target is
+    /// the second selected bone when there is one.
+    pub fn add_constraint(&mut self, type_name: &str) -> Result<u32, String> {
+        let owner = self.active_key().ok_or("select the bone that owns the constraint")?;
+        let target = self.selected_bones().get(1).and_then(|b| self.bone_key(*b)).map(Target::bone);
+        let out = rig_tools::new_constraint(&self.scene, owner, type_name, target).map_err(msg)?;
+        let id = self.scene.rig.next_constraint_id();
+        self.run(out.cmd)?;
+        Ok(id)
+    }
+
+    pub fn set_constraint(&mut self, c: IrConstraint) -> Result<(), String> {
+        if self.scene.rig.constraint(c.id) == Some(&c) {
+            return Ok(());
+        }
+        self.run(Cmd::SetConstraint { constraint: c })
+    }
+
+    pub fn remove_constraint(&mut self, id: u32) -> Result<(), String> {
+        self.run(Cmd::RemoveConstraint { id })
+    }
+
+    /// Move a constraint `delta` places in the evaluation order.
+    pub fn move_constraint(&mut self, id: u32, delta: isize) -> Result<(), String> {
+        let list = &self.scene.rig.constraints;
+        let i = list.iter().position(|c| c.id == id).ok_or("no such constraint")?;
+        let j = i.saturating_add_signed(delta).min(list.len() - 1);
+        if i == j {
+            return Ok(());
+        }
+        let c = list[i].clone();
+        self.run(Cmd::Batch { label: "reorder constraint".into(), cmds: vec![Cmd::RemoveConstraint { id }, Cmd::AddConstraint { constraint: c, index: Some(j) }] })
+    }
+
+    // ------------------------------------------------------------ attributes
+
+    pub fn add_attribute(&mut self, name: &str) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("attribute name is empty".into());
+        }
+        let a = IrAttribute { name: name.into(), value: 0.0, default: 0.0, range: Some(bw_ir::Range { min: 0.0, max: 1.0 }) };
+        self.run(Cmd::SetAttribute { name: name.into(), attribute: Some(a), index: None })
+    }
+
+    pub fn set_attribute(&mut self, a: IrAttribute) -> Result<(), String> {
+        if self.scene.rig.attribute(&a.name) == Some(&a) {
+            return Ok(());
+        }
+        self.run(Cmd::SetAttribute { name: a.name.clone(), attribute: Some(a), index: None })
+    }
+
+    pub fn remove_attribute(&mut self, name: &str) -> Result<(), String> {
+        self.run(Cmd::SetAttribute { name: name.into(), attribute: None, index: None })
+    }
+
+    // ------------------------------------------------------------ selection sets
+
+    /// Store the current bone selection as a named set (replacing a set
+    /// of the same name).
+    pub fn save_selection_set(&mut self, name: &str) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("selection set name is empty".into());
+        }
+        let bones: Vec<BoneKey> = self.selected_bones().iter().filter_map(|b| self.bone_key(*b)).collect();
+        if bones.is_empty() {
+            return Err("select bones first".into());
+        }
+        self.run(Cmd::SetSelectionSet { name: name.into(), set: Some(SelectionSet { name: name.into(), bones }), index: None })
+    }
+
+    pub fn select_set(&mut self, name: &str) -> bool {
+        let Some(set) = self.scene.rig.selection_sets.iter().find(|s| s.name == name) else { return false };
+        let keys = set.bones.clone();
+        self.select_keys(&keys);
+        true
+    }
+
+    pub fn remove_selection_set(&mut self, name: &str) -> Result<(), String> {
+        self.run(Cmd::SetSelectionSet { name: name.into(), set: None, index: None })
+    }
+
+    pub fn set_symmetry(&mut self, settings: SymmetrySettings) -> Result<(), String> {
+        if self.scene.rig.symmetry == settings {
+            return Ok(());
+        }
+        self.run(Cmd::SetSymmetry { settings })
+    }
+
+    // ------------------------------------------------------------ skeleton files
+
+    /// Write skeleton `index` and its rig data to a `.bwskel` file.
+    pub fn save_skeleton_file(&mut self, index: usize, path: &Path) -> Result<(), String> {
+        let id = self.scene.skeletons.get(index).ok_or("no such skeleton")?.id;
+        let (bytes, report) = bw_project::save_skeleton(&self.scene, id).map_err(|e| e.to_string())?;
+        std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        self.reports.push(report);
+        Ok(())
+    }
+
+    /// Add the skeleton in a `.bwskel` file to the scene (one undo step).
+    pub fn load_skeleton_file(&mut self, path: &Path) -> Result<FidelityReport, String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let (cmd, report) = bw_project::load_skeleton(&self.scene, &bytes).map_err(|e| e.to_string())?;
+        self.run(cmd)?;
+        self.reports.push(report.clone());
+        Ok(report)
+    }
+}

@@ -1,0 +1,354 @@
+# Bonewrite standalone: progress log
+
+Append-only. One entry per milestone status change. Gate = `scripts/gate.ps1`
+(cargo check, test and clippy `-D warnings` over the workspace).
+
+## 2026-12-22: M0 (discovery and technical spike): IN PROGRESS
+
+Exit criterion (spec §5.2): prove an import → render → edit → export round trip for one rigged asset.
+
+### Done
+- Phase-0 documents, risk register, fixture set (`assets/fixtures`, including `malformed/`), dependency and licence audit (`THIRD_PARTY.md`).
+- ADR-0001 to ADR-0014; ISSUE-001 to ISSUE-004.
+- Crates: `bw_math`, `bw_ir`, `bw_core` (naming, fidelity report, IR validation), `bw_project` (`.bonewrite` ZIP), `bw_plugin_abi` (ABI v1 plus a C header checked for layout under MSVC), `bw_plugin_host` (registry, manifest, capability gate, options schema, host scene API).
+- `fmt_gltf`: GLB/glTF importer and exporter following ADR-0012. It handles more than 4 influences, morph targets, shear (reported, with the matrix preserved), extras/extensions through the extension bag, external buffers gated by the import directory, and malformed or fuzzed input, which fails as FORMAT and never as INTERNAL. Export is deterministic and idempotent.
+- `fmt_gltf_plugin`: a cdylib twin, loaded from a §9.5 package directory. It produces byte-identical results to the built-in (P0-3).
+- Gate: check exit=0, test exit=0 (90 passed), clippy exit=0.
+
+### Remaining for M0
+- ~~`bw_cli` headless import/validate/export~~ (done, see update below).
+- P0-5 render spike (wgpu viewport, CPU LBS, 100k vertices at ≥ 30 fps) and a minimal edit operation.
+- P0-6 FBX through ufbx (read) plus the FBX 7.4 writer spike.
+- P0-7 AccessKit probe (ISSUE-003).
+
+### Update: `bw_cli` done
+- `bonewrite` binary: `--import`, repeatable `--export` with per-target `--exporter`/`--export-options`, `--force`, `--plugin-dir`, `--allow id:cap`, `--report text|json`, `--report-file`, `--list-plugins`. `.bonewrite` projects are read and written natively.
+- Exit codes: 0 ok, 2 usage, 3 import, 4 export, 5 plugin load, 6 report file. The spec's `--template`, `--auto-weight` and `--preset` are rejected as unknown until M5/M7 provide them.
+- 16 tests (7 unit, 9 against the real binary), including a byte-identical GLB → `.bonewrite` → GLB round trip.
+- Gate: check exit=0, test exit=0 (106 passed), clippy exit=0.
+
+### Update: P0-5 render spike, P0-7 AccessKit probe, Studio shell, M0 round trip
+- `bw_render`:
+  - orbit camera with wgpu clip space (glam `rh::proj::directx`), plus projection and picking helpers;
+  - offscreen viewport: lit two-sided meshes with a flat fallback when normals are missing, a depth-tested grid, and an always-on-top bone overlay;
+  - in-place vertex updates for skinning, and RGBA readback;
+  - wgpu comes only through `egui_wgpu::wgpu` (30.0.2), so there is one wgpu in the graph.
+- Headless GPU pixel tests use WARP/lavapipe fallback; they report "skipped" rather than fail when no adapter exists.
+- P0-5 frame budget at 100k vertices:
+  - CPU LBS: 0.89 ms (release);
+  - GPU re-upload and draw at 1280×720 on the RTX 3090 (Vulkan): 0.28 ms/frame;
+  - the test enforces < 33 ms on hardware adapters in optimised builds.
+- `bw_builtins`: the composition root listing compiled-in format plugins (ADR-0013). The CLI and Studio share it, so `bw_cli` no longer names `fmt_gltf`.
+- `bw_app_ui` / `bonewrite-studio`:
+  - menu (open/save/save as/export via rfd and the plugin registry), outliner (nodes, bone hierarchy), inspector (bone data; ±15° local-axis rotation; reset to bind), fidelity report window, status bar;
+  - viewport with orbit/pan/zoom, frame-all (F) and bone picking;
+  - CPU LBS re-evaluated per document revision;
+  - Ctrl+Z/Ctrl+Y/Ctrl+S.
+  - Smoke-tested: the window starts with `chain_3bone.glb` and no stderr output.
+- `bw_core::History::state_id()`: dirty tracking now survives undo back to the saved state. `revision` stays the monotonic change counter.
+- **M0 exit criterion met:** `m0_round_trip_import_edit_export_reimport` imports a skinned GLB, rotates a bone through the undoable command path, exports GLB (the rotation survives within 1e-6) and `.bonewrite` (exact). The viewport deformation test proves that the edit drives skinning.
+- **P0-7 done (automated part):**
+  - headless egui with AccessKit enabled exposes menus, panels and outliner entries as labelled nodes;
+  - the viewport is a `Canvas` node with a live scene and selection summary (`headless_ui_and_accesskit_probe`).
+  - A live Narrator listen-through remains an owner check (ISSUE-003).
+- ADR-0015: licence allow-list additions (BSL-1.0; OFL-1.1/Ubuntu-font-1.0 for embedded egui fonts, with notices required at packaging). THIRD_PARTY.md updated after a full audit of 235 packages.
+- Gate: check exit=0, test exit=0 (139 passed), clippy exit=0.
+
+### Remaining for M0
+- P0-6: FBX through ufbx (read) plus the FBX 7.4 writer spike. (Done, see below.)
+
+### Blocked (external)
+- P0-8 CI on Windows and Linux needs a repository and CI service created by the owner.
+
+### Update: P0-6 FBX done. M0 DONE (except externally blocked P0-8)
+- `fmt_fbx` (`bonewrite.fbx`):
+  - import through ufbx 0.11.8 from memory only;
+  - an in-house FBX 7.4 binary writer, plus a strict decoder used by the tests;
+  - mapping in ADR-0016, now updated with ordering, welding, provenance (`fbx:source`) and the default-material rules.
+- `fmt_fbx_plugin` cdylib twin: the dynamically loaded plugin produces byte-identical output to the built-in, and its import results are equal.
+- Registered in `bw_builtins`. The CLI converts glb→fbx and fbx→fbx+glb.
+- Tests:
+  - every glTF fixture round trips glTF→FBX→IR and is compared field by field where FBX can represent the layout (≥ 8 fixtures);
+  - a second trip keeps the same structure;
+  - output is byte-deterministic and structurally checked (GlobalSettings axes and units, object counts, connection integrity);
+  - a hand-written Z-up centimetre ASCII file converts to canonical Y-up metres, with triangulation, the UV flip and skin reproduction at rest;
+  - a static hierarchy with a node under a bone is re-rooted;
+  - truncated, corrupted and junk input returns an error and never panics;
+  - Euler XYZ round trip, including the gimbal case;
+  - `-0.0` is canonical in the encoder.
+- Optional external check: `scripts/verify_fbx_blender.py`. Blender 5.3 imported 10 exported fixtures, all FINISHED, with the expected armatures, vertex groups, shape keys and modifiers.
+- THIRD_PARTY.md: ufbx (MIT elected, notice to be reproduced) and the build-time cc / find-msvc-tools / shlex.
+- Gate: check exit=0, test exit=0 (154 passed), clippy exit=0.
+
+## M1 — Core scene and viewport: DONE
+
+Exit criterion (spec §14): stable editing of large meshes and scene hierarchies.
+
+- `bw_core` node commands: `SetNodeTransform`, `RenameNode`, `SetNodeVisible`, `ReparentNode{keep_world}`.
+  - Errors: NODE_MISSING, NODE_PARENT_MISSING, NODE_CYCLE, NODE_PARENT_SINGULAR.
+  - `ops::node_world` / `ops::node_ancestors`, bounded on cycles. Tests include a 10k-deep chain.
+- Undo journal: `History::with_journal`, with a 512 MB RAM budget. The oldest steps spill to disk as JSON lines; a failed spill keeps the step in RAM. Error code `HISTORY_JOURNAL`. `History::transaction_open`.
+- New `bw_platform` crate (`platform/{windows,linux,macos}`): per-user data dir with the `BONEWRITE_DATA_DIR` override.
+- Autosave and crash recovery (`bw_app_ui::recovery`, ADR-0017):
+  - a locked session dir, background atomic autosave every 120 s when dirty, a recovery prompt at startup (Recover / Discard / Decide later);
+  - a recovered document opens as unsaved with its original path;
+  - Save clears the autosave.
+- Studio:
+  - `Selection::{Bone, Node}`;
+  - hierarchical outliner (flattened virtual rows) with expand/collapse, visibility toggles, drag-to-reparent with a root drop zone, and a context menu (rename, make root, delete with children);
+  - inspector with editable name and TRS for nodes and bone rests (Euler XYZ degrees via the new `bw_math::quat_{to,from}_euler_xyz`, which fmt_fbx now uses too), with one undo step per drag;
+  - Delete key; subtree delete as one Batch that also removes meshes no other node uses;
+  - viewport mesh picking: ray vs AABB, then Möller–Trumbore against the deformed triangles. Bones within 8 px win. A hidden parent hides its subtree. The selected mesh is tinted;
+  - Save/Discard/Cancel confirmation before open or quit over unsaved changes;
+  - read-only Plugins window (adapter, import/export, origin, granted capabilities, notes, load failures). Studio now scans `<user data>/plugins`.
+- Tests: `crates/app-ui/src/tests_m1.rs`, 15 tests, all passing. They cover:
+  - node edits, undo and keep-world;
+  - subtree delete with shared-mesh handling;
+  - drag coalescing; the journal-backed document;
+  - outliner rows, including cyclic and missing-parent input;
+  - hidden subtrees; ray primitives; mesh picking under transforms;
+  - UTC formatting; live vs crashed vs empty sessions; Studio autosave → crash → recover → save;
+  - the unsaved-changes confirmation;
+  - AccessKit labels, Delete key and Ctrl+Z;
+  - the Plugins window;
+  - a large scene: 1,002,528 triangles and 10,001 nodes. In a debug build: evaluate 22 ms, pick 44 ms, outliner rows 4 ms, reparent + 9,801-node delete + undo 0.79 s, restored exactly.
+- Decision: single selection for M1. Multi-select is deferred to M2, where joint editing needs it.
+
+## M2 — Manual rigging (complete, 2026-12-22)
+
+Gate: `scripts\gate.ps1`: check exit 0, test exit 0 (220 passed, 0 failed suites), clippy `-D warnings` exit 0.
+
+- ADR-0018 covers the rig IR additions, tools, skeleton files and the UI decisions.
+- IR schema 1.1:
+  - `BoneDisplay` (9 shapes, colour, size, hidden, collections, custom lines);
+  - `IrRig` holding typed `IrConstraint`s (14 kinds), attributes, selection sets, symmetry settings and opaque legacy constraints;
+  - migration 1.0→1.1 (`PROJECT_CONSTRAINTS_OPAQUE`) and `validate_rig`;
+  - plugin export reports every unexposed rig item as Dropped (`report_unexposed`).
+- `bw_rig_engine::apply_constraints`: two-bone IK with pole, FABRIK, CCD, aim, copy transform, rotation limits, distance, path, hinge, ball, slider, fixed, linear drivers and child-of.
+  - Blending is by influence. A failure reverts the owner into `ConstraintStats.problems`; unreachable targets are listed.
+- `bw_core::rig_tools`:
+  - add, extrude, split, merge, chain through points, move head/tail, roll, mirror (names, sides, partners, constraint remap), radial array, and delete with cleanup;
+  - `new_constraint` with usable defaults;
+  - all pure, returning one Batch. `BONE_BIND_LOCKED` protects bound skeletons.
+- Skeleton files: `.bwskel` via `bw_project::{save_skeleton, load_skeleton}`, renumbered on load, with every conflict reported.
+- Studio:
+  - Ctrl+click multi-selection (outliner and viewport), with the active bone tracked by key through undo;
+  - Rig panel with tools, batch bone properties, symmetry (linked edits follow in the same undo step), constraints (add, reorder, enable, influence, target from selection, JSON settings), attributes and selection sets;
+  - transient pose mode evaluating constraints without touching the scene;
+  - control shapes drawn; hidden bones skipped;
+  - File ▸ Save/Load skeleton; Delete removes the selected bones and their constraints.
+- Tests:
+  - rig-engine 21;
+  - rig_tools 13;
+  - skeleton file round trip;
+  - `tests_m2.rs`: 8 Studio tests, including the headless rig panel with AccessKit labels;
+  - `tests_m2_exit.rs`: the spec §14 exit criterion, where a **humanoid** (mirrored two-bone IK arms/legs with poles, head aim, spine limits), **spider** (8-fold radial legs with CCD, mirrored hinged fangs, linked radial edit), **snake** (10-bone chain, split/merge, FABRIK to a path-riding control) and **vehicle** (wheel/door/piston drivers from attributes, hinge and slider limits, mirrored wheels and doors) are each built only through Document commands. Each one validates, solves its test pose, undoes to empty and redoes exactly, round-trips the project and skeleton file losslessly, and exports to glTF and FBX with the rig losses reported and the bones re-imported intact.
+
+## M3 - Skinning and weights (complete, 2026-12-22)
+
+Gate: `scripts\gate.ps1`: check exit 0, test exit 0 (262 passed, 0 failed suites), clippy `-D warnings` exit 0.
+
+- ADR-0019 covers the skinning crate, schema 1.2, bind, solvers, operations, painting, DQS preview and the Studio UI.
+- THIRD_PARTY.md: faer 0.24.4 adopted (`std` + `sparse-linalg`, no rayon), plus 33 transitive packages, all MIT or MIT OR Apache-2.0.
+- IR schema 1.2: `Envelope` and `IrBone.envelope` (additive migration); `Cmd::ReplaceMesh` with `check_mesh_shape`.
+- New crate `bw_skinning`:
+  - bind with transform baking, one undo step;
+  - automatic weights with heat diffusion (faer sparse Cholesky), geodesic voxel, BBW, envelope and rigid binding;
+  - `Auto` method choice and the BBW → Heat → Voxel → Envelope fallback chain, every decision reported;
+  - region and bone masks, symmetry, progress and cancel;
+  - normalize, limit (tie groups dropped whole), prune, smooth, mirror, paste, radial and transfer, all lock-aware;
+  - painter with 9 brushes and 5 falloffs, X-mirror and auto-normalize; one stroke = one undo step;
+  - validation (`check_skin`) and the ±90° stress test (`collapse_hotspots`).
+- Fixed a NaN in the BVH slab test for rays parallel to an axis (`Aabb::hits`).
+- rig-engine: dual-quaternion skinning preview (`SkinMethod`, `deform_mesh_with`). Exports stay LBS.
+- Renderer: per-vertex colour in `MeshVertex` and the shader, multiplied with the instance colour (heatmap).
+- Studio Skin panel:
+  - bind with a method picker on a worker thread (progress, cancel, stale results discarded); recompute selected bones; unbind; re-capture bind matrices; transfer;
+  - cleanup operations; validation panel with stress test;
+  - weight-paint mode: surface ray-pick, brush cursor, heatmap for the active bone or problems, bone locks;
+  - paged weight table; envelope gizmos and editing; LBS/DQS toggle.
+- Tests:
+  - bw_skinning 25 (every method, determinism, fallbacks, cancel, rigid, masks, symmetry, operations, transfer, validation, bind baking and undo, painting);
+  - rig-engine 3 DQS tests; render vertex-colour read-back;
+  - `tests_m3.rs`: 11 Studio tests (Document skin operations, paint strokes and undo sync, heat ramp, surface hit, DQS, the background job, the headless panel);
+  - `tests_m3_exit.rs`, the spec §14 exit criterion. Every method is bit-identical run to run, valid and binds the hands to the forearms. A symmetric bind → paint stroke → mirror → limit → normalize stays valid and left/right symmetric, with deterministic validation and stress test. All steps undo and redo exactly, the project round trip is lossless, and glTF and FBX re-import every vertex weight by bone name (within 2e-3) with nothing dropped.
+
+## M4 - First interchange pipeline (complete, 2026-12-22)
+
+Gate: `scripts\gate.ps1`: check exit 0, test exit 0 (327 passed, 0 failed suites), clippy `-D warnings` exit 0.
+
+- ADR-0020 covers the round-trip harness, the glTF/FBX gaps that were closed, and the OBJ/STL importers. No new third-party crates.
+- No silent drops:
+  - the host `report_unexposed` reports animations, node tags/visibility, bone envelopes, rigid attachments, non-default symmetry and diagnostics that an exporter cannot see;
+  - glTF primitive/skin extras and extensions and `skin.skeleton` go to the bag;
+  - FBX user properties and unmapped material channels are kept as `fbx:*:props` and written back; only real leftovers are `FBX_EXTENSIONS_DROPPED`;
+  - `FBX_SOURCE_REGENERATED` and `FBX_PROPERTIES_INVALID` are new report codes.
+- New crate `bw_roundtrip`:
+  - tolerance-aware diff of canonical IR JSON with structured, grouped differences;
+  - `round_trip` through the registry for any format; silent-loss detection;
+  - CLI `--round-trip <file>` (exit code 7 on silent loss).
+- `docs/ROUNDTRIP_RESULTS.md`: golden matrix of 34 fixtures (glTF, Blender FBX, OBJ, STL) x {fbx, glb, gltf}.
+  - glb/gltf: lossless for every source.
+  - fbx: only reported extension-bag/provenance changes.
+  - No silent loss.
+- New `fmt_obj` and `fmt_stl` importers (in-house, geometry only) with plugin twins, fixtures and CLI conversion tests.
+- The Blender `.fbx` / `_demo.fbx` fixtures are now tested against the `.expected.json` goldens and the header survey. The glTF comparator now checks rotation.
+- FORMAT_CAPABILITY_MATRIX: the glTF, FBX, OBJ and STL rows are marked verified.
+- Spec exit criterion "Documented round-trip tests and loss reports": met by the matrix golden plus the per-adapter fidelity reports.
+
+## M5 - Specialized rigging workflows (complete, 2026-12-22)
+
+Gate: `scripts\gate.ps1`: check exit 0, test exit 0 (462 passed), clippy `-D warnings` exit 0.
+
+- ADRs 0021 (templates), 0022 (mechanical tools and rigid binding), 0023 (expressions and IR 1.3) and 0024 (test motion, preview pipeline and volume snap). No new third-party crates; `toml` is now also used by `bw_templates`.
+- New crate `bw_templates`:
+  - the `bonewrite.template/1` TOML format;
+  - 13 built-in templates (arachnid, biped, bird, dragon, face, fish, generic_limbs, mech_arm, quadruped, robot, snake, tentacle, vehicle);
+  - landmark fitting, a generator that emits one undo step through `rig_tools`, and the modular creature builder (`attach_group`).
+- `bw_core::mech_tools`: wheel-from-travel, gear, coupled gears, belt, piston, suspension, hinge, repeat-along.
+- `bw_skinning::rigid`: flood-fill rigid parts, one bone per island, also available as `Method::Rigid`.
+- IR 1.3: `IrRig.expressions` and `Cmd::SetExpression`; `.bwskel` 1.1.
+  - Expression evaluation (morph weights and bone offsets).
+  - ARKit-52 preset list (verified against Apple's identifier list) and VRM 1.0 preset list.
+  - A conservative preset mapper with a report.
+  - glTF/FBX exports report `EXPORT_EXPRESSIONS_DROPPED`.
+- `bw_rig_engine::motion`: 11 deterministic test motions, gait grouping (leg slope threshold 10 degrees so sprawling legs count), rest-pose check and T/A normaliser.
+- Studio Workflows panel:
+  - **Templates:** parameters, landmark placement by volume-snapped viewport click, viewport markers, generate, and attach module.
+  - **Test motion:** playback, T/A buttons and the rest-pose check.
+  - **Mechanical**, **Rigid parts** and **Expressions** sections.
+  - The pose preview pipeline covers FK or motion, expressions, constraints and morphs, and never touches the document.
+- Exit criterion "Demonstrate quadruped, bird, dragon, spider, robot, and vehicle workflows": met by `crates/app-ui/src/tests_m5_exit.rs`. Each workflow runs:
+  template + placed landmark (mirror partner followed) -> bind (envelope, or rigid for robot/vehicle) -> family extras (dragon second head + jaw expression, vehicle wheel drivers, six-legged spider variant, plantigrade quadruped) -> test motions -> validate -> undo to empty / redo -> project, skeleton-file, glb and fbx round trips with reported drops.
+- Not done in M5: egui_dock (deferred to M7 per the plan; done in M7, ADR-0033); baking constraints into exports (later).
+
+## M6 - Plugin SDK and community formats (complete, 2026-12-22)
+
+Gate: `scripts\gate.ps1`: check exit 0, test exit 0 (582 passed), clippy `-D warnings` exit 0.
+
+- ADRs 0025 (one backend seam: `Adapter` / `PackageLoader`, data-only packages, unload/reload), 0026 (plugin store and `.rigplugin` packaging), 0027 (WASM tier, guest ABI `bonewrite-wasm/1`), 0028 (SDK and conformance suite), 0029 (worker-process isolation). New third-party crate: wasmtime 52.0.0 (`cranelift`, `runtime`, `std`; Apache-2.0 WITH LLVM-exception), recorded in THIRD_PARTY.md with its dependency tree.
+- `bw_plugin_host`: every runtime goes through `Adapter`; added loaders are tried before the native one; packages whose kinds are all `rig_template`/`template_pack`/`export_preset` load without code.
+- `bw_plugin_host::store`: install from a folder or `.rigplugin` zip (zip-slip, size and entry-count checks, staging), updates archive the old version, a failed update rolls back by itself, uninstall/enable/disable/rollback/approve/revoke without a restart, deterministic `pack`. Built-in ids are refused.
+- `bw_plugin_wasm` + guest SDK `bonewrite_wasm_guest`: sandboxed importers, exporters and `script` plugins; the host reads and writes the files; fuel, memory, timeout and cancel limits; fresh instance per operation. Examples: ASCII PLY importer/exporter, mirror-bone-names script.
+- `bw_worker` + `bonewrite-worker`: native packages run in a worker process when the executable sits next to the app (`bw_builtins::Isolation`); crash, hang, garbage output and timeout fail only that operation (`WORKER_CRASHED`, `WORKER_TIMEOUT`, `WORKER_PROTOCOL`) and the next operation restarts the worker.
+- SDK: Rust and C format-plugin templates (the C one compiled with MSVC in the tests), the third-party BVH skeleton importer/exporter in its own Cargo workspace (only `bw_plugin_abi`), the data-only creature pack (centipede, bat), `bw_conformance` and `PLUGIN_GUIDE.md`.
+- CLI: `bonewrite plugin list|inspect|install|uninstall|enable|disable|rollback|approve|revoke|pack|test`; conversions load enabled store plugins with their approvals; `--list-plugins` shows backend and isolation. New exit codes 8 (store) and 9 (conformance failed).
+- Studio: store-backed plugin manager (install review with per-capability approval, enable/disable, approve/revoke, uninstall, roll back, isolation line), template packs join the Templates panel, Scripts menu (WASM scripts apply as one undo step).
+- Exit criterion "A third-party developer can build and install an importer and exporter without changing core source code": met by `crates/cli/tests/m6_exit.rs`. The BVH (native) and PLY (WASM) examples are built outside the workspace, pass `bonewrite plugin test`, are packed and installed, and the unchanged `bonewrite` binary converts BVH -> glTF/BVH and PLY -> glTF; the creature pack installs and generates in the Studio (`tests_m6.rs`).
+- Found by the conformance suite and fixed: the WASM PLY exporter did not report that mesh/node names are lost (`PLY_NAMES_DROPPED`).
+- Not done in M6: package signatures and cross-process store locking (ADR-0026); live streaming of plugin log lines from the worker (they arrive with the result, and a crashing call loses them; ADR-0029); shipping `bonewrite-worker.exe` beside the app is a packaging task (M8). Lua stays behind the `lua` feature (ADR-0014).
+
+## M7 - Automation and assistance (complete, 2026-12-22)
+
+Gate: `scripts\gate.ps1`: check exit 0, test exit 0 (689 passed), clippy `-D warnings` exit 0.
+
+- ADRs 0030 (proposal model, Stage A mesh analysis), 0031 (curve skeleton, chain classification, humanoid and region fits, ranking), 0032 (rigid and weight proposals, evaluation corpus, dev opt-level profile), 0033 (docking, egui_dock 0.23.0, the only new third-party crate).
+- New crate `bw_autorig` (headless, deterministic, never edits a scene). Every analyser returns a `Proposal`: confidence (Low/Medium/High), metrics, evidence, warnings, a preview, and one `Cmd` that applies it as one undo step. Bad input returns an `AutoError` with a reason (`NoMesh`, `Unsuitable`, `TooLarge`, `Cancelled`).
+- Stage A: mesh analysis (counts, welded islands, quality issues), symmetry plane, cross-section profile, ray casting and volume snapping (now shared with the viewport).
+- Stage B:
+  - curve skeleton from a geodesic level-set Reeb graph (loops capped by the island genus, elongation check);
+  - chain classification (side, pairs, legs, arms/wings, head/tail/jaw, repeated chains);
+  - humanoid landmark fit with the built-in biped template;
+  - template fit to a selected region;
+  - rigid mechanical parts (hierarchy, pivots, wheel/slider/hinge/ball joints);
+  - weight proposals with influence regions.
+- Evaluation: skeleton, rigid and weight scorers (deformation through the rig engine's own LBS path). A 9-item synthetic corpus with known answers: humanoid T/A, quadruped, snake, spider, bird, robot arm, vehicle, and a blob as the negative case.
+  - `tests/corpus_m7.rs` runs in the gate: every item ranks its expected kind first and the blob stays Low; organic skeleton overall ≥ 0.967; rigid parts 5/5 with axis error 0°; weight coverage 1 with ≤ 0.24 % inverted triangles. For each winner it checks apply, validate, a manual rename and exact undo.
+- `bw_autorig::suite::propose` runs several analysers at once (ranked proposals plus a reason for each analyser that produced nothing). It is shared by:
+  - the Studio's Assist panel: Analyse button, mesh stats and quality issues, preview, Accept as one undo step, Dismiss, stale marking after edits;
+  - the CLI: `--propose <all|list>` and `--apply <id>` (repeatable; the analysers run again after each apply, so `--apply rigid.parts --apply weights.auto` works), with JSON output and new exit code 10.
+- Fails gracefully (exit criterion), tested at the top level: empty scene, point cloud, only degenerate triangles, non-manifold fan, out-of-range indices, size limits, cancellation. None panics or produces a High proposal.
+- Found and fixed along the way:
+  - the weight scorer inverted the inverse-bind matrices;
+  - corpus parts broke into many islands below the grid cell size;
+  - welded cap centres merged the robot arm's parts;
+  - additive humanoid confidence let a quadruped outrank its own skeleton;
+  - the blob scored High;
+  - rigid binding of a true assembly was scored as a fallback;
+  - the corpus runner took 416 s in debug; it now takes 27 s with `opt-level = 2` for the three numeric crates.
+- Not done in M7:
+  - Stage C learned models (out of scope);
+  - the corpus has 9 synthetic items, not the spec's 30+ real assets (real assets arrive with import golden files);
+  - Analyse runs on the UI thread with default limits (cancel is supported by the API, but the UI has no background job yet).
+
+## M8 - Linux release and hardening (complete, 2026-12-23, v1.0.0)
+
+Gates at 1.0.0: Windows `scripts\gate.ps1` and Linux `scripts/gate.sh` (container, Ubuntu 20.04) both check exit 0, test exit 0 (702 passed), clippy `-D warnings` exit 0.
+
+- ADRs 0034 (local crash reporting), 0035 (performance at 1M triangles), 0036 (Linux packaging and CI). No new third-party crates; the AppImage tools are recorded under "Packaging components" in THIRD_PARTY.md.
+- Workspace version bumped `0.0.1` -> `1.0.0`; the round-trip golden changed only in the exporter version string.
+- Linux builds run in throwaway Docker containers (`packaging/linux/Dockerfile`, glibc 2.31) via `scripts/linux_docker.ps1`; the owner's WSL distributions are never touched. The first Linux run found one Windows assumption in a worker test (temp dir as a file's canonical parent), fixed in the test.
+- Packages (`scripts/package_linux.sh`): `bonewrite_1.0.0_amd64.deb` (Depends `libc6 (>= 2.30)`, dlopened X11/Wayland/Vulkan libraries as Depends/Recommends) and `Bonewrite-1.0.0-x86_64.AppImage` (pinned, checksummed appimagetool 1.9.1 and type2-runtime 20251108), plus `SHA256SUMS`. Desktop entry, AppStream metainfo and `.bonewrite` MIME type validate.
+- Install test (`scripts/linux_install_test.ps1`): fresh Ubuntu 20.04, 22.04, 24.04 and Debian 12 containers install, run, convert and remove the `.deb`, and run and convert with the AppImage. All four pass.
+- Windows: `scripts/package_windows.ps1` writes `Bonewrite-1.0.0-windows-x86_64.zip` with its sha256.
+- CI: `.github/workflows/ci.yml` (Windows gate and package, Linux container gate and package, four-distro install matrix). Written but not run on a hosted service (P0-8, owner).
+- Application icon: the owner's artwork `assets/branding/bonewrite_icon.png`; `scripts/make_icons.ps1` generates 16-512 px PNGs and a `.ico`. Used by the Linux hicolor theme, the AppImage, the Windows zip and the Studio window (`bw_app_ui::window_icon`, tested).
+- Crash reporting (`bw_crash`, ADR-0034): all three binaries write anonymous local JSON reports on panic, chaining the previous hook. The Studio shows a notice for pending reports or an unclean previous exit (Open crash folder, Copy report, Dismiss). There is no upload, because no endpoint exists. The lead replaced the subagent's `unsafe` hook restore with an `Arc`.
+- Performance (`bw_bench`, ADR-0035) at 1,003,304 triangles, release, CPU skinning:
+  - auto-weights 3.1 s (target < 60 s at 500k);
+  - LBS 434-446 fps and DQS 89 fps (target 60 fps);
+  - brush dab plus recolour: mean 10 ms, worst 22 ms (target < 50 ms);
+  - open about 1.05 s (target < 10 s).
+  - Fixes in `bw_skinning`: a reused BVH traversal stack and CSR sparse rows, which halved heat solving.
+- Script fixes: gates exit with the number of failed steps and run tests with `--no-fail-fast`; desktop entry `Version=1.2` (Ubuntu 20.04's validator rejects newer versions); licence texts are also in `/usr/share/bonewrite/`, because minimal images drop `/usr/share/doc`; the package output folder only keeps the current run's packages, and the install test takes its files from `SHA256SUMS`.
+- Not done in M8 (needs the owner or hardware):
+  - hosted CI run (P0-8);
+  - the GPU Studio on real Linux hardware (X11/Wayland);
+  - package signing;
+  - `.ico` embedded in the `.exe` files (M10 installers);
+  - parallel heat stages and a 500-bone bench (ADR-0035).
+- Placeholders to set before publishing: app id `org.bonewrite.Studio`, maintainer `maintainers@bonewrite.invalid`, homepage `https://bonewrite.invalid/`.
+
+## M10 - Production hardening (complete, 2026-12-23, 1.0.0 release candidate)
+
+Exit criterion met: the release candidate passes the platform and format test matrix (ADR-0042). Gates: Windows `scripts\gate.ps1` and Linux `scripts/gate.sh` (container, Ubuntu 20.04) both check exit 0, test exit 0 (762 passed), clippy `-D warnings` exit 0. `scripts\rc_run.ps1`: verdict PASS, 207/207 cases on all 9 columns (Windows zip; `.deb` and AppImage on Ubuntu 20.04, 22.04 and 24.04, and Debian 12).
+
+- ADRs 0037 to 0042. No new crates. The Windows packaging tools (WiX 5.0.2, MS-RL; Windows SDK makeappx/signtool/rc) are listed under "Packaging components" in THIRD_PARTY.md.
+- Accessibility (ADR-0037):
+  - Dark, Light and High-contrast themes, a colour-blind-safe (viridis) heatmap palette, UI scale 0.75-2.0 and reduce motion, stored in `<data>/settings.json`. The file loads leniently and every bad value is reported.
+  - Ctrl+O, Ctrl+Shift+S, Ctrl+, and arrow keys in the viewport.
+  - AccessKit label tests. A screen-reader check by a person is still open (ISSUE-003).
+- Windows installers (ADR-0038):
+  - icon and version resources are embedded in all three `.exe` files (`build.rs`; a no-op on Linux);
+  - an unsigned MSIX (`package_windows_msix.ps1`, optional `-CertPath`) and an MSI built with WiX 5 (`package_windows_msi.ps1`), with a Start-menu shortcut and the `.bonewrite` association.
+  - WiX 6+ is not used, because its binaries require the OSMF EULA.
+- Recovery (ADR-0039): 14 loader and recovery bugs fixed, among them:
+  - unchecked sizes and counts;
+  - missing buffers silently becoming empty meshes;
+  - unknown entries ignored;
+  - duplicate zip entries;
+  - id overflow in `.bwskel`;
+  - a damaged `session.json` dropped silently;
+  - unreadable autosaves offered for recovery.
+  
+  A damaged optional section now loads without that section and with a report. A damaged required part fails with a reason. The suite `crates/project/tests/corrupt.rs` covers truncation at every offset, bit flips, structural, JSON and version damage, and zip bombs. The recovery window lists damaged sessions with their reason, **Open folder** and **Delete** (deleted only on click), and shows the warnings next to each recoverable session.
+- Performance (ADR-0040): auto weights and LBS/DQS run in parallel with `std::thread::scope`. Ranges are fixed and joined in order, so results are bit-identical for any thread count (hash-checked at 9 and 500 bones). `BONEWRITE_THREADS` or `AutoSettings::threads` sets the thread count. Results at 1M triangles, 8 threads:
+  - 9 bones: auto weights 3.1 s -> 1.85 s;
+  - 500 bones (new bench scenario `--bones`): auto weights 13.5 s -> about 4 s, LBS about 770 fps, DQS about 300 fps.
+  - Peak memory at 500 bones with 8 threads is 2.3 GB (1.3 GB with 1 thread).
+- Background Analyse (ADR-0041): Analyse runs on a worker thread with a copy of the scene. The panel shows a spinner, the elapsed time and Cancel. An edit made meanwhile marks the result stale; a result for a replaced document is discarded; a worker failure is reported.
+- Related fixes:
+  - Esc during a weight-paint drag cancels the stroke, with no commit and no undo step. `cancel_stroke` had existed but was never called.
+  - Studio crash reports are named `bonewrite-studio`, as ADR-0034 says.
+- Docs:
+  - `docs/USER_GUIDE.md`, `docs/CLI_REFERENCE.md` and a new `README.md`;
+  - `crates/cli/tests/docs.rs` checks every flag, subcommand and exit code against `--help` and `lib.rs`;
+  - `docs/RC_TEST_MATRIX.md`.
+  - The docs ship in the zip, MSI, MSIX, `.deb` and AppImage, under `docs/`. Each package's contents were checked; the MSI was inspected with `msiexec /a`, which installs nothing.
+- CI: the `linux-install` job runs the RC matrix and uploads the results as `rc-<distro>` artefacts.
+- Not done in M10 (needs the owner or hardware):
+  - a hosted CI run (P0-8);
+  - macOS (M9);
+  - the Studio on a real Linux GPU, and A750 render validation;
+  - installing the MSI or MSIX;
+  - a code-signing certificate and publisher name (`CN=Bonewrite Placeholder`; the MSI manufacturer) and confirming the identity `Bonewrite.Studio`;
+  - a WiX v6+ decision;
+  - a Narrator check (ISSUE-003);
+  - package signatures.
+- Known limits carried forward:
+  - Cholesky factorisation is single-threaded;
+  - deforming spawns threads on every call (no pool);
+  - there is no cross-process store locking;
+  - worker logs are not streamed live.
+- Post-M10: the homepage is now https://bonewrite.com/ (owner, 2026-12-23) in the `.deb` control file and the AppStream `<url type="homepage">`. The maintainer address and the app id `org.bonewrite.Studio` are still placeholders.
+- Post-M10 MSI test on the owner's Windows 11 Pro (2026-12-23, owner go-ahead): install exit 0; files, docs, Start-menu shortcut, `.bonewrite` association and the Installed-apps entry are present. The installed CLI converts a fixture, and opening the resulting `.bonewrite` through the association starts the installed Studio with the document. Uninstall exit 0 removes the program folder, association, shortcut and entry; user data in `%LOCALAPPDATA%\Bonewrite` is kept by design. Not tested: upgrade over an older version, and the MSIX (unsigned; needs a test certificate).

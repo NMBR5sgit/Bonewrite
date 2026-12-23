@@ -1,0 +1,117 @@
+# Bonewrite CI matrix (spec M8 "CI matrix", P0-8; ADR-0036).
+# Every step calls the same scripts that are run locally, so a green local
+# run (scripts\gate.ps1 on Windows, scripts\linux_docker.ps1 for Linux)
+# predicts a green CI run. Third-party actions are limited to GitHub's own
+# checkout and artifact actions; toolchains come from rustup directly.
+#
+# In the GitHub repository this file is `.github/workflows/standalone-ci.yml`
+# at the repository root (GitHub only runs workflows from there) and the
+# app lives in `standalone/`. `scripts/sync_repo.ps1` copies it there.
+# Every `run:` step starts in `standalone/`; `path:` inputs of actions are
+# relative to the repository root, so they carry the `standalone/` prefix.
+name: standalone-ci
+
+on:
+  push:
+    branches: [main]
+    paths: ["standalone/**", ".github/workflows/standalone-ci.yml"]
+  pull_request:
+    paths: ["standalone/**", ".github/workflows/standalone-ci.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: standalone
+
+env:
+  RUST_VERSION: "1.99.1"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  windows:
+    name: gate (windows x86_64-pc-windows-msvc)
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install $env:RUST_VERSION --profile minimal --component clippy
+          rustup default $env:RUST_VERSION
+          rustup target add wasm32-unknown-unknown
+      - name: Gate (check, test, clippy -D warnings)
+        shell: pwsh
+        run: ./scripts/gate.ps1
+      - name: Portable package
+        shell: pwsh
+        run: ./scripts/package_windows.ps1 -Out dist
+      - name: MSIX (unsigned)
+        shell: pwsh
+        run: ./scripts/package_windows_msix.ps1 -Out dist -NoBuild
+      - name: MSI (WiX 5.0.2 local tool)
+        shell: pwsh
+        run: ./scripts/package_windows_msi.ps1 -Out dist -NoBuild
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bonewrite-windows-x86_64
+          path: standalone/dist/*
+          if-no-files-found: error
+
+  linux:
+    name: gate (linux x86_64, glibc 2.31 container)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build container
+        run: docker build -t bonewrite-build:ubuntu20.04 packaging/linux
+      - name: Gate (check, test, clippy -D warnings)
+        run: >
+          docker run --rm -v "$PWD:/src" -v bw-target:/target -e CARGO_TARGET_DIR=/target -w /src
+          bonewrite-build:ubuntu20.04 bash scripts/gate.sh
+      - name: Packages (.deb, AppImage)
+        run: >
+          mkdir -p dist && docker run --rm -v "$PWD:/src" -v "$PWD/dist:/out" -v bw-target:/target
+          -e CARGO_TARGET_DIR=/target -e BW_OUT=/out -w /src
+          bonewrite-build:ubuntu20.04 bash scripts/package_linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bonewrite-linux-x86_64
+          path: standalone/dist/*
+          if-no-files-found: error
+
+  linux-install:
+    name: install test (${{ matrix.image }})
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:20.04", "ubuntu:22.04", "ubuntu:24.04", "debian:12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bonewrite-linux-x86_64
+          path: standalone/dist
+      - name: Install, run, convert, RC matrix, remove
+        run: >
+          mkdir -p rc &&
+          docker run --rm -v "$PWD/dist:/pkg:ro" -v "$PWD/assets/fixtures:/fixtures:ro" -v "$PWD/scripts:/scripts:ro"
+          -v "$PWD/rc:/results"
+          ${{ matrix.image }} bash /scripts/linux_install_test.sh
+      # Artifact names may not contain ':' (ADR-0042: RC matrix results per distro).
+      - name: Artifact name
+        if: always()
+        run: echo "RC_NAME=rc-$(echo '${{ matrix.image }}' | tr ':' '-')" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ env.RC_NAME }}
+          path: standalone/rc/
+          if-no-files-found: warn

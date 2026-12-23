@@ -1,0 +1,52 @@
+# Tentacles / plant: a base bone with tentacles (or stems) spread around it.
+format = "bonewrite.template/1"
+id = "tentacle"
+name = "Tentacle / plant"
+family = "tentacle"
+description = "Radial arrangement of curling chains (tentacles or plant stems) on a base bone."
+reference_size = 1.0
+
+[[parameters]]
+name = "tentacle_count"
+type = "int"
+default = 5
+min = 1
+max = 16
+
+[[parameters]]
+name = "segments"
+type = "int"
+default = 8
+min = 2
+max = 40
+
+[[parameters]]
+name = "length_scale"
+type = "float"
+default = 1.0
+min = 0.2
+max = 4.0
+
+[[landmarks]]
+name = "base_root"
+pos = [0.0, 0.0, 0.0]
+
+[[landmarks]]
+name = "base_top"
+pos = [0.0, 0.08, 0.0]
+
+[[modules]]
+id = "base"
+kind = "root"
+path = ["base_root", "base_top"]
+deform = true
+
+[[modules]]
+id = "tentacle"
+kind = "tentacle"
+attach = "base@last"
+path = [[0.04, 0.0, 0.0], [0.2, 0.35, 0.0], [0.28, 0.7, 0.0], [0.2, 1.0, 0.0]]
+segments = "${segments}"
+length_scale = "${length_scale}"
+repeat = { count = "${tentacle_count}", angle = "even", axis = [0.0, 1.0, 0.0], center = [0.0, 0.0, 0.0] }
+weighting = "smooth"

@@ -1,0 +1,111 @@
+# Arachnid: abdomen, thorax, head with mandibles and antennae, N legs.
+# layout = radial spreads the legs evenly around the thorax; mirrored puts them in left/right pairs.
+format = "bonewrite.template/1"
+id = "arachnid"
+name = "Arachnid"
+family = "arachnid"
+description = "Spider or insect-like creature with a configurable number of legs."
+reference_size = 0.3
+
+[[parameters]]
+name = "leg_count"
+type = "int"
+default = 8
+min = 2
+max = 16
+step = 2
+label = "Legs"
+
+[[parameters]]
+name = "layout"
+type = "enum"
+default = "radial"
+options = ["radial", "mirrored"]
+
+[[parameters]]
+name = "leg_segments"
+type = "int"
+default = 3
+min = 2
+max = 6
+
+[[parameters]]
+name = "antennae"
+type = "bool"
+default = true
+
+[[landmarks]]
+name = "abdomen_tip"
+pos = [0.0, 0.1, 0.18]
+
+[[landmarks]]
+name = "thorax_base"
+pos = [0.0, 0.1, 0.0]
+
+[[landmarks]]
+name = "head_base"
+pos = [0.0, 0.1, -0.06]
+
+[[landmarks]]
+name = "head_tip"
+pos = [0.0, 0.1, -0.12]
+
+[[modules]]
+id = "abdomen"
+kind = "body"
+path = ["thorax_base", { at = [0.0, 0.11, 0.09] }, "abdomen_tip"]
+segments = 3
+weighting = "rigid"
+
+[[modules]]
+id = "thorax"
+kind = "body"
+attach = "abdomen@first"
+path = ["thorax_base", "head_base"]
+weighting = "rigid"
+role = "spine"
+
+[[modules]]
+id = "head"
+kind = "head"
+attach = "thorax@last"
+path = ["head_base", "head_tip"]
+
+[[modules]]
+id = "mandible"
+kind = "mandible"
+attach = "head@last"
+path = [[0.015, 0.0, 0.0], [0.02, -0.02, -0.03]]
+repeat = { mirror = true }
+
+[[modules]]
+id = "antenna"
+kind = "antenna"
+when = "antennae"
+attach = "head@last"
+path = [[0.01, 0.01, 0.0], [0.03, 0.04, -0.06], [0.05, 0.09, -0.1]]
+segments = 3
+repeat = { mirror = true }
+weighting = "smooth"
+
+[[modules]]
+id = "leg_radial"
+name = "leg"
+kind = "leg"
+when = "layout == radial"
+attach = "thorax@first"
+path = [[0.03, 0.0, 0.0], [0.11, 0.07, 0.0], [0.2, 0.0, 0.0], [0.25, -0.1, 0.0]]
+segments = "${leg_segments}"
+repeat = { count = "${leg_count}", angle = "even", axis = [0.0, 1.0, 0.0], center = [0.0, 0.0, 0.0] }
+weighting = "smooth"
+
+[[modules]]
+id = "leg_mirrored"
+name = "leg"
+kind = "leg"
+when = "layout == mirrored"
+attach = "thorax@first"
+path = [[0.03, 0.0, 0.0], [0.11, 0.07, 0.0], [0.2, 0.0, 0.0], [0.25, -0.1, 0.0]]
+segments = "${leg_segments}"
+repeat = { count = "${leg_count/2}", mirror = true, step = [0.0, 0.0, -0.025] }
+weighting = "smooth"

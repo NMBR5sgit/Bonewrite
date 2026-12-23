@@ -1,0 +1,43 @@
+{
+  "fixture": "morph_cube",
+  "generated_from": "morph_cube.glb (Blender 5.3.0, glTF 2.0 Y-up, metres)",
+  "skinned": false,
+  "has_JOINTS_0": false,
+  "vertex_count": 96,
+  "morph_target_count": 2,
+  "morph_targets": [
+    {
+      "name": "top_raise",
+      "position_accessor": 4,
+      "delta_min": [
+        0,
+        0,
+        0
+      ],
+      "delta_max": [
+        0,
+        0.45,
+        0
+      ]
+    },
+    {
+      "name": "squash_x",
+      "position_accessor": 6,
+      "delta_min": [
+        -0.275,
+        0,
+        0
+      ],
+      "delta_max": [
+        0.275,
+        0,
+        0
+      ]
+    }
+  ],
+  "bone_count": 0,
+  "bones": [],
+  "max_influences_per_vertex": 0,
+  "weight_sum_min": null,
+  "weight_sum_max": null
+}

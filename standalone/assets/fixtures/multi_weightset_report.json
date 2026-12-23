@@ -1,0 +1,53 @@
+{
+  "skinned_blend6": {
+    "weight_sets": [
+      "JOINTS_0",
+      "JOINTS_1",
+      "WEIGHTS_0",
+      "WEIGHTS_1"
+    ],
+    "component_types": {
+      "JOINTS_0": "VEC4",
+      "JOINTS_1": "VEC4",
+      "WEIGHTS_0": "VEC4",
+      "WEIGHTS_1": "VEC4"
+    }
+  },
+  "skinned_blend6_inf6": {
+    "weight_sets": [
+      "JOINTS_0",
+      "JOINTS_1",
+      "WEIGHTS_0",
+      "WEIGHTS_1"
+    ],
+    "component_types": {
+      "JOINTS_0": "VEC4",
+      "JOINTS_1": "VEC4",
+      "WEIGHTS_0": "VEC4",
+      "WEIGHTS_1": "VEC4"
+    }
+  },
+  "skinned_blend6_inf8": {
+    "weight_sets": [
+      "JOINTS_0",
+      "JOINTS_1",
+      "WEIGHTS_0",
+      "WEIGHTS_1"
+    ],
+    "component_types": {
+      "JOINTS_0": "VEC4",
+      "JOINTS_1": "VEC4",
+      "WEIGHTS_0": "VEC4",
+      "WEIGHTS_1": "VEC4"
+    }
+  },
+  "skinned_blend6.glb_reimport": {
+    "influence_histogram": {
+      "4": 120,
+      "5": 80,
+      "6": 180
+    },
+    "weight_sum_min": 1.0,
+    "weight_sum_max": 1.0
+  }
+}

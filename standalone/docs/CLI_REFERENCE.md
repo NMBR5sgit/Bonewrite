@@ -1,0 +1,271 @@
+# Bonewrite command line reference
+
+`bonewrite` is the headless command line of Bonewrite 1.0.0. It never opens a window.
+It imports one asset, can run the automation analysers on it, writes it to one or more
+files and prints a fidelity report for every step.
+
+The text of `bonewrite --help` is the source of truth for flags. A test
+(`crates/cli/tests/docs.rs`) fails when this file and the help text disagree.
+
+- [Synopsis](#synopsis)
+- [Conversion options](#conversion-options)
+- [Automation: `--propose` and `--apply`](#automation---propose-and---apply)
+- [Reports and JSON output](#reports-and-json-output)
+- [`bonewrite plugin`](#bonewrite-plugin)
+- [Exit codes](#exit-codes)
+- [Environment](#environment)
+- [Examples](#examples)
+
+## Synopsis
+
+```
+bonewrite [--headless] --import <file> [--export <file> ...] [OPTIONS]
+bonewrite --list-plugins [--plugin-dir <dir> ...]
+bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve|revoke|pack|test> ...
+```
+
+- `bonewrite plugin` must be the first argument. Its flags are listed
+  [below](#bonewrite-plugin).
+- A run reads exactly one scene (`--import`). Giving `--import` twice is a usage error.
+- Every flag that takes a value needs a value that does not start with `--`.
+  A value such as a JSON string is fine; a path that begins with `--` is not.
+- Without `--import`, only `--help`, `--version` and `--list-plugins` are accepted.
+  `--export`, `--round-trip`, `--propose` and `--apply` need an `--import`.
+
+## Conversion options
+
+| Flag | Argument | Meaning |
+|---|---|---|
+| `--import` | `<file>` | Asset to read. Any registered importer, or a `.bonewrite` project. Required for a conversion. Once per run. |
+| `--importer` | `<plugin-id>` | Use this plugin instead of probing the file. |
+| `--import-options` | `<json>` | Importer options. Validated against the plugin's option schema. |
+| `--export` | `<file>` | Write the scene here. Repeatable. The format follows the file extension. A `.bonewrite` target writes a native project. |
+| `--exporter` | `<plugin-id>` | Plugin for the preceding `--export`. Must follow an `--export`. Once per `--export`. |
+| `--export-options` | `<json>` | Options for the preceding `--export`. Must follow an `--export`. Once per `--export`. The native project writer takes no options. |
+| `--round-trip` | `<file>` | Export to `<file>`, import it back and list what changed. Repeatable. |
+| `--force` | none | Export even when the pre-flight report has errors. Without it, the host blocks such an export before anything is written. |
+| `--plugin-dir` | `<dir>` | Load plugin packages from `<dir>`. Repeatable. |
+| `--plugins-root` | `<dir>` | Plugin store whose enabled packages load. Default: `<user data>/plugins`. |
+| `--allow` | `<plugin-id>:<cap>` | Approve a declared capability for a package plugin in this run. Repeatable. The capabilities are `read_files` and `write_files`. |
+| `--report` | `text` or `json` | Report format on stdout. Default `text`. |
+| `--report-file` | `<file>` | Also write the JSON report to `<file>`. |
+| `--list-plugins` | none | List registered plugins and exit. |
+| `--headless` | none | Accepted for pipeline compatibility. It changes nothing. |
+| `-h`, `--help` | none | Show the help and exit with code 0. |
+| `-V`, `--version` | none | Print `bonewrite <version>` and exit with code 0. |
+
+Notes:
+
+- Built-in formats in 1.0.0: glTF 2.0 and GLB (import and export), FBX (import and
+  export), OBJ (import only), STL (import only). `bonewrite --list-plugins` shows what is
+  registered on your machine, including installed plugins. See
+  `docs/FORMAT_CAPABILITY_MATRIX.md` for what each format carries.
+- A `.bonewrite` file as `--import` or `--export` is handled by the native project code,
+  not by a plugin.
+- Plugin packages load in this order: built-ins, then `--plugin-dir` packages, then the
+  enabled packages of the plugin store.
+- `--allow` approves a capability only for this run. To keep an approval, use
+  `bonewrite plugin approve`.
+
+## Automation: `--propose` and `--apply`
+
+| Flag | Argument | Meaning |
+|---|---|---|
+| `--propose` | `<list>` | Run automation analysers and print the proposals. `all`, or a comma list of `symmetry`, `skeleton`, `humanoid`, `rigid`, `weights`. |
+| `--apply` | `<proposal-id>` | Apply this proposal before exporting. Repeatable, applied in order. The analysers run again after each one, so a later `--apply` can name a proposal that only exists once an earlier one is in place. Implies `--propose all` when `--propose` is absent. |
+
+Proposal ids in 1.0.0: `symmetry.plane`, `skeleton.curve`, `humanoid.biped`, `rigid.parts`,
+`weights.auto`. An analyser that has nothing to propose is listed as "not proposed" with
+its reason. Which proposals exist depends on the mesh, so read the printed ids first.
+
+Applied proposals change the scene that is then exported or round-tripped.
+If an `--apply` fails (unknown id, or the proposal does not apply), the run reports
+exit code 10, keeps the proposals applied before it, and still performs the exports.
+
+## Reports and JSON output
+
+### Text (default)
+
+For each step the CLI prints a one-line summary and one line per entry:
+
+```
+import report (bonewrite.gltf@0.1.0): Read=0 Converted=1 Approximated=0 Dropped=0 Warning=0 Error=0
+  [Converted/Info] BONE_LENGTH_DERIVED: glTF has no bone lengths; ...
+```
+
+Errors and warnings about the run go to stderr, prefixed `error:` or `warning:`.
+
+### JSON (`--report json`, and `--report-file`)
+
+With `--report json`, stdout holds one JSON document and nothing else. `--report-file`
+writes the same document to a file whatever the stdout format is.
+
+Top-level keys of a conversion run:
+
+| Key | Type | Content |
+|---|---|---|
+| `tool` | string | `bonewrite` |
+| `version` | string | Program version |
+| `plugin_load_failures` | array | `{ "path", "error" }` for each package that failed to load |
+| `import` | object | `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }` (`report` can be `null`). |
+| `automation` | object | Only with `--propose` or `--apply`. See below. |
+| `exports` | array | One per `--export`: `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }`. |
+| `round_trips` | array | One per `--round-trip`. See below. |
+| `exit_code` | number | The exit code of the run |
+
+Only a failed or skipped step omits its keys: if the import fails, `exports` and
+`round_trips` are absent.
+
+With `--list-plugins`, the document also has `plugins` (an array of
+`{ "id", "adapter", "importer", "exporter", "backend", "kinds" }`) and
+`plugin_isolation` (a sentence saying how native plugin packages are isolated).
+
+A **fidelity report** is `{ "operation", "adapter", "entries": [...] }`. Each entry is
+`{ "category", "severity", "code", "message" }`.
+
+- `category`: `read`, `converted`, `approximated`, `dropped`, `warning`, `error`
+- `severity`: `info`, `low`, `medium`, `high`
+- `operation`: `import` or `export`
+
+A report with any `error` entry counts as failed. An import with errors exits with
+code 3. An export with errors is blocked before it writes anything, unless `--force`
+is given.
+
+`automation` is `{ "ok", "runs", "applied" }`, plus `"error"` when `ok` is false.
+
+- `runs[]`: `{ "mesh", "analysis", "proposals", "failures" }`. There is one run for the
+  first analysis and one more after each `--apply` that is not the last.
+- `proposals[]`: `{ "id", "kind", "label", "level", "confidence", "evidence",
+  "warnings", "metrics", "preview" }`. `level` is `high`, `medium` or `low`.
+  `confidence` is between 0 and 1.
+- `failures[]`: `{ "analyser", "reason" }`.
+- `applied[]`: `{ "id", "label", "confidence" }`.
+
+A **round trip** entry holds the report of the export (`export`), the report of the
+re-import (`import`), `exporter`, `importer`, `file`, `path`, `differences`, `groups`,
+`lossless` (true when nothing changed) and `silent_loss` (true when data changed that no
+report entry mentions). `silent_loss: true` gives exit code 7. If the round trip itself
+fails, the entry is `{ "path", "ok": false, "error" }` and the exit code is 4.
+
+## `bonewrite plugin`
+
+Manages the plugin store: the per-user `plugins` folder that the Studio also uses
+(`<user data>/plugins`, or the folder given with `--plugins-root`). Plugin packages are
+described in `PLUGIN_GUIDE.md`.
+
+```
+bonewrite plugin list
+bonewrite plugin inspect <dir|file.rigplugin>
+bonewrite plugin install <dir|file.rigplugin> [--approve <capability>]... [--approve-all]
+bonewrite plugin uninstall <plugin-id>
+bonewrite plugin enable <plugin-id>
+bonewrite plugin disable <plugin-id>
+bonewrite plugin rollback <plugin-id> [--to <version>]
+bonewrite plugin approve <plugin-id> <capability>
+bonewrite plugin revoke <plugin-id> <capability>
+bonewrite plugin pack <package-dir> <out.rigplugin>
+bonewrite plugin test <package-dir> [--samples <dir>] [--bless]
+```
+
+| Command | What it does |
+|---|---|
+| `list` | List installed plugins, their state, capabilities and archived versions. Does not create the store. |
+| `inspect` | Show what a folder or `.rigplugin` file contains and what it asks for. Installs nothing. |
+| `install` | Install or update a package. Capabilities are approved only when you pass `--approve` or `--approve-all`. An update that fails to load is rolled back. |
+| `uninstall` | Remove a plugin. The previous version stays archived. |
+| `enable`, `disable` | Load or unload a plugin. No restart is needed. |
+| `rollback` | Restore the newest archived version, or the one named with `--to`. |
+| `approve`, `revoke` | Grant or withdraw one declared capability. |
+| `pack` | Build a `.rigplugin` file from a package folder. Needs no store. |
+| `test` | Run the conformance suite on a package folder without installing it. The package loads on its own, without built-ins, so it may share a built-in's id. Its declared capabilities are approved for the run. |
+
+| Flag | Argument | Applies to | Meaning |
+|---|---|---|---|
+| `--plugins-root` | `<dir>` | all except `pack`, `test` | Plugin store directory. Default `<user data>/plugins`. |
+| `--approve` | `<capability>` | `install` | Approve a capability the manifest declares. Repeatable. |
+| `--approve-all` | none | `install` | Approve every capability the manifest declares. |
+| `--to` | `<version>` | `rollback` | Roll back to this archived version. |
+| `--samples` | `<dir>` | `test` | Sample files. Default `<package-dir>/samples`. |
+| `--bless` | none | `test` | Rewrite the samples' `.expected.json` golden files. `BW_BLESS=1` does the same. |
+| `--report` | `text` or `json` | all | Output format. Default `text`. |
+| `-h`, `--help` | none | | Show the plugin help. |
+
+Using a flag with the wrong command is a usage error (exit 2).
+
+JSON output of `plugin` commands (except `test`) is
+`{ "tool", "command", "exit_code", "ok", "result" }`, or `"error"` instead of
+`"result"` when `ok` is false. `command` is for example `"plugin list"`.
+`result` for `list` is `{ "root", "plugins": [...] }`.
+
+`plugin test --report json` prints
+`{ "tool", "command": "plugin test", "exit_code", "ok", "result" }`, where `result`
+is the conformance report.
+
+Exit codes for `plugin`: 0, 2, 5, 8 and 9. See the table below.
+
+## Exit codes
+
+The first failure decides the exit code. Later failures do not replace it.
+
+| Code | Constant | Meaning |
+|---|---|---|
+| `0` | `EXIT_OK` | Success. |
+| `2` | `EXIT_USAGE` | Usage error: unknown or malformed argument, missing `--import`. The usage text is printed on stderr. |
+| `3` | `EXIT_IMPORT` | The import failed, or its report has errors. |
+| `4` | `EXIT_EXPORT` | An export failed or was blocked, or a `--round-trip` could not run. |
+| `5` | `EXIT_PLUGIN_LOAD` | A plugin package failed to load. All requested work still ran. For `plugin install` or `enable`: the plugin failed to load and the store rolled back. |
+| `6` | `EXIT_REPORT_FILE` | The `--report-file` could not be written. |
+| `7` | `EXIT_SILENT_LOSS` | A `--round-trip` changed data that no report entry mentions. |
+| `8` | `EXIT_STORE` | A `plugin` store command was refused or failed (invalid package, conflict, not installed, i/o). |
+| `9` | `EXIT_CONFORMANCE` | `plugin test` found failing conformance checks. |
+| `10` | `EXIT_AUTOMATION` | `--propose` or `--apply` failed: no mesh to analyse, unknown proposal id, or the proposal did not apply. |
+
+A panic writes a local crash report and says where on stderr
+(see the user guide, "Crash reports").
+
+## Environment
+
+| Variable | Effect |
+|---|---|
+| `BONEWRITE_DATA_DIR` | Overrides the per-user data directory. The plugin store is `<that directory>/plugins`. |
+| `BW_BLESS` | `BW_BLESS=1` makes `plugin test` rewrite golden files, like `--bless`. |
+
+## Examples
+
+Convert GLB to FBX and print the reports:
+
+```
+bonewrite --import model.glb --export model.fbx
+```
+
+Several outputs in one run, JSON on stdout, a copy of the report in a file:
+
+```
+bonewrite --import model.fbx --export model.glb --export model.bonewrite --report json --report-file report.json
+```
+
+Check that a format survives a round trip (exit code 7 if data changes silently):
+
+```
+bonewrite --import model.glb --round-trip check.glb
+```
+
+List the automation proposals without changing anything:
+
+```
+bonewrite --import model.glb --propose all
+```
+
+Apply a proposal, then export:
+
+```
+bonewrite --import model.glb --apply skeleton.curve --apply weights.auto --export rigged.glb
+```
+
+Plugin store:
+
+```
+bonewrite plugin inspect my-plugin.rigplugin
+bonewrite plugin install my-plugin.rigplugin --approve read_files
+bonewrite plugin list --report json
+```

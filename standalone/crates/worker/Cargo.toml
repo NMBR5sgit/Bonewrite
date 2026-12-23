@@ -1,0 +1,32 @@
+[package]
+name = "bw_worker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite crash isolation: runs native plugin packages in a bonewrite-worker process (spec §9.9, ADR-0029)."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "bonewrite-worker"
+path = "src/main.rs"
+
+[dependencies]
+bw_ir = { path = "../ir" }
+bw_core = { path = "../core" }
+bw_plugin_abi = { path = "../plugin-abi" }
+bw_plugin_host = { path = "../plugin-host" }
+bw_platform = { path = "../../platform" }
+bw_crash = { path = "../crash" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+libloading = { workspace = true }
+
+[dev-dependencies]
+fmt_stl = { path = "../../formats/stl" }
+
+[lints]
+workspace = true

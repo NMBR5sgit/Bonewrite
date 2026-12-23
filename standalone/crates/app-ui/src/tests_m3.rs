@@ -1,0 +1,361 @@
+//! M3 Studio tests: bind and automatic weights through the Document and
+//! the background job, cleanup operations, transfer, envelopes,
+//! validation, weight-paint strokes, the heatmap, surface picking and the
+//! headless skin panel.
+
+use crate::document::{BoneRef, Document, Selection};
+use crate::document_skin::{SKIN_REPORT, WeightOp, region_of};
+use crate::paint_mode::{HeatView, WeightPaint, heat_color};
+use crate::scene_view::{SceneView, barycentric, brush_lines};
+use crate::studio::Studio;
+use crate::tests::{registry, run_ui};
+use bw_ir::{Envelope, Influence, IrBone, IrMesh, IrNode, IrScene, IrSkeleton};
+use bw_math::Trs;
+use bw_rig_engine::SkinMethod;
+use bw_skinning::AutoSettings;
+use bw_skinning::auto::Method;
+use bw_skinning::ops::weight_of;
+use bw_skinning::paint::Brush;
+use eframe::egui;
+use glam::{Vec2, Vec3};
+
+pub(crate) const MESH: u32 = 7;
+const SKEL: u32 = 1;
+
+/// Closed capped tube along +Y from `y0` to `y1`.
+fn tube(y0: f32, y1: f32, r: f32, rings: usize, segs: usize) -> (Vec<[f32; 3]>, Vec<u32>) {
+    let mut p = Vec::new();
+    let mut idx = Vec::new();
+    for i in 0..rings {
+        let y = y0 + (y1 - y0) * i as f32 / (rings - 1) as f32;
+        for j in 0..segs {
+            let a = std::f32::consts::TAU * j as f32 / segs as f32;
+            p.push([r * a.cos(), y, r * a.sin()]);
+        }
+    }
+    for i in 0..rings - 1 {
+        for j in 0..segs {
+            let a = (i * segs + j) as u32;
+            let b = (i * segs + (j + 1) % segs) as u32;
+            idx.extend_from_slice(&[a, a + segs as u32, b, b, a + segs as u32, b + segs as u32]);
+        }
+    }
+    let (bottom, top) = (p.len() as u32, p.len() as u32 + 1);
+    p.push([0.0, y0, 0.0]);
+    p.push([0.0, y1, 0.0]);
+    let last = ((rings - 1) * segs) as u32;
+    for j in 0..segs as u32 {
+        let k = (j + 1) % segs as u32;
+        idx.extend_from_slice(&[bottom, j, k, top, last + k, last + j]);
+    }
+    (p, idx)
+}
+
+fn mesh(id: u32, name: &str, x: f32) -> IrMesh {
+    let (p, i) = tube(0.0, 2.0, 0.3, 11, 8);
+    let p: Vec<[f32; 3]> = p.iter().map(|q| [q[0] + x, q[1], q[2]]).collect();
+    IrMesh { id, name: name.into(), normals: p.iter().map(|_| [1.0, 0.0, 0.0]).collect(), positions: p, indices: i, ..Default::default() }
+}
+
+/// Skeleton "rig" (upper 0→0.95, lower 0.95→1.9 along +Y), mesh "tube"
+/// around it, both nodes at the origin; the tube's node is selected.
+fn scene() -> Document {
+    let b0 = IrBone::new(1, -1, "upper", Trs { t: [0.0, 0.05, 0.0], ..Trs::IDENTITY }, 0.9);
+    let b1 = IrBone::new(2, 0, "lower", Trs { t: [0.0, 0.9, 0.0], ..Trs::IDENTITY }, 0.95);
+    let mut sk = IrSkeleton { id: SKEL, name: "rig".into(), bones: vec![b0, b1], root_count: 0 };
+    sk.recount_roots();
+    let mut s = IrScene::default();
+    s.skeletons.push(sk);
+    s.meshes.push(mesh(MESH, "tube", 0.0));
+    let node = |id, name: &str, mesh, skeleton| IrNode { id, name: name.into(), parent: None, local: Trs::IDENTITY, mesh, skeleton, tags: vec![], visible: true };
+    s.nodes.push(node(1, "armature", None, Some(SKEL)));
+    s.nodes.push(node(2, "body", Some(MESH), None));
+    let mut d = Document::from_scene(s, None);
+    d.selection = Some(Selection::Node(2));
+    d
+}
+
+fn settings() -> AutoSettings {
+    AutoSettings { method: Method::Heat, ..AutoSettings::default() }
+}
+
+pub(crate) fn bound() -> Document {
+    let mut d = scene();
+    d.bind_auto(MESH, SKEL, &settings(), false).unwrap().expect("computed");
+    d
+}
+
+fn sums_to_one(w: &[Vec<Influence>]) -> bool {
+    w.iter().all(|l| (l.iter().map(|i| i.weight).sum::<f32>() - 1.0).abs() < 1e-4)
+}
+
+#[test]
+fn bind_is_one_undo_step_with_a_report() {
+    let mut d = scene();
+    assert_eq!(d.selected_mesh(), Some(MESH));
+    assert_eq!(d.skin_skeleton_for(MESH), Some(SKEL));
+    let before = d.history.undo_labels().len();
+    let out = d.bind_auto(MESH, SKEL, &settings(), false).unwrap().unwrap();
+    assert_eq!(d.history.undo_labels().len(), before + 1, "bind is one step");
+    let w = d.weights(MESH).unwrap();
+    assert!(sums_to_one(w) && out.check.is_valid());
+    let (lo, hi) = (d.scene.meshes[0].positions.iter().position(|p| p[1] < 0.1).unwrap(), d.scene.meshes[0].positions.iter().position(|p| p[1] > 1.95).unwrap());
+    assert!(weight_of(&w[lo], 0) > 0.85 && weight_of(&w[hi], 1) > 0.85);
+    let r = d.reports.last().unwrap();
+    assert_eq!(r.adapter, SKIN_REPORT);
+    assert!(!r.entries.is_empty(), "the automatic choices are reported");
+    assert!(d.check_skin(MESH, 4).unwrap().is_valid());
+    assert!(d.undo().unwrap());
+    assert!(d.weights(MESH).is_none(), "undo unbinds");
+    assert!(d.redo().unwrap());
+    assert!(d.weights(MESH).is_some());
+    // Re-binding with keep_existing keeps the weights untouched.
+    let kept = d.weights(MESH).unwrap().clone();
+    assert!(d.bind_auto(MESH, SKEL, &settings(), true).unwrap().is_none());
+    assert_eq!(d.weights(MESH).unwrap(), &kept);
+    d.unbind(MESH).unwrap();
+    assert!(d.weights(MESH).is_none());
+    assert!(d.unbind(MESH).is_err());
+}
+
+#[test]
+fn weight_ops_are_undoable_and_respect_locks() {
+    let mut d = bound();
+    let original = d.weights(MESH).unwrap().clone();
+    let st = d.weight_op(MESH, WeightOp::Limit(1), &[]).unwrap();
+    assert!(!st.changed.is_empty());
+    assert!(d.weights(MESH).unwrap().iter().all(|l| l.len() == 1) && sums_to_one(d.weights(MESH).unwrap()));
+    d.undo().unwrap();
+    assert_eq!(d.weights(MESH).unwrap(), &original);
+    // Locking bone 1 keeps its weights through a prune that would remove them.
+    d.weight_op(MESH, WeightOp::Prune(0.6), &[false, true]).unwrap();
+    for (a, b) in original.iter().zip(d.weights(MESH).unwrap()) {
+        assert_eq!(weight_of(a, 1), weight_of(b, 1));
+    }
+    assert!(d.reports.last().unwrap().entries.iter().any(|i| i.code == "SKIN_OP"));
+    d.undo().unwrap();
+    // Smooth and normalize keep the skin valid.
+    d.weight_op(MESH, WeightOp::Smooth { iterations: 3, factor: 0.5 }, &[]).unwrap();
+    d.weight_op(MESH, WeightOp::Normalize, &[]).unwrap();
+    assert!(d.check_skin(MESH, 4).unwrap().is_valid());
+    // A no-op change adds no undo step.
+    let n = d.history.undo_labels().len();
+    assert_eq!(d.set_weights(MESH, &d.weights(MESH).unwrap().clone(), "same").unwrap(), 0);
+    assert_eq!(d.history.undo_labels().len(), n);
+    assert!(d.set_weights(MESH, &[], "short").is_err());
+}
+
+#[test]
+fn transfer_binds_the_destination_with_matching_weights() {
+    let mut d = bound();
+    let mut copy = mesh(8, "copy", 0.0);
+    copy.positions.iter_mut().for_each(|p| p[0] *= 1.02);
+    d.scene.meshes.push(copy);
+    d.scene.nodes.push(IrNode { id: 3, name: "copy".into(), parent: None, local: Trs::IDENTITY, mesh: Some(8), skeleton: None, tags: vec![], visible: true });
+    assert!(d.transfer_weights(MESH, MESH, 1.0).is_err());
+    let st = d.transfer_weights(MESH, 8, 0.5).unwrap();
+    assert!(st.failed.is_empty());
+    let (a, b) = (d.weights(MESH).unwrap().clone(), d.weights(8).unwrap().clone());
+    for (x, y) in a.iter().zip(&b) {
+        assert!((weight_of(x, 0) - weight_of(y, 0)).abs() < 0.05, "{x:?} vs {y:?}");
+    }
+    assert_eq!(d.scene.mesh(8).unwrap().skin.as_ref().unwrap().skeleton, SKEL);
+}
+
+#[test]
+fn envelopes_edit_and_validate() {
+    let mut d = scene();
+    let b = BoneRef { skeleton: 0, bone: 1 };
+    let e = Envelope { head_radius: 0.2, tail_radius: 0.1, falloff: 0.3 };
+    d.set_envelope(b, Some(e)).unwrap();
+    assert_eq!(d.bone(b).unwrap().envelope, Some(e));
+    assert!(d.set_envelope(b, Some(Envelope { falloff: f64::NAN, ..e })).is_err());
+    d.set_envelope(b, None).unwrap();
+    assert_eq!(d.bone(b).unwrap().envelope, None);
+    d.undo().unwrap();
+    assert_eq!(d.bone(b).unwrap().envelope, Some(e));
+    // Gizmo lines: four rings of 32 segments plus four joins per deform bone.
+    let mut v = SceneView::default();
+    v.evaluate(&d.scene);
+    let lines = v.envelope_lines(&d.scene, Some(b));
+    assert!(!lines.is_empty() && lines.len().is_multiple_of(2));
+    assert!(lines.iter().any(|l| l.color == [1.0, 0.75, 0.2, 1.0]), "the active bone is highlighted");
+}
+
+#[test]
+fn region_of_selects_dominant_vertices() {
+    let w = vec![vec![Influence { bone_index: 0, weight: 0.7 }, Influence { bone_index: 1, weight: 0.3 }], vec![Influence { bone_index: 1, weight: 1.0 }], vec![]];
+    assert_eq!(region_of(&w, &[1]), [false, true, false]);
+    assert_eq!(region_of(&w, &[0, 1]), [true, true, false]);
+}
+
+#[test]
+fn paint_strokes_commit_once_and_follow_undo() {
+    let mut d = bound();
+    let mut p = WeightPaint::new(&d, MESH).unwrap();
+    assert!(WeightPaint::new(&scene(), MESH).is_err(), "unskinned meshes cannot be painted");
+    p.bone = 1;
+    p.settings.brush = Brush::Replace;
+    p.settings.value = 1.0;
+    p.settings.strength = 1.0;
+    p.settings.radius = 0.4;
+    let low = d.scene.meshes[0].positions.iter().position(|q| q[1] < 0.1 && q[0] > 0.29).unwrap();
+    let before = d.history.undo_labels().len();
+    let rev = p.revision;
+    p.dab([0.3, 0.0, 0.0], 1.0);
+    p.dab([0.3, 0.1, 0.0], 1.0);
+    assert!(p.painting() && p.revision > rev);
+    assert!(weight_of(&p.weights[low], 1) > 0.9, "the working copy changed");
+    assert!(weight_of(&d.weights(MESH).unwrap()[low], 1) < 0.1, "the document did not yet");
+    let n = p.end_stroke(&mut d).unwrap();
+    assert!(n > 0 && !p.painting());
+    assert_eq!(d.history.undo_labels().len(), before + 1, "one stroke = one undo step");
+    assert!(weight_of(&d.weights(MESH).unwrap()[low], 1) > 0.9);
+    assert!(d.check_skin(MESH, 4).unwrap().is_valid(), "auto-normalize keeps sums at 1");
+    // Heatmap: hot where bone 1 dominates.
+    let c = p.colors();
+    assert_eq!(c[low], heat_color(weight_of(&p.weights[low], 1)));
+    // Undo outside the painter: the working copy follows.
+    d.undo().unwrap();
+    assert!(p.sync(&d));
+    assert!(weight_of(&p.weights[low], 1) < 0.1);
+    // Locked bones are protected.
+    p.locked[0] = true;
+    p.dab([0.3, 0.0, 0.0], 1.0);
+    let w0 = weight_of(&d.weights(MESH).unwrap()[low], 0);
+    assert_eq!(weight_of(&p.weights[low], 0), w0, "a locked bone keeps its weight");
+    // Cancel restores the stroke's start.
+    p.locked[0] = false;
+    p.dab([0.3, 0.0, 0.0], 1.0);
+    p.cancel_stroke();
+    assert_eq!(p.weights, *d.weights(MESH).unwrap());
+    assert_eq!(p.end_stroke(&mut d).unwrap(), 0);
+    // Problems view paints flagged vertices red.
+    p.view = HeatView::Problems;
+    p.flagged = vec![low as u32];
+    assert_eq!(p.colors()[low], [0.95, 0.1, 0.05, 1.0]);
+    // Unbinding ends painting.
+    d.unbind(MESH).unwrap();
+    assert!(!p.sync(&d));
+}
+
+#[test]
+fn heat_ramp_is_monotonic_in_hue_and_clamped() {
+    assert_eq!(heat_color(-1.0), heat_color(0.0));
+    assert_eq!(heat_color(2.0), heat_color(1.0));
+    assert_eq!(heat_color(f32::NAN), heat_color(0.0));
+    let (cold, hot) = (heat_color(0.0), heat_color(1.0));
+    assert!(cold[2] > cold[0] && hot[0] > hot[2]);
+}
+
+#[test]
+fn volume_snap_lands_on_the_limb_axis_and_keeps_height() {
+    let d = bound();
+    let mut v = SceneView::default();
+    v.evaluate(&d.scene);
+    let mut cam = bw_render::OrbitCamera { target: Vec3::new(0.0, 1.0, 0.0), distance: 4.0, yaw: 0.0, pitch: 0.0, ..Default::default() };
+    cam.frame(Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 2.0, 0.3));
+    let size = Vec2::new(400.0, 400.0);
+    let surface = v.surface_hit(&d.scene, &cam, size * 0.5 + Vec2::new(15.0, -60.0), size, 0).expect("hit").world;
+    let p = v.volume_snap(&d.scene, &cam, size * 0.5 + Vec2::new(15.0, -60.0), size).expect("inside");
+    assert!(Vec2::new(p.x, p.z).length() < 0.03, "centred on the axis: {p:?}");
+    assert!((p.y - surface.y).abs() < 0.05 && p.y > 1.1, "height along the limb kept: {p:?} vs {surface:?}");
+    // Edges and misses.
+    assert_eq!(v.volume_snap(&d.scene, &cam, Vec2::new(1.0, 1.0), size), None);
+    assert!(v.ray_hits(&d.scene, Vec3::ZERO, Vec3::ZERO).is_empty());
+    assert_eq!(crate::scene_view::merge_hits(vec![2.0, f32::NAN, 1.0, 1.0 + 1e-9, -1.0], 1.0), vec![1.0, 2.0]);
+}
+
+#[test]
+fn surface_hit_finds_the_front_of_the_mesh() {
+    let d = bound();
+    let mut v = SceneView::default();
+    v.evaluate(&d.scene);
+    let mut cam = bw_render::OrbitCamera { target: Vec3::new(0.0, 1.0, 0.0), distance: 4.0, yaw: 0.0, pitch: 0.0, ..Default::default() };
+    cam.frame(Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 2.0, 0.3));
+    let size = Vec2::new(400.0, 400.0);
+    let h = v.surface_hit(&d.scene, &cam, size * 0.5, size, 0).expect("hit");
+    assert!((h.bary.iter().sum::<f32>() - 1.0).abs() < 1e-4 && h.bary.iter().all(|b| *b >= -1e-4));
+    let eye = cam.eye();
+    assert!((h.world - Vec3::new(0.0, h.world.y, 0.0)).length() > 0.25, "on the surface, not the axis: {:?}", h.world);
+    assert!((h.world - eye).length() < (Vec3::new(0.0, h.world.y, 0.0) - eye).length(), "the near side");
+    assert_eq!(v.surface_hit(&d.scene, &cam, Vec2::new(1.0, 1.0), size, 0), None);
+    assert_eq!(barycentric(Vec3::X, Vec3::ZERO, Vec3::X, Vec3::Y), [0.0, 1.0, 0.0]);
+    assert_eq!(brush_lines(Vec3::ZERO, 1.0, [1.0; 4]).len() % 2, 0);
+}
+
+#[test]
+fn dqs_preview_differs_from_lbs_only_when_twisted() {
+    let d = bound();
+    let mut v = SceneView::default();
+    v.evaluate(&d.scene);
+    let rest = v.deformed[0].positions.clone();
+    v.method = SkinMethod::DualQuaternion;
+    v.evaluate(&d.scene);
+    for (a, b) in rest.iter().zip(&v.deformed[0].positions) {
+        assert!((Vec3::from_array(*a) - Vec3::from_array(*b)).length() < 1e-4, "rest pose is identical under DQS");
+    }
+    // Heatmap colours reach the GPU vertices.
+    v.colors = vec![Some(vec![[0.0, 1.0, 0.0, 1.0]; rest.len()])];
+    assert!(v.vertices(0).iter().all(|x| x.color == [0.0, 1.0, 0.0, 1.0]));
+}
+
+#[test]
+fn background_auto_weights_bind_cancel_and_discard_stale() {
+    let mut s = Studio::new(registry());
+    s.doc = scene();
+    s.skin.settings = settings();
+    s.start_auto_weights(MESH, SKEL, None).unwrap();
+    assert!(s.auto_weights_running());
+    assert!(s.start_auto_weights(MESH, SKEL, None).is_err(), "one job at a time");
+    s.poll_auto_weights(true);
+    assert!(!s.auto_weights_running());
+    assert!(s.doc.weights(MESH).is_some(), "{}", s.status);
+    // Region recompute keeps the other vertices.
+    let w = s.doc.weights(MESH).unwrap().clone();
+    let region = region_of(&w, &[1]);
+    s.start_auto_weights(MESH, SKEL, Some(region.clone())).unwrap();
+    s.poll_auto_weights(true);
+    for (v, (a, b)) in w.iter().zip(s.doc.weights(MESH).unwrap()).enumerate() {
+        if !region[v] {
+            assert_eq!(a, b, "vertex {v} outside the region kept its weights");
+        }
+    }
+    // A result for a changed scene is discarded.
+    s.doc.unbind(MESH).unwrap();
+    s.start_auto_weights(MESH, SKEL, None).unwrap();
+    s.doc.rename_node(2, "renamed".into()).unwrap();
+    s.poll_auto_weights(true);
+    assert!(s.doc.weights(MESH).is_none() && s.status.contains("discarded"), "{}", s.status);
+    // Cancel: nothing changes (the job may finish first on a fast machine).
+    s.start_auto_weights(MESH, SKEL, None).unwrap();
+    s.cancel_auto_weights();
+    s.poll_auto_weights(true);
+    assert!(s.status.contains("cancelled") || s.doc.weights(MESH).is_some(), "{}", s.status);
+    assert!(s.start_auto_weights(MESH, 99, None).is_err());
+}
+
+#[test]
+fn skin_panel_runs_headless_with_paint_mode() {
+    let mut s = Studio::new(registry());
+    s.doc = bound();
+    // The skin panel is a dock tab (ADR-0033): show it.
+    s.open_tab(crate::studio::Tab::Skin);
+    let ctx = egui::Context::default();
+    run_ui(&mut s, &ctx, Vec::new());
+    s.set_weight_paint(true);
+    assert!(s.paint.is_some(), "{}", s.status);
+    s.skin.show_envelopes = true;
+    run_ui(&mut s, &ctx, Vec::new());
+    run_ui(&mut s, &ctx, Vec::new());
+    assert_eq!(s.view.colors.len(), 1);
+    assert!(s.view.colors[0].is_some(), "the heatmap is shown");
+    s.set_weight_paint(false);
+    run_ui(&mut s, &ctx, Vec::new());
+    assert!(s.paint.is_none() && s.view.colors[0].is_none());
+    // Unskinned selection: painting is refused with a message.
+    s.doc.unbind(MESH).unwrap();
+    s.set_weight_paint(true);
+    assert!(s.paint.is_none());
+    run_ui(&mut s, &ctx, Vec::new());
+}

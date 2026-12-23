@@ -1,0 +1,166 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [],
+  "scene": {
+    "animations": [],
+    "diagnostics": [],
+    "extensions": {
+      "data": {}
+    },
+    "materials": [],
+    "meshes": [],
+    "nodes": [],
+    "rig": {
+      "attributes": [],
+      "constraints": [],
+      "rigid": [],
+      "selection_sets": [],
+      "symmetry": {
+        "linked": false,
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "offset": 0.0,
+        "tolerance": 0.001
+      }
+    },
+    "schema_version": "1.3",
+    "skeletons": [
+      {
+        "bones": [
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                1.0,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 0,
+            "length": 0.5,
+            "limits": null,
+            "name": "root",
+            "parent_index": -1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                1.0,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.7071067811865476,
+                0.7071067811865476
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.5,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 1,
+            "length": 0.25,
+            "limits": null,
+            "name": "tip",
+            "parent_index": 0,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.7071067811865476,
+                0.7071067811865476
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.5,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          }
+        ],
+        "id": 0,
+        "name": "bonelist",
+        "root_count": 1
+      }
+    ],
+    "source_metadata": {
+      "adapter_id": "com.example.bonelist-c",
+      "adapter_version": "0.1.0",
+      "format": "bonelist",
+      "import_options": {},
+      "source_path": null,
+      "source_unit_scale_meters": null,
+      "source_up_axis": null
+    },
+    "source_right_handed": true,
+    "unit_scale_meters": 1.0,
+    "up_axis": "y"
+  }
+}

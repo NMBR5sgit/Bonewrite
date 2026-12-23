@@ -1,0 +1,23 @@
+[package]
+name = "bw_conformance"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite plugin conformance suite (M6-C): manifest, load, options, golden samples, determinism, round trip, robustness, cancellation and template-pack checks for a plugin package directory."
+
+[dependencies]
+bw_core = { path = "../core" }
+bw_ir = { path = "../ir" }
+bw_plugin_host = { path = "../plugin-host" }
+bw_roundtrip = { path = "../roundtrip" }
+bw_templates = { path = "../templates" }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+bw_math = { path = "../math" }
+fmt_stl = { path = "../../formats/stl" }
+
+[lints]
+workspace = true

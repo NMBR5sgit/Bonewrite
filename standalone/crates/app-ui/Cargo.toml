@@ -1,0 +1,37 @@
+[package]
+name = "bw_app_ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite Studio desktop shell: egui/eframe UI over the core, rig engine, plugin host and wgpu viewport."
+
+[[bin]]
+name = "bonewrite-studio"
+path = "src/main.rs"
+
+[dependencies]
+bw_math = { path = "../math" }
+bw_ir = { path = "../ir" }
+bw_core = { path = "../core" }
+bw_project = { path = "../project" }
+bw_rig_engine = { path = "../rig-engine" }
+bw_skinning = { path = "../skinning" }
+bw_templates = { path = "../templates" }
+bw_autorig = { path = "../autorig" }
+bw_render = { path = "../render" }
+bw_plugin_host = { path = "../plugin-host" }
+bw_plugin_wasm = { path = "../plugin-wasm" }
+bw_builtins = { path = "../builtins" }
+bw_platform = { path = "../../platform" }
+bw_crash = { path = "../crash" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+eframe = { workspace = true }
+egui_dock = { workspace = true }
+glam = { workspace = true }
+rfd = { workspace = true }
+
+[lints]
+workspace = true

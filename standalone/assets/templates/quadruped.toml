@@ -1,0 +1,228 @@
+# Quadruped. Forward is -Z, +X is the left side.
+# Dog:   size 0.7 (defaults).  Horse: size 1.7, leg_scale 1.5, neck_scale 1.6, digitigrade false is NOT used for horses either:
+# a horse stands on its toe, so keep digitigrade = true and raise leg_scale / neck_scale.
+format = "bonewrite.template/1"
+id = "quadruped"
+name = "Quadruped"
+family = "quadruped"
+description = "Four-legged animal with spine, neck, head, jaw, tail and IK legs. Digitigrade or plantigrade hind legs; proportions via scale parameters."
+reference_size = 0.7
+
+[export]
+max_influences = 4
+
+[[parameters]]
+name = "digitigrade"
+type = "bool"
+default = true
+label = "Digitigrade hind legs"
+
+[[parameters]]
+name = "spine_segments"
+type = "int"
+default = 4
+min = 2
+max = 10
+
+[[parameters]]
+name = "neck_segments"
+type = "int"
+default = 3
+min = 1
+max = 8
+
+[[parameters]]
+name = "tail_segments"
+type = "int"
+default = 6
+min = 1
+max = 24
+
+[[parameters]]
+name = "leg_scale"
+type = "float"
+default = 1.0
+min = 0.5
+max = 2.5
+
+[[parameters]]
+name = "neck_scale"
+type = "float"
+default = 1.0
+min = 0.5
+max = 2.5
+
+[[parameters]]
+name = "tail_scale"
+type = "float"
+default = 1.0
+min = 0.2
+max = 3.0
+
+[[landmarks]]
+name = "pelvis"
+pos = [0.0, 0.50, 0.30]
+
+[[landmarks]]
+name = "chest"
+pos = [0.0, 0.52, -0.30]
+
+[[landmarks]]
+name = "head_base"
+pos = [0.0, 0.70, -0.50]
+
+[[landmarks]]
+name = "nose"
+pos = [0.0, 0.60, -0.74]
+
+[[landmarks]]
+name = "jaw_pivot"
+pos = [0.0, 0.64, -0.56]
+
+[[landmarks]]
+name = "chin"
+pos = [0.0, 0.57, -0.72]
+
+[[landmarks]]
+name = "tail_base"
+pos = [0.0, 0.52, 0.32]
+
+[[landmarks]]
+name = "tail_mid"
+pos = [0.0, 0.50, 0.50]
+
+[[landmarks]]
+name = "tail_tip"
+pos = [0.0, 0.36, 0.64]
+
+[[landmarks]]
+name = "shoulder_f"
+pos = [0.09, 0.50, -0.28]
+mirror = "shoulder_f_r"
+
+[[landmarks]]
+name = "elbow_f"
+pos = [0.09, 0.28, -0.30]
+mirror = "elbow_f_r"
+
+[[landmarks]]
+name = "wrist_f"
+pos = [0.09, 0.12, -0.29]
+mirror = "wrist_f_r"
+
+[[landmarks]]
+name = "ball_f"
+pos = [0.09, 0.015, -0.31]
+mirror = "ball_f_r"
+
+[[landmarks]]
+name = "toe_f"
+pos = [0.09, 0.0, -0.36]
+mirror = "toe_f_r"
+
+[[landmarks]]
+name = "hip_h"
+pos = [0.09, 0.48, 0.28]
+mirror = "hip_h_r"
+
+[[landmarks]]
+name = "knee_h"
+pos = [0.09, 0.28, 0.20]
+mirror = "knee_h_r"
+
+[[landmarks]]
+name = "ankle_h"
+pos = [0.09, 0.14, 0.34]
+mirror = "ankle_h_r"
+
+[[landmarks]]
+name = "ball_h"
+pos = [0.09, 0.015, 0.28]
+mirror = "ball_h_r"
+
+[[landmarks]]
+name = "toe_h"
+pos = [0.09, 0.0, 0.22]
+mirror = "toe_h_r"
+
+[[modules]]
+id = "spine"
+kind = "spine"
+path = ["pelvis", "chest"]
+segments = "${spine_segments}"
+weighting = "smooth"
+
+[[modules]]
+id = "neck"
+kind = "neck"
+attach = "spine@last"
+path = ["chest", "head_base"]
+segments = "${neck_segments}"
+length_scale = "${neck_scale}"
+weighting = "smooth"
+
+[[modules]]
+id = "head"
+kind = "head"
+attach = "neck@last"
+path = ["head_base", "nose"]
+weighting = "smooth"
+
+[[modules]]
+id = "jaw"
+kind = "jaw"
+attach = "head@first"
+path = ["jaw_pivot", "chin"]
+weighting = "smooth"
+
+[[modules]]
+id = "tail"
+kind = "tail"
+attach = "spine@first"
+path = ["tail_base", "tail_mid", "tail_tip"]
+segments = "${tail_segments}"
+length_scale = "${tail_scale}"
+weighting = "smooth"
+
+[[modules]]
+id = "foreleg"
+kind = "leg"
+attach = "spine@last"
+path = ["shoulder_f", "elbow_f", "wrist_f", "ball_f", "toe_f"]
+length_scale = "${leg_scale}"
+segment_names = ["upperarm", "forearm", "pastern", "toe"]
+pattern = "front_{seg}"
+repeat = { mirror = true }
+ik = { kind = "two_bone", at = 2, target = "control", pole = [0.0, 0.0, 0.4], pattern = "ik_front_foot" }
+constraints = [{ type = "hinge", on = 2, axis = [1.0, 0.0, 0.0], limits = [0.0, 150.0] }]
+weighting = "smooth"
+
+[[modules]]
+id = "hindleg_digitigrade"
+name = "hindleg"
+kind = "leg"
+when = "digitigrade"
+attach = "spine@first"
+path = ["hip_h", "knee_h", "ankle_h", "ball_h", "toe_h"]
+length_scale = "${leg_scale}"
+segment_names = ["thigh", "shin", "metatarsus", "toe"]
+pattern = "hind_{seg}"
+repeat = { mirror = true }
+ik = { kind = "two_bone", at = 2, target = "control", pole = [0.0, 0.0, -0.4], pattern = "ik_hind_foot" }
+constraints = [{ type = "hinge", on = 2, axis = [1.0, 0.0, 0.0], limits = [-150.0, 0.0] }]
+weighting = "smooth"
+
+[[modules]]
+id = "hindleg_plantigrade"
+name = "hindleg"
+kind = "leg"
+when = "!digitigrade"
+attach = "spine@first"
+path = ["hip_h", "knee_h", { at = [0.09, 0.07, 0.31], fit = ["hip_h", "knee_h", "ball_h"] }, "ball_h", "toe_h"]
+length_scale = "${leg_scale}"
+segment_names = ["thigh", "shin", "foot", "toe"]
+pattern = "hind_{seg}"
+repeat = { mirror = true }
+ik = { kind = "two_bone", at = 2, target = "control", pole = [0.0, 0.0, -0.4], pattern = "ik_hind_foot" }
+constraints = [{ type = "hinge", on = 2, axis = [1.0, 0.0, 0.0], limits = [-150.0, 0.0] }]
+weighting = "smooth"

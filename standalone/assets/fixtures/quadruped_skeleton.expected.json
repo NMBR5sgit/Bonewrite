@@ -1,0 +1,133 @@
+{
+  "fixture": "quadruped_skeleton",
+  "generated_from": "quadruped_skeleton.glb exported by Blender 5.3.0 (glTF 2.0, Y-up, metres)",
+  "bone_count": 21,
+  "bones": [
+    {
+      "name": "root",
+      "parent": null,
+      "is_root": true
+    },
+    {
+      "name": "hips",
+      "parent": 0,
+      "is_root": false
+    },
+    {
+      "name": "BL_up",
+      "parent": 1,
+      "is_root": false
+    },
+    {
+      "name": "BL_low",
+      "parent": 2,
+      "is_root": false
+    },
+    {
+      "name": "BL_paw",
+      "parent": 3,
+      "is_root": false
+    },
+    {
+      "name": "BR_up",
+      "parent": 1,
+      "is_root": false
+    },
+    {
+      "name": "BR_low",
+      "parent": 5,
+      "is_root": false
+    },
+    {
+      "name": "BR_paw",
+      "parent": 6,
+      "is_root": false
+    },
+    {
+      "name": "spine",
+      "parent": 1,
+      "is_root": false
+    },
+    {
+      "name": "chest",
+      "parent": 8,
+      "is_root": false
+    },
+    {
+      "name": "FL_up",
+      "parent": 9,
+      "is_root": false
+    },
+    {
+      "name": "FL_low",
+      "parent": 10,
+      "is_root": false
+    },
+    {
+      "name": "FL_paw",
+      "parent": 11,
+      "is_root": false
+    },
+    {
+      "name": "FR_up",
+      "parent": 9,
+      "is_root": false
+    },
+    {
+      "name": "FR_low",
+      "parent": 13,
+      "is_root": false
+    },
+    {
+      "name": "FR_paw",
+      "parent": 14,
+      "is_root": false
+    },
+    {
+      "name": "neck",
+      "parent": 9,
+      "is_root": false
+    },
+    {
+      "name": "head",
+      "parent": 16,
+      "is_root": false
+    },
+    {
+      "name": "tail1",
+      "parent": 1,
+      "is_root": false
+    },
+    {
+      "name": "tail2",
+      "parent": 18,
+      "is_root": false
+    },
+    {
+      "name": "tail3",
+      "parent": 19,
+      "is_root": false
+    }
+  ],
+  "root_count": 1,
+  "skinned": true,
+  "vertex_count": 552,
+  "primitive_count": 1,
+  "max_influences_per_vertex": 1,
+  "weight_sum_min": 1.0,
+  "weight_sum_max": 1.0,
+  "skinning_attributes": [
+    "POSITION",
+    "NORMAL",
+    "JOINTS_0",
+    "WEIGHTS_0"
+  ],
+  "blender_crosscheck": {
+    "max_influences": 1,
+    "weight_sum_min": 1.0,
+    "weight_sum_max": 1.0,
+    "blender_pre_triangulation_vertices": 184,
+    "match": true,
+    "note": "GLB vertex_count is post-triangulation/weld and per-primitive; the skinning invariants (influences, weight sums) are compared to Blender."
+  }
+}

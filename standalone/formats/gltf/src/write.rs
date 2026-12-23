@@ -1,0 +1,651 @@
+//! IR → glTF 2.0 with an in-house writer (ADR-0012). The same `build` runs
+//! for `validate` (issues only) and `write`, so what the user is warned
+//! about is exactly what gets written. The output is deterministic: no
+//! timestamps and a fixed key order, so identical scenes give identical bytes.
+
+use crate::b64;
+use bw_math::{IDENTITY, Mat4, Trs, mat4_inverse, mat4_mul};
+use bw_plugin_abi::sdk::*;
+use bw_plugin_abi::*;
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+
+pub struct Issue {
+    pub category: u32,
+    pub severity: u32,
+    pub code: &'static str,
+    pub message: String,
+}
+
+pub(crate) const GENERATOR_PREFIX: &str = "Bonewrite glTF exporter";
+const GENERATOR: &str = concat!("Bonewrite glTF exporter ", env!("CARGO_PKG_VERSION"));
+const ARRAY_BUFFER: u32 = 34962;
+const ELEMENT_ARRAY_BUFFER: u32 = 34963;
+const FLOAT: u32 = 5126;
+const UNSIGNED_SHORT: u32 = 5123;
+const UNSIGNED_INT: u32 = 5125;
+const MAX_JOINTS: usize = u16::MAX as usize + 1;
+
+pub(crate) fn plan_issues(r: &SceneReader) -> Vec<Issue> {
+    build(r).1
+}
+
+pub fn export(host: Host<'_>, scene: *const RigScene, path: &str) -> Result<(), i32> {
+    let r = SceneReader::new(host, scene);
+    host.progress(0.1, "building glTF");
+    let (out, issues) = build(&r);
+    let Some((root, bin)) = out else {
+        for i in issues.iter().filter(|i| i.category == RIG_CAT_ERROR) {
+            let (c, m) = (c_string(i.code), c_string(&i.message));
+            (host.raw().scene_report)(scene as *mut RigScene, i.category, i.severity, c.as_ptr(), m.as_ptr());
+        }
+        return Err(RIG_ERR_FORMAT);
+    };
+    host.checkpoint(0.8, "encoding")?;
+    let bytes = if path.to_ascii_lowercase().ends_with(".gltf") { embedded(root, &bin) } else { glb(&root, &bin) };
+    host.write_file(path, &bytes)?;
+    host.progress(1.0, "glTF written");
+    Ok(())
+}
+
+fn to_json(v: &Value) -> Vec<u8> {
+    serde_json::to_vec(v).unwrap_or_default()
+}
+
+fn glb(root: &Value, bin: &[u8]) -> Vec<u8> {
+    let mut root = root.clone();
+    if !bin.is_empty() {
+        root["buffers"] = json!([{ "byteLength": bin.len() }]);
+    }
+    let mut j = to_json(&root);
+    j.resize(j.len().next_multiple_of(4), b' ');
+    let mut b = bin.to_vec();
+    b.resize(b.len().next_multiple_of(4), 0);
+    let total = 12 + 8 + j.len() + if b.is_empty() { 0 } else { 8 + b.len() };
+    let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(b"glTF");
+    out.extend_from_slice(&2u32.to_le_bytes());
+    out.extend_from_slice(&(total as u32).to_le_bytes());
+    out.extend_from_slice(&(j.len() as u32).to_le_bytes());
+    out.extend_from_slice(b"JSON");
+    out.extend_from_slice(&j);
+    if !b.is_empty() {
+        out.extend_from_slice(&(b.len() as u32).to_le_bytes());
+        out.extend_from_slice(b"BIN\0");
+        out.extend_from_slice(&b);
+    }
+    out
+}
+
+fn embedded(mut root: Value, bin: &[u8]) -> Vec<u8> {
+    if !bin.is_empty() {
+        root["buffers"] = json!([{
+            "byteLength": bin.len(),
+            "uri": format!("data:application/octet-stream;base64,{}", b64::encode(bin)),
+        }]);
+    }
+    to_json(&root)
+}
+
+// ------------------------------------------------------------------ binary builder
+
+#[derive(Default)]
+struct Bin {
+    data: Vec<u8>,
+    views: Vec<Value>,
+    accessors: Vec<Value>,
+}
+
+impl Bin {
+    fn view(&mut self, bytes: &[u8], target: Option<u32>) -> usize {
+        self.data.resize(self.data.len().next_multiple_of(4), 0);
+        let mut v = json!({ "buffer": 0, "byteOffset": self.data.len(), "byteLength": bytes.len() });
+        if let Some(t) = target {
+            v["target"] = t.into();
+        }
+        self.data.extend_from_slice(bytes);
+        self.views.push(v);
+        self.views.len() - 1
+    }
+
+    fn accessor(&mut self, view: usize, component: u32, count: usize, ty: &str, minmax: Option<(Vec<f32>, Vec<f32>)>) -> usize {
+        let mut a = json!({ "bufferView": view, "componentType": component, "count": count, "type": ty });
+        if let Some((mn, mx)) = minmax {
+            a["min"] = json!(mn);
+            a["max"] = json!(mx);
+        }
+        self.accessors.push(a);
+        self.accessors.len() - 1
+    }
+
+    fn floats(&mut self, data: &[f32], comps: usize, ty: &str, with_bounds: bool, target: Option<u32>) -> usize {
+        let bytes: Vec<u8> = data.iter().flat_map(|f| f.to_le_bytes()).collect();
+        let view = self.view(&bytes, target);
+        let bounds = with_bounds.then(|| {
+            let (mut mn, mut mx) = (vec![f32::INFINITY; comps], vec![f32::NEG_INFINITY; comps]);
+            for e in data.chunks(comps) {
+                for (c, v) in e.iter().enumerate() {
+                    mn[c] = mn[c].min(*v);
+                    mx[c] = mx[c].max(*v);
+                }
+            }
+            (mn, mx)
+        });
+        self.accessor(view, FLOAT, data.len() / comps, ty, bounds)
+    }
+
+    fn u32s(&mut self, data: &[u32]) -> usize {
+        let bytes: Vec<u8> = data.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let view = self.view(&bytes, Some(ELEMENT_ARRAY_BUFFER));
+        self.accessor(view, UNSIGNED_INT, data.len(), "SCALAR", None)
+    }
+
+    fn u16x4(&mut self, data: &[u16]) -> usize {
+        let bytes: Vec<u8> = data.iter().flat_map(|v| v.to_le_bytes()).collect();
+        let view = self.view(&bytes, Some(ARRAY_BUFFER));
+        self.accessor(view, UNSIGNED_SHORT, data.len() / 4, "VEC4", None)
+    }
+}
+
+// ------------------------------------------------------------------ helpers
+
+fn trs_of(t: &RigTrs) -> Trs {
+    Trs { t: t.t, r: t.r, s: t.s }
+}
+
+fn put_trs(o: &mut Map<String, Value>, t: &RigTrs) {
+    // Defaults are judged on the f32 values actually written, so a value
+    // that only rounds to the default is omitted the same way on re-export.
+    let (tt, r, s) = (t.t.map(|v| v as f32), t.r.map(|v| v as f32), t.s.map(|v| v as f32));
+    if tt != [0.0; 3] {
+        o.insert("translation".into(), json!(tt));
+    }
+    if r != [0.0, 0.0, 0.0, 1.0] {
+        o.insert("rotation".into(), json!(r));
+    }
+    if s != [1.0; 3] {
+        o.insert("scale".into(), json!(s));
+    }
+}
+
+/// A raw (sheared) matrix from the bag is written back only while the
+/// node's TRS still equals its decomposition, i.e. the node is unedited.
+fn matrix_if_unedited(v: Option<&Value>, t: &RigTrs) -> Option<Mat4> {
+    let a = v?.as_array()?;
+    if a.len() != 16 {
+        return None;
+    }
+    let mut m = [0.0; 16];
+    for (i, x) in a.iter().enumerate() {
+        m[i] = x.as_f64()?;
+    }
+    let (d, _) = Trs::from_mat4(&m);
+    let close = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-6);
+    let same_rot = close(&d.r, &t.r) || close(&d.r.map(|v| -v), &t.r);
+    (close(&d.t, &t.t) && close(&d.s, &t.s) && same_rot).then_some(m)
+}
+
+/// Take a bag entry if it is a JSON object (otherwise it stays in the bag).
+fn take_object(bag: &mut BTreeMap<String, Value>, key: &str) -> Option<Map<String, Value>> {
+    if matches!(bag.get(key), Some(Value::Object(_))) {
+        match bag.remove(key) {
+            Some(Value::Object(m)) => Some(m),
+            _ => None,
+        }
+    } else {
+        None
+    }
+}
+
+/// Collect extension names from every `extensions` object outside `extras`.
+fn extensions_used(v: &Value, out: &mut std::collections::BTreeSet<String>) {
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m {
+                if k == "extras" {
+                    continue;
+                }
+                if k == "extensions"
+                    && let Value::Object(e) = x
+                {
+                    out.extend(e.keys().cloned());
+                }
+                extensions_used(x, out);
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| extensions_used(x, out)),
+        _ => {}
+    }
+}
+
+fn world_bind(bones: &[BoneInfo]) -> Vec<Mat4> {
+    let mut out: Vec<Mat4> = Vec::with_capacity(bones.len());
+    for b in bones {
+        let l = trs_of(&b.bind_local).to_mat4();
+        let w = match usize::try_from(b.parent_index).ok().and_then(|p| out.get(p)) {
+            Some(p) => mat4_mul(p, &l),
+            None => l,
+        };
+        out.push(w);
+    }
+    out
+}
+
+fn node_worlds(nodes: &[NodeInfo]) -> Vec<Mat4> {
+    let n = nodes.len();
+    let mut world: Vec<Option<Mat4>> = vec![None; n];
+    for i in 0..n {
+        let mut chain = vec![i];
+        while let Some(&c) = chain.last() {
+            match usize::try_from(nodes[c].parent).ok().filter(|&p| p < n && world[p].is_none() && chain.len() <= n) {
+                Some(p) if !chain.contains(&p) => chain.push(p),
+                _ => break,
+            }
+        }
+        for &c in chain.iter().rev() {
+            if world[c].is_none() {
+                let l = trs_of(&nodes[c].local).to_mat4();
+                let pw = usize::try_from(nodes[c].parent).ok().filter(|&p| p < n && p != c).and_then(|p| world[p]);
+                world[c] = Some(pw.map_or(l, |p| mat4_mul(&p, &l)));
+            }
+        }
+    }
+    world.into_iter().map(|w| w.unwrap_or(IDENTITY)).collect()
+}
+
+// ------------------------------------------------------------------ build
+
+type Built = (Option<(Value, Vec<u8>)>, Vec<Issue>);
+
+fn build(r: &SceneReader) -> Built {
+    let mut issues = Vec::new();
+    let mut issue = |category, severity, code, message: String| issues.push(Issue { category, severity, code, message });
+
+    let mut bag: BTreeMap<String, Value> = (0..r.extension_count())
+        .filter_map(|i| r.extension(i))
+        .map(|(k, v)| {
+            let val = serde_json::from_str(&v).unwrap_or(Value::String(v));
+            (k, val)
+        })
+        .collect();
+    let nodes: Vec<NodeInfo> = (0..r.node_count()).filter_map(|i| r.node(i)).collect();
+    let skels: Vec<(String, Vec<BoneInfo>)> = (0..r.skeleton_count())
+        .filter_map(|s| r.skeleton(s).map(|(name, n)| (name, (0..n).filter_map(|b| r.bone(s, b)).collect())))
+        .collect();
+    let mesh_count = r.mesh_count();
+
+    let mut fatal = false;
+    for (s, (name, bones)) in skels.iter().enumerate() {
+        if bones.len() > MAX_JOINTS {
+            fatal = true;
+            issue(RIG_CAT_ERROR, RIG_SEV_HIGH, "GLTF_TOO_MANY_JOINTS", format!("skeleton {s} '{name}' has {} bones; glTF JOINTS are u16 (max {MAX_JOINTS})", bones.len()));
+        }
+    }
+    if fatal {
+        return (None, issues);
+    }
+
+    // glTF node layout: IR nodes first, then each skeleton's bones.
+    let mut bone_base = Vec::with_capacity(skels.len());
+    let mut next = nodes.len();
+    for (_, bones) in &skels {
+        bone_base.push(next);
+        next += bones.len();
+    }
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); next];
+    let mut scene_roots = Vec::new();
+    for (i, n) in nodes.iter().enumerate() {
+        match usize::try_from(n.parent).ok().filter(|&p| p < nodes.len() && p != i) {
+            Some(p) => children[p].push(i),
+            None => scene_roots.push(i),
+        }
+    }
+    let mesh_skel = |m: i32| usize::try_from(m).ok().and_then(|m| r.mesh(m)).map_or(-1, |m| m.skin_skeleton);
+    let worlds = node_worlds(&nodes);
+    for (s, (name, bones)) in skels.iter().enumerate() {
+        let users: Vec<usize> =
+            (0..nodes.len()).filter(|&i| nodes[i].skeleton == s as i32 || mesh_skel(nodes[i].mesh) == s as i32).collect();
+        let owner = users.first().copied();
+        if users.iter().any(|&u| bw_math::mat4_max_abs_diff(&worlds[u], &worlds[users[0]]) > 1e-6) {
+            issue(
+                RIG_CAT_WARNING,
+                RIG_SEV_MEDIUM,
+                "GLTF_SKELETON_SHARED",
+                format!("skeleton '{name}' is used by {} nodes with different transforms; glTF joints follow the first one", users.len()),
+            );
+        }
+        for (b, bone) in bones.iter().enumerate() {
+            let g = bone_base[s] + b;
+            match usize::try_from(bone.parent_index).ok().filter(|&p| p < bones.len()) {
+                Some(p) => children[bone_base[s] + p].push(g),
+                None => match owner {
+                    Some(o) => children[o].push(g),
+                    None => scene_roots.push(g),
+                },
+            }
+        }
+    }
+
+    let mut bin = Bin::default();
+    // One skin per skeleton, in skeleton order, even when no mesh is skinned
+    // to it: a glTF skin is the only thing that marks nodes as joints, so
+    // this keeps skeleton identity and order across a round trip. Its IBMs come
+    // from the first mesh skinned to it, otherwise from the bind pose.
+    let mut skins: Vec<(usize, Vec<[f64; 16]>)> = skels
+        .iter()
+        .enumerate()
+        .map(|(s, (_, bones))| {
+            let from_mesh = (0..mesh_count).find_map(|mi| {
+                let m = r.mesh(mi)?;
+                let sk = r.skin(mi).filter(|_| m.skin_skeleton == s as i32 && !m.positions.is_empty())?;
+                (sk.inverse_bind_matrices.len() == bones.len()).then(|| sk.inverse_bind_matrices.to_vec())
+            });
+            let ibms = from_mesh.unwrap_or_else(|| world_bind(bones).iter().map(|w| mat4_inverse(w).unwrap_or(IDENTITY)).collect());
+            (s, ibms)
+        })
+        .collect();
+    let mut gl_meshes: Vec<Value> = Vec::new();
+    let mut mesh_map: Vec<Option<(usize, Option<usize>)>> = vec![None; mesh_count];
+    let mut unnormalized = 0usize;
+    for (mi, slot) in mesh_map.iter_mut().enumerate() {
+        let Some(m) = r.mesh(mi) else { continue };
+        let name = r.mesh_name(mi).unwrap_or_default();
+        let vc = m.positions.len();
+        if vc == 0 {
+            issue(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_EMPTY_MESH", format!("mesh {mi} '{name}' has no vertices; glTF cannot store an empty mesh"));
+            continue;
+        }
+        let mut attrs = Map::new();
+        attrs.insert("POSITION".into(), bin.floats(m.positions.as_flattened(), 3, "VEC3", true, Some(ARRAY_BUFFER)).into());
+        if let Some(n) = r.vertex_attr(mi, RIG_ATTR_NORMAL, 0) {
+            attrs.insert("NORMAL".into(), bin.floats(n, 3, "VEC3", false, Some(ARRAY_BUFFER)).into());
+        }
+        if let Some(t) = r.vertex_attr(mi, RIG_ATTR_TANGENT, 0) {
+            attrs.insert("TANGENT".into(), bin.floats(t, 4, "VEC4", false, Some(ARRAY_BUFFER)).into());
+        }
+        for set in 0..m.uv_set_count as u32 {
+            if let Some(uv) = r.vertex_attr(mi, RIG_ATTR_UV, set) {
+                attrs.insert(format!("TEXCOORD_{set}"), bin.floats(uv, 2, "VEC2", false, Some(ARRAY_BUFFER)).into());
+            }
+        }
+        for set in 0..m.color_set_count as u32 {
+            if let Some(c) = r.vertex_attr(mi, RIG_ATTR_COLOR, set) {
+                attrs.insert(format!("COLOR_{set}"), bin.floats(c, 4, "VEC4", false, Some(ARRAY_BUFFER)).into());
+            }
+        }
+
+        let mut skin_index = None;
+        if let (Some(sk), Some(s)) = (r.skin(mi), usize::try_from(m.skin_skeleton).ok().filter(|&s| s < skels.len())) {
+            let bones = &skels[s].1;
+            let max = sk.counts.iter().copied().max().unwrap_or(0) as usize;
+            let sets = max.div_ceil(4).max(1);
+            let mut js = vec![vec![0u16; vc * 4]; sets];
+            let mut ws = vec![vec![0f32; vc * 4]; sets];
+            let mut at = 0usize;
+            for (v, &c) in sk.counts.iter().enumerate() {
+                let mut sum = 0.0f32;
+                for k in 0..c as usize {
+                    let (b, w) = (sk.bones[at + k], sk.weights[at + k]);
+                    js[k / 4][v * 4 + k % 4] = b as u16;
+                    ws[k / 4][v * 4 + k % 4] = w;
+                    sum += w;
+                }
+                if c > 0 && (sum - 1.0).abs() > 1e-3 {
+                    unnormalized += 1;
+                }
+                at += c as usize;
+            }
+            for k in 0..sets {
+                attrs.insert(format!("JOINTS_{k}"), bin.u16x4(&js[k]).into());
+                attrs.insert(format!("WEIGHTS_{k}"), bin.floats(&ws[k], 4, "VEC4", false, Some(ARRAY_BUFFER)).into());
+            }
+            let ibms: Vec<[f64; 16]> = if sk.inverse_bind_matrices.len() == bones.len() {
+                sk.inverse_bind_matrices.to_vec()
+            } else {
+                issue(
+                    RIG_CAT_APPROXIMATED,
+                    RIG_SEV_MEDIUM,
+                    "GLTF_IBM_DERIVED",
+                    format!("mesh {mi}: {} IBMs for {} bones; derived from the bind pose", sk.inverse_bind_matrices.len(), bones.len()),
+                );
+                world_bind(bones).iter().map(|w| mat4_inverse(w).unwrap_or(IDENTITY)).collect()
+            };
+            skin_index = Some(match skins.iter().position(|(ss, ib)| *ss == s && *ib == ibms) {
+                Some(k) => k,
+                None => {
+                    skins.push((s, ibms));
+                    skins.len() - 1
+                }
+            });
+        }
+
+        let mut targets = Vec::new();
+        let (mut names, mut weights) = (Vec::new(), Vec::new());
+        for k in 0..m.morph_count {
+            let Some(mt) = r.morph(mi, k) else { continue };
+            let mut t = Map::new();
+            t.insert("POSITION".into(), bin.floats(mt.position_deltas.as_flattened(), 3, "VEC3", true, Some(ARRAY_BUFFER)).into());
+            if let Some(n) = mt.normal_deltas {
+                t.insert("NORMAL".into(), bin.floats(n.as_flattened(), 3, "VEC3", false, Some(ARRAY_BUFFER)).into());
+            }
+            targets.push(Value::Object(t));
+            names.push(Value::String(mt.name));
+            weights.push(json!(mt.default_weight));
+        }
+
+        // One primitive per submesh; triangles no submesh covers get their own.
+        let tri_count = m.indices.len() / 3;
+        let mut ranges: Vec<(usize, usize, i32)> = Vec::new();
+        let mut covered = vec![false; tri_count];
+        for k in 0..m.submesh_count {
+            if let Some((start, count, mat)) = r.submesh(mi, k) {
+                let (s, c) = (start as usize, count as usize);
+                if s % 3 == 0 && c % 3 == 0 && s + c <= m.indices.len() && c > 0 {
+                    covered[s / 3..(s + c) / 3].iter_mut().for_each(|x| *x = true);
+                    ranges.push((s, c, mat));
+                }
+            }
+        }
+        let mut rest = Vec::new();
+        for (t, c) in covered.iter().enumerate() {
+            if !c {
+                rest.extend_from_slice(&m.indices[t * 3..t * 3 + 3]);
+            }
+        }
+        if !ranges.is_empty() && !rest.is_empty() {
+            issue(RIG_CAT_CONVERTED, RIG_SEV_LOW, "GLTF_UNASSIGNED_TRIANGLES", format!("mesh {mi}: triangles outside every submesh written as an extra primitive"));
+        }
+        let mut prims = Vec::new();
+        let mut prim = |idx: &[u32], mat: i32, bin: &mut Bin| {
+            let mut p = json!({ "attributes": Value::Object(attrs.clone()), "mode": 4 });
+            if idx.is_empty() {
+                p["mode"] = 0.into();
+            } else {
+                p["indices"] = bin.u32s(idx).into();
+            }
+            if mat >= 0 {
+                p["material"] = mat.into();
+            }
+            if !targets.is_empty() {
+                p["targets"] = Value::Array(targets.clone());
+            }
+            prims.push(p);
+        };
+        for &(s, c, mat) in &ranges {
+            prim(&m.indices[s..s + c], mat, &mut bin);
+        }
+        if !rest.is_empty() || ranges.is_empty() {
+            if m.indices.is_empty() {
+                issue(RIG_CAT_WARNING, RIG_SEV_MEDIUM, "GLTF_MESH_NO_TRIANGLES", format!("mesh {mi} '{name}' has no triangles; written as points"));
+            }
+            prim(&rest, -1, &mut bin);
+        }
+
+        let mut mj = json!({ "name": name, "primitives": prims });
+        let mut extras = take_object(&mut bag, &format!("gltf:mesh:{mi}:extras")).unwrap_or_default();
+        if !names.is_empty() {
+            extras.insert("targetNames".into(), Value::Array(names));
+            mj["weights"] = Value::Array(weights);
+        }
+        if !extras.is_empty() {
+            mj["extras"] = Value::Object(extras);
+        }
+        if let Some(e) = take_object(&mut bag, &format!("gltf:mesh:{mi}:extensions")) {
+            mj["extensions"] = Value::Object(e);
+        }
+        *slot = Some((gl_meshes.len(), skin_index));
+        gl_meshes.push(mj);
+    }
+    if unnormalized > 0 {
+        issue(
+            RIG_CAT_WARNING,
+            RIG_SEV_MEDIUM,
+            "GLTF_WEIGHTS_NOT_NORMALIZED",
+            format!("{unnormalized} vertex weight set(s) do not sum to 1; written unchanged (glTF requires normalized weights)"),
+        );
+    }
+
+    // Nodes.
+    let mut gl_nodes: Vec<Value> = Vec::with_capacity(next);
+    for (i, n) in nodes.iter().enumerate() {
+        let mut o = Map::new();
+        o.insert("name".into(), n.name.clone().into());
+        let mk = format!("gltf:node:{i}:matrix");
+        match matrix_if_unedited(bag.get(&mk), &n.local) {
+            Some(m) => {
+                bag.remove(&mk);
+                o.insert("matrix".into(), json!(m.map(|v| v as f32)));
+            }
+            None => put_trs(&mut o, &n.local),
+        }
+        if let Some((gm, skin)) = usize::try_from(n.mesh).ok().and_then(|m| mesh_map.get(m).copied().flatten()) {
+            o.insert("mesh".into(), gm.into());
+            if let Some(s) = skin {
+                o.insert("skin".into(), s.into());
+            }
+        }
+        if !children[i].is_empty() {
+            o.insert("children".into(), json!(children[i]));
+        }
+        if let Some(x) = bag.remove(&format!("gltf:node:{i}:extras")) {
+            o.insert("extras".into(), x);
+        }
+        if let Some(e) = take_object(&mut bag, &format!("gltf:node:{i}:extensions")) {
+            o.insert("extensions".into(), Value::Object(e));
+        }
+        gl_nodes.push(Value::Object(o));
+    }
+    for (s, (_, bones)) in skels.iter().enumerate() {
+        for (b, bone) in bones.iter().enumerate() {
+            let g = bone_base[s] + b;
+            let mut o = Map::new();
+            o.insert("name".into(), bone.name.clone().into());
+            let key = |k: &str| format!("gltf:bone:{s}:{}:{k}", bone.id);
+            match matrix_if_unedited(bag.get(&key("matrix")), &bone.rest_local) {
+                Some(m) => {
+                    bag.remove(&key("matrix"));
+                    o.insert("matrix".into(), json!(m.map(|v| v as f32)));
+                }
+                None => put_trs(&mut o, &bone.rest_local),
+            }
+            if !children[g].is_empty() {
+                o.insert("children".into(), json!(children[g]));
+            }
+            let mut extras = take_object(&mut bag, &key("extras")).unwrap_or_default();
+            extras.insert(
+                "bonewrite".into(),
+                json!({ "id": bone.id, "length": bone.length, "roll": bone.roll, "role": bone.role, "deform": bone.deform }),
+            );
+            o.insert("extras".into(), Value::Object(extras));
+            if let Some(e) = take_object(&mut bag, &key("extensions")) {
+                o.insert("extensions".into(), Value::Object(e));
+            }
+            gl_nodes.push(Value::Object(o));
+        }
+    }
+
+    let gl_skins: Vec<Value> = skins
+        .iter()
+        .map(|(s, ibms)| {
+            let flat: Vec<f32> = ibms.iter().flatten().map(|v| *v as f32).collect();
+            let acc = bin.floats(&flat, 16, "MAT4", false, None);
+            let joints: Vec<usize> = (0..skels[*s].1.len()).map(|b| bone_base[*s] + b).collect();
+            json!({ "name": skels[*s].0, "joints": joints, "inverseBindMatrices": acc })
+        })
+        .collect();
+
+    let materials: Vec<Value> = (0..r.material_count())
+        .filter_map(|k| r.material(k).map(|m| (k, m)))
+        .map(|(k, m)| {
+            let mut o = json!({
+                "name": m.name,
+                "pbrMetallicRoughness": { "baseColorFactor": m.base_color, "metallicFactor": m.metallic, "roughnessFactor": m.roughness },
+            });
+            if let Some(props) = take_object(&mut bag, &format!("gltf:material:{k}")) {
+                for (pk, pv) in props {
+                    if matches!(pk.as_str(), "alphaMode" | "alphaCutoff" | "doubleSided" | "emissiveFactor" | "extensions" | "extras") {
+                        o[pk.as_str()] = pv;
+                    }
+                }
+            }
+            o
+        })
+        .collect();
+
+    let mut scene = json!({ "nodes": scene_roots });
+    let mut scene_extras = Map::new();
+    if let Some(sc) = take_object(&mut bag, "gltf:scene") {
+        if let Some(n) = sc.get("name") {
+            scene["name"] = n.clone();
+        }
+        if let Some(Value::Object(x)) = sc.get("extras") {
+            scene_extras = x.clone();
+        } else if let Some(x) = sc.get("extras") {
+            bag.insert("gltf:scene".into(), json!({ "extras": x }));
+        }
+    }
+    let root_ext = take_object(&mut bag, "gltf:root:extensions");
+    let mut asset = json!({ "version": "2.0", "generator": GENERATOR });
+    if let Some(c) = bag.get("gltf:asset").and_then(|a| a.get("copyright")).and_then(Value::as_str) {
+        asset["copyright"] = c.into();
+    }
+    if !bag.is_empty() {
+        issue(
+            RIG_CAT_CONVERTED,
+            RIG_SEV_INFO,
+            "GLTF_BAG_IN_EXTRAS",
+            format!("{} extension-bag entr(ies) without a native glTF place stored in scene extras.bonewrite", bag.len()),
+        );
+        scene_extras.insert("bonewrite".into(), json!({ "extensions": bag }));
+    }
+    if !scene_extras.is_empty() {
+        scene["extras"] = Value::Object(scene_extras);
+    }
+
+    let mut root = Map::new();
+    root.insert("asset".into(), asset);
+    root.insert("scene".into(), 0.into());
+    root.insert("scenes".into(), json!([scene]));
+    let mut put = |k: &str, v: Vec<Value>| {
+        if !v.is_empty() {
+            root.insert(k.into(), Value::Array(v));
+        }
+    };
+    put("nodes", gl_nodes);
+    put("meshes", gl_meshes);
+    put("skins", gl_skins);
+    put("materials", materials);
+    let Bin { data, views, accessors } = bin;
+    put("bufferViews", views);
+    put("accessors", accessors);
+    if let Some(e) = root_ext {
+        root.insert("extensions".into(), Value::Object(e));
+    }
+    let mut root = Value::Object(root);
+    let mut used = std::collections::BTreeSet::new();
+    extensions_used(&root, &mut used);
+    if !used.is_empty() {
+        root["extensionsUsed"] = json!(used);
+    }
+    (Some((root, data)), issues)
+}

@@ -1,0 +1,147 @@
+# Bat. Forward is -Z, +X is the left side. The wing is an arm whose hand
+# carries long finger bones (the membrane is skinned to them).
+format = "bonewrite.template/1"
+id = "bat"
+name = "Bat"
+family = "bat"
+description = "Bat with spine, head, ears, membrane wings with a configurable number of finger bones, hind legs and a short tail."
+reference_size = 0.15
+
+[[parameters]]
+name = "finger_count"
+type = "int"
+default = 3
+min = 1
+max = 5
+label = "Fingers per wing"
+
+[[parameters]]
+name = "finger_segments"
+type = "int"
+default = 2
+min = 1
+max = 4
+
+[[parameters]]
+name = "tail_segments"
+type = "int"
+default = 3
+min = 1
+max = 8
+
+[[parameters]]
+name = "ears"
+type = "bool"
+default = true
+
+[[landmarks]]
+name = "pelvis"
+pos = [0.0, 0.05, 0.02]
+
+[[landmarks]]
+name = "chest"
+pos = [0.0, 0.055, -0.02]
+
+[[landmarks]]
+name = "head_base"
+pos = [0.0, 0.06, -0.035]
+
+[[landmarks]]
+name = "snout"
+pos = [0.0, 0.06, -0.06]
+
+[[landmarks]]
+name = "ear_base"
+pos = [0.008, 0.07, -0.04]
+mirror = "ear_base_r"
+
+[[landmarks]]
+name = "ear_tip"
+pos = [0.015, 0.09, -0.035]
+mirror = "ear_tip_r"
+
+[[landmarks]]
+name = "shoulder"
+pos = [0.01, 0.06, -0.02]
+mirror = "shoulder_r"
+
+[[landmarks]]
+name = "elbow"
+pos = [0.05, 0.065, 0.0]
+mirror = "elbow_r"
+
+[[landmarks]]
+name = "wrist"
+pos = [0.09, 0.06, -0.015]
+mirror = "wrist_r"
+
+[[landmarks]]
+name = "hip"
+pos = [0.008, 0.045, 0.025]
+mirror = "hip_r"
+
+[[landmarks]]
+name = "knee"
+pos = [0.015, 0.035, 0.04]
+mirror = "knee_r"
+
+[[landmarks]]
+name = "foot"
+pos = [0.015, 0.03, 0.055]
+mirror = "foot_r"
+
+[[modules]]
+id = "spine"
+kind = "spine"
+path = ["pelvis", "chest"]
+segments = 2
+weighting = "smooth"
+
+[[modules]]
+id = "head"
+kind = "head"
+attach = "spine@last"
+path = ["head_base", "snout"]
+
+[[modules]]
+id = "ear"
+kind = "generic"
+when = "ears"
+attach = "head@first"
+path = ["ear_base", "ear_tip"]
+repeat = { mirror = true }
+
+[[modules]]
+id = "arm"
+kind = "arm"
+attach = "spine@last"
+path = ["shoulder", "elbow", "wrist"]
+segment_names = ["upperarm", "forearm"]
+repeat = { mirror = true }
+weighting = "smooth"
+
+[[modules]]
+id = "finger"
+kind = "digit"
+attach = "arm@last"
+path = [[0.0, 0.0, 0.0], [0.07, -0.01, 0.02]]
+segments = "${finger_segments}"
+repeat = { count = "${finger_count}", step = [0.0, -0.004, 0.018] }
+weighting = "smooth"
+
+[[modules]]
+id = "leg"
+kind = "leg"
+attach = "spine@first"
+path = ["hip", "knee", "foot"]
+segment_names = ["thigh", "shin"]
+repeat = { mirror = true }
+weighting = "smooth"
+
+[[modules]]
+id = "tail"
+kind = "tail"
+attach = "spine@first"
+path = [[0.0, 0.0, 0.0], [0.0, -0.005, 0.04]]
+segments = "${tail_segments}"
+weighting = "smooth"

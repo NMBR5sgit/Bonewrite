@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-bonewrite-project">
+    <comment>Bonewrite project</comment>
+    <glob pattern="*.bonewrite"/>
+    <sub-class-of type="application/zip"/>
+    <icon name="@APP_ID@"/>
+  </mime-type>
+</mime-info>

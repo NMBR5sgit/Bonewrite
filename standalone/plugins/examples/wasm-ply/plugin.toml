@@ -1,0 +1,17 @@
+# Example WASM plugin (ADR-0027). Package layout: plugin.toml + module.wasm.
+# No capabilities: the host reads the input file and writes the output file.
+id          = "com.bonewrite.example.wasm-ply"
+name        = "PLY (ASCII) - WASM example"
+version     = "0.1.0"
+api_version = "1"
+kinds       = ["importer", "exporter"]
+license     = "MIT"
+description = "ASCII PLY 1.0 vertex positions, normals and polygon faces, running in the WASM sandbox."
+
+[importer]
+extensions  = ["ply"]
+sniff_bytes = 8
+
+[exporter]
+extensions  = ["ply"]
+requires    = ["mesh"]

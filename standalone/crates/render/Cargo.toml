@@ -1,0 +1,20 @@
+[package]
+name = "bw_render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite viewport renderer: wgpu (via egui-wgpu) offscreen scene rendering, orbit camera, bone overlay, picking."
+
+[dependencies]
+bw_math = { path = "../math" }
+egui-wgpu = { workspace = true }
+glam = { workspace = true }
+bytemuck = { workspace = true }
+
+[dev-dependencies]
+pollster = { workspace = true }
+
+[lints]
+workspace = true

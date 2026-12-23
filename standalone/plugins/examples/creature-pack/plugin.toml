@@ -1,0 +1,11 @@
+# Example template pack (spec §9.4 kind `template_pack`): data only, no
+# binary. Every `templates/*.toml` file is a `bonewrite.template/1` rig
+# template; the host lists the package and the template browser reads the
+# files from the package directory.
+id = "com.example.creature-pack"
+name = "Creature pack (example)"
+version = "0.1.0"
+api_version = "1"
+kinds = ["template_pack"]
+license = "MIT"
+description = "Two extra creature templates: a centipede with a segment-count and leg-pair parameter, and a bat with membrane-wing finger bones."

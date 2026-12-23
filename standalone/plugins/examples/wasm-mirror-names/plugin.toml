@@ -1,0 +1,9 @@
+# Example WASM script (ADR-0027). Package layout: plugin.toml + module.wasm.
+# Scripts get no file capabilities; they read the scene and return commands.
+id          = "com.bonewrite.example.wasm-mirror-names"
+name        = "Mirror bone names - WASM script example"
+version     = "0.1.0"
+api_version = "1"
+kinds       = ["script"]
+license     = "MIT"
+description = "Swaps left/right markers in bone names and returns RenameBone commands."

@@ -1,0 +1,271 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [
+    {
+      "category": "read",
+      "code": "BVH_UNITS_ASSUMED"
+    },
+    {
+      "category": "read",
+      "code": "BVH_MOTION_REST_ONLY"
+    }
+  ],
+  "scene": {
+    "animations": [],
+    "diagnostics": [],
+    "extensions": {
+      "data": {
+        "bvh:joints": [
+          {
+            "channels": [
+              "Xposition",
+              "Yposition",
+              "Zposition",
+              "Zrotation",
+              "Xrotation",
+              "Yrotation"
+            ],
+            "end_site": null,
+            "name": "Shoulder"
+          },
+          {
+            "channels": [
+              "Zrotation",
+              "Xrotation",
+              "Yrotation"
+            ],
+            "end_site": null,
+            "name": "Elbow"
+          },
+          {
+            "channels": [
+              "Zrotation",
+              "Xrotation",
+              "Yrotation"
+            ],
+            "end_site": [
+              0.08,
+              0,
+              0
+            ],
+            "name": "Wrist"
+          }
+        ]
+      }
+    },
+    "materials": [],
+    "meshes": [],
+    "nodes": [],
+    "rig": {
+      "attributes": [],
+      "constraints": [],
+      "rigid": [],
+      "selection_sets": [],
+      "symmetry": {
+        "linked": false,
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "offset": 0.0,
+        "tolerance": 0.001
+      }
+    },
+    "schema_version": "1.3",
+    "skeletons": [
+      {
+        "bones": [
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                1.5,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 0,
+            "length": 0.3,
+            "limits": null,
+            "name": "Shoulder",
+            "parent_index": -1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                1.5,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.3,
+                0.0,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 1,
+            "length": 0.25,
+            "limits": null,
+            "name": "Elbow",
+            "parent_index": 0,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.3,
+                0.0,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.25,
+                0.0,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 2,
+            "length": 0.08,
+            "limits": null,
+            "name": "Wrist",
+            "parent_index": 1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.25,
+                0.0,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          }
+        ],
+        "id": 0,
+        "name": "Shoulder",
+        "root_count": 1
+      }
+    ],
+    "source_metadata": {
+      "adapter_id": "com.example.bvh",
+      "adapter_version": "0.1.0",
+      "format": "bvh",
+      "import_options": {
+        "scale": 0.01
+      },
+      "source_path": null,
+      "source_unit_scale_meters": 0.01,
+      "source_up_axis": "y"
+    },
+    "source_right_handed": true,
+    "unit_scale_meters": 1.0,
+    "up_axis": "y"
+  }
+}

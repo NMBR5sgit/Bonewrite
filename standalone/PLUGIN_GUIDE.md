@@ -1,0 +1,339 @@
+# Bonewrite plugin guide
+
+How to write, package and check a Bonewrite plugin. The rules behind it:
+spec §9, ADR-0010 (C ABI), ADR-0011 (capabilities, options), ADR-0025
+(backend seam), ADR-0026 (store and bundles), ADR-0027 (WASM tier),
+ADR-0028 (SDK and conformance suite).
+
+Working examples, all exercised by tests:
+
+| Path | What |
+|------|------|
+| `sdk/templates/rust-format-plugin/` | Rust format plugin template (importer + exporter, 98 lines) |
+| `sdk/templates/c-format-plugin/` | the same plugin in C99, with MSVC and gcc/clang build notes |
+| `plugins/examples/bvh/` | a realistic third-party plugin: BVH skeletons, its own workspace |
+| `plugins/examples/creature-pack/` | a data-only template pack |
+| `plugins/examples/wasm-ply/`, `wasm-mirror-names/` | WASM-tier plugins |
+
+## 1. Plugin kinds
+
+`kinds` in the manifest lists what a package provides (spec §9.4):
+
+| Kind | Code? | Status in this host |
+|------|-------|---------------------|
+| `importer`, `exporter` | native library or `module.wasm` | in use: file import and export |
+| `script` | `module.wasm` | in use: WASM scripts (ADR-0027) |
+| `template_pack`, `rig_template`, `export_preset` | none (data) | loaded and listed; a template pack's `templates/*.toml` are rig templates |
+| `rig_generator`, `skinning_method`, `retargeter`, `validator`, `tool`, `integration`, `suggester` | native | accepted in manifests; no host entry points in ABI v1 yet |
+
+A package whose kinds are all data kinds needs no binary. A code kind
+without code for the running platform is refused at load, and the error
+says so.
+
+## 2. Package layout
+
+```
+com.example.myformat/          # directory name = id when installed through the store
+  plugin.toml                  # manifest (required)
+  bin/windows-x86_64/myformat.dll
+  bin/linux-x86_64/libmyformat.so
+  bin/macos-universal/libmyformat.dylib
+  module.wasm                  # instead of bin/: the sandboxed WASM tier
+  templates/*.toml             # template packs
+  samples/*                    # conformance samples + *.expected.json goldens
+```
+
+The platform directory is `<os>-<arch>`, except on macOS, which uses
+`macos-universal` (`bw_plugin_host::manifest::platform_dir()`). The
+library file name is `<prefix><library><suffix>`, for example `myformat.dll`
+or `libmyformat.so`.
+
+## 3. Manifest (`plugin.toml`)
+
+```toml
+id = "com.example.myformat"     # reverse-DNS: lowercase [a-z0-9._-], at least one '.'
+name = "My format"
+version = "0.1.0"
+api_version = "1"               # major must equal RIG_API_VERSION
+kinds = ["importer", "exporter"]
+license = "MIT"                 # optional
+description = "..."             # optional
+capabilities = ["read_files", "write_files"]
+library = "myformat"            # bare file stem of the native library
+
+[importer]                      # required exactly when kinds has "importer"
+extensions = ["myf"]            # lowercase, no dot, non-empty
+sniff_bytes = 64                # 1..=4096 header bytes passed to can_read/probe
+
+[exporter]                      # required exactly when kinds has "exporter"
+extensions = ["myf"]
+requires = ["skeleton"]         # any of: mesh, skeleton, skin, materials, morph_targets
+
+[features]                      # free-form strings shown in the plugin manager
+skeleton = "full"
+```
+
+Unknown keys are kept and shown as notes, never treated as errors.
+
+## 4. Capabilities
+
+| Capability | Grants |
+|------------|--------|
+| `read_files` | `RigHost.read_file`, limited to the directory of the file being imported |
+| `write_files` | `RigHost.write_file`, limited to the directory of the export target |
+| `network`, `spawn_processes` | declared only; this host version provides neither |
+
+A package plugin gets a capability only if it declares it *and* the user
+approves it (at install, or with `bonewrite plugin approve`). If it is not
+granted, the host call returns `RIG_ERR_PERMISSION` and the report gets an
+Error entry `CAPABILITY_DENIED`. Do all file I/O through the host so these
+rules apply. Native code can bypass them, which is why native plugins are
+trusted code (ADR-0011). The WASM tier cannot bypass them.
+
+## 5. The C ABI
+
+The header is `crates/plugin-abi/include/bonewrite_plugin.h` (MIT,
+`RIG_API_VERSION 1`). A plugin exports:
+
+```c
+RIG_EXPORT const RigPluginInfo *rig_plugin_info(void);    /* api_version, id, kinds bitmask */
+RIG_EXPORT int32_t              rig_plugin_init(RigHost *host);
+RIG_EXPORT void                 rig_plugin_shutdown(void);
+RIG_EXPORT const RigImporterV1 *rig_get_importer(void);   /* NULL if not an importer */
+RIG_EXPORT const RigExporterV1 *rig_get_exporter(void);   /* NULL if not an exporter */
+```
+
+- **`RigImporterV1`**:
+  - `can_read(head, len, ext)`: non-zero if the header looks right.
+  - `probe(path, head, len)`: confidence 0..100.
+  - `read(host, path, opts, scene)`.
+  - `options_schema_json()`.
+- **`RigExporterV1`**:
+  - `validate(host, scene, report)`: the pre-flight. Add an entry for
+    everything the format cannot hold; an Error entry blocks the export
+    unless it is forced.
+  - `write(host, scene, path, opts)`.
+  - `options_schema_json()`.
+- **Return codes.** `RIG_OK` or a negative `RIG_ERR_*`. On failure, also
+  call `scene_report(..., RIG_CAT_ERROR, ...)` with a code and a message.
+  The host keeps everything you reported.
+- **Scene.**
+  - Build it with `scene_add_skeleton`, `scene_add_bone`, `scene_add_mesh`,
+    `scene_set_vertex_attr`, `scene_add_submesh`, `scene_set_skin_weights`,
+    `scene_add_material`, `scene_add_node`, `scene_set_metadata` and
+    `scene_set_extension`.
+  - Read it with the matching `scene_*_count` and `scene_get_*` functions.
+  - All transforms are in UISG: right-handed, Y-up, metres.
+- **Ownership.** The host owns the scene and the report. Pointers returned
+  by host read functions are valid until the current call returns. Memory
+  from `read_file` is released with `RigHost.free`.
+- **No unwinding across the boundary.** A C++ exception or a Rust panic
+  crossing the boundary is undefined behaviour. Native read and write
+  calls are not shielded by the host.
+- **Cancellation and progress.** Poll `is_cancelled()` in long loops,
+  return `RIG_ERR_CANCELLED` when it is set, and call `progress(f, msg)`.
+
+Report categories:
+
+| Category | Use |
+|----------|-----|
+| `RIG_CAT_READ` | information |
+| `RIG_CAT_CONVERTED` | changed representation, same meaning |
+| `RIG_CAT_APPROXIMATED` | close but not exact |
+| `RIG_CAT_DROPPED` | data lost |
+| `RIG_CAT_WARNING` | warning |
+| `RIG_CAT_ERROR` | error |
+
+A change that no report entry declares is *silent loss*, which the spec
+forbids and the conformance suite fails.
+
+## 6. The Rust SDK
+
+`bw_plugin_abi` (MIT, `crates/plugin-abi`) mirrors the header with
+layout-pinned types and adds `bw_plugin_abi::sdk`:
+
+- `guard(|| ...)` catches panics and returns `RIG_ERR_INTERNAL`. Wrap every
+  `extern "C"` entry in it.
+- `Host` is a safe view of `RigHost`: `read_file`, `write_file`, `log`,
+  `progress`, `checkpoint` (progress plus a cancel check that returns
+  `Err(RIG_ERR_CANCELLED)`) and `report_add`.
+- `SceneWriter` provides `add_skeleton`, `add_bone(BoneArgs)`, `add_mesh`,
+  `set_metadata`, `set_extension` and `report`. `SceneReader` provides
+  `skeleton`, `bone` (`BoneInfo`) and the `*_count` / `extension` accessors.
+- `cstr_arg`, `options_json` and `c_string` convert arguments.
+- `PluginEntry` + `export_plugin!(ENTRY)` emit the five `rig_*` symbols.
+  The same `ENTRY` also registers the plugin statically, which is how the
+  built-in formats work.
+
+### A complete format plugin
+
+`sdk/templates/rust-format-plugin/src/lib.rs` is a complete importer and
+exporter in 98 lines: a toy text skeleton format, `.bonelist`. Its
+structure:
+
+```rust
+use bw_plugin_abi::{sdk::*, *};
+
+static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"com.example.bonelist".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+
+fn read(host: Host<'_>, path: &str, scene: *mut RigScene) -> Result<(), i32> {
+    host.checkpoint(0.0, "reading")?;                  // progress + cancellation
+    let data = host.read_file(path)?;                  // capability-checked I/O
+    let mut w = SceneWriter::new(host, scene);
+    let bones = parse(&String::from_utf8_lossy(&data)).map_err(|e| {
+        w.report(RIG_CAT_ERROR, RIG_SEV_HIGH, "BONELIST_SYNTAX", &e);   // say why
+        RIG_ERR_FORMAT
+    })?;
+    let sk = w.add_skeleton("bonelist")?;
+    for (i, (name, parent, v)) in bones.iter().enumerate() { /* w.add_bone(sk, &BoneArgs { .. })? */ }
+    Ok(())
+}
+extern "C" fn import(h: *mut RigHost, path: *const c_char, _opt: *const RigImportOptions, scene: *mut RigScene) -> i32 {
+    let (Some(host), Some(path)) = (unsafe { Host::from_raw(h) }, unsafe { cstr_arg(path) }) else { return RIG_ERR_INVALID };
+    guard(|| read(host, path, scene).map_or_else(|e| e, |()| RIG_OK))
+}
+// validate(): host.report_add(report, RIG_CAT_DROPPED, ..) for everything .bonelist cannot hold
+// write():    SceneReader -> text -> host.write_file(path, bytes)
+
+static IMPORTER: RigImporterV1 = RigImporterV1 { can_read, probe, read: import, options_schema_json: no_options };
+static EXPORTER: RigExporterV1 = RigExporterV1 { validate, write, options_schema_json: no_options };
+const ENTRY: PluginEntry = PluginEntry { info, init, shutdown, get_importer: Some(get_importer), get_exporter: Some(get_exporter), manifest_toml: include_str!("../plugin.toml") };
+bw_plugin_abi::export_plugin!(ENTRY);
+```
+
+Build and package it:
+
+```sh
+cargo build --release --manifest-path sdk/templates/rust-format-plugin/Cargo.toml
+mkdir -p mypkg/bin/linux-x86_64
+cp sdk/templates/rust-format-plugin/plugin.toml mypkg/
+cp sdk/templates/rust-format-plugin/target/release/librust_format_plugin.so mypkg/bin/linux-x86_64/
+```
+
+The template has its own `[workspace]` and depends only on
+`bw_plugin_abi`, so copy it out of the repository and point the path
+dependency at your copy of `crates/plugin-abi`. `plugins/examples/bvh` is a
+larger example with options (`scale`, `frame_time`), an extension-bag
+round trip and a full pre-flight report.
+
+### C
+
+`sdk/templates/c-format-plugin/bonelist_plugin.c` is the same plugin in
+C99. It compiles warning-free with `cl /W4 /WX` and `cc -Wall -Wextra
+-Werror`; see its README for the `cl /LD` and `-shared -fPIC` commands.
+
+### Options
+
+`options_schema_json()` returns the JSON Schema subset of ADR-0011: a root
+`object` with `properties`, `required`, `additionalProperties: false`, and
+per property `type`, `enum`, `minimum`, `maximum` and `default`. The host
+validates user options against it, fills in the defaults, and passes the
+complete object as `RigImportOptions.options_json`. The UI draws the option
+dialog from the schema. Give every option a default: the conformance suite
+checks that `{}` is accepted.
+
+## 7. WASM plugins
+
+For a portable, sandboxed plugin, ship `module.wasm` instead of `bin/`. The
+guest ABI is `bonewrite-wasm/1` (ADR-0027). The guest SDK is
+`sdk/wasm-guest` (`bonewrite_wasm_guest`, MIT), and complete examples are
+`plugins/examples/wasm-ply` (importer + exporter) and
+`plugins/examples/wasm-mirror-names` (a script). WASM plugins have no
+WASI: all I/O goes through the host, with fuel and memory limits. The
+manifest is the same.
+
+## 8. Template packs
+
+A template pack is data only:
+
+```toml
+id = "com.example.creature-pack"
+name = "Creature pack (example)"
+version = "0.1.0"
+api_version = "1"
+kinds = ["template_pack"]
+```
+
+Each `templates/*.toml` file is a `bonewrite.template/1` rig template: the
+same format as `assets/templates/`, documented in `crates/templates`
+(`bw_templates`). A template declares:
+
+- **parameters:** int, float, bool or enum, with defaults and ranges;
+- **landmarks:** with `mirror` names;
+- **modules:** chains along a `path` of landmarks or offsets, with
+  `segments`, `attach = "module@first|last|<n>"`, `repeat = { count,
+  mirror, step }`, `when` conditions, roles, weighting, IK and constraints.
+
+See `plugins/examples/creature-pack/templates/centipede.toml` (segment and
+leg-pair counts are parameters) and `bat.toml` (wing fingers). Template ids
+must not clash with the built-in templates or with each other.
+
+## 9. Distributing: `bonewrite plugin pack` / `install`
+
+```sh
+bonewrite plugin pack <package-dir> <out.rigplugin>      # deterministic zip
+bonewrite plugin install <dir|file.rigplugin> [--approve <capability>]... [--approve-all]
+bonewrite plugin list | inspect | enable | disable | rollback | uninstall ...
+```
+
+`install` validates the package before anything changes: entry names,
+limits, manifest, code for this platform. It installs into
+`<user data>/plugins/<id>/`, records approvals, and rolls back if loading
+fails. Updates keep the previous version for `rollback`. See ADR-0026.
+
+## 10. Conformance suite
+
+`bw_conformance` (`crates/conformance`) checks a package directory the way
+the host will use it. From the command line:
+
+```
+bonewrite plugin test <package-dir> [--samples <dir>] [--bless] [--report json]
+```
+
+It loads the package on its own, with the WASM and worker loaders but
+without the built-ins, and exits 0 when no check fails and 9 when one does.
+From Rust:
+
+```rust
+use bw_conformance::{ConformanceOptions, Registry, run};
+
+let mut registry = Registry::default();
+let report = run(&mut registry, Path::new("path/to/package"), &ConformanceOptions::from_env());
+print!("{}", report.to_text());             // or report.to_json_string()
+std::process::exit(report.exit_code());     // 0 = no check failed, 1 = a check failed
+```
+
+| Check | Passes when |
+|-------|-------------|
+| `manifest` | `plugin.toml` is valid and the library for this platform exists |
+| `load` | the host loads it: ABI version, id, kinds, no duplicate id |
+| `options.import` / `options.export` | the schema is a JSON object schema that accepts `{}` |
+| `samples` | (fails only when an importer ships no sample) |
+| `import:<s>` | each `samples/*.<ext>` imports with no Error entry |
+| `golden:<s>` | scene and report codes equal `samples/<s>.expected.json` |
+| `determinism:<s>` | two imports are identical and two exports are byte-identical |
+| `roundtrip:<s>` | export, then re-import, is not silent loss: every difference is declared in a report |
+| `robust.truncated:<s>`, `robust.empty`, `robust.random` | broken input does not panic or hang, and a failure has an Error or Warning entry |
+| `robust.export_empty` | exporting an empty scene ends cleanly |
+| `cancel.import` / `cancel.export` | a set cancel flag ends the operation as cancelled |
+| `templates`, `templates:<file>` | every template loads, generates with default parameters and validates |
+
+- **Goldens.** Create or refresh them with `BW_BLESS=1`, then review the
+  diff.
+- **Packages under test.** The suite approves the package's declared
+  capabilities for the run and unloads the package afterwards.
+- **Determinism of the report.** Reports are deterministic and contain no
+  temporary or absolute paths.
+- **Time budget.** `ConformanceOptions::time_budget`, 30 s per operation by
+  default. When it runs out, the cancel flag is set and the check fails.
+- **Limit.** A native plugin that never polls `is_cancelled`, or that
+  aborts the process, cannot be contained in-process. Run untrusted code in
+  the worker tier (ADR-0029) or as WASM.
+
+The repository tests run the suite on the STL package, the BVH example,
+both templates (the C one is compiled with MSVC or `cc` when available),
+the creature pack and on deliberately broken packages
+(`crates/conformance/tests/`). The M6 exit test
+(`crates/cli/tests/m6_exit.rs`) builds the BVH and WASM PLY examples outside
+the workspace, runs `bonewrite plugin test`, `pack` and `install` on them and
+converts files with the unchanged `bonewrite` binary.

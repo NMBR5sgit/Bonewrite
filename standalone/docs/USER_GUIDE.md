@@ -1,0 +1,528 @@
+# Bonewrite 1.0.0 user guide
+
+Bonewrite is a standalone desktop studio for rigging 3D models. You import a mesh,
+build or generate a skeleton, bind and paint skin weights, test the pose, and export
+to another format. It does not need Blender or any other 3D program.
+
+This guide describes what the 1.0.0 build does. Things that are not there are
+marked as limitations.
+
+Programs in the package:
+
+| Program | Use |
+|---|---|
+| `bonewrite-studio` | The Studio, the graphical editor. |
+| `bonewrite` | The command line. See [`CLI_REFERENCE.md`](CLI_REFERENCE.md). |
+| `bonewrite-worker` | A helper process that runs native plugins in isolation. Keep it next to the other two. Do not start it yourself. |
+
+Contents:
+
+1. [Install](#1-install)
+2. [First run](#2-first-run)
+3. [The Studio window](#3-the-studio-window)
+4. [Workflows](#4-workflows)
+5. [Projects, autosave and recovery](#5-projects-autosave-and-recovery)
+6. [Crash reports](#6-crash-reports)
+7. [Plugins](#7-plugins)
+8. [Keyboard and mouse](#8-keyboard-and-mouse)
+9. [Accessibility](#9-accessibility)
+10. [Troubleshooting](#10-troubleshooting)
+11. [Known limitations](#11-known-limitations)
+
+## 1. Install
+
+### Windows (x86-64)
+
+Unpack `Bonewrite-<version>-windows-x86_64.zip` into any folder you can write to.
+It holds `bonewrite-studio.exe`, `bonewrite.exe`, `bonewrite-worker.exe`, the icon,
+the licence files and `THIRD_PARTY.md`. Run `bonewrite-studio.exe`.
+No installation step is needed. To remove it, delete the folder.
+
+The build also produces an MSI and an MSIX installer (ADR-0038). They are not signed,
+because no signing certificate exists yet.
+
+### Linux (x86-64, glibc 2.31 or newer)
+
+Two packages are built from the same files (ADR-0036). A `SHA256SUMS` file lists their checksums.
+The packages are not signed.
+
+- **`.deb`** (`bonewrite_<version>_amd64.deb`), for Ubuntu 20.04 and later and Debian 12:
+
+  ```
+  sudo apt install ./bonewrite_<version>_amd64.deb
+  ```
+
+  The programs go to `/usr/lib/bonewrite`, with `bonewrite`, `bonewrite-studio` and
+  `bonewrite-worker` linked in `/usr/bin`. There is a desktop entry and a file type
+  entry for `.bonewrite`. The package needs `libxkbcommon0` and `libvulkan1` or
+  `libgl1`. It recommends the X11 or Wayland client libraries and the Mesa Vulkan
+  drivers. Remove it with `sudo apt remove bonewrite`.
+
+- **AppImage** (`Bonewrite-<version>-x86_64.AppImage`):
+
+  ```
+  chmod +x Bonewrite-<version>-x86_64.AppImage
+  ./Bonewrite-<version>-x86_64.AppImage              # opens the Studio
+  ./Bonewrite-<version>-x86_64.AppImage cli --help   # runs the command line
+  ```
+
+  Without arguments it opens the Studio. With `cli` as the first argument, the rest
+  goes to `bonewrite`. If your system has no FUSE, run it with `APPIMAGE_EXTRACT_AND_RUN=1`.
+
+The install and the command line were tested in containers. The graphical Studio has
+**not** been tested on real Linux hardware (X11 or Wayland) yet.
+
+### macOS
+
+Not supported in 1.0.0. There is no macOS build.
+
+### Build from source
+
+See `README.md`.
+
+## 2. First run
+
+1. Start `bonewrite-studio` (or `bonewrite-studio <file>` to open a file at once).
+   A window opens with an empty scene.
+2. Choose **File → Open…** and pick a model. Supported import formats are glTF and GLB,
+   FBX, OBJ and STL, plus `.bonewrite` projects. Plugins can add more.
+3. The model appears in the viewport, framed. Its nodes and skeletons are listed in the
+   **Outliner**. The status bar at the bottom shows messages, the frame time and counts of
+   vertices and bones.
+4. Open **View → Fidelity report** to see what the import read, converted or dropped.
+   The report opens by itself when an import has errors.
+
+OBJ and STL carry no skeleton, so you rig those models yourself. glTF and FBX files can
+bring a skeleton and skin weights.
+
+Bonewrite stores its own data in a per-user folder. See
+[where files are kept](#where-bonewrite-keeps-files).
+
+## 3. The Studio window
+
+### Layout
+
+- **Menu bar** (top): File, Edit, View and Scripts.
+- **Dock** (centre): the **Viewport** and the side panels as tabs.
+- **Status bar** (bottom): the last message, the frame time, vertex and bone counts.
+
+The default layout has the Outliner on the left, the Viewport in the centre and the
+Inspector, Rig, Workflows, Skin and Assist tabs on the right.
+
+Panels are dockable (ADR-0033):
+
+- Drag a tab to move it, split the area or float it.
+- The **+** button of a tab bar adds a panel that is closed.
+- Close a panel with the **x** on its tab. The Viewport cannot be closed.
+- **View → Panels** shows or hides each panel. **View → Reset layout** restores the default.
+
+The layout is saved when you change it and restored at the next start. If the saved
+layout cannot be read, it is renamed to `layout.json.invalid` and the default is used.
+
+### Panels
+
+| Panel | What it does |
+|---|---|
+| Viewport | Shows meshes, bones and a ground grid. Click to select. |
+| Outliner | The node tree and the skeletons with their bones. |
+| Inspector | Name and transform of the selected node or bone. |
+| Rig | Bone tools, pose mode, symmetry, constraints, attributes, selection sets. |
+| Workflows | Templates, test motions, mechanical tools, rigid parts, expressions. |
+| Skin | Binding, automatic weights, weight painting, cleanup, validation. |
+| Assist | Automatic suggestions that you review. |
+
+### Viewport navigation
+
+| Action | Mouse | Keyboard |
+|---|---|---|
+| Orbit | Left-drag | Arrow keys |
+| Pan | Right-drag, middle-drag, or Shift + left-drag | Shift + arrow keys |
+| Zoom | Mouse wheel | `+` or `=`, and `-` |
+| Frame everything | | `F` |
+
+The keyboard controls work only while no text field or other widget has the focus.
+
+Click a bone to select it. If no bone is near the click, the click selects the mesh under
+the cursor. Click empty space to clear the selection. **Ctrl+click** adds a bone to the
+selection or removes it. In the Outliner, Ctrl+click also adds bones.
+
+If no GPU renderer can be created, the viewport shows "No GPU renderer available: the
+viewport is disabled." and the rest of the Studio still works. See
+[Troubleshooting](#10-troubleshooting).
+
+## 4. Workflows
+
+### Import a model
+
+**File → Open…** (`Ctrl+O`). The format is chosen from the file, with the importer
+plugins that are loaded. If you have unsaved changes, the Studio asks to Save, Discard or
+Cancel first. The import report is kept: see **View → Fidelity report**.
+
+The Outliner lists nodes. Click a node to select it, click the checkbox to hide it
+(hiding a node hides its children), drag a node onto another to re-parent it, and use the
+right-click menu to rename it, make it a root, or delete it with its children.
+Bones are listed under their skeleton. Right-click a bone to rename it.
+
+### Rig by hand
+
+Everything here is in the **Rig** panel, with names and values in the **Inspector**.
+Every edit is one undo step (`Ctrl+Z`).
+
+1. Press **New skeleton** to create a skeleton with one bone, or select an existing bone.
+2. Set **New bone length**, then use the bone tools on the selected bone:
+   - **Add child**: a new bone from the tail of this bone.
+   - **Add sibling** and **Add root**: a new bone under the same parent, or a new root.
+   - **Extrude**: a child of the same length.
+   - **Chain** (with a count): a connected chain from the tail.
+   - **Split** (with a count): cut a bone into equal parts.
+   - **Merge into parent**, **Align to children**, **Reverse chain**
+     (select the chain root, then Ctrl+click the tip) and **Delete**.
+   - **Roll** (− and +) and **Align roll** to an axis.
+3. Edit the **Head** and **Tail** positions (skeleton space) with the number fields.
+   The Inspector holds the bone's local transform. Its **Rotate** buttons turn the bone
+   in fixed steps about a local axis.
+4. The hierarchy is the parent-child structure you build with Add child, Add sibling,
+   Add root, Split and Chain. The Outliner shows it.
+5. **Symmetry**: **Mirror selected** copies the selected subtrees across the symmetry
+   plane. **Auto-pair** pairs bones that mirror each other.
+   **Radial array** makes rotated copies of a subtree.
+6. **Bone properties** (shown when bones are selected), **Constraints**, **Attributes**
+   and **Selection sets** cover bone display shape and roles, constraints between bones,
+   named attributes, and saved selections.
+7. **File → Save skeleton…** and **Load skeleton…** write and read a skeleton file
+   with its rig data on its own, to reuse it in another scene.
+
+There is no gizmo for dragging bones in the viewport in 1.0.0. You place bones with the
+tools and number fields. For landmarks you click on the model (see Templates).
+
+### Automatic assistance (Assist panel)
+
+The **Assist** panel suggests, and never changes the scene by itself.
+
+1. Select a mesh (or leave nothing selected: the first mesh with triangles is used).
+2. Press **Analyse**. The analysers look for a mirror plane, a curve skeleton, a humanoid
+   skeleton, rigid parts and initial weights. A line shows vertex, triangle and island counts,
+   and warnings about mesh quality. The analysis runs in the background: you can keep
+   working, and the panel shows the elapsed time and a **Cancel** button (cancelling keeps
+   the previous proposals). If you edit the scene meanwhile, the results are marked as
+   computed before your edit. If you open another document, the result is discarded.
+3. Each proposal shows a label, a confidence level (high, medium or low) with a percentage,
+   its evidence and warnings, and its metrics. Select one to see it drawn in the viewport
+   (switch this off with **Preview in viewport**).
+4. **Accept** applies the proposal as one undo step. It leaves the list. **Dismiss** removes it.
+5. After any edit, the remaining proposals may no longer fit. The panel warns that the
+   scene changed. Press **Analyse** again.
+
+An analyser that finds nothing useful is listed under **Not proposed**, with the reason.
+For example, the humanoid analyser says when the mesh does not look like a standing
+humanoid. The same analysers run from the command line with `--propose` and `--apply`.
+
+### Templates
+
+**Workflows → Templates** builds a skeleton from a template. The built-in templates are:
+biped, quadruped, bird, dragon, arachnid, snake, fish, tentacle, mech arm, vehicle, robot,
+face and generic limbs. Template packs from plugins add more.
+
+1. Pick a template, set its **size** and its parameters.
+2. Optional: **Landmarks**. Press **Place** next to a landmark, then click the model. The
+   point snaps to the inside of the volume. Placed landmarks are listed in bold. **show** draws
+   the markers; **Clear all** resets them.
+3. **Generate new skeleton** builds the whole template as one undo step.
+   With a bone selected, **Generate under selected bone** adds it there, and
+   **Attach module** adds one module of the template (creature builder).
+4. **Test motion** has **T-pose** and **A-pose** buttons that straighten the arms in the rest
+   pose, and a list of test motions to preview in pose mode.
+
+### Bind and automatic weights
+
+Open the **Skin** panel and select a mesh.
+
+1. Under **Bind**, choose the skeleton and a method:
+   Auto (by mesh quality), Heat diffusion, Bounded biharmonic, Geodesic voxel, Envelope or
+   Rigid islands. Set the maximum number of influences and the prune threshold.
+   **Symmetric** computes one side and mirrors it.
+2. Press **Bind with automatic weights**. A progress bar shows the stages. **Cancel** stops it.
+   The job runs in the background.
+3. When the mesh is already bound, the button is **Re-bind**. The option **Keep existing
+   weights when re-binding** controls whether the old weights are kept. **Recompute selected bones**
+   redoes the vertices that the selected bones dominate.
+   **Unbind** removes the skin. **Re-capture bind matrices** keeps the weights.
+   **Transfer weights** copies weights from another bound mesh (closest surface within a distance).
+4. **Preview** chooses linear blend skinning (LBS) or dual quaternion skinning (DQS) for the
+   viewport only. Exports always carry LBS weights. **Envelopes** draws the envelope shapes
+   of deform bones.
+
+### Weight painting
+
+1. Under **Weight paint**, tick **Weight paint mode**. The mesh turns into a heatmap of the
+   active bone's weight.
+2. Pick a bone in the bone list. Tick the lock box next to a bone to protect it from painting
+   and cleanup.
+3. Choose a brush: Add, Subtract, Replace, Smooth, Blur, Average, Gradient, Smear or Erase.
+   Set radius, strength, value (for brushes that use one) and falloff.
+   **Auto-normalize** keeps weights summing to one. **X-mirror** also paints the mirrored side.
+4. Drag on the mesh to paint. **Alt+drag** orbits the camera. One stroke is one undo step.
+   A Gradient stroke runs from where you press to where you release.
+5. **Show** switches the heatmap between the active bone and **Problems**.
+6. **Cleanup** has Normalize, Limit (maximum influences), Prune, Smooth and Mirror
+   (+ → − or − → +). Locked bones are respected.
+7. **Validation** lists unweighted vertices, weights that do not sum to one, negative or
+   invalid weights, too many influences and more. **Stress test** rotates every deform bone
+   by ±90° about each axis and flags collapsing triangles.
+8. **Weight table** lists the vertex weights in pages. Filter by all vertices, the paint bone
+   or the problem vertices.
+
+### Pose mode
+
+Tick **Pose mode** in the Rig panel. You can then pose bones to test the rig.
+
+- Select a bone and change its local transform in the Inspector, or use its Rotate buttons.
+- Constraints are evaluated. The Rig panel shows how many were applied, skipped or out of reach.
+- **Reset bone pose** and **Reset pose** return to the rest transforms.
+- The pose is a test. It is **not saved** and not part of undo.
+- **Workflows → Test motion** plays a motion on bones that have a role, and **Expressions**
+  has sliders for facial expressions.
+
+### Rigid and mechanical binding
+
+For machines and models made of separate parts:
+
+- **Workflows → Rigid parts**: select a mesh, choose the pivot and joint type, and press
+  **Rig parts (new skeleton)** (or **Rig parts under the selected bone**). It makes one bone
+  for each connected part, with 100 % weights, as one undo step.
+- **Workflows → Mechanical**: with a bone selected, add a **Hinge** (rotation about an axis within
+  limits), **Suspension**, **Wheel**, a **Gear** or **Piston** (with a second selected bone), or
+  **Repeat along** an offset (wheels, track links).
+- The Assist analyser `rigid.parts` can propose the same split automatically.
+
+### Export and the fidelity report
+
+**File → Export…** writes the scene. The format follows the file extension you choose. The
+list holds the formats of the exporter plugins that are loaded: glTF and GLB, and FBX in
+1.0.0. OBJ and STL can be imported but not exported.
+
+Every import and export produces a **fidelity report**. Open it with **View → Fidelity
+report**. Each entry has:
+
+- a category: Read, Converted, Approximated, Dropped, Warning or Error,
+- a severity: info, low, medium or high,
+- a code and a message.
+
+**Dropped** entries name data that the target format cannot hold. **Approximated** entries
+name data that was changed to fit. The report opens by itself when an export fails.
+After a successful export, open it yourself.
+
+An export whose report has errors is blocked and nothing is written. The Studio has no
+force option. The command line has `--force`.
+
+To keep everything Bonewrite knows about a scene, save a `.bonewrite` project instead.
+
+The capabilities of each format are in `docs/FORMAT_CAPABILITY_MATRIX.md`.
+
+## 5. Projects, autosave and recovery
+
+A project is a `.bonewrite` file. It holds the whole scene, including rig data that
+other formats cannot carry.
+
+- **File → Save project** (`Ctrl+S`) saves to the current project. If there is none yet it
+  asks for a name, like **Save project as…** (`Ctrl+Shift+S`). Choosing a `.bonewrite` file in
+  the Export dialog also saves a project.
+- The window title shows the document name, and a `*` when it has unsaved changes.
+- Closing the window or opening another file with unsaved changes asks first.
+- **Autosave**: every 2 minutes, if the scene has changed since the last autosave, a copy
+  is written in the background to the recovery folder.
+- **Undo history** can be long. Beyond a memory limit it spills to a journal file in the
+  recovery folder.
+
+**After a crash**, the next start shows **Recover unsaved work**. It lists each autosave
+with its time. **Recover** opens it as an unsaved document (save it to keep the changes),
+**Discard** deletes it, and **Decide later** keeps it for the next start. Recovery needs a
+clean document: if you already have unsaved changes, the Studio asks you to save or discard
+them first. A clean exit removes the autosave.
+
+If something about a session's bookkeeping was damaged (for example an unreadable
+`session.json`, or a half-written file left by the crash), the warning is shown under that
+entry; the autosave itself is still usable. A session whose autosave cannot be opened is
+listed separately, with the reason. It stays on disk: **Open folder** shows it, and
+**Delete** removes it only when you click it (ADR-0039).
+
+A project file that is damaged opens if the damage is in an optional part (extensions,
+diagnostics, animations, optional attributes). That part is dropped and listed in the
+import report. If a required part (positions, indices, morph targets, skin data, or the node, mesh, skeleton,
+material or rig sections) is damaged, the project
+does not open, and the error says why.
+
+If the Studio finds no user data folder, it says so on stderr and autosave is off.
+
+## 6. Crash reports
+
+If any Bonewrite program panics, it writes a small report file (ADR-0034). The report
+stays on your machine. Nothing is sent anywhere: there is no upload in 1.0.0.
+
+- The report holds the product and version, the OS and CPU type, the thread name, the panic
+  message and location, a backtrace and a UTC time. Your home folder path is replaced by `~`.
+  It holds no user name, host name or environment variables.
+- Reports are in the `crashes` folder (see below). Up to 20 are kept.
+  Acknowledged ones move to `crashes/acknowledged`.
+- The command line prints the report path on stderr before the panic message.
+- At the next start the Studio shows a window with the message and the location. Its buttons:
+  **Open crash folder**, **Copy report** (copies the text to the clipboard) and **Dismiss**.
+  The window also appears when the previous session did not end cleanly, even without a report.
+  Starting two Studios at the same time can show this notice by mistake.
+
+When you report a bug, you can attach the report file.
+
+## 7. Plugins
+
+Plugins add formats, scripts and rig template packs. Bonewrite 1.0.0 ships four built-in
+format plugins: glTF, FBX, OBJ and STL.
+
+- **View → Plugins** lists loaded plugins, how they are isolated, which capabilities
+  (read files, write files) each one has, and the installed packages. You can enable, disable,
+  uninstall and roll back a package, approve or revoke its capabilities, and install from a
+  `.rigplugin` file or a folder. Installing shows a review window first. Each capability the
+  plugin asks for is off until you tick it.
+- **Scripts** (menu) lists sandboxed WebAssembly script plugins. Running one is a single
+  undo step.
+- On the command line: `bonewrite plugin ...`. See [`CLI_REFERENCE.md`](CLI_REFERENCE.md).
+
+To write or pack a plugin, read [`PLUGIN_GUIDE.md`](../PLUGIN_GUIDE.md).
+
+The plugin store is the `plugins` folder in the data folder. The Studio and the command
+line share it. Enabled packages load when the Studio starts.
+
+## 8. Keyboard and mouse
+
+These are all the shortcuts in the Studio. `Ctrl` is the Control key.
+
+| Keys | Action |
+|---|---|
+| `Ctrl+O` | Open a file |
+| `Ctrl+S` | Save project |
+| `Ctrl+Shift+S` | Save project as |
+| `Ctrl+Z` | Undo |
+| `Ctrl+Y` or `Ctrl+Shift+Z` | Redo |
+| `Ctrl+,` | Open Settings |
+| `Esc` | Close the Settings window |
+| `Esc` (while dragging a weight-paint stroke) | Cancel the stroke; nothing is changed |
+| `Delete` | Delete the selected bones, or the selected node and its children |
+| `F` | Frame the whole scene in the viewport |
+| Arrow keys | Orbit the viewport |
+| `Shift` + arrow keys | Pan the viewport |
+| `+` or `=`, `-` | Zoom in, zoom out |
+| `Ctrl+click` (bone) | Add or remove a bone from the selection |
+| `Alt+drag` (weight paint mode) | Orbit instead of paint |
+
+`Delete` and `F` do not act while you type in a text field. The arrow and zoom keys act
+only when no widget has the keyboard focus. `Tab` and `Space`/`Enter` move between and
+press the controls, as in other egui programs.
+
+Mouse: see [Viewport navigation](#viewport-navigation).
+
+## 9. Accessibility
+
+**View → Settings…** (`Ctrl+,`) opens the Settings window (ADR-0037). It holds:
+
+- **Theme**: Dark, Light or High contrast.
+- **Heatmap palette**: Classic (blue to red) or Colour-blind safe (viridis), for the weight
+  heatmap.
+- **UI scale**: from 0.75× to 2×.
+- **Reduce motion**: switches off interface animations.
+- **Reset to defaults** and **Close** (or `Esc`).
+
+Changes apply at once and are saved in `settings.json` in the data folder.
+A bad value in that file falls back to the default and the status bar tells you.
+
+Other accessibility features:
+
+- The interface exposes labels to screen readers through AccessKit. The Settings
+  controls carry the group in their name, such as "Theme: Dark". The viewport has a text
+  summary with the number of meshes, skeletons and bones and the selected item.
+- The viewport can be used from the keyboard (orbit, pan, zoom, frame).
+- Settings controls can be reached with `Tab` and used with `Space`.
+
+**Limitation**: tests check that the labels exist and that the keyboard reaches the
+controls. Nobody has yet checked how Windows Narrator or another screen reader speaks them in the
+running window (ISSUE-003). Not every control of the Studio has been reviewed with a screen reader.
+
+## 10. Troubleshooting
+
+### Where Bonewrite keeps files
+
+The data folder is:
+
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Bonewrite` (this is `C:\Users\<you>\AppData\Local\Bonewrite`) |
+| Linux | `$XDG_DATA_HOME/bonewrite`, or `~/.local/share/bonewrite` |
+
+Set the environment variable `BONEWRITE_DATA_DIR` to an absolute path to use another
+folder, for example for a portable install. It applies to the Studio and the command line.
+
+Inside it:
+
+| Path | Content |
+|---|---|
+| `layout.json` | Panel layout |
+| `settings.json` | Theme, palette, UI scale, reduced motion |
+| `recovery/` | Autosaves and undo journals of running or crashed sessions |
+| `crashes/` | Crash reports (`acknowledged/` for the ones you dismissed) |
+| `plugins/` | The plugin store |
+
+To start from a clean state, close the Studio and delete `layout.json` and `settings.json`.
+Do not delete `recovery` if you still need to recover work.
+
+### The viewport is empty or says no GPU renderer
+
+The viewport needs a GPU with Vulkan (Windows and Linux) or DirectX 12 (Windows).
+
+- Update the graphics driver.
+- On Linux, install the Vulkan driver of your GPU (for example `mesa-vulkan-drivers`)
+  and `libvulkan1`.
+- Try another graphics backend with the `WGPU_BACKEND` environment variable
+  (`vulkan`, `dx12`, `opengl`) before you start the Studio. `WGPU_POWER_PREF`
+  (`low` or `high`) picks the integrated or the discrete GPU. These are read by the
+  graphics library, not by Bonewrite. For example, in PowerShell:
+  `$env:WGPU_BACKEND = "vulkan"; .\bonewrite-studio.exe`.
+- Without a GPU the command line still works, and so do the Studio panels.
+
+### The Studio does not start on Linux
+
+Run it from a terminal and read the message. Missing `libxkbcommon`, X11 or Wayland
+client libraries, or Vulkan libraries are the usual cause. The `.deb` recommends them.
+
+### A file will not open
+
+Read the report that opens with the error: it names the problem. Check that the file
+extension is one an installed importer reads. `bonewrite --list-plugins` lists them. The
+command line prints the same report and exit code 3.
+
+### A plugin does not load
+
+**View → Plugins** shows "plugin(s) failed to load" with the reason. On the command line
+the exit code is 5. Check the package with `bonewrite plugin inspect <package>`.
+
+### A weight problem after binding
+
+Check **Skin → Validation**, switch the heatmap to **Problems**, run **Normalize**,
+**Limit** or **Prune**, and use **Stress test** to find collapsing areas.
+Try another bind method, or bind the meshes with **Rigid islands** if they are mechanical.
+
+### A crash
+
+Restart the Studio, recover your work if offered, and read the crash notice.
+See [Crash reports](#6-crash-reports).
+
+## 11. Known limitations
+
+- No macOS build.
+- The graphical Studio has not been tested on real Linux hardware.
+- Windows installers and Linux packages are not signed.
+- Export formats: glTF/GLB and FBX only. OBJ and STL are import only. Collada is not
+  supported.
+- Animation clips are not read or written. Rig data that a format cannot hold is kept
+  in a `.bonewrite` project.
+- No bone gizmo in the viewport. Bones are placed with tools and number fields.
+- Pose mode edits are not saved.
+- No opt-in crash upload. Reports stay local.
+- Screen reader behaviour is not verified in the running window.

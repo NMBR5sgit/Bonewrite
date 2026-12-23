@@ -1,0 +1,17 @@
+id = "bonewrite.test.crashy"
+name = "Worker isolation test plugin"
+version = "0.1.0"
+api_version = "1"
+kinds = ["importer", "exporter"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files", "write_files"]
+library = "bw_worker_testplugin"
+description = "Test only: reads and writes .tri triangle text and misbehaves on request (abort, hang, slow, stdout noise, protocol garbage)."
+
+[importer]
+extensions = ["tri"]
+sniff_bytes = 256
+
+[exporter]
+extensions = ["tri"]
+requires = ["mesh"]

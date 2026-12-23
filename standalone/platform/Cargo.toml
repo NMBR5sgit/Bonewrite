@@ -1,0 +1,17 @@
+[package]
+name = "bw_platform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The only OS-specific code in Bonewrite (ADR-0013): per-user data locations, helper child processes."
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+bw_core = { path = "../crates/core" }
+
+[lints]
+workspace = true

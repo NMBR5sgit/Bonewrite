@@ -1,0 +1,98 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/math",
+    "crates/ir",
+    "crates/core",
+    "crates/rig-engine",
+    "crates/skinning",
+    "crates/project",
+    "crates/plugin-abi",
+    "crates/plugin-host",
+    "crates/worker",
+    "crates/worker/testplugin",
+    "crates/plugin-wasm",
+    "sdk/wasm-guest",
+    "plugins/examples/wasm-ply",
+    "plugins/examples/wasm-mirror-names",
+    "crates/builtins",
+    "crates/roundtrip",
+    "crates/cli",
+    "crates/render",
+    "crates/app-ui",
+    "crates/crash",
+    "crates/templates",
+    "crates/autorig",
+    "crates/conformance",
+    "crates/bench",
+    "formats/gltf",
+    "formats/gltf/plugin",
+    "formats/fbx",
+    "formats/fbx/plugin",
+    "formats/obj",
+    "formats/obj/plugin",
+    "formats/stl",
+    "formats/stl/plugin",
+    "platform",
+]
+# Third-party-style plugins and author templates are their own workspaces.
+exclude = [
+    "plugins/examples/bvh",
+    "sdk/templates/rust-format-plugin",
+]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"   # ADR-0009 (owner, 2026-12-22); plugin-abi header: MIT
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+# float_roundtrip: exact f64 parsing (default parser may be 1 ULP off), so
+# project files and glTF extras round-trip bit-for-bit.
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+toml = "1.2.3"
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
+blake3 = "1.8.9"
+libloading = "0.9.1"
+# No "import" feature: it pulls the `image` crate and reads files directly,
+# bypassing the host capability gate. Buffers are resolved via RigHost.
+gltf = { version = "1.4.1", default-features = false, features = ["utils", "names", "extras", "extensions"] }
+# GUI stack (ADR-0002). wgpu is used through `egui_wgpu::wgpu`, so the
+# renderer always uses the same wgpu version as eframe.
+eframe = "0.38.1"
+egui-wgpu = "0.38.1"
+# Dockable Studio layout (ADR-0033). 0.23.0 requires egui ^0.38; `serde`
+# persists the layout.
+egui_dock = { version = "0.23.0", features = ["serde"] }
+glam = { version = "0.34.4", features = ["bytemuck"] }
+bytemuck = { version = "1", features = ["derive"] }
+rfd = "0.18.0"
+pollster = "0.4"
+# FBX reading (ADR-0006). Vendors the ufbx C library and compiles it with cc.
+ufbx = "0.11.8"
+# Sparse Cholesky for heat-diffusion / BBW weights (ADR-0002, ADR-0019).
+# No rayon (deterministic, sequential), rand or npy.
+faer = { version = "0.24.4", default-features = false, features = ["std", "sparse-linalg"] }
+# WASM plugin tier (ADR-0027): Cranelift JIT + runtime only; no WASI, cache,
+# component model, threads, async or parallel compilation.
+wasmtime = { version = "52.0.0", default-features = false, features = ["cranelift", "runtime", "std"] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# Numeric hot paths (solvers, analysers, deformation): optimised in dev too,
+# so tests over the M7 corpus and interactive weighting stay fast (ADR-0032).
+[profile.dev.package.bw_skinning]
+opt-level = 2
+
+[profile.dev.package.bw_autorig]
+opt-level = 2
+
+[profile.dev.package.bw_rig_engine]
+opt-level = 2

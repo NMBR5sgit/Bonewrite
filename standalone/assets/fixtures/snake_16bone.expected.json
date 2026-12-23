@@ -1,0 +1,114 @@
+{
+  "fixture": "snake_16bone",
+  "generated_from": "snake_16bone.glb exported by Blender 5.3.0 (glTF 2.0, Y-up, metres)",
+  "bone_count": 17,
+  "bones": [
+    {
+      "name": "root",
+      "parent": null,
+      "is_root": true
+    },
+    {
+      "name": "bone_01",
+      "parent": 0,
+      "is_root": false
+    },
+    {
+      "name": "bone_02",
+      "parent": 1,
+      "is_root": false
+    },
+    {
+      "name": "bone_03",
+      "parent": 2,
+      "is_root": false
+    },
+    {
+      "name": "bone_04",
+      "parent": 3,
+      "is_root": false
+    },
+    {
+      "name": "bone_05",
+      "parent": 4,
+      "is_root": false
+    },
+    {
+      "name": "bone_06",
+      "parent": 5,
+      "is_root": false
+    },
+    {
+      "name": "bone_07",
+      "parent": 6,
+      "is_root": false
+    },
+    {
+      "name": "bone_08",
+      "parent": 7,
+      "is_root": false
+    },
+    {
+      "name": "bone_09",
+      "parent": 8,
+      "is_root": false
+    },
+    {
+      "name": "bone_10",
+      "parent": 9,
+      "is_root": false
+    },
+    {
+      "name": "bone_11",
+      "parent": 10,
+      "is_root": false
+    },
+    {
+      "name": "bone_12",
+      "parent": 11,
+      "is_root": false
+    },
+    {
+      "name": "bone_13",
+      "parent": 12,
+      "is_root": false
+    },
+    {
+      "name": "bone_14",
+      "parent": 13,
+      "is_root": false
+    },
+    {
+      "name": "bone_15",
+      "parent": 14,
+      "is_root": false
+    },
+    {
+      "name": "bone_16",
+      "parent": 15,
+      "is_root": false
+    }
+  ],
+  "root_count": 1,
+  "skinned": true,
+  "vertex_count": 601,
+  "primitive_count": 1,
+  "max_influences_per_vertex": 1,
+  "weight_sum_min": 1.0,
+  "weight_sum_max": 1.0,
+  "skinning_attributes": [
+    "POSITION",
+    "NORMAL",
+    "JOINTS_0",
+    "WEIGHTS_0"
+  ],
+  "blender_crosscheck": {
+    "max_influences": 1,
+    "weight_sum_min": 1.0,
+    "weight_sum_max": 1.0,
+    "blender_pre_triangulation_vertices": 585,
+    "match": true,
+    "note": "GLB vertex_count is post-triangulation/weld and per-primitive; the skinning invariants (influences, weight sums) are compared to Blender."
+  },
+  "bone_count_note": "17 joints = the 16 deform bones bone_01..bone_16 named by the fixture PLUS the 'root' bone (deform=True, unwedged control bone at the tail base). Name refers to the deform chain length."
+}

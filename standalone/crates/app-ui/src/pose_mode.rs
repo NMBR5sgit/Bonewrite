@@ -1,0 +1,190 @@
+//! Pose mode: a transient FK pose the animator moves bones in, evaluated
+//! with the rig's constraints (spec §6.2.4). The pose is not scene data:
+//! it is not saved and not part of undo. Rest edits stay in rig mode.
+
+use crate::document::BoneRef;
+use bw_ir::IrScene;
+use bw_math::Trs;
+use bw_rig_engine::expression::{apply_to_pose, evaluate_expressions};
+use bw_rig_engine::motion::{self, MotionSettings, TestMotion};
+use bw_rig_engine::{ConstraintStats, Pose, ScenePose, apply_constraints};
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, Default)]
+pub struct PoseMode {
+    /// FK locals the user set, one pose per skeleton.
+    pub fk: ScenePose,
+    /// Test motion replacing the FK pose while it is chosen.
+    pub motion: Option<MotionPlayback>,
+    /// Expression preview sliders (expression id → weight).
+    pub expression_weights: BTreeMap<u32, f32>,
+    /// Bone ids per skeleton the pose was built for (detects rig edits).
+    layout: Vec<(u32, Vec<u32>)>,
+    /// Bumped on every pose change (viewport re-evaluation key).
+    pub revision: u64,
+}
+
+fn layout(scene: &IrScene) -> Vec<(u32, Vec<u32>)> {
+    scene.skeletons.iter().map(|s| (s.id, s.bones.iter().map(|b| b.id).collect())).collect()
+}
+
+impl PoseMode {
+    pub fn new(scene: &IrScene) -> Self {
+        Self { fk: ScenePose::rest(scene), motion: None, expression_weights: BTreeMap::new(), layout: layout(scene), revision: 0 }
+    }
+
+    /// Follow structural rig edits: a skeleton whose bones changed keeps
+    /// the locals of bones that still exist; new bones start at rest.
+    pub fn sync(&mut self, scene: &IrScene) {
+        let now = layout(scene);
+        if now == self.layout {
+            return;
+        }
+        let old: std::collections::HashMap<(u32, u32), Trs> = self
+            .layout
+            .iter()
+            .zip(&self.fk.skeletons)
+            .flat_map(|((sid, ids), p)| ids.iter().zip(&p.locals).map(move |(b, t)| ((*sid, *b), *t)))
+            .collect();
+        self.fk.skeletons = scene
+            .skeletons
+            .iter()
+            .map(|s| Pose { locals: s.bones.iter().map(|b| old.get(&(s.id, b.id)).copied().unwrap_or(b.rest_local)).collect() })
+            .collect();
+        self.layout = now;
+        self.revision += 1;
+    }
+
+    pub fn local(&self, b: BoneRef) -> Option<Trs> {
+        self.fk.skeletons.get(b.skeleton)?.locals.get(b.bone).copied()
+    }
+
+    pub fn set_local(&mut self, b: BoneRef, t: Trs) -> bool {
+        let Some(slot) = self.fk.skeletons.get_mut(b.skeleton).and_then(|p| p.locals.get_mut(b.bone)) else { return false };
+        if *slot != t {
+            *slot = t;
+            self.revision += 1;
+        }
+        true
+    }
+
+    /// Back to the rest pose.
+    pub fn reset(&mut self, scene: &IrScene) {
+        self.fk = ScenePose::rest(scene);
+        self.layout = layout(scene);
+        self.revision += 1;
+    }
+
+    /// The FK pose with constraints applied (no test motion or
+    /// expressions; see [`Self::preview`]).
+    pub fn evaluate(&self, scene: &IrScene) -> (ScenePose, ConstraintStats) {
+        let mut pose = self.fk.clone();
+        let stats = apply_constraints(scene, &mut pose);
+        (pose, stats)
+    }
+
+    /// Choose a test motion (spec §6.3.4), or `None` to go back to the FK
+    /// pose. The clock restarts and playback starts.
+    pub fn set_motion(&mut self, motion: Option<TestMotion>) {
+        self.motion = motion.map(|motion| MotionPlayback { motion, time: 0.0, playing: true, settings: self.motion.as_ref().map(|m| m.settings.clone()).unwrap_or_default() });
+        self.revision += 1;
+    }
+
+    /// Advance a playing test motion by `dt` seconds. True when the pose
+    /// changed (the caller re-evaluates and repaints).
+    pub fn advance(&mut self, dt: f64) -> bool {
+        let Some(m) = &mut self.motion else { return false };
+        if !m.playing || !(dt.is_finite() && dt > 0.0) {
+            return false;
+        }
+        // Keep the clock small so f64 precision never degrades the loop.
+        m.time = (m.time + dt) % 3600.0;
+        self.revision += 1;
+        true
+    }
+
+    /// Scrub a test motion to `t` seconds (pauses playback).
+    pub fn set_motion_time(&mut self, t: f64) {
+        if let Some(m) = &mut self.motion
+            && t.is_finite()
+        {
+            m.time = t.max(0.0);
+            m.playing = false;
+            self.revision += 1;
+        }
+    }
+
+    /// Preview weight of expression `id` (0..1; 0 removes it).
+    pub fn set_expression_weight(&mut self, id: u32, w: f32) {
+        let w = if w.is_finite() { w.clamp(0.0, 1.0) } else { 0.0 };
+        let old = self.expression_weights.get(&id).copied().unwrap_or(0.0);
+        if w == old {
+            return;
+        }
+        if w == 0.0 {
+            self.expression_weights.remove(&id);
+        } else {
+            self.expression_weights.insert(id, w);
+        }
+        self.revision += 1;
+    }
+
+    pub fn expression_weight(&self, id: u32) -> f32 {
+        self.expression_weights.get(&id).copied().unwrap_or(0.0)
+    }
+
+    /// The full preview: the FK pose (or the test motion's pose when one is
+    /// chosen), plus expression bone offsets, then constraints with the
+    /// motion's attribute overrides; plus expression morph weights for
+    /// deformation. Nothing is written to the scene.
+    pub fn preview(&self, scene: &IrScene) -> Preview {
+        let (mut pose, attributes, mut notes) = match &self.motion {
+            Some(m) => {
+                let s = motion::sample(scene, m.motion, m.time, &m.settings);
+                (s.pose, s.attributes, s.notes)
+            }
+            None => (self.fk.clone(), BTreeMap::new(), Vec::new()),
+        };
+        let morph_weights = if self.expression_weights.is_empty() {
+            None
+        } else {
+            let r = evaluate_expressions(scene, &self.expression_weights);
+            apply_to_pose(&mut pose, &r);
+            Some(r.morph_weights)
+        };
+        let stats = if attributes.is_empty() {
+            apply_constraints(scene, &mut pose)
+        } else {
+            let mut sc = scene.clone();
+            for a in &mut sc.rig.attributes {
+                if let Some(v) = attributes.get(&a.name) {
+                    a.value = *v;
+                }
+            }
+            apply_constraints(&sc, &mut pose)
+        };
+        notes.dedup();
+        Preview { pose, stats, morph_weights, notes }
+    }
+}
+
+/// A test motion being previewed.
+#[derive(Debug, Clone)]
+pub struct MotionPlayback {
+    pub motion: TestMotion,
+    /// Seconds since the motion started.
+    pub time: f64,
+    pub playing: bool,
+    pub settings: MotionSettings,
+}
+
+/// Result of [`PoseMode::preview`].
+#[derive(Debug, Clone)]
+pub struct Preview {
+    pub pose: ScenePose,
+    pub stats: ConstraintStats,
+    /// Per-mesh morph weights when expressions are previewed.
+    pub morph_weights: Option<Vec<Vec<f32>>>,
+    /// Notes from the test motion (bad settings repaired and so on).
+    pub notes: Vec<String>,
+}

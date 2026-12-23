@@ -1,0 +1,27 @@
+id = "bonewrite.obj"
+name = "Wavefront OBJ (+MTL)"
+version = "0.1.0"
+api_version = "1"
+kinds = ["importer"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files"]
+library = "fmt_obj_plugin"
+description = "Imports .obj polygon meshes (ngons triangulated, UVs flipped to top-left) and sibling .mtl base colours. Geometry only: never a skeleton."
+
+[importer]
+extensions = ["obj"]
+mime = ["model/obj"]
+sniff_bytes = 256
+
+[features]
+skeleton = "none"
+multi_root = "none"
+skin_weights = "none"
+influences_per_vertex = "0"
+inverse_bind_matrices = "none"
+bind_vs_rest = "none"
+morph_targets = "none"
+materials = "mtl-base-color-alpha"
+textures = "none"
+animations = "none"
+extension_bag = "none"

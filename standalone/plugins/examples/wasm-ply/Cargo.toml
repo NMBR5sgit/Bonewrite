@@ -1,0 +1,17 @@
+[package]
+name = "bw_example_wasm_ply"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+publish.workspace = true
+description = "Example Bonewrite WASM plugin: ASCII PLY (vertex positions + polygon faces) importer and exporter."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bonewrite_wasm_guest = { path = "../../../sdk/wasm-guest" }
+
+[lints]
+workspace = true

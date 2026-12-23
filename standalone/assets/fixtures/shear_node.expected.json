@@ -1,0 +1,38 @@
+{
+  "fixture": "shear_node",
+  "glb_bytes": 712,
+  "sheared_node_matrix_column_major": [
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.7,
+    1.0,
+    0.0,
+    0.0,
+    0.3,
+    0.0,
+    1.0,
+    0.0,
+    2.0,
+    0.0,
+    0.0,
+    1.0
+  ],
+  "shear_components": {
+    "m01_xy": 0.7,
+    "m02_xz": 0.3
+  },
+  "note": "node 'sheared_node' matrix has non-zero upper-right off-diagonals -> determinant of the 3x3 is 1.0 but its columns are non-orthogonal (dot(col0,col1)=0.7), so it is a shear. clean_child beside it is a rigid node for contrast.",
+  "upper_3x3_determinant": 1.0,
+  "col0_dot_col1": 0.7,
+  "orthonormal_columns": false,
+  "importer_caveat": "Read the RAW node matrix: Blender's own importer decomposes the node into TRS (Blender objects cannot hold shear in local transforms) and reports an inflated scale instead (det 1.274, cos 0.0). A correct importer for this fixture should report a shear/skew component from the untouched 4x4.",
+  "bone_count": 0,
+  "bones": [],
+  "vertex_count": 3,
+  "max_influences_per_vertex": 0,
+  "weight_sum_min": null,
+  "weight_sum_max": null,
+  "skinned": false
+}

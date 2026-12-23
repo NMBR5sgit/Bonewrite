@@ -1,0 +1,238 @@
+//! Reusable skeleton files (`.bwskel`, spec §6.2.3 "save/load skeleton
+//! separately from mesh", ADR-0018).
+//!
+//! One skeleton plus the rig data that belongs to it, as deterministic
+//! pretty JSON:
+//!
+//! * constraints owned by its bones,
+//! * attributes those constraints' drivers read,
+//! * selection sets, filtered to its bones,
+//! * (file version 1.1) expressions that move its bones: only their bone
+//!   offsets on this skeleton are saved. Morph bindings refer to meshes,
+//!   which are not in the file, so they stay in the project; the save
+//!   report says so. Files without the field (1.0) load unchanged.
+//!
+//! Loading gives one undoable command that adds the skeleton under a fresh
+//! id. Every reference to the saved skeleton is renumbered to that id, and
+//! constraints get fresh ids. Nothing is dropped silently: references to
+//! other skeletons or nodes, and attribute or selection-set name clashes,
+//! are reported.
+
+use std::collections::BTreeSet;
+
+use bw_core::naming::SKELETON_FORMAT_ID;
+use bw_core::{Cmd, FidelityReport};
+use bw_ir::{BoneKey, ConstraintKind, DriverSource, IrAttribute, IrConstraint, IrExpression, IrScene, IrSkeleton, SelectionSet, SkeletonId, Target};
+use serde::{Deserialize, Serialize};
+
+use crate::ProjectError;
+
+/// Major version this build reads; minor bumps add optional fields only.
+pub const SKELETON_FILE_VERSION: &str = "1.1";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct SkeletonFile {
+    format: String,
+    version: String,
+    skeleton: IrSkeleton,
+    #[serde(default)]
+    constraints: Vec<IrConstraint>,
+    #[serde(default)]
+    attributes: Vec<IrAttribute>,
+    #[serde(default)]
+    selection_sets: Vec<SelectionSet>,
+    /// Version 1.1: bone-pose parts of expressions (no morph bindings).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    expressions: Vec<IrExpression>,
+    /// Top-level fields from newer minor versions: reported, not kept.
+    #[serde(flatten, skip_serializing)]
+    unknown: std::collections::BTreeMap<String, serde_json::Value>,
+}
+
+fn foreign_refs(c: &IrConstraint, own: SkeletonId) -> usize {
+    c.kind.targets().iter().filter(|t| !matches!(t, Target::Bone { skeleton, .. } if *skeleton == own) && !matches!(t, Target::Point { .. })).count()
+}
+
+/// Serialize skeleton `id` and its rig data. The report lists references
+/// that will not resolve when the file is loaded elsewhere.
+pub fn save_skeleton(scene: &IrScene, id: SkeletonId) -> Result<(Vec<u8>, FidelityReport), ProjectError> {
+    let skeleton = scene.skeleton(id).ok_or_else(|| ProjectError::Format(format!("skeleton {id} does not exist")))?.clone();
+    let mut report = FidelityReport::new("export", SKELETON_FORMAT_ID);
+    let constraints: Vec<IrConstraint> = scene.rig.constraints.iter().filter(|c| c.owner.skeleton == id).cloned().collect();
+    let foreign: usize = constraints.iter().map(|c| foreign_refs(c, id)).sum();
+    if foreign > 0 {
+        report.warning("SKELETON_EXTERNAL_TARGET", format!("{foreign} constraint target(s) refer to nodes or other skeletons and will not resolve in another scene"));
+    }
+    let wanted: BTreeSet<&str> = constraints
+        .iter()
+        .filter_map(|c| match &c.kind {
+            ConstraintKind::Driver { source: DriverSource::Attribute { name }, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    let attributes: Vec<IrAttribute> = scene.rig.attributes.iter().filter(|a| wanted.contains(a.name.as_str())).cloned().collect();
+    let selection_sets: Vec<SelectionSet> = scene
+        .rig
+        .selection_sets
+        .iter()
+        .filter_map(|s| {
+            let bones: Vec<BoneKey> = s.bones.iter().copied().filter(|k| k.skeleton == id).collect();
+            (!bones.is_empty()).then(|| SelectionSet { name: s.name.clone(), bones })
+        })
+        .collect();
+    if !scene.rig.opaque_constraints.is_empty() {
+        report.warning("SKELETON_OPAQUE_NOT_SAVED", format!("{} uninterpreted constraint record(s) stay in the project only", scene.rig.opaque_constraints.len()));
+    }
+    // Expressions travel only through their bone offsets on this skeleton;
+    // morph bindings refer to meshes, which are not part of the file.
+    let mut expressions: Vec<IrExpression> = Vec::new();
+    let (mut unsaved, mut partial) = (0usize, 0usize);
+    for x in &scene.rig.expressions {
+        let mut c = x.clone();
+        c.bones.retain(|b| b.skeleton == id);
+        if c.bones.is_empty() {
+            unsaved += 1;
+            continue;
+        }
+        if !c.morphs.is_empty() || c.bones.len() != x.bones.len() {
+            partial += 1;
+        }
+        c.morphs.clear();
+        expressions.push(c);
+    }
+    if unsaved > 0 {
+        report.warning("SKELETON_EXPRESSIONS_NOT_SAVED", format!("{unsaved} expression(s) have no bone offsets on this skeleton and stay in the project only"));
+    }
+    if partial > 0 {
+        report.warning("SKELETON_EXPRESSION_PARTIAL", format!("{partial} expression(s) saved with their bone offsets only (morph bindings and other skeletons' bones stay in the project)"));
+    }
+    report.read(
+        "SKELETON_SAVED",
+        format!("{} bones, {} constraints, {} attributes, {} selection sets, {} expressions", skeleton.bones.len(), constraints.len(), attributes.len(), selection_sets.len(), expressions.len()),
+    );
+    let file = SkeletonFile { format: SKELETON_FORMAT_ID.into(), version: SKELETON_FILE_VERSION.into(), skeleton, constraints, attributes, selection_sets, expressions, unknown: Default::default() };
+    let bytes = serde_json::to_vec_pretty(&file).map_err(|e| ProjectError::Json(e.to_string()))?;
+    Ok((bytes, report))
+}
+
+fn remap_target(t: &mut Target, from: SkeletonId, to: SkeletonId) {
+    if let Target::Bone { skeleton, .. } = t
+        && *skeleton == from
+    {
+        *skeleton = to;
+    }
+}
+
+fn remap_constraint(c: &mut IrConstraint, from: SkeletonId, to: SkeletonId) {
+    c.owner.skeleton = to;
+    match &mut c.kind {
+        ConstraintKind::TwoBoneIk { target, pole } => {
+            remap_target(target, from, to);
+            if let Some(p) = pole {
+                remap_target(p, from, to);
+            }
+        }
+        ConstraintKind::Fabrik { target, .. } | ConstraintKind::Ccd { target, .. } | ConstraintKind::Distance { target, .. } => remap_target(target, from, to),
+        ConstraintKind::Aim { target, up_target, .. } => {
+            remap_target(target, from, to);
+            if let Some(u) = up_target {
+                remap_target(u, from, to);
+            }
+        }
+        ConstraintKind::CopyTransform { source, .. } => remap_target(source, from, to),
+        ConstraintKind::ChildOf { spaces, .. } => spaces.iter_mut().for_each(|s| remap_target(s, from, to)),
+        ConstraintKind::Driver { source: DriverSource::Bone { skeleton, .. }, .. } if *skeleton == from => *skeleton = to,
+        _ => {}
+    }
+}
+
+/// Parse a skeleton file into one undoable command that adds it to
+/// `scene` (new skeleton id, fresh constraint ids). The skeleton is not
+/// placed under any node and not bound to any mesh.
+pub fn load_skeleton(scene: &IrScene, bytes: &[u8]) -> Result<(Cmd, FidelityReport), ProjectError> {
+    let file: SkeletonFile = serde_json::from_slice(bytes).map_err(|e| ProjectError::Json(e.to_string()))?;
+    if file.format != SKELETON_FORMAT_ID {
+        return Err(ProjectError::Format(format!("not a skeleton file (format '{}')", file.format)));
+    }
+    let major = |v: &str| v.split('.').next().map(str::to_owned);
+    if major(&file.version) != major(SKELETON_FILE_VERSION) {
+        return Err(ProjectError::UnsupportedVersion(file.version));
+    }
+    let mut report = FidelityReport::new("import", SKELETON_FORMAT_ID);
+    for k in file.unknown.keys() {
+        report.dropped("SKELETON_UNKNOWN_FIELD", format!("field '{k}' is not understood by this build"));
+    }
+    let from = file.skeleton.id;
+    let to = scene
+        .skeletons
+        .iter()
+        .try_fold(0u32, |acc, s| s.id.checked_add(1).map(|n| acc.max(n)))
+        .ok_or_else(|| ProjectError::Format("scene skeleton ids are exhausted; cannot assign a new id".into()))?;
+    let mut skeleton = file.skeleton;
+    skeleton.id = to;
+    let name = skeleton.name.clone();
+    let bones: BTreeSet<u32> = skeleton.bones.iter().map(|b| b.id).collect();
+    let mut cmds = vec![Cmd::AddSkeleton { skeleton }];
+
+    let mut next_id = scene.rig.next_constraint_id();
+    for mut c in file.constraints {
+        if c.owner.skeleton != from || !bones.contains(&c.owner.bone) {
+            report.dropped("SKELETON_CONSTRAINT_ORPHAN", format!("constraint '{}' is owned by a bone not in the file", c.name));
+            continue;
+        }
+        remap_constraint(&mut c, from, to);
+        c.id = next_id;
+        next_id = next_id.checked_add(1).ok_or_else(|| ProjectError::Format("constraint ids are exhausted".into()))?;
+        if foreign_refs(&c, to) > 0 {
+            report.warning("SKELETON_EXTERNAL_TARGET", format!("constraint '{}' refers to a node or another skeleton; check its targets", c.name));
+        }
+        cmds.push(Cmd::AddConstraint { constraint: c, index: None });
+    }
+    for a in file.attributes {
+        if scene.rig.attribute(&a.name).is_some() {
+            report.converted("SKELETON_ATTRIBUTE_SHARED", format!("attribute '{}' already exists; the scene's value is used", a.name));
+        } else {
+            cmds.push(Cmd::SetAttribute { name: a.name.clone(), attribute: Some(a), index: None });
+        }
+    }
+    for mut s in file.selection_sets {
+        s.bones.retain(|k| k.skeleton == from && bones.contains(&k.bone));
+        s.bones.iter_mut().for_each(|k| k.skeleton = to);
+        if scene.rig.selection_sets.iter().any(|x| x.name == s.name) {
+            let renamed = (2..).map(|n| format!("{} ({n})", s.name)).find(|n| !scene.rig.selection_sets.iter().any(|x| &x.name == n)).expect("unbounded");
+            report.converted("SKELETON_SET_RENAMED", format!("selection set '{}' renamed to '{renamed}'", s.name));
+            s.name = renamed;
+        }
+        cmds.push(Cmd::SetSelectionSet { name: s.name.clone(), set: Some(s), index: None });
+    }
+    let mut next_expr = scene.rig.next_expression_id();
+    let mut taken: BTreeSet<String> = scene.rig.expressions.iter().map(|x| x.name.clone()).collect();
+    for mut x in file.expressions {
+        if !x.morphs.is_empty() {
+            report.dropped("SKELETON_EXPRESSION_MORPHS", format!("expression '{}': {} morph binding(s) refer to meshes outside the file and were not loaded", x.name, x.morphs.len()));
+            x.morphs.clear();
+        }
+        let before = x.bones.len();
+        x.bones.retain(|b| b.skeleton == from && bones.contains(&b.bone));
+        if x.bones.len() != before {
+            report.dropped("SKELETON_EXPRESSION_ORPHAN", format!("expression '{}': {} bone offset(s) refer to bones not in the file", x.name, before - x.bones.len()));
+        }
+        if x.bones.is_empty() {
+            report.dropped("SKELETON_EXPRESSION_EMPTY", format!("expression '{}' has no bone offsets left and was not loaded", x.name));
+            continue;
+        }
+        x.bones.iter_mut().for_each(|b| b.skeleton = to);
+        if x.name.is_empty() || taken.contains(&x.name) {
+            let base = if x.name.is_empty() { "expression".to_string() } else { x.name.clone() };
+            let renamed = (2..).map(|n| format!("{base} ({n})")).find(|n| !taken.contains(n)).expect("unbounded");
+            report.converted("SKELETON_EXPRESSION_RENAMED", format!("expression '{}' renamed to '{renamed}'", x.name));
+            x.name = renamed;
+        }
+        taken.insert(x.name.clone());
+        x.id = next_expr;
+        next_expr = next_expr.checked_add(1).ok_or_else(|| ProjectError::Format("expression ids are exhausted".into()))?;
+        cmds.push(Cmd::SetExpression { id: x.id, expression: Some(x), index: None });
+    }
+    report.read("SKELETON_LOADED", format!("skeleton '{name}' added as id {to}"));
+    Ok((Cmd::Batch { label: "load_skeleton".into(), cmds }, report))
+}

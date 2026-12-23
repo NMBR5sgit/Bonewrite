@@ -1,0 +1,31 @@
+id = "bonewrite.fbx"
+name = "FBX (binary 7.x / ASCII read, binary 7.4 write)"
+version = "0.1.0"
+api_version = "1"
+kinds = ["importer", "exporter"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files", "write_files"]
+library = "fmt_fbx_plugin"
+description = "Imports .fbx through ufbx (converted to Y-up metres); writes FBX 7.4 binary with an in-house writer. Mapping: ADR-0016."
+
+[importer]
+extensions = ["fbx"]
+mime = ["application/octet-stream"]
+sniff_bytes = 256
+
+[exporter]
+extensions = ["fbx"]
+requires = []
+
+[features]
+skeleton = "full"
+multi_root = "full"
+skin_weights = "full"
+influences_per_vertex = "unlimited"
+inverse_bind_matrices = "full"
+bind_vs_rest = "cluster-transform-link"
+morph_targets = "full-weight-shape"
+materials = "base-color-plus-user-props"
+textures = "none"
+animations = "none"
+extension_bag = "fbx-properties-only"

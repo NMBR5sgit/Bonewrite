@@ -1,0 +1,11 @@
+[package]
+name = "bw_math"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite f64 transform math (UISG: right-handed, Y-up, metres)."
+
+[dependencies]
+serde = { workspace = true }

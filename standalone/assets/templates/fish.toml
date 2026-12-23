@@ -1,0 +1,93 @@
+# Fish: spine nose to tail, jaw, dorsal / pectoral / pelvic / tail fins.
+format = "bonewrite.template/1"
+id = "fish"
+name = "Fish"
+family = "fish"
+description = "Fish with body chain, jaw, dorsal fin, paired pectoral and pelvic fins and a caudal fin."
+reference_size = 0.5
+
+[[parameters]]
+name = "body_segments"
+type = "int"
+default = 8
+min = 3
+max = 24
+
+[[parameters]]
+name = "dorsal_fin"
+type = "bool"
+default = true
+
+[[parameters]]
+name = "fin_bones"
+type = "int"
+default = 2
+min = 1
+max = 5
+
+[[landmarks]]
+name = "nose"
+pos = [0.0, 0.1, -0.25]
+
+[[landmarks]]
+name = "tail_base"
+pos = [0.0, 0.1, 0.18]
+
+[[landmarks]]
+name = "tail_tip"
+pos = [0.0, 0.1, 0.25]
+
+[[landmarks]]
+name = "jaw_pivot"
+pos = [0.0, 0.09, -0.2]
+
+[[landmarks]]
+name = "chin"
+pos = [0.0, 0.085, -0.25]
+
+[[modules]]
+id = "body"
+kind = "spine"
+path = ["nose", { at = [0.0, 0.1, 0.0] }, "tail_base"]
+segments = "${body_segments}"
+weighting = "smooth"
+
+[[modules]]
+id = "jaw"
+kind = "jaw"
+attach = "body@first"
+path = ["jaw_pivot", "chin"]
+
+[[modules]]
+id = "tailfin"
+kind = "fin"
+attach = "body@last"
+path = ["tail_base", "tail_tip"]
+role = "tail"
+weighting = "smooth"
+
+[[modules]]
+id = "dorsal"
+kind = "fin"
+when = "dorsal_fin"
+attach = "body@1"
+path = [[0.0, 0.0, 0.0], [0.0, 0.08, 0.04]]
+segments = "${fin_bones}"
+weighting = "smooth"
+
+[[modules]]
+id = "pectoral"
+kind = "fin"
+attach = "body@1"
+path = [[0.0, 0.0, 0.0], [0.08, -0.03, 0.04]]
+segments = "${fin_bones}"
+repeat = { mirror = true }
+weighting = "smooth"
+
+[[modules]]
+id = "pelvic"
+kind = "fin"
+attach = "body@2"
+path = [[0.0, 0.0, 0.0], [0.05, -0.05, 0.04]]
+repeat = { mirror = true }
+weighting = "smooth"

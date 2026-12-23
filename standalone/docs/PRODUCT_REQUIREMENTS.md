@@ -1,0 +1,32 @@
+# Product Requirements Summary (condensed from the spec; the spec remains authoritative)
+
+**Promise:** import anything, rig it manually with smart tools, export anywhere. `Import → inspect → rig → bind → test → refine → export`. Offline-first, no account, no telemetry by default. Blender-free.
+
+## MVP (spec §5.3) — must include
+1. Windows desktop app; architecture builds on Linux/macOS.
+2. Native project format, reliable save/reopen (`.bonewrite`, versioned).
+3. Import GLB/glTF, FBX, OBJ, STL (magic-byte detection, options, preview, warnings §6.1.1).
+4. Mesh inspection, scene hierarchy, transforms, viewport navigation.
+5. Arbitrary bones: create/delete/parent/name/orient/mirror, hierarchy editing, multiple roots.
+6. Rigid-part parenting + weighted skeletal deformation (hybrid allowed).
+7. Automatic initial weights + manual weight painting + normalization.
+8. Basic IK chains + FK controls.
+9. Export GLB/glTF + FBX; geometry-only OBJ/STL.
+10. Export diagnostics + feature-loss report (fidelity report schema §6.5.3).
+11. Undo/redo (unlimited, stroke-batched), autosave (2 min), crash recovery, test asset library.
+
+## MVP non-goals (§5.4)
+Modeling/sculpting, texture painting, simulation, physics engine, NLA editor, facial capture/mocap, required AI auto-rig, every proprietary format, perfect conversion, cloud/account, marketplace, 2D rigging.
+
+## Hard constraints
+- Core knows no formats; every format is a plugin behind `RigImporterV1`/`RigExporterV1` (§9.1, §19).
+- Canonical IR (§9.3) and plugin ABI (§9.7) are contracts; changes require a spec update and an `api_version` bump.
+- Rigging engine headless + unit-tested; UI thin; CLI from the same core (§9.12).
+- Long operations async with progress + cancellation (§19).
+- Platform order: Windows → Linux → macOS (§12).
+
+## Non-functional targets (§13)
+30 fps @ 100k verts with live skinning (60 fps @ 1M tris / 500 bones target); brush latency < 50 ms; auto-weights 500k verts < 60 s; 100 MB glTF import < 10 s; ≤ 4 GB RAM at 1M tris + 500 bones; keyboard nav, screen-reader labels, high-contrast + colorblind-safe palettes, scalable UI; external string tables.
+
+## Success metric (headline)
+A non-expert rigs a never-seen model (humanoid, vehicle or creature) in < 10 minutes and exports a file that loads correctly in at least 3 target applications (§5.5).

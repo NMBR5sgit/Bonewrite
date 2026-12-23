@@ -1,0 +1,226 @@
+//! Skinning on the document (spec §6.3): bind, automatic weights, cleanup
+//! operations, transfer, envelopes and validation. Every edit is one undo
+//! step and every automatic decision lands in a fidelity report. No UI.
+
+use crate::document::{BoneRef, Document};
+use bw_core::{Cmd, FidelityReport};
+use bw_ir::{Envelope, Influence, MeshId, SkeletonId};
+use bw_skinning::auto::AutoInput;
+use bw_skinning::ops::{self, MirrorDirection, OpStats, TransferSource, Weights};
+use bw_skinning::{AutoOutput, AutoSettings, BindPlan, Note, SkinCheck, Topology};
+
+/// Name of the skinning reports in the report window.
+pub const SKIN_REPORT: &str = "bonewrite-skinning";
+
+/// A cleanup operation over a skinned mesh's weights.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WeightOp {
+    Normalize,
+    /// Keep the N strongest influences.
+    Limit(usize),
+    /// Remove influences below the threshold.
+    Prune(f32),
+    Smooth { iterations: usize, factor: f32 },
+    /// Copy one side onto the other across the rig's symmetry plane.
+    Mirror(MirrorDirection),
+}
+
+impl WeightOp {
+    pub fn label(&self) -> &'static str {
+        match self {
+            WeightOp::Normalize => "normalize weights",
+            WeightOp::Limit(_) => "limit influences",
+            WeightOp::Prune(_) => "prune weights",
+            WeightOp::Smooth { .. } => "smooth weights",
+            WeightOp::Mirror(_) => "mirror weights",
+        }
+    }
+}
+
+/// Region recompute: vertices whose strongest influence is one of
+/// `bones` (bone indices).
+pub fn region_of(weights: &[Vec<Influence>], bones: &[u32]) -> Vec<bool> {
+    weights.iter().map(|l| l.iter().max_by(|a, b| a.weight.total_cmp(&b.weight).then(b.bone_index.cmp(&a.bone_index))).is_some_and(|i| bones.contains(&i.bone_index))).collect()
+}
+
+impl Document {
+    pub fn mesh_index(&self, id: MeshId) -> Option<usize> {
+        self.scene.meshes.iter().position(|m| m.id == id)
+    }
+
+    /// The mesh of the selected node.
+    pub fn selected_mesh(&self) -> Option<MeshId> {
+        self.node(self.selected_node()?)?.mesh
+    }
+
+    /// The skeleton a mesh is (or would be) bound to: its skin's skeleton,
+    /// else the skeleton of the selected bone, else the first skeleton.
+    pub fn skin_skeleton_for(&self, mesh: MeshId) -> Option<SkeletonId> {
+        if let Some(s) = self.scene.mesh(mesh).and_then(|m| m.skin.as_ref()) {
+            return Some(s.skeleton);
+        }
+        if let Some(b) = self.selected_bone() {
+            return self.scene.skeletons.get(b.skeleton).map(|s| s.id);
+        }
+        self.scene.skeletons.first().map(|s| s.id)
+    }
+
+    /// Current weights of a skinned mesh.
+    pub fn weights(&self, mesh: MeshId) -> Option<&Weights> {
+        self.scene.mesh(mesh)?.skin.as_ref().map(|s| &s.influences_per_vertex)
+    }
+
+    /// Record skinning notes as a fidelity report.
+    pub fn push_skin_report(&mut self, operation: &str, notes: &[Note]) {
+        let mut r = FidelityReport::new(operation, SKIN_REPORT);
+        for n in notes {
+            n.add_to(&mut r);
+        }
+        self.reports.push(r);
+    }
+
+    /// Finish a bind plan with `weights` as one undo step and report.
+    pub fn finish_bind(&mut self, plan: BindPlan, weights: Weights, mut notes: Vec<Note>) -> Result<(), String> {
+        let mut all = plan.notes.clone();
+        all.append(&mut notes);
+        let cmd = plan.finish(weights).map_err(|e| format!("{}: {}", e.code, e.message))?;
+        self.run(cmd)?;
+        self.push_skin_report("bind", &all);
+        Ok(())
+    }
+
+    /// Bind `mesh` to `skeleton` with automatic weights, synchronously (the
+    /// Studio runs the same steps on a worker thread). With
+    /// `keep_existing`, usable imported weights are kept instead.
+    pub fn bind_auto(&mut self, mesh: MeshId, skeleton: SkeletonId, settings: &AutoSettings, keep_existing: bool) -> Result<Option<AutoOutput>, String> {
+        let plan = bw_skinning::plan_bind(&self.scene, mesh, skeleton).map_err(|e| format!("{}: {}", e.code, e.message))?;
+        if keep_existing && let Some(w) = plan.existing.clone() {
+            let note = Note::new(bw_core::Category::Read, "BIND_KEPT_WEIGHTS", "existing skin weights kept");
+            self.finish_bind(plan, w, vec![note])?;
+            return Ok(None);
+        }
+        let sk = self.scene.skeleton(skeleton).ok_or("no such skeleton")?.clone();
+        let input = AutoInput { positions: &plan.positions, indices: &plan.indices, skeleton: &sk, existing: plan.existing.as_deref() };
+        let out = bw_skinning::auto_weights(&input, settings, &mut |_, _| true).map_err(|e| e.to_string())?;
+        self.finish_bind(plan, out.weights.clone(), out.notes.clone())?;
+        Ok(Some(out))
+    }
+
+    pub fn unbind(&mut self, mesh: MeshId) -> Result<(), String> {
+        if self.weights(mesh).is_none() {
+            return Err("the mesh is not skinned".into());
+        }
+        self.run(bw_skinning::unbind(mesh))
+    }
+
+    /// Re-capture inverse bind matrices from the current bind pose.
+    pub fn rebind_matrices(&mut self, mesh: MeshId) -> Result<(), String> {
+        let cmd = bw_skinning::bind::rebind_matrices(&self.scene, mesh).map_err(|e| format!("{}: {}", e.code, e.message))?;
+        self.run(cmd)
+    }
+
+    /// Replace a skinned mesh's weights with `new` (only changed vertices
+    /// are stored), as one undo step. Returns how many vertices changed.
+    pub fn set_weights(&mut self, mesh: MeshId, new: &[Vec<Influence>], label: &str) -> Result<usize, String> {
+        let old = self.weights(mesh).ok_or("the mesh is not skinned")?;
+        if old.len() != new.len() {
+            return Err(format!("{} weight lists for {} vertices", new.len(), old.len()));
+        }
+        let vertices = ops::diff(old, new);
+        let n = vertices.len();
+        if n > 0 {
+            self.run(Cmd::Batch { label: label.into(), cmds: vec![Cmd::SetInfluences { mesh, vertices }] })?;
+        }
+        Ok(n)
+    }
+
+    /// Run a cleanup operation (`locked`: per bone index).
+    pub fn weight_op(&mut self, mesh: MeshId, op: WeightOp, locked: &[bool]) -> Result<OpStats, String> {
+        let m = self.scene.mesh(mesh).ok_or("no such mesh")?;
+        let skin = m.skin.as_ref().ok_or("the mesh is not skinned")?;
+        let sk = self.scene.skeleton(skin.skeleton).ok_or("the skin's skeleton is missing")?;
+        let nb = sk.bones.len();
+        let mut w = skin.influences_per_vertex.clone();
+        let st = match op {
+            WeightOp::Normalize => ops::normalize(&mut w, None, locked, nb),
+            WeightOp::Limit(n) => ops::limit(&mut w, n.max(1), None, locked, nb),
+            WeightOp::Prune(t) => ops::prune(&mut w, t, None, locked, nb),
+            WeightOp::Smooth { iterations, factor } => {
+                let topo = Topology::new(&m.positions, &m.indices, bw_skinning::topology::default_weld_eps(&m.positions));
+                ops::smooth(&mut w, &topo, None, iterations, factor, locked, nb)
+            }
+            WeightOp::Mirror(dir) => {
+                let sym = self.scene.rig.symmetry.clone();
+                let map = bw_skinning::bones::mirror_bone_map(sk, &sym, &bw_skinning::bones::default_name_rules());
+                let (lo, hi) = bw_skinning::topology::bounds(m.positions.iter().map(|p| bw_skinning::topology::to_f64(*p)));
+                let tol = (bw_math::length(bw_math::sub(hi, lo)) * 0.01).max(sym.tolerance);
+                ops::mirror(&mut w, &m.positions, &sym, dir, &map, tol, locked)
+            }
+        };
+        self.set_weights(mesh, &w, op.label())?;
+        let mut notes = vec![Note::new(bw_core::Category::Read, "SKIN_OP", format!("{}: {} vertex(es) changed, {} influence(s) removed", op.label(), st.changed.len(), st.removed))];
+        if !st.failed.is_empty() {
+            notes.push(Note::new(bw_core::Category::Warning, "SKIN_OP_INCOMPLETE", format!("{} vertex(es) could not be fixed (locked weights or no mirror match)", st.failed.len())));
+        }
+        self.push_skin_report(op.label(), &notes);
+        Ok(st)
+    }
+
+    /// Bind `dst` to `src`'s skeleton with weights transferred from `src`
+    /// (closest surface point, barycentric). Both live in that skeleton's
+    /// space after binding, so no extra alignment is needed.
+    pub fn transfer_weights(&mut self, src: MeshId, dst: MeshId, max_distance: f64) -> Result<OpStats, String> {
+        if src == dst {
+            return Err("source and destination are the same mesh".into());
+        }
+        let s = self.scene.mesh(src).ok_or("no source mesh")?;
+        let skin = s.skin.as_ref().ok_or("the source mesh is not skinned")?;
+        let skeleton = skin.skeleton;
+        let nb = self.scene.skeleton(skeleton).ok_or("the source skeleton is missing")?.bones.len();
+        let plan = bw_skinning::plan_bind(&self.scene, dst, skeleton).map_err(|e| format!("{}: {}", e.code, e.message))?;
+        let map: Vec<Option<u32>> = (0..nb as u32).map(Some).collect();
+        let mut w: Weights = plan.existing.clone().unwrap_or_else(|| vec![Vec::new(); plan.positions.len()]);
+        let st = ops::transfer(&TransferSource { positions: &s.positions, indices: &s.indices, weights: &skin.influences_per_vertex }, &map, &plan.positions, &mut w, None, max_distance, nb);
+        let mut notes = vec![Note::new(bw_core::Category::Read, "SKIN_TRANSFER", format!("weights transferred from '{}' to {} vertex(es)", s.name, st.changed.len()))];
+        if !st.failed.is_empty() {
+            // Vertices out of reach take their nearest bone so the skin is valid.
+            let sk = self.scene.skeleton(skeleton).ok_or("the source skeleton is missing")?;
+            let segs: Vec<_> = bw_skinning::bones::bind_segments(sk).into_iter().filter(|b| b.deform).collect();
+            for &v in &st.failed {
+                let p = bw_skinning::topology::to_f64(plan.positions[v as usize]);
+                if w[v as usize].is_empty()
+                    && let Some(b) = segs.iter().min_by(|a, b| bw_skinning::bones::seg_distance(p, a).total_cmp(&bw_skinning::bones::seg_distance(p, b)))
+                {
+                    w[v as usize] = vec![Influence { bone_index: b.index, weight: 1.0 }];
+                }
+            }
+            notes.push(Note::new(bw_core::Category::Approximated, "SKIN_TRANSFER_UNREACHED", format!("{} vertex(es) farther than {max_distance} from the source took their nearest bone", st.failed.len())));
+        }
+        self.finish_bind(plan, w, notes)?;
+        Ok(st)
+    }
+
+    /// Set (or clear, `None` = derived from the length) a bone's envelope.
+    pub fn set_envelope(&mut self, b: BoneRef, env: Option<Envelope>) -> Result<(), String> {
+        if env.is_some_and(|e| !e.is_valid()) {
+            return Err("envelope radii and falloff must be finite and ≥ 0".into());
+        }
+        self.edit_props(&[b], |p| p.envelope = env)
+    }
+
+    /// Validation panel data for a skinned mesh.
+    pub fn check_skin(&self, mesh: MeshId, limit: usize) -> Option<SkinCheck> {
+        let m = self.scene.mesh(mesh)?;
+        let skin = m.skin.as_ref()?;
+        let sk = self.scene.skeleton(skin.skeleton)?;
+        Some(bw_skinning::check_skin(&skin.influences_per_vertex, m.positions.len(), sk, limit))
+    }
+
+    /// Collapse hot spots under the ±90° stress poses: `(vertex, bone)`.
+    pub fn stress_test(&self, mesh: MeshId) -> Option<Vec<(u32, u32)>> {
+        let m = self.scene.mesh(mesh)?;
+        let skin = m.skin.as_ref()?;
+        let sk = self.scene.skeleton(skin.skeleton)?;
+        Some(bw_skinning::validate::collapse_hotspots(sk, &m.positions, &m.indices, &skin.influences_per_vertex, Default::default()))
+    }
+}

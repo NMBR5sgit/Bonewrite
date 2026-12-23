@@ -1,0 +1,250 @@
+/* SPDX-License-Identifier: MIT
+ *
+ * Bonewrite plugin C ABI — RIG_API_VERSION 1 (spec §9.7, ADR-0010).
+ * Mirrors crates/plugin-abi/src/lib.rs; layout pinned by tests.
+ *
+ * Ownership: the host owns RigScene / RigReport. Plugins mutate and read
+ * them only through RigHost functions. Pointers returned by host read
+ * functions are valid until the plugin call that obtained them returns.
+ * Memory returned by read_file must be released with RigHost.free.
+ * Exceptions / panics must never cross this boundary.
+ */
+#ifndef BONEWRITE_PLUGIN_H
+#define BONEWRITE_PLUGIN_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#if defined(_WIN32)
+#  define RIG_EXPORT __declspec(dllexport)
+#else
+#  define RIG_EXPORT __attribute__((visibility("default")))
+#endif
+
+#define RIG_API_VERSION 1u
+
+/* Plugin kinds (bitmask, spec §9.4) */
+#define RIG_KIND_IMPORTER         (1u << 0)
+#define RIG_KIND_EXPORTER         (1u << 1)
+#define RIG_KIND_RIG_TEMPLATE     (1u << 2)
+#define RIG_KIND_RIG_GENERATOR    (1u << 3)
+#define RIG_KIND_SKINNING_METHOD  (1u << 4)
+#define RIG_KIND_TEMPLATE_PACK    (1u << 5)
+#define RIG_KIND_RETARGETER       (1u << 6)
+#define RIG_KIND_VALIDATOR        (1u << 7)
+#define RIG_KIND_TOOL             (1u << 8)
+#define RIG_KIND_EXPORT_PRESET    (1u << 9)
+#define RIG_KIND_INTEGRATION      (1u << 10)
+#define RIG_KIND_SUGGESTER        (1u << 11)
+#define RIG_KIND_SCRIPT           (1u << 12)
+
+/* Return codes */
+#define RIG_OK                0
+#define RIG_ERR_INVALID      (-1)
+#define RIG_ERR_NOT_FOUND    (-2)
+#define RIG_ERR_IO           (-3)
+#define RIG_ERR_PERMISSION   (-4)
+#define RIG_ERR_CANCELLED    (-5)
+#define RIG_ERR_FORMAT       (-6)
+#define RIG_ERR_INTERNAL     (-7)
+#define RIG_ERR_UNSUPPORTED  (-8)
+
+/* Log levels */
+#define RIG_LOG_DEBUG 0
+#define RIG_LOG_INFO  1
+#define RIG_LOG_WARN  2
+#define RIG_LOG_ERROR 3
+
+/* Report categories / severities */
+#define RIG_CAT_READ          0u
+#define RIG_CAT_CONVERTED     1u
+#define RIG_CAT_APPROXIMATED  2u
+#define RIG_CAT_DROPPED       3u
+#define RIG_CAT_WARNING       4u
+#define RIG_CAT_ERROR         5u
+#define RIG_SEV_INFO          0u
+#define RIG_SEV_LOW           1u
+#define RIG_SEV_MEDIUM        2u
+#define RIG_SEV_HIGH          3u
+
+/* Vertex attribute kinds */
+#define RIG_ATTR_NORMAL   1u  /* 3 floats */
+#define RIG_ATTR_TANGENT  2u  /* 4 floats */
+#define RIG_ATTR_UV       3u  /* 2 floats, `set` = UV set */
+#define RIG_ATTR_COLOR    4u  /* 4 floats, `set` = color set */
+
+typedef struct RigScene  RigScene;   /* opaque, host-owned */
+typedef struct RigReport RigReport;  /* opaque, host-owned */
+
+/* All transforms in UISG: right-handed, Y-up, metres. */
+typedef struct RigTrs {
+    double t[3];
+    double r[4];   /* quaternion x, y, z, w */
+    double s[3];
+} RigTrs;
+
+typedef struct RigPluginInfo {
+    uint32_t    api_version;
+    const char *plugin_id;
+    uint32_t    kinds;
+} RigPluginInfo;
+
+typedef struct RigImportOptions { const char *options_json; } RigImportOptions;
+typedef struct RigExportOptions { const char *options_json; } RigExportOptions;
+
+typedef struct RigNode {
+    const char *name;
+    int32_t     parent;    /* node handle or -1 */
+    RigTrs      local;
+    int32_t     mesh;      /* mesh handle or -1 */
+    int32_t     skeleton;  /* skeleton handle or -1 */
+} RigNode;
+
+typedef struct RigMeshDesc {
+    const char     *name;
+    const float    *positions;     /* xyz * vertex_count */
+    size_t          vertex_count;
+    const uint32_t *indices;       /* triangle list */
+    size_t          index_count;
+} RigMeshDesc;
+
+typedef struct RigMeshView {
+    const char     *name;
+    const float    *positions;
+    size_t          vertex_count;
+    const uint32_t *indices;
+    size_t          index_count;
+    size_t          submesh_count;
+    size_t          morph_count;
+    size_t          uv_set_count;
+    size_t          color_set_count;
+    int32_t         skin_skeleton; /* skeleton handle or -1 */
+} RigMeshView;
+
+typedef struct RigMorphView {
+    const char  *name;
+    const float *position_deltas;
+    const float *normal_deltas;    /* may be NULL */
+    size_t       vertex_count;
+    float        default_weight;
+} RigMorphView;
+
+typedef struct RigSkeletonView {
+    const char *name;
+    size_t      bone_count;
+} RigSkeletonView;
+
+typedef struct RigBoneDesc {
+    uint32_t    id;            /* stable, unique within skeleton */
+    int32_t     parent_index;  /* < own index, or -1 */
+    const char *name;
+    RigTrs      rest_local;
+    RigTrs      bind_local;
+    double      length;
+    double      roll;
+    uint32_t    deform;
+    uint32_t    role;
+} RigBoneDesc;
+
+typedef struct RigSkinDesc {
+    const uint32_t *counts;        /* influences per vertex */
+    size_t          vertex_count;
+    const uint32_t *bones;         /* flattened, `total` entries */
+    const float    *weights;       /* flattened, `total` entries */
+    size_t          total;
+    const double   *inverse_bind_matrices; /* column-major 16 * ibm_count */
+    size_t          ibm_count;
+} RigSkinDesc;
+
+typedef struct RigMaterialDesc {
+    const char *name;
+    float       base_color[4];
+    float       metallic;
+    float       roughness;
+} RigMaterialDesc;
+
+typedef void (*RigProgressFn)(float fraction, const char *message);
+
+typedef struct RigHost {
+    uint32_t api_version;
+    void   (*log)(int32_t level, const char *message);
+    void  *(*alloc)(size_t size);
+    void   (*free)(void *ptr);
+    int32_t (*is_cancelled)(void);
+    RigProgressFn progress;
+    int32_t (*read_file)(const char *path, uint8_t **out_data, size_t *out_len);
+    int32_t (*write_file)(const char *path, const uint8_t *data, size_t len);
+
+    /* scene write — return handle (>= 0) or RIG_ERR_* */
+    int32_t (*scene_set_metadata)(RigScene *s, const char *key, const char *value_json);
+    int32_t (*scene_add_node)(RigScene *s, const RigNode *node);
+    int32_t (*scene_add_mesh)(RigScene *s, const RigMeshDesc *mesh);
+    int32_t (*scene_set_vertex_attr)(RigScene *s, int32_t mesh, uint32_t kind, uint32_t set,
+                                     const float *data, size_t vertex_count);
+    int32_t (*scene_add_submesh)(RigScene *s, int32_t mesh, uint32_t start, uint32_t count, int32_t material);
+    int32_t (*scene_add_morph_target)(RigScene *s, int32_t mesh, const char *name,
+                                      const float *position_deltas, const float *normal_deltas,
+                                      size_t vertex_count, float default_weight);
+    int32_t (*scene_add_skeleton)(RigScene *s, const char *name);
+    int32_t (*scene_add_bone)(RigScene *s, int32_t skeleton, const RigBoneDesc *bone);
+    int32_t (*scene_set_skin_weights)(RigScene *s, int32_t mesh, int32_t skeleton, const RigSkinDesc *skin);
+    int32_t (*scene_add_material)(RigScene *s, const RigMaterialDesc *material);
+    int32_t (*scene_set_extension)(RigScene *s, const char *key, const char *json);
+    void    (*scene_report)(RigScene *s, uint32_t category, uint32_t severity,
+                            const char *code, const char *message);
+
+    /* scene read */
+    size_t  (*scene_node_count)(const RigScene *s);
+    int32_t (*scene_get_node)(const RigScene *s, size_t index, RigNode *out);
+    size_t  (*scene_mesh_count)(const RigScene *s);
+    int32_t (*scene_get_mesh)(const RigScene *s, size_t index, RigMeshView *out);
+    int32_t (*scene_get_vertex_attr)(const RigScene *s, size_t mesh, uint32_t kind, uint32_t set,
+                                     const float **out_data, size_t *out_vertex_count);
+    int32_t (*scene_get_submesh)(const RigScene *s, size_t mesh, size_t index,
+                                 uint32_t *start, uint32_t *count, int32_t *material);
+    int32_t (*scene_get_morph)(const RigScene *s, size_t mesh, size_t index, RigMorphView *out);
+    size_t  (*scene_skeleton_count)(const RigScene *s);
+    int32_t (*scene_get_skeleton)(const RigScene *s, size_t index, RigSkeletonView *out);
+    int32_t (*scene_get_bone)(const RigScene *s, size_t skeleton, size_t index, RigBoneDesc *out);
+    int32_t (*scene_get_skin)(const RigScene *s, size_t mesh, RigSkinDesc *out);
+    size_t  (*scene_material_count)(const RigScene *s);
+    int32_t (*scene_get_material)(const RigScene *s, size_t index, RigMaterialDesc *out);
+    size_t  (*scene_extension_count)(const RigScene *s);
+    int32_t (*scene_get_extension)(const RigScene *s, size_t index, const char **out_key, const char **out_json);
+    int32_t (*scene_get_metadata)(const RigScene *s, const char *key, const char **out_json);
+
+    /* export pre-flight */
+    void    (*report_add)(RigReport *r, uint32_t category, uint32_t severity,
+                          const char *code, const char *message);
+} RigHost;
+
+typedef struct RigImporterV1 {
+    int32_t (*can_read)(const uint8_t *head, size_t head_len, const char *ext);
+    int32_t (*probe)(const char *path, const uint8_t *head, size_t head_len); /* 0..100 confidence */
+    int32_t (*read)(RigHost *h, const char *path, const RigImportOptions *opt, RigScene *out_scene);
+    const char *(*options_schema_json)(void);
+} RigImporterV1;
+
+typedef struct RigExporterV1 {
+    int32_t (*validate)(RigHost *h, const RigScene *scene, RigReport *out_report);
+    int32_t (*write)(RigHost *h, const RigScene *scene, const char *path, const RigExportOptions *opt);
+    const char *(*options_schema_json)(void);
+} RigExporterV1;
+
+/* Required exports */
+RIG_EXPORT const RigPluginInfo *rig_plugin_info(void);
+RIG_EXPORT int32_t              rig_plugin_init(RigHost *host);
+RIG_EXPORT void                 rig_plugin_shutdown(void);
+/* Optional exports (return NULL when the kind is not provided) */
+RIG_EXPORT const RigImporterV1 *rig_get_importer(void);
+RIG_EXPORT const RigExporterV1 *rig_get_exporter(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* BONEWRITE_PLUGIN_H */

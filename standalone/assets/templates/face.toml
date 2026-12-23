@@ -1,0 +1,114 @@
+# Face: head bone with jaw, eyes, eyelids, brows, lips and tongue. Eyes and the head
+# anchor are non-deforming; everything is placed relative to the head bone's tail (top of head).
+format = "bonewrite.template/1"
+id = "face"
+name = "Face"
+family = "face"
+description = "Facial control bones: jaw, eyes (non-deform), eyelids, brows, lips and tongue."
+reference_size = 0.25
+
+[[parameters]]
+name = "brow_bones"
+type = "int"
+default = 3
+min = 1
+max = 6
+
+[[parameters]]
+name = "tongue_bones"
+type = "int"
+default = 3
+min = 0
+max = 6
+
+[[parameters]]
+name = "eyelids"
+type = "bool"
+default = true
+
+[[landmarks]]
+name = "head_base"
+pos = [0.0, 0.0, 0.0]
+
+[[landmarks]]
+name = "head_top"
+pos = [0.0, 0.24, 0.0]
+
+[[modules]]
+id = "head"
+kind = "head"
+path = ["head_base", "head_top"]
+weighting = "smooth"
+
+[[modules]]
+id = "jaw"
+kind = "jaw"
+attach = "head@first"
+path = [[0.0, 0.07, -0.01], [0.0, 0.03, -0.1]]
+tags = ["face"]
+constraints = [{ type = "limit_rotation", on = 1, x = [-5.0, 30.0], y = [-10.0, 10.0], z = [-5.0, 5.0] }]
+
+[[modules]]
+id = "tongue"
+kind = "face"
+when = "tongue_bones > 0"
+attach = "jaw@first"
+path = [[0.0, 0.01, 0.0], [0.0, 0.01, -0.07]]
+segments = "${tongue_bones}"
+tags = ["tongue"]
+
+[[modules]]
+id = "eye"
+kind = "eye"
+attach = "head@last"
+path = [[0.032, -0.06, -0.07], [0.032, -0.06, -0.095]]
+repeat = { mirror = true }
+deform = false
+
+[[modules]]
+id = "eyelid_upper"
+kind = "face"
+when = "eyelids"
+attach = "head@last"
+path = [[0.032, -0.045, -0.075], [0.032, -0.045, -0.092]]
+repeat = { mirror = true }
+tags = ["eyelid"]
+
+[[modules]]
+id = "eyelid_lower"
+kind = "face"
+when = "eyelids"
+attach = "head@last"
+path = [[0.032, -0.075, -0.075], [0.032, -0.075, -0.092]]
+repeat = { mirror = true }
+tags = ["eyelid"]
+
+[[modules]]
+id = "brow"
+kind = "face"
+attach = "head@last"
+path = [[0.015, -0.03, -0.085], [0.015, -0.03, -0.095]]
+repeat = { count = "${brow_bones}", mirror = true, step = [0.012, 0.002, 0.0] }
+tags = ["brow"]
+
+[[modules]]
+id = "lip_upper"
+kind = "face"
+attach = "jaw@last"
+path = [[0.0, 0.015, 0.0], [0.0, 0.015, -0.012]]
+tags = ["lip"]
+
+[[modules]]
+id = "lip_lower"
+kind = "face"
+attach = "jaw@last"
+path = [[0.0, -0.005, 0.0], [0.0, -0.005, -0.012]]
+tags = ["lip"]
+
+[[modules]]
+id = "lip_corner"
+kind = "face"
+attach = "jaw@last"
+path = [[0.02, 0.01, 0.01], [0.03, 0.01, 0.0]]
+repeat = { mirror = true }
+tags = ["lip"]

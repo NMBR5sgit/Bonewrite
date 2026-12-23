@@ -1,0 +1,92 @@
+# Vehicle: chassis along Z, wheel pairs (suspension slider + wheel hinge), optional steering and doors.
+# wheel_count wheels in pairs spaced along the chassis; steering turns every axle.
+format = "bonewrite.template/1"
+id = "vehicle"
+name = "Vehicle"
+family = "vehicle"
+description = "Wheeled vehicle with suspension sliders, optional steering hinges and doors."
+reference_size = 4.0
+
+[export]
+notes = ["Rigid parts: bind with rigid weighting."]
+
+[[parameters]]
+name = "wheel_count"
+type = "int"
+default = 4
+min = 2
+max = 8
+step = 2
+
+[[parameters]]
+name = "steering"
+type = "bool"
+default = true
+
+[[parameters]]
+name = "doors"
+type = "bool"
+default = false
+
+[[landmarks]]
+name = "chassis_front"
+pos = [0.0, 0.5, -1.6]
+
+[[landmarks]]
+name = "chassis_rear"
+pos = [0.0, 0.5, 1.6]
+
+[[modules]]
+id = "chassis"
+kind = "body"
+path = ["chassis_front", "chassis_rear"]
+segments = 8
+weighting = "rigid"
+
+[[modules]]
+id = "suspension"
+kind = "piston"
+attach = "chassis@first"
+path = [[0.7, 0.0, 0.0], [0.72, -0.2, 0.0]]
+repeat = { count = "${wheel_count/2}", mirror = true, step = [0.0, 0.0, 0.8] }
+weighting = "rigid"
+constraints = [{ type = "slider", on = 1, axis = [0.0, 1.0, 0.0], limits = [-0.1, 0.1] }]
+
+[[modules]]
+id = "steer"
+kind = "hinge_link"
+when = "steering"
+attach = "suspension@last"
+path = [[0.0, 0.0, 0.0], [0.0, -0.05, 0.0]]
+weighting = "rigid"
+constraints = [{ type = "hinge", on = 1, axis = [0.0, 1.0, 0.0], limits = [-35.0, 35.0] }]
+
+[[modules]]
+id = "wheel_steered"
+name = "wheel"
+kind = "wheel"
+when = "steering"
+attach = "steer@last"
+path = [[0.0, 0.0, 0.0], [0.12, 0.0, 0.0]]
+weighting = "rigid"
+constraints = [{ type = "hinge", on = 1, axis = [1.0, 0.0, 0.0] }]
+
+[[modules]]
+id = "wheel_fixed"
+name = "wheel"
+kind = "wheel"
+when = "!steering"
+attach = "suspension@last"
+path = [[0.0, 0.0, 0.0], [0.12, 0.0, 0.0]]
+weighting = "rigid"
+constraints = [{ type = "hinge", on = 1, axis = [1.0, 0.0, 0.0] }]
+
+[[modules]]
+id = "door"
+kind = "hinge_link"
+when = "doors"
+attach = "chassis@first"
+path = [[0.55, 0.3, 0.3], [0.55, 0.3, 0.9]]
+repeat = { mirror = true }
+weighting = "rigid"
+constraints = [{ type = "hinge", on = 1, axis = [0.0, 1.0, 0.0], limits = [0.0, 70.0] }]

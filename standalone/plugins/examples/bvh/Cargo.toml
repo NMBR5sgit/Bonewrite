@@ -1,0 +1,21 @@
+# A third-party plugin lives in its own Cargo workspace and depends on the
+# MIT-licensed ABI crate only; the Bonewrite workspace excludes this
+# directory and never builds it. Build:
+#   cargo build --release --manifest-path plugins/examples/bvh/Cargo.toml
+[workspace]
+
+[package]
+name = "bw_example_bvh"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+publish = false
+description = "Example third-party Bonewrite plugin: BVH skeleton importer + exporter (RIG_API_VERSION 1)."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Point this at your copy of crates/plugin-abi (or a published version).
+bw_plugin_abi = { path = "../../../crates/plugin-abi" }

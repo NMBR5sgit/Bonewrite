@@ -1,0 +1,9 @@
+# Bonewrite fixture (CC0): materials for quad_ngon.obj.
+newmtl red
+Kd 1 0 0
+d 1
+newmtl blue
+Kd 0 0 1
+Tr 0.25
+Ns 50
+map_Kd blue.png

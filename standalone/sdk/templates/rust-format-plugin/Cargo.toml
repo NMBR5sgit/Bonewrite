@@ -1,0 +1,19 @@
+# Template: a Bonewrite format plugin in Rust. Its own workspace; it depends
+# only on the MIT-licensed ABI crate. Build:
+#   cargo build --release --manifest-path sdk/templates/rust-format-plugin/Cargo.toml
+[workspace]
+
+[package]
+name = "rust_format_plugin"   # rename; the library file is <name>.dll / lib<name>.so / lib<name>.dylib
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Point this at your copy of Bonewrite's crates/plugin-abi.
+bw_plugin_abi = { path = "../../../crates/plugin-abi" }

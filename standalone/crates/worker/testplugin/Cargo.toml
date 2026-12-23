@@ -1,0 +1,18 @@
+[package]
+name = "bw_worker_testplugin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Test-only native plugin for bw_worker: a tiny .tri format that crashes, hangs or misbehaves on request."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bw_plugin_abi = { path = "../../plugin-abi" }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

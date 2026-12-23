@@ -1,0 +1,81 @@
+# Centipede: one long segmented body from the head (-Z) to the tail (+Z)
+# with N mirrored leg pairs stepping back along the body.
+format = "bonewrite.template/1"
+id = "centipede"
+name = "Centipede"
+family = "arthropod"
+description = "Segmented body chain (segment count is a parameter), head with antennae and a configurable number of leg pairs."
+reference_size = 0.3
+
+[[parameters]]
+name = "body_segments"
+type = "int"
+default = 12
+min = 3
+max = 64
+label = "Body segments"
+
+[[parameters]]
+name = "leg_pairs"
+type = "int"
+default = 10
+min = 1
+max = 32
+label = "Leg pairs"
+
+[[parameters]]
+name = "leg_segments"
+type = "int"
+default = 2
+min = 1
+max = 4
+
+[[parameters]]
+name = "antennae"
+type = "bool"
+default = true
+
+[[landmarks]]
+name = "head_tip"
+pos = [0.0, 0.02, -0.15]
+
+[[landmarks]]
+name = "head_base"
+pos = [0.0, 0.02, -0.13]
+
+[[landmarks]]
+name = "tail_tip"
+pos = [0.0, 0.02, 0.15]
+
+[[modules]]
+id = "body"
+kind = "body"
+path = ["head_base", { at = [0.0, 0.02, 0.0] }, "tail_tip"]
+segments = "${body_segments}"
+role = "spine"
+weighting = "smooth"
+
+[[modules]]
+id = "head"
+kind = "head"
+attach = "body@first"
+path = ["head_base", "head_tip"]
+
+[[modules]]
+id = "antenna"
+kind = "antenna"
+when = "antennae"
+attach = "head@last"
+path = [[0.005, 0.0, 0.0], [0.02, 0.01, -0.03], [0.035, 0.015, -0.05]]
+segments = 2
+repeat = { mirror = true }
+weighting = "smooth"
+
+[[modules]]
+id = "leg"
+kind = "leg"
+attach = "body@first"
+path = [[0.01, 0.0, 0.0], [0.03, 0.005, 0.0], [0.045, -0.02, 0.0]]
+segments = "${leg_segments}"
+repeat = { count = "${leg_pairs}", mirror = true, step = [0.0, 0.0, 0.026] }
+weighting = "smooth"

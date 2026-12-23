@@ -1,0 +1,38 @@
+{
+  "fixture": "cylinder_2bone",
+  "generated_from": "cylinder_2bone.glb exported by Blender 5.3.0 (glTF 2.0, Y-up, metres)",
+  "bone_count": 2,
+  "bones": [
+    {
+      "name": "bone_01",
+      "parent": null,
+      "is_root": true
+    },
+    {
+      "name": "bone_02",
+      "parent": 0,
+      "is_root": false
+    }
+  ],
+  "root_count": 1,
+  "skinned": true,
+  "vertex_count": 288,
+  "primitive_count": 1,
+  "max_influences_per_vertex": 2,
+  "weight_sum_min": 1.0,
+  "weight_sum_max": 1.0,
+  "skinning_attributes": [
+    "POSITION",
+    "NORMAL",
+    "JOINTS_0",
+    "WEIGHTS_0"
+  ],
+  "blender_crosscheck": {
+    "max_influences": 2,
+    "weight_sum_min": 1.0,
+    "weight_sum_max": 1.0,
+    "blender_pre_triangulation_vertices": 240,
+    "match": true,
+    "note": "GLB vertex_count is post-triangulation/weld and per-primitive; the skinning invariants (influences, weight sums) are compared to Blender."
+  }
+}

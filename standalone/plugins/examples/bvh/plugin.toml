@@ -1,0 +1,27 @@
+id = "com.example.bvh"
+name = "BVH skeleton (example)"
+version = "0.1.0"
+api_version = "1"
+kinds = ["importer", "exporter"]
+license = "MIT"
+# Files are read and written through the host, so the user approves both.
+capabilities = ["read_files", "write_files"]
+library = "bw_example_bvh"
+description = "Example third-party plugin: imports the HIERARCHY of Biovision .bvh files as a skeleton and exports a skeleton as BVH with one rest-pose frame. MOTION data is reported as dropped (plugin ABI v1 carries no animation)."
+
+[importer]
+extensions = ["bvh"]
+sniff_bytes = 64
+
+[exporter]
+extensions = ["bvh"]
+requires = ["skeleton"]
+
+[features]
+skeleton = "full"
+multi_root = "full"
+skin_weights = "none"
+morph_targets = "none"
+materials = "none"
+animations = "dropped"
+extension_bag = "bvh:joints"

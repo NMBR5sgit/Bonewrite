@@ -1,0 +1,180 @@
+# Basic biped (humanoid). +X is the character's left, forward is -Z.
+format = "bonewrite.template/1"
+id = "biped"
+name = "Biped"
+family = "biped"
+description = "Humanoid with spine, neck, head, arms (optional fingers) and legs with IK controls."
+reference_size = 1.8
+
+[export]
+standards = ["humanoid"]
+max_influences = 4
+notes = ["Standard-skeleton names follow the VRM humanoid set (lowerCamelCase)."]
+
+[[parameters]]
+name = "spine_segments"
+type = "int"
+default = 3
+min = 1
+max = 8
+label = "Spine bones"
+
+[[parameters]]
+name = "neck_segments"
+type = "int"
+default = 2
+min = 1
+max = 4
+label = "Neck bones"
+
+[[parameters]]
+name = "arm_scale"
+type = "float"
+default = 1.0
+min = 0.5
+max = 2.0
+label = "Arm length"
+
+[[parameters]]
+name = "leg_scale"
+type = "float"
+default = 1.0
+min = 0.5
+max = 2.0
+label = "Leg length"
+
+[[parameters]]
+name = "fingers"
+type = "bool"
+default = false
+label = "Fingers"
+
+[[parameters]]
+name = "finger_segments"
+type = "int"
+default = 3
+min = 2
+max = 4
+label = "Bones per finger"
+
+[[landmarks]]
+name = "pelvis"
+pos = [0.0, 0.95, 0.0]
+
+[[landmarks]]
+name = "chest"
+pos = [0.0, 1.40, 0.0]
+
+[[landmarks]]
+name = "head_base"
+pos = [0.0, 1.60, 0.0]
+
+[[landmarks]]
+name = "head_top"
+pos = [0.0, 1.82, -0.02]
+
+[[landmarks]]
+name = "shoulder"
+pos = [0.20, 1.42, 0.0]
+mirror = "shoulder_r"
+
+[[landmarks]]
+name = "elbow"
+pos = [0.46, 1.18, 0.03]
+mirror = "elbow_r"
+
+[[landmarks]]
+name = "wrist"
+pos = [0.70, 0.96, -0.02]
+mirror = "wrist_r"
+
+[[landmarks]]
+name = "hand_tip"
+pos = [0.78, 0.88, -0.03]
+mirror = "hand_tip_r"
+
+[[landmarks]]
+name = "hip"
+pos = [0.10, 0.92, 0.0]
+mirror = "hip_r"
+
+[[landmarks]]
+name = "knee"
+pos = [0.11, 0.50, -0.03]
+mirror = "knee_r"
+
+[[landmarks]]
+name = "ankle"
+pos = [0.10, 0.09, 0.03]
+mirror = "ankle_r"
+
+[[landmarks]]
+name = "ball"
+pos = [0.10, 0.02, -0.12]
+mirror = "ball_r"
+
+[[landmarks]]
+name = "toe"
+pos = [0.10, 0.02, -0.20]
+mirror = "toe_r"
+
+[[modules]]
+id = "spine"
+kind = "spine"
+path = ["pelvis", "chest"]
+segments = "${spine_segments}"
+weighting = "smooth"
+standard_map = { humanoid = ["hips", "spine", "chest"] }
+
+[[modules]]
+id = "neck"
+kind = "neck"
+attach = "spine@last"
+path = ["chest", "head_base"]
+segments = "${neck_segments}"
+weighting = "smooth"
+
+[[modules]]
+id = "head"
+kind = "head"
+attach = "neck@last"
+path = ["head_base", "head_top"]
+weighting = "smooth"
+standard_map = { humanoid = ["head"] }
+
+[[modules]]
+id = "arm"
+kind = "arm"
+attach = "spine@last"
+path = ["chest", "shoulder", "elbow", "wrist", "hand_tip"]
+length_scale = "${arm_scale}"
+segment_names = ["clavicle", "upperarm", "forearm", "hand"]
+repeat = { mirror = true }
+ik = { kind = "two_bone", at = 3, target = "control", pole = [0.0, 0.0, 0.6], control_shape = "box", pattern = "ik_hand" }
+constraints = [{ type = "hinge", on = 3, axis = [1.0, 0.0, 0.0], limits = [0.0, 150.0] }]
+weighting = "smooth"
+standard_map = { humanoid = ["{side}Shoulder", "{side}UpperArm", "{side}LowerArm", "{side}Hand"] }
+
+[[modules]]
+id = "finger"
+kind = "digit"
+when = "fingers"
+attach = "arm@last"
+path = [[0.0, 0.0, 0.036], [0.072, -0.068, 0.036]]
+segments = "${finger_segments}"
+pattern = "{name}{i}_{n2}"
+repeat = { count = 5, step = [0.0, 0.0, -0.018] }
+weighting = "smooth"
+
+[[modules]]
+id = "leg"
+kind = "leg"
+attach = "spine@first"
+path = ["hip", "knee", "ankle", "ball", "toe"]
+length_scale = "${leg_scale}"
+segment_names = ["thigh", "shin", "foot", "toe"]
+repeat = { mirror = true }
+ik = { kind = "two_bone", at = 2, target = "control", pole = [0.0, 0.0, -0.6], control_shape = "box", pattern = "ik_foot" }
+constraints = [{ type = "hinge", on = 2, axis = [1.0, 0.0, 0.0], limits = [-150.0, 0.0] }]
+weighting = "smooth"
+standard_map = { humanoid = ["{side}UpperLeg", "{side}LowerLeg", "{side}Foot", "{side}Toes"] }

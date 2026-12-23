@@ -1,0 +1,65 @@
+{
+  "fixture": "rigid_parts_piston",
+  "generated_from": "rigid_parts_piston.glb (Blender 5.3.0)",
+  "construction": "RIGID PARTS: separate mesh nodes parented to armature joints; NO JOINTS_0/WEIGHTS_0 attributes anywhere.",
+  "bones": [
+    {
+      "name": "root",
+      "parent": null
+    },
+    {
+      "name": "crank",
+      "parent": 0
+    },
+    {
+      "name": "rod",
+      "parent": 1
+    },
+    {
+      "name": "piston",
+      "parent": 2
+    }
+  ],
+  "bone_count": 4,
+  "root_count": 1,
+  "skinned_meshes": [],
+  "rigid_parts": [
+    {
+      "mesh": "Cylinder.002",
+      "vertices": 144,
+      "parent_node": "piston",
+      "parent_is_joint": true
+    },
+    {
+      "mesh": "Cylinder.001",
+      "vertices": 144,
+      "parent_node": "rod",
+      "parent_is_joint": true
+    },
+    {
+      "mesh": "Cylinder",
+      "vertices": 144,
+      "parent_node": "crank",
+      "parent_is_joint": true
+    },
+    {
+      "mesh": "Cylinder.003",
+      "vertices": 144,
+      "parent_node": "root",
+      "parent_is_joint": true
+    }
+  ],
+  "rigid_parts_count": 4,
+  "has_WEIGHTS_0": false,
+  "total_vertices": 576,
+  "reimport_verified_fbx_hist": {
+    "0": 192
+  },
+  "note_rigid": "re-import shows 0 skin influences on every vertex in BOTH .fbx and .glb: rigid bone-parented parts confirmed",
+  "vertex_count": 576,
+  "max_influences_per_vertex": 0,
+  "weight_sum_min": null,
+  "weight_sum_max": null,
+  "skinned": false,
+  "skinned_false_because": "rigid bone-parented parts (see rigid_parts list); this is the rigid-case fixture"
+}

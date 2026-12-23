@@ -1,0 +1,21 @@
+[package]
+name = "bw_builtins"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Composition root: the format plugins compiled into Bonewrite binaries, and registry construction shared by the CLI and Studio."
+
+[dependencies]
+bw_plugin_abi = { path = "../plugin-abi" }
+bw_plugin_host = { path = "../plugin-host" }
+bw_plugin_wasm = { path = "../plugin-wasm" }
+bw_worker = { path = "../worker" }
+fmt_gltf = { path = "../../formats/gltf" }
+fmt_fbx = { path = "../../formats/fbx" }
+fmt_obj = { path = "../../formats/obj" }
+fmt_stl = { path = "../../formats/stl" }
+
+[lints]
+workspace = true

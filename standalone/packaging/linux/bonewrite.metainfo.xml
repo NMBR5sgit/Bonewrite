@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>@APP_ID@</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>Bonewrite Studio</name>
+  <summary>Rig, skin and convert 3D characters and machines</summary>
+  <description>
+    <p>
+      Bonewrite is a standalone rigging studio. Build skeletons for any
+      topology (humanoids, creatures, mechanical assemblies), bind and paint
+      skin weights, and move rigs between glTF, FBX, OBJ and STL with a
+      report of everything a format cannot carry.
+    </p>
+    <ul>
+      <li>Manual rigging tools with symmetry, constraints and controls</li>
+      <li>Automatic initial weights, weight painting and validation</li>
+      <li>Creature, procedural-chain, mechanical and face templates</li>
+      <li>Editable automation proposals with measured confidence</li>
+      <li>Plugin SDK (native C ABI and sandboxed WASM) and a headless CLI</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">@APP_ID@.desktop</launchable>
+  <url type="homepage">https://bonewrite.com/</url>
+  <provides>
+    <binary>bonewrite-studio</binary>
+    <binary>bonewrite</binary>
+    <mediatype>application/x-bonewrite-project</mediatype>
+  </provides>
+  <categories>
+    <category>Graphics</category>
+    <category>3DGraphics</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

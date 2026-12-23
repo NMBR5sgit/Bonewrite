@@ -1,0 +1,19 @@
+id = "com.example.bonelist-c"
+name = "Bone list (C template)"
+version = "0.1.0"
+api_version = "1"
+kinds = ["importer", "exporter"]
+license = "MIT"
+capabilities = ["read_files", "write_files"]
+# Bare stem: the host looks for bin/<platform>/bonelist_c.dll,
+# libbonelist_c.so or libbonelist_c.dylib.
+library = "bonelist_c"
+description = "Template format plugin written in C99: a toy text skeleton format (.bonelist)."
+
+[importer]
+extensions = ["bonelist"]
+sniff_bytes = 16
+
+[exporter]
+extensions = ["bonelist"]
+requires = ["skeleton"]

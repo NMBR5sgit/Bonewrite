@@ -1,0 +1,63 @@
+{
+  "fixture": "multiroot_skeleton",
+  "generated_from": "multiroot_skeleton.glb exported by Blender 5.3.0 (glTF 2.0, Y-up, metres)",
+  "bone_count": 7,
+  "bones": [
+    {
+      "name": "root_a",
+      "parent": null,
+      "is_root": true
+    },
+    {
+      "name": "spine1",
+      "parent": 0,
+      "is_root": false
+    },
+    {
+      "name": "spine2",
+      "parent": 1,
+      "is_root": false
+    },
+    {
+      "name": "head",
+      "parent": 2,
+      "is_root": false
+    },
+    {
+      "name": "root_b",
+      "parent": null,
+      "is_root": true
+    },
+    {
+      "name": "pend1",
+      "parent": 4,
+      "is_root": false
+    },
+    {
+      "name": "pend2",
+      "parent": 5,
+      "is_root": false
+    }
+  ],
+  "root_count": 2,
+  "skinned": true,
+  "vertex_count": 168,
+  "primitive_count": 2,
+  "max_influences_per_vertex": 1,
+  "weight_sum_min": 1.0,
+  "weight_sum_max": 1.0,
+  "skinning_attributes": [
+    "POSITION",
+    "NORMAL",
+    "JOINTS_0",
+    "WEIGHTS_0"
+  ],
+  "blender_crosscheck": {
+    "max_influences": 1,
+    "weight_sum_min": 1.0,
+    "weight_sum_max": 1.0,
+    "blender_pre_triangulation_vertices": 56,
+    "match": true,
+    "note": "GLB vertex_count is post-triangulation/weld and per-primitive; the skinning invariants (influences, weight sums) are compared to Blender."
+  }
+}

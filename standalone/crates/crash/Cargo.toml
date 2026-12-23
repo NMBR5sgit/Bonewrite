@@ -1,0 +1,16 @@
+[package]
+name = "bw_crash"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Local, anonymous crash reports for the Bonewrite binaries: panic hook, pending-report store and unclean-exit session marker (spec Telemetry: none by default, opt-in anonymous crash reports; ADR-0034). No network code."
+
+[dependencies]
+bw_core = { path = "../core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

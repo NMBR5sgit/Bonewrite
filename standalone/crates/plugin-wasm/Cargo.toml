@@ -1,0 +1,26 @@
+[package]
+name = "bw_plugin_wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite WASM plugin tier (ADR-0027): sandboxed importers, exporters and scripts on wasmtime, guest ABI bonewrite-wasm/1."
+
+[dependencies]
+bw_ir = { path = "../ir" }
+bw_core = { path = "../core" }
+bw_plugin_abi = { path = "../plugin-abi" }
+bw_plugin_host = { path = "../plugin-host" }
+bonewrite_wasm_guest = { path = "../../sdk/wasm-guest" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+wasmtime = { workspace = true }
+
+[dev-dependencies]
+# Hand-written WAT modules for the adversarial tests.
+wasmtime = { workspace = true, features = ["wat"] }
+bw_math = { path = "../math" }
+
+[lints]
+workspace = true

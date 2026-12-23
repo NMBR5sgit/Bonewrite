@@ -1,0 +1,24 @@
+HIERARCHY
+ROOT Shoulder
+{
+	OFFSET 0.0 150.0 0.0
+	CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+	JOINT Elbow
+	{
+		OFFSET 30.0 0.0 0.0
+		CHANNELS 3 Zrotation Xrotation Yrotation
+		JOINT Wrist
+		{
+			OFFSET 25.0 0.0 0.0
+			CHANNELS 3 Zrotation Xrotation Yrotation
+			End Site
+			{
+				OFFSET 8.0 0.0 0.0
+			}
+		}
+	}
+}
+MOTION
+Frames: 1
+Frame Time: 0.0333333
+0 0 0 0 0 0 0 0 0 0 0 0

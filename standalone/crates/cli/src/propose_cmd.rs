@@ -1,0 +1,109 @@
+//! `--propose` / `--apply` (spec §11, M7): run the automation analysers on
+//! the imported scene, print every proposal with its confidence, metrics,
+//! evidence and warnings, and optionally apply chosen proposals (each one
+//! undo step in the Studio; here simply applied in order) before exporting.
+//!
+//! After every `--apply` the analysers run again on the changed scene, so a
+//! later `--apply` can name a proposal that only exists once an earlier one
+//! is in place (`--apply rigid.parts --apply weights.auto`).
+
+use bw_autorig::suite::{SuiteOutput, propose};
+use bw_autorig::{Limits, Proposal};
+use bw_ir::IrScene;
+use serde_json::{Value, json};
+use std::io::Write;
+
+/// A proposal as JSON for reports: everything except the command (an
+/// internal edit script, potentially large).
+pub fn proposal_json(p: &Proposal) -> Value {
+    let mut v = serde_json::to_value(p).unwrap_or(Value::Null);
+    if let Value::Object(m) = &mut v {
+        m.remove("cmd");
+        m.insert("level".into(), json!(p.level().label()));
+    }
+    v
+}
+
+fn suite_json(o: &SuiteOutput) -> Value {
+    json!({
+        "mesh": o.mesh,
+        "analysis": o.analysis,
+        "proposals": o.proposals.iter().map(proposal_json).collect::<Vec<_>>(),
+        "failures": o.failures.iter().map(|(k, why)| json!({ "analyser": k, "reason": why })).collect::<Vec<_>>(),
+    })
+}
+
+fn print_suite(o: &SuiteOutput, out: &mut dyn Write) {
+    if let Some(a) = &o.analysis {
+        let _ = writeln!(out, "mesh {}: {} vertices ({} welded), {} triangles, {} island(s)", o.mesh, a.vertices, a.welded_vertices, a.triangles, a.islands);
+        for q in &a.quality {
+            let _ = writeln!(out, "  quality: {q}");
+        }
+    }
+    for p in &o.proposals {
+        let _ = writeln!(out, "proposal {}  {} {:.0}%  {}", p.id, p.level().label(), p.confidence * 100.0, p.label);
+        for e in &p.evidence {
+            let _ = writeln!(out, "  - {e}");
+        }
+        for w in &p.warnings {
+            let _ = writeln!(out, "  ! {w}");
+        }
+    }
+    for (k, why) in &o.failures {
+        let _ = writeln!(out, "not proposed: {k}: {why}");
+    }
+}
+
+/// Run the analysers in `kinds`, then apply `apply` in order. Returns the
+/// JSON record (`{"runs": [...], "applied": [...]}`) and whether everything
+/// asked for succeeded. `scene` holds every successfully applied proposal.
+pub fn run_propose(scene: &mut IrScene, kinds: &[&str], apply: &[String], out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+    let limits = Limits::default();
+    let mut runs = Vec::new();
+    let mut applied = Vec::new();
+    let mut current = match propose(scene, None, kinds, &limits) {
+        Ok(o) => o,
+        Err(e) => {
+            let _ = writeln!(err, "error: automation: {e}");
+            return (json!({ "ok": false, "error": e.to_string(), "runs": [], "applied": [] }), false);
+        }
+    };
+    if text {
+        print_suite(&current, out);
+    }
+    runs.push(suite_json(&current));
+    for (n, id) in apply.iter().enumerate() {
+        let Some(p) = current.proposals.iter().find(|p| &p.id == id).cloned() else {
+            let known: Vec<&str> = current.proposals.iter().map(|p| p.id.as_str()).collect();
+            let msg = format!("no proposal '{id}' to apply (available: {})", if known.is_empty() { "none".to_string() } else { known.join(", ") });
+            let _ = writeln!(err, "error: {msg}");
+            return (json!({ "ok": false, "error": msg, "runs": runs, "applied": applied }), false);
+        };
+        let mut next = scene.clone();
+        if let Err(e) = p.cmd.clone().apply(&mut next) {
+            let msg = format!("applying '{id}' failed: {e}");
+            let _ = writeln!(err, "error: {msg}");
+            return (json!({ "ok": false, "error": msg, "runs": runs, "applied": applied }), false);
+        }
+        *scene = next;
+        if text {
+            let _ = writeln!(out, "applied {}: {}", p.id, p.label);
+        }
+        applied.push(json!({ "id": p.id, "label": p.label, "confidence": p.confidence }));
+        if n + 1 < apply.len() {
+            current = match propose(scene, None, kinds, &limits) {
+                Ok(o) => o,
+                Err(e) => {
+                    let msg = format!("automation after '{id}': {e}");
+                    let _ = writeln!(err, "error: {msg}");
+                    return (json!({ "ok": false, "error": msg, "runs": runs, "applied": applied }), false);
+                }
+            };
+            if text {
+                print_suite(&current, out);
+            }
+            runs.push(suite_json(&current));
+        }
+    }
+    (json!({ "ok": true, "runs": runs, "applied": applied }), true)
+}

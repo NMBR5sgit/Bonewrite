@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.2
+Name=Bonewrite Studio
+GenericName=Rigging Studio
+Comment=Rig, skin and convert 3D characters and machines
+Exec=bonewrite-studio %f
+Icon=@APP_ID@
+Terminal=false
+Categories=Graphics;3DGraphics;
+Keywords=rig;rigging;skeleton;bones;skinning;weights;glTF;FBX;3D;
+MimeType=application/x-bonewrite-project;model/gltf-binary;model/gltf+json;model/obj;model/stl;
+StartupWMClass=bonewrite-studio

@@ -1,0 +1,1164 @@
+//! glTF 2.0 → IR through the host scene API. The mapping is ADR-0012.
+//!
+//! Untrusted input: every accessor range is checked before the gltf crate's
+//! readers touch it, so malformed files produce `RIG_ERR_FORMAT` plus a
+//! report entry, never a panic. `guard` stays as the backstop.
+
+use crate::b64;
+use bw_math::{IDENTITY, Mat4, Trs, mat4_inverse, mat4_mul};
+use bw_plugin_abi::sdk::*;
+use bw_plugin_abi::*;
+use gltf::accessor::{DataType, Dimensions};
+use gltf::material::AlphaMode;
+use gltf::mesh::{Mode, Semantic};
+use gltf::{Accessor, Document};
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
+
+type R<T> = Result<T, i32>;
+
+/// Relative reconstruction error above which a matrix counts as sheared.
+const SHEAR_TOL: f64 = 1e-5;
+/// Looser for bind matrices, which are f32 IBMs inverted.
+const IBM_SHEAR_TOL: f64 = 1e-4;
+const MAX_UV_SETS: u32 = 8;
+const MAX_COLOR_SETS: u32 = 8;
+const MAX_WEIGHT_SETS: u32 = 16;
+
+pub(crate) fn cols_to_mat(c: [[f32; 4]; 4]) -> Mat4 {
+    let mut m = [0.0; 16];
+    for (i, col) in c.iter().enumerate() {
+        for (j, v) in col.iter().enumerate() {
+            m[i * 4 + j] = *v as f64;
+        }
+    }
+    m
+}
+
+pub(crate) fn rig(t: &Trs) -> RigTrs {
+    RigTrs { t: t.t, r: t.r, s: t.s }
+}
+
+/// Decompose; `Some(matrix)` when the TRS cannot represent it (shear).
+fn decompose(m: &Mat4, tol: f64) -> (Trs, bool) {
+    let (trs, err) = Trs::from_mat4(m);
+    let mag = [0, 1, 2, 4, 5, 6, 8, 9, 10].iter().map(|&i| m[i].abs()).fold(1.0, f64::max);
+    (trs, err > tol * mag)
+}
+
+/// f32 quaternions are rarely exactly unit length; fix precision noise
+/// here and leave real denormalization for the host to report.
+fn quat_from_f32(r: [f32; 4]) -> [f64; 4] {
+    let q = r.map(|v| v as f64);
+    let len = q.iter().map(|v| v * v).sum::<f64>().sqrt();
+    if (len - 1.0).abs() < 1e-5 { q.map(|v| v / len) } else { q }
+}
+
+fn extras(e: &gltf::json::Extras) -> Option<Value> {
+    e.as_ref().and_then(|r| serde_json::from_str(r.get()).ok())
+}
+
+/// Extras with the `bonewrite` key split off.
+fn split_extras(e: &gltf::json::Extras) -> (Option<Value>, Option<Map<String, Value>>) {
+    match extras(e) {
+        Some(Value::Object(mut m)) => {
+            let bw = match m.remove("bonewrite") {
+                Some(Value::Object(b)) => Some(b),
+                _ => None,
+            };
+            ((!m.is_empty()).then_some(Value::Object(m)), bw)
+        }
+        other => (other, None),
+    }
+}
+
+fn ext_map(e: Option<&Map<String, Value>>) -> Option<Value> {
+    e.filter(|m| !m.is_empty()).map(|m| Value::Object(m.clone()))
+}
+
+struct Note {
+    category: u32,
+    severity: u32,
+    message: &'static str,
+    count: usize,
+}
+
+struct Imp<'a> {
+    host: Host<'a>,
+    w: SceneWriter<'a>,
+    notes: BTreeMap<&'static str, Note>,
+}
+
+impl Imp<'_> {
+    fn fail(&mut self, code: &str, msg: impl AsRef<str>) -> i32 {
+        self.w.report(RIG_CAT_ERROR, RIG_SEV_HIGH, code, msg.as_ref());
+        RIG_ERR_FORMAT
+    }
+
+    /// Count an occurrence; reported once per code at the end.
+    fn tally(&mut self, code: &'static str, category: u32, severity: u32, message: &'static str) {
+        self.notes.entry(code).or_insert(Note { category, severity, message, count: 0 }).count += 1;
+    }
+
+    fn flush(&mut self) {
+        for (code, n) in std::mem::take(&mut self.notes) {
+            self.w.report(n.category, n.severity, code, &format!("{} (count {})", n.message, n.count));
+        }
+    }
+
+    fn bag(&mut self, key: String, v: &Value) -> R<()> {
+        self.w.set_extension(&key, &v.to_string())
+    }
+}
+
+// ------------------------------------------------------------------ entry
+
+pub fn import(host: Host<'_>, path: &str, opts: &Value, scene: *mut RigScene) -> R<()> {
+    let mut im = Imp { host, w: SceneWriter::new(host, scene), notes: BTreeMap::new() };
+    let bytes = host.read_file(path)?;
+    host.checkpoint(0.05, "parsing glTF")?;
+    let gltf::Gltf { document: doc, blob } =
+        gltf::Gltf::from_slice(&bytes).map_err(|e| im.fail("GLTF_PARSE", format!("not a valid glTF 2.0 file: {e}")))?;
+    drop(bytes);
+    let buffers = im.load_buffers(&doc, blob, path)?;
+    check_accessors(&doc, &buffers).map_err(|m| im.fail("GLTF_ACCESSOR", m))?;
+    let graph = Graph::new(&doc).map_err(|m| im.fail("GLTF_NODE_GRAPH", m))?;
+    host.checkpoint(0.2, "materials and skeletons")?;
+
+    im.w.set_metadata("format", "\"gltf\"")?;
+    im.w.set_metadata("source_up_axis", "\"y\"")?;
+    im.w.set_metadata("source_unit_scale_meters", "1.0")?;
+    im.w.set_metadata("source_right_handed", "true")?;
+
+    im.materials(&doc)?;
+    let skels = im.skins(&doc, &buffers, &graph)?;
+    host.checkpoint(0.4, "meshes")?;
+
+    // Scene choice (spec: the default scene; option `scene` overrides).
+    let scene_count = doc.scenes().len();
+    let chosen = match opts.get("scene").and_then(Value::as_u64) {
+        Some(i) if i as usize >= scene_count => {
+            return Err(im.fail("GLTF_SCENE", format!("option scene={i} but the file has {scene_count} scene(s)")));
+        }
+        Some(i) => doc.scenes().nth(i as usize),
+        None => doc.default_scene().or_else(|| doc.scenes().next()),
+    };
+    let n = graph.parent.len();
+    let roots: Vec<usize> = match &chosen {
+        Some(s) => s.nodes().map(|n| n.index()).collect(),
+        None => (0..n).filter(|&i| graph.parent[i].is_none()).collect(),
+    };
+    let mut in_scene = vec![false; n];
+    let nodes: Vec<gltf::Node> = doc.nodes().collect();
+    let mut stack = roots;
+    while let Some(i) = stack.pop() {
+        if !std::mem::replace(&mut in_scene[i], true) {
+            stack.extend(nodes[i].children().map(|c| c.index()));
+        }
+    }
+    let mut is_joint = vec![false; n];
+    for s in doc.skins() {
+        for j in s.joints() {
+            is_joint[j.index()] = true;
+        }
+    }
+    let is_ir = |i: usize| in_scene[i] && (!is_joint[i] || nodes[i].mesh().is_some());
+    let skinned = |i: usize| nodes[i].mesh().is_some() && nodes[i].skin().is_some();
+
+    // Meshes in glTF mesh order; one IR mesh per (mesh, skin) use.
+    let mut variants: BTreeSet<(usize, Option<usize>)> = BTreeSet::new();
+    for i in (0..n).filter(|&i| is_ir(i)) {
+        if let Some(m) = nodes[i].mesh() {
+            variants.insert((m.index(), if skinned(i) { nodes[i].skin().map(|s| s.index()) } else { None }));
+        }
+    }
+    for m in doc.meshes() {
+        if !variants.iter().any(|v| v.0 == m.index()) {
+            variants.insert((m.index(), None));
+        }
+    }
+    let meshes: Vec<gltf::Mesh> = doc.meshes().collect();
+    let mut mesh_handle = HashMap::new();
+    for (k, &(mi, si)) in variants.iter().enumerate() {
+        host.checkpoint(0.4 + 0.4 * k as f32 / variants.len() as f32, "meshes")?;
+        let h = im.mesh(&meshes[mi], si.map(|s| &skels[s]), &buffers)?;
+        mesh_handle.insert((mi, si), h);
+    }
+
+    // Nodes: parents first (depth, then glTF order) for stable round trips.
+    host.checkpoint(0.85, "nodes")?;
+    let mut order: Vec<usize> = (0..n).filter(|&i| is_ir(i)).collect();
+    order.sort_by_key(|&i| (graph.depth[i], i));
+    let mut ir: Vec<Option<(i32, bool)>> = vec![None; n];
+    for i in order {
+        let node = &nodes[i];
+        let reroot = |im: &mut Imp, code: &'static str, msg: &'static str| {
+            im.tally(code, RIG_CAT_CONVERTED, RIG_SEV_LOW, msg);
+            let (t, sh) = decompose(&graph.world[i], SHEAR_TOL);
+            (-1, t, true, sh.then_some(graph.world[i]))
+        };
+        let (parent, local, world_ok, matrix) = if skinned(i) {
+            // glTF ignores a skinned mesh node's transform (skeleton space = world).
+            (-1, Trs::IDENTITY, false, None)
+        } else if is_joint[i] {
+            reroot(&mut im, "GLTF_NODE_UNDER_JOINT", "mesh on a joint node kept as a static root node at its world transform")
+        } else {
+            match graph.parent[i] {
+                Some(p) => match ir[p] {
+                    Some((h, true)) => (h, graph.local[i], true, graph.raw[i]),
+                    _ if is_joint[p] => {
+                        reroot(&mut im, "GLTF_NODE_UNDER_JOINT", "node parented to a joint re-rooted at its world transform (IR nodes cannot have bone parents)")
+                    }
+                    _ => reroot(&mut im, "GLTF_NODE_REROOTED", "node re-rooted at its world transform (parent is a skinned mesh or outside the scene)"),
+                },
+                None => (-1, graph.local[i], true, graph.raw[i]),
+            }
+        };
+        let mesh = node.mesh().map_or(-1, |m| {
+            let skin = if skinned(i) { node.skin().map(|s| s.index()) } else { None };
+            mesh_handle[&(m.index(), skin)]
+        });
+        let skeleton = if skinned(i) { node.skin().map_or(-1, |s| skels[s.index()].handle) } else { -1 };
+        let name = node.name().map_or_else(|| format!("node_{i}"), str::to_string);
+        let h = im.w.add_node(&name, parent, rig(&local), mesh, skeleton)?;
+        ir[i] = Some((h, world_ok));
+        if let Some(m) = matrix {
+            im.tally("GLTF_SHEAR", RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, "sheared node matrix decomposed to TRS; raw matrix kept in gltf:node:*:matrix");
+            im.bag(format!("gltf:node:{h}:matrix"), &json!(m))?;
+        }
+        let (x, _) = split_extras(node.extras());
+        if let Some(x) = x {
+            im.bag(format!("gltf:node:{h}:extras"), &x)?;
+        }
+        if let Some(e) = ext_map(node.extensions()) {
+            im.bag(format!("gltf:node:{h}:extensions"), &e)?;
+        }
+        if node.weights().is_some() {
+            im.tally("GLTF_NODE_MORPH_WEIGHTS", RIG_CAT_DROPPED, RIG_SEV_LOW, "per-node morph weight overrides dropped (mesh default weights kept)");
+        }
+    }
+    let skipped = (0..n).filter(|&i| !in_scene[i] && !is_joint[i]).count();
+    if skipped > 0 {
+        im.w.report(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_SCENE_SKIPPED", &format!("{skipped} node(s) outside the imported scene skipped"));
+    }
+
+    im.document_level(&doc, chosen.as_ref())?;
+    im.flush();
+    host.progress(1.0, "glTF imported");
+    Ok(())
+}
+
+// ------------------------------------------------------------------ buffers
+
+fn percent_decode(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let hex = std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+impl Imp<'_> {
+    fn load_buffers(&mut self, doc: &Document, blob: Option<Vec<u8>>, path: &str) -> R<Vec<Vec<u8>>> {
+        let dir = Path::new(path).parent().unwrap_or(Path::new(""));
+        let mut out = Vec::new();
+        for b in doc.buffers() {
+            let i = b.index();
+            let data = match b.source() {
+                gltf::buffer::Source::Bin => match &blob {
+                    Some(d) => d.clone(),
+                    None => return Err(self.fail("GLTF_BUFFER", format!("buffer {i} refers to the GLB BIN chunk, which is missing"))),
+                },
+                gltf::buffer::Source::Uri(uri) => {
+                    if let Some(rest) = uri.strip_prefix("data:") {
+                        let Some((_, payload)) = rest.split_once(";base64,") else {
+                            return Err(self.fail("GLTF_BUFFER", format!("buffer {i}: data URI is not base64")));
+                        };
+                        match b64::decode(payload) {
+                            Some(d) => d,
+                            None => return Err(self.fail("GLTF_BUFFER", format!("buffer {i}: invalid base64 payload"))),
+                        }
+                    } else {
+                        let Some(rel) = percent_decode(uri).filter(|r| !r.contains("://") && !r.is_empty()) else {
+                            return Err(self.fail("GLTF_BUFFER", format!("buffer {i}: unsupported URI '{uri}'")));
+                        };
+                        let p = dir.join(rel);
+                        match self.host.read_file(&p.to_string_lossy()) {
+                            Ok(d) => d,
+                            Err(rc) => {
+                                self.w.report(RIG_CAT_ERROR, RIG_SEV_HIGH, "GLTF_BUFFER", &format!("buffer {i}: cannot read '{}' (rc {rc})", p.display()));
+                                return Err(rc);
+                            }
+                        }
+                    }
+                }
+            };
+            if data.len() < b.length() {
+                return Err(self.fail("GLTF_BUFFER", format!("buffer {i}: {} bytes available, {} declared", data.len(), b.length())));
+            }
+            out.push(data);
+        }
+        Ok(out)
+    }
+}
+
+fn view_ok(v: &gltf::buffer::View, buffers: &[Vec<u8>]) -> bool {
+    let len = buffers.get(v.buffer().index()).map_or(0, Vec::len);
+    v.offset().checked_add(v.length()).is_some_and(|e| e <= len)
+}
+
+/// `offset + stride*(count-1) + size <= view length`, overflow-safe.
+fn span_ok(v: &gltf::buffer::View, offset: usize, count: usize, size: usize) -> bool {
+    let stride = v.stride().unwrap_or(size);
+    stride >= size
+        && (count - 1).checked_mul(stride).and_then(|x| x.checked_add(size)).and_then(|x| x.checked_add(offset)).is_some_and(|e| e <= v.length())
+}
+
+fn index_size(t: gltf::accessor::sparse::IndexType) -> usize {
+    match t {
+        gltf::accessor::sparse::IndexType::U8 => 1,
+        gltf::accessor::sparse::IndexType::U16 => 2,
+        gltf::accessor::sparse::IndexType::U32 => 4,
+    }
+}
+
+fn check_accessors(doc: &Document, buffers: &[Vec<u8>]) -> Result<(), String> {
+    for a in doc.accessors() {
+        let (i, count, size) = (a.index(), a.count(), a.size());
+        if count == 0 {
+            return Err(format!("accessor {i}: count is 0"));
+        }
+        if let Some(v) = a.view()
+            && !(view_ok(&v, buffers) && span_ok(&v, a.offset(), count, size))
+        {
+            return Err(format!("accessor {i}: {count} element(s) of {size} bytes exceed buffer view {}", v.index()));
+        }
+        if let Some(s) = a.sparse() {
+            let n = s.count();
+            if n == 0 || n > count {
+                return Err(format!("accessor {i}: sparse count {n} invalid for {count} elements"));
+            }
+            let (iv, ix) = (s.indices().view(), index_size(s.indices().index_type()));
+            let vv = s.values().view();
+            if !(view_ok(&iv, buffers) && span_ok(&iv, s.indices().offset(), n, ix) && view_ok(&vv, buffers) && span_ok(&vv, s.values().offset(), n, size)) {
+                return Err(format!("accessor {i}: sparse data out of range"));
+            }
+            let data = &buffers[iv.buffer().index()][iv.offset()..iv.offset() + iv.length()];
+            let stride = iv.stride().unwrap_or(ix);
+            for k in 0..n {
+                let at = s.indices().offset() + k * stride;
+                let b = &data[at..at + ix];
+                let idx = match ix {
+                    1 => b[0] as usize,
+                    2 => u16::from_le_bytes([b[0], b[1]]) as usize,
+                    _ => u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize,
+                };
+                if idx >= count {
+                    return Err(format!("accessor {i}: sparse index {idx} >= count {count}"));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn expect(a: &Accessor, what: &str, types: &[DataType], dims: &[Dimensions]) -> Result<(), String> {
+    if types.contains(&a.data_type()) && dims.contains(&a.dimensions()) {
+        Ok(())
+    } else {
+        Err(format!("{what}: accessor {} is {:?} {:?}, expected one of {types:?} × {dims:?}", a.index(), a.data_type(), a.dimensions()))
+    }
+}
+
+// ------------------------------------------------------------------ node graph
+
+struct Graph {
+    parent: Vec<Option<usize>>,
+    /// Local TRS (decomposed when the node stores a matrix).
+    local: Vec<Trs>,
+    /// Raw local matrix when it carries shear.
+    raw: Vec<Option<Mat4>>,
+    world: Vec<Mat4>,
+    depth: Vec<usize>,
+}
+
+impl Graph {
+    fn new(doc: &Document) -> Result<Self, String> {
+        let n = doc.nodes().len();
+        let mut parent = vec![None; n];
+        let (mut local, mut local_m, mut raw) = (Vec::with_capacity(n), Vec::with_capacity(n), Vec::with_capacity(n));
+        for node in doc.nodes() {
+            let i = node.index();
+            for c in node.children() {
+                if c.index() == i {
+                    return Err(format!("node {i} lists itself as a child"));
+                }
+                if parent[c.index()].replace(i).is_some() {
+                    return Err(format!("node {} has more than one parent", c.index()));
+                }
+            }
+            let (t, m, r) = match node.transform() {
+                gltf::scene::Transform::Matrix { matrix } => {
+                    let m = cols_to_mat(matrix);
+                    let (t, sheared) = decompose(&m, SHEAR_TOL);
+                    (t, m, sheared.then_some(m))
+                }
+                gltf::scene::Transform::Decomposed { translation, rotation, scale } => {
+                    let t = Trs { t: translation.map(|v| v as f64), r: quat_from_f32(rotation), s: scale.map(|v| v as f64) };
+                    (t, t.to_mat4(), None)
+                }
+            };
+            if !m.iter().all(|v| v.is_finite()) {
+                return Err(format!("node {i}: transform is not finite"));
+            }
+            local.push(t);
+            local_m.push(m);
+            raw.push(r);
+        }
+        let mut depth = vec![0usize; n];
+        for (i, d) in depth.iter_mut().enumerate() {
+            let mut p = parent[i];
+            while let Some(q) = p {
+                *d += 1;
+                if *d > n {
+                    return Err(format!("node {i} is part of a cycle"));
+                }
+                p = parent[q];
+            }
+        }
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by_key(|&i| depth[i]);
+        let mut world = vec![IDENTITY; n];
+        for i in order {
+            world[i] = match parent[i] {
+                Some(p) => mat4_mul(&world[p], &local_m[i]),
+                None => local_m[i],
+            };
+        }
+        Ok(Self { parent, local, raw, world, depth })
+    }
+}
+
+// ------------------------------------------------------------------ materials
+
+impl Imp<'_> {
+    fn materials(&mut self, doc: &Document) -> R<()> {
+        let mut textures = 0usize;
+        for m in doc.materials() {
+            let i = m.index().unwrap_or(0);
+            let pbr = m.pbr_metallic_roughness();
+            let name = m.name().map_or_else(|| format!("material_{i}"), str::to_string);
+            let h = self.w.add_material(&name, pbr.base_color_factor(), pbr.metallic_factor(), pbr.roughness_factor())?;
+            textures += [
+                pbr.base_color_texture().is_some(),
+                pbr.metallic_roughness_texture().is_some(),
+                m.normal_texture().is_some(),
+                m.occlusion_texture().is_some(),
+                m.emissive_texture().is_some(),
+            ]
+            .iter()
+            .filter(|b| **b)
+            .count();
+            let mut props = Map::new();
+            match m.alpha_mode() {
+                AlphaMode::Opaque => {}
+                AlphaMode::Mask => {
+                    props.insert("alphaMode".into(), "MASK".into());
+                }
+                AlphaMode::Blend => {
+                    props.insert("alphaMode".into(), "BLEND".into());
+                }
+            }
+            if let Some(c) = m.alpha_cutoff() {
+                props.insert("alphaCutoff".into(), json!(c));
+            }
+            if m.double_sided() {
+                props.insert("doubleSided".into(), true.into());
+            }
+            if m.emissive_factor() != [0.0; 3] {
+                props.insert("emissiveFactor".into(), json!(m.emissive_factor()));
+            }
+            if let Some(e) = ext_map(m.extensions()) {
+                props.insert("extensions".into(), e);
+            }
+            if let Some(x) = extras(m.extras()) {
+                props.insert("extras".into(), x);
+            }
+            if !props.is_empty() {
+                self.bag(format!("gltf:material:{h}"), &Value::Object(props))?;
+            }
+        }
+        if textures > 0 {
+            self.w.report(
+                RIG_CAT_DROPPED,
+                RIG_SEV_MEDIUM,
+                "GLTF_TEXTURES",
+                &format!("{textures} material texture reference(s) dropped: ABI v1 carries PBR factors only"),
+            );
+        }
+        Ok(())
+    }
+}
+
+// ------------------------------------------------------------------ skins → skeletons
+
+struct Skel {
+    handle: i32,
+    /// skin joint position → bone index
+    remap: Vec<u32>,
+    /// in bone order
+    ibms: Vec<[f64; 16]>,
+}
+
+impl Imp<'_> {
+    fn skins(&mut self, doc: &Document, buffers: &[Vec<u8>], g: &Graph) -> R<Vec<Skel>> {
+        let get = |b: gltf::Buffer| buffers.get(b.index()).map(Vec::as_slice);
+        let nodes: Vec<gltf::Node> = doc.nodes().collect();
+        let mut out = Vec::new();
+        for skin in doc.skins() {
+            let si = skin.index();
+            let joints: Vec<usize> = skin.joints().map(|n| n.index()).collect();
+            let n = joints.len();
+            if n == 0 {
+                return Err(self.fail("GLTF_SKIN", format!("skin {si} has no joints")));
+            }
+            let mut pos_of: HashMap<usize, usize> = HashMap::new();
+            for (p, &j) in joints.iter().enumerate() {
+                if pos_of.insert(j, p).is_some() {
+                    return Err(self.fail("GLTF_SKIN", format!("skin {si} lists node {j} twice")));
+                }
+            }
+            let ibms: Vec<Mat4> = match skin.inverse_bind_matrices() {
+                Some(acc) => {
+                    expect(&acc, "inverseBindMatrices", &[DataType::F32], &[Dimensions::Mat4]).map_err(|m| self.fail("GLTF_ACCESSOR_TYPE", m))?;
+                    if acc.count() < n {
+                        return Err(self.fail("GLTF_SKIN", format!("skin {si}: {} inverse bind matrices for {n} joints", acc.count())));
+                    }
+                    match skin.reader(get).read_inverse_bind_matrices() {
+                        Some(it) => it.take(n).map(cols_to_mat).collect(),
+                        None => return Err(self.fail("GLTF_ACCESSOR", format!("skin {si}: inverse bind matrices have no data"))),
+                    }
+                }
+                None => vec![IDENTITY; n],
+            };
+            if ibms.iter().flatten().any(|v| !v.is_finite()) {
+                return Err(self.fail("GLTF_SKIN", format!("skin {si}: non-finite inverse bind matrix")));
+            }
+
+            let mut order: Vec<usize> = (0..n).collect();
+            order.sort_by_key(|&p| (g.depth[joints[p]], p));
+            let mut remap = vec![0u32; n];
+            for (b, &p) in order.iter().enumerate() {
+                remap[p] = b as u32;
+            }
+            let parent_joint = |p: usize| {
+                let mut q = g.parent[joints[p]];
+                while let Some(node) = q {
+                    if let Some(&pj) = pos_of.get(&node) {
+                        return Some(pj);
+                    }
+                    q = g.parent[node];
+                }
+                None
+            };
+
+            let extras: Vec<SplitExtras> = joints.iter().map(|&j| split_extras(nodes[j].extras())).collect();
+            let bw_ids: Vec<Option<u32>> =
+                extras.iter().map(|(_, b)| b.as_ref().and_then(|b| b.get("id")).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok())).collect();
+            let unique: BTreeSet<u32> = bw_ids.iter().flatten().copied().collect();
+            let use_bw_ids = bw_ids.iter().all(Option::is_some) && unique.len() == n;
+            let id_of = |p: usize| if use_bw_ids { bw_ids[p].unwrap_or(0) } else { joints[p] as u32 };
+
+            let mut bind_world = Vec::with_capacity(n);
+            for p in 0..n {
+                bind_world.push(match mat4_inverse(&ibms[p]) {
+                    Some(m) => m,
+                    None => {
+                        self.tally("GLTF_IBM_SINGULAR", RIG_CAT_APPROXIMATED, RIG_SEV_HIGH, "singular inverse bind matrix; bind pose taken from the rest pose");
+                        g.world[joints[p]]
+                    }
+                });
+            }
+
+            struct B {
+                p: usize,
+                parent: i32,
+                rest: Trs,
+                bind: Trs,
+                rest_raw: Option<Mat4>,
+            }
+            let mut bones: Vec<B> = Vec::with_capacity(n);
+            for &p in &order {
+                let node = joints[p];
+                let pj = parent_joint(p);
+                let (rest, rest_raw) = match pj {
+                    Some(pj) if g.parent[node] == Some(joints[pj]) && g.raw[node].is_none() => (g.local[node], None),
+                    Some(pj) if g.parent[node] == Some(joints[pj]) => (g.local[node], g.raw[node]),
+                    Some(pj) => {
+                        let Some(inv) = mat4_inverse(&g.world[joints[pj]]) else {
+                            return Err(self.fail("GLTF_SKIN", format!("skin {si}: joint node {} has a singular world transform", joints[pj])));
+                        };
+                        let m = mat4_mul(&inv, &g.world[node]);
+                        let (t, sh) = decompose(&m, SHEAR_TOL);
+                        (t, sh.then_some(m))
+                    }
+                    None => {
+                        let (t, sh) = decompose(&g.world[node], SHEAR_TOL);
+                        (t, sh.then_some(g.world[node]))
+                    }
+                };
+                let bind_m = match pj {
+                    Some(pj) => match mat4_inverse(&bind_world[pj]) {
+                        Some(inv) => mat4_mul(&inv, &bind_world[p]),
+                        None => bind_world[p],
+                    },
+                    None => bind_world[p],
+                };
+                let (bind, bsh) = decompose(&bind_m, IBM_SHEAR_TOL);
+                if bsh {
+                    self.tally("GLTF_BIND_SHEAR", RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, "bind pose derived from the IBMs has shear; decomposed to TRS (IBMs kept exactly)");
+                }
+                bones.push(B { p, parent: pj.map_or(-1, |q| remap[q] as i32), rest, bind, rest_raw });
+            }
+
+            // Lengths: Bonewrite extras, else first child distance, else parent's, else 0.1.
+            let mut len: Vec<Option<f64>> = bones
+                .iter()
+                .map(|b| extras[b.p].1.as_ref().and_then(|x| x.get("length")).and_then(Value::as_f64).filter(|l| l.is_finite() && *l >= 0.0))
+                .collect();
+            let mut derived = false;
+            for (b, l) in len.iter_mut().enumerate() {
+                if l.is_none() {
+                    *l = bones.iter().find(|c| c.parent == b as i32).map(|c| bw_math::length(c.rest.t)).filter(|l| *l > 1e-9);
+                    derived |= l.is_some();
+                }
+            }
+            for b in 0..n {
+                if len[b].is_none() {
+                    derived = true;
+                    len[b] = Some(if bones[b].parent >= 0 { len[bones[b].parent as usize].unwrap_or(0.1) } else { 0.1 });
+                }
+            }
+            if derived {
+                self.tally("BONE_LENGTH_DERIVED", RIG_CAT_CONVERTED, RIG_SEV_INFO, "glTF has no bone lengths; derived from child joint distances");
+            }
+
+            let name = skin.name().map_or_else(|| format!("skin_{si}"), str::to_string);
+            let handle = self.w.add_skeleton(&name)?;
+            for (b, bone) in bones.iter().enumerate() {
+                let node = joints[bone.p];
+                let bw = extras[bone.p].1.as_ref();
+                let field = |k: &str| bw.and_then(|x| x.get(k));
+                let id = id_of(bone.p);
+                let bname = nodes[node].name().map_or_else(|| format!("joint_{node}"), str::to_string);
+                self.w.add_bone(
+                    handle,
+                    &BoneArgs {
+                        id,
+                        parent_index: bone.parent,
+                        name: &bname,
+                        rest_local: rig(&bone.rest),
+                        bind_local: rig(&bone.bind),
+                        length: len[b].unwrap_or(0.1),
+                        roll: field("roll").and_then(Value::as_f64).filter(|r| r.is_finite()).unwrap_or(0.0),
+                        deform: field("deform").and_then(Value::as_bool).unwrap_or(true),
+                        role: field("role").and_then(Value::as_u64).and_then(|r| u32::try_from(r).ok()).unwrap_or(0),
+                    },
+                )?;
+                if let Some(m) = bone.rest_raw {
+                    self.tally("GLTF_SHEAR", RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, "sheared joint transform decomposed to TRS; raw matrix kept in gltf:bone:*:matrix");
+                    self.bag(format!("gltf:bone:{handle}:{id}:matrix"), &json!(m))?;
+                }
+                if let Some(x) = &extras[bone.p].0 {
+                    self.bag(format!("gltf:bone:{handle}:{id}:extras"), x)?;
+                }
+                if let Some(e) = ext_map(nodes[node].extensions()) {
+                    self.bag(format!("gltf:bone:{handle}:{id}:extensions"), &e)?;
+                }
+            }
+            // Skin-level data the IR has no field for is kept, not lost.
+            if let Some(x) = self::extras(skin.extras()) {
+                self.bag(format!("gltf:skin:{handle}:extras"), &x)?;
+            }
+            if let Some(e) = ext_map(skin.extensions()) {
+                self.bag(format!("gltf:skin:{handle}:extensions"), &e)?;
+            }
+            if let Some(root) = skin.skeleton() {
+                self.bag(format!("gltf:skin:{handle}:skeleton"), &json!({ "node": root.index(), "name": root.name() }))?;
+            }
+            let mut sorted = vec![IDENTITY; n];
+            for p in 0..n {
+                sorted[remap[p] as usize] = ibms[p];
+            }
+            out.push(Skel { handle, remap, ibms: sorted });
+        }
+        Ok(out)
+    }
+}
+
+// ------------------------------------------------------------------ meshes
+
+#[derive(Default)]
+struct Prim {
+    pos: Vec<[f32; 3]>,
+    idx: Vec<u32>,
+    normals: Option<Vec<[f32; 3]>>,
+    tangents: Option<Vec<[f32; 4]>>,
+    uvs: Vec<Option<Vec<[f32; 2]>>>,
+    colors: Vec<Option<Vec<[f32; 4]>>>,
+    infl: Vec<Vec<(u32, f32)>>,
+    morphs: Vec<MorphData>,
+    material: i32,
+}
+
+/// Position deltas and optional normal deltas of one morph target.
+type MorphData = (Vec<[f32; 3]>, Option<Vec<[f32; 3]>>);
+/// Foreign extras (minus `bonewrite`) and the `extras.bonewrite` object.
+type SplitExtras = (Option<Value>, Option<Map<String, Value>>);
+
+/// Concatenate per-primitive optional attributes; `None` when no primitive has it.
+fn merge<T: Copy>(prims: &[Prim], fill: T, get: impl Fn(&Prim) -> Option<&Vec<T>>) -> (Option<Vec<T>>, bool) {
+    if !prims.iter().any(|p| get(p).is_some()) {
+        return (None, false);
+    }
+    let mut out = Vec::new();
+    let mut filled = false;
+    for p in prims {
+        match get(p) {
+            Some(v) => out.extend_from_slice(v),
+            None => {
+                filled = true;
+                out.extend(std::iter::repeat_n(fill, p.pos.len()));
+            }
+        }
+    }
+    (Some(out), filled)
+}
+
+impl Imp<'_> {
+    fn read_all<T, I: Iterator<Item = T>>(&mut self, what: &str, it: Option<I>, count: usize) -> R<Vec<T>> {
+        let Some(it) = it else { return Err(self.fail("GLTF_ACCESSOR", format!("{what}: accessor has no data"))) };
+        let v: Vec<T> = it.collect();
+        if v.len() != count {
+            return Err(self.fail("GLTF_ACCESSOR", format!("{what}: {} element(s), expected {count}", v.len())));
+        }
+        Ok(v)
+    }
+
+    fn check(&mut self, a: Option<Accessor>, what: &str, types: &[DataType], dims: &[Dimensions], count: usize) -> R<bool> {
+        let Some(a) = a else { return Ok(false) };
+        expect(&a, what, types, dims).map_err(|m| self.fail("GLTF_ACCESSOR_TYPE", m))?;
+        if a.count() != count {
+            return Err(self.fail("GLTF_ACCESSOR", format!("{what}: accessor {} has {} element(s), POSITION has {count}", a.index(), a.count())));
+        }
+        Ok(true)
+    }
+
+    fn triangulate(&mut self, mode: Mode, raw: Vec<u32>) -> Vec<u32> {
+        match mode {
+            Mode::TriangleStrip | Mode::TriangleFan => {
+                self.tally("GLTF_TRIANGULATED", RIG_CAT_CONVERTED, RIG_SEV_INFO, "triangle strip/fan converted to a triangle list");
+                let mut out = Vec::new();
+                for k in 0..raw.len().saturating_sub(2) {
+                    let t = if mode == Mode::TriangleFan {
+                        [raw[0], raw[k + 1], raw[k + 2]]
+                    } else if k % 2 == 0 {
+                        [raw[k], raw[k + 1], raw[k + 2]]
+                    } else {
+                        [raw[k + 1], raw[k], raw[k + 2]]
+                    };
+                    if t[0] != t[1] && t[1] != t[2] && t[0] != t[2] {
+                        out.extend_from_slice(&t);
+                    }
+                }
+                out
+            }
+            _ => {
+                let mut raw = raw;
+                if !raw.len().is_multiple_of(3) {
+                    self.tally("GLTF_INDEX_TRUNCATED", RIG_CAT_WARNING, RIG_SEV_MEDIUM, "triangle index count not a multiple of 3; trailing indices dropped");
+                    raw.truncate(raw.len() / 3 * 3);
+                }
+                raw
+            }
+        }
+    }
+
+    /// Triangle-list indices of a primitive with `vc` vertices.
+    fn indices(&mut self, mi: usize, p: &gltf::Primitive, vc: usize, buffers: &[Vec<u8>]) -> R<Vec<u32>> {
+        let what = format!("mesh {mi} primitive {} indices", p.index());
+        let get = |b: gltf::Buffer| buffers.get(b.index()).map(Vec::as_slice);
+        let r = p.reader(get);
+        let raw: Vec<u32> = match p.indices() {
+            Some(ia) => {
+                expect(&ia, &what, &[DataType::U8, DataType::U16, DataType::U32], &[Dimensions::Scalar]).map_err(|m| self.fail("GLTF_ACCESSOR_TYPE", m))?;
+                let n = ia.count();
+                self.read_all(&what, r.read_indices().map(|i| i.into_u32()), n)?
+            }
+            None => (0..vc as u32).collect(),
+        };
+        if let Some(bad) = raw.iter().find(|&&i| i as usize >= vc) {
+            return Err(self.fail("GLTF_INDEX_RANGE", format!("{what}: index {bad} >= vertex count {vc}")));
+        }
+        Ok(self.triangulate(p.mode(), raw))
+    }
+
+    fn primitive(&mut self, mi: usize, p: &gltf::Primitive, skin: Option<&Skel>, buffers: &[Vec<u8>]) -> R<Option<Prim>> {
+        use DataType::{F32, U8, U16};
+        use Dimensions::{Vec2, Vec3, Vec4};
+        let Some(pa) = p.get(&Semantic::Positions) else {
+            self.tally("GLTF_PRIMITIVE_NO_POSITIONS", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "primitive without POSITION dropped");
+            return Ok(None);
+        };
+        let what = |s: &str| format!("mesh {mi} primitive {} {s}", p.index());
+        expect(&pa, &what("POSITION"), &[F32], &[Vec3]).map_err(|m| self.fail("GLTF_ACCESSOR_TYPE", m))?;
+        let vc = pa.count();
+        let get = |b: gltf::Buffer| buffers.get(b.index()).map(Vec::as_slice);
+        let r = p.reader(get);
+        let mut out = Prim { pos: self.read_all(&what("POSITION"), r.read_positions(), vc)?, ..Default::default() };
+        if out.pos.iter().flatten().any(|v| !v.is_finite()) {
+            return Err(self.fail("GLTF_ACCESSOR", format!("{}: non-finite value", what("POSITION"))));
+        }
+        if self.check(p.get(&Semantic::Normals), &what("NORMAL"), &[F32], &[Vec3], vc)? {
+            out.normals = Some(self.read_all(&what("NORMAL"), r.read_normals(), vc)?);
+        }
+        if self.check(p.get(&Semantic::Tangents), &what("TANGENT"), &[F32], &[Vec4], vc)? {
+            out.tangents = Some(self.read_all(&what("TANGENT"), r.read_tangents(), vc)?);
+        }
+        for set in 0..MAX_UV_SETS {
+            let w = what(&format!("TEXCOORD_{set}"));
+            out.uvs.push(if self.check(p.get(&Semantic::TexCoords(set)), &w, &[F32, U8, U16], &[Vec2], vc)? {
+                Some(self.read_all(&w, r.read_tex_coords(set).map(|t| t.into_f32()), vc)?)
+            } else {
+                None
+            });
+        }
+        for set in 0..MAX_COLOR_SETS {
+            let w = what(&format!("COLOR_{set}"));
+            out.colors.push(if self.check(p.get(&Semantic::Colors(set)), &w, &[F32, U8, U16], &[Vec3, Vec4], vc)? {
+                Some(self.read_all(&w, r.read_colors(set).map(|c| c.into_rgba_f32()), vc)?)
+            } else {
+                None
+            });
+        }
+        for (s, _) in p.attributes() {
+            match s {
+                Semantic::TexCoords(n) if n >= MAX_UV_SETS => {
+                    self.tally("GLTF_UV_SETS_DROPPED", RIG_CAT_DROPPED, RIG_SEV_LOW, "UV sets beyond 8 dropped")
+                }
+                Semantic::Colors(n) if n >= MAX_COLOR_SETS => {
+                    self.tally("GLTF_COLOR_SETS_DROPPED", RIG_CAT_DROPPED, RIG_SEV_LOW, "color sets beyond 8 dropped")
+                }
+                _ => {}
+            }
+        }
+
+        out.idx = self.indices(mi, p, vc, buffers)?;
+
+        match skin {
+            Some(sk) => {
+                out.infl = vec![Vec::new(); vc];
+                if p.get(&Semantic::Joints(0)).is_none() {
+                    self.tally("GLTF_PRIMITIVE_UNSKINNED", RIG_CAT_WARNING, RIG_SEV_MEDIUM, "primitive of a skinned mesh has no JOINTS_0; its vertices are unweighted");
+                }
+                for set in 0..MAX_WEIGHT_SETS {
+                    let (ja, wa) = (p.get(&Semantic::Joints(set)), p.get(&Semantic::Weights(set)));
+                    if ja.is_none() && wa.is_none() {
+                        break;
+                    }
+                    let (wj, ww) = (what(&format!("JOINTS_{set}")), what(&format!("WEIGHTS_{set}")));
+                    if ja.is_none() || wa.is_none() {
+                        return Err(self.fail("GLTF_SKIN_ATTRIBUTES", format!("{wj}/WEIGHTS_{set} must come in pairs")));
+                    }
+                    self.check(ja, &wj, &[U8, U16], &[Vec4], vc)?;
+                    self.check(wa, &ww, &[F32, U8, U16], &[Vec4], vc)?;
+                    let js = self.read_all(&wj, r.read_joints(set).map(|j| j.into_u16()), vc)?;
+                    let ws = self.read_all(&ww, r.read_weights(set).map(|w| w.into_f32()), vc)?;
+                    for (v, (jv, wv)) in js.iter().zip(&ws).enumerate() {
+                        for k in 0..4 {
+                            let w = wv[k];
+                            if !w.is_finite() || w < 0.0 {
+                                return Err(self.fail("GLTF_WEIGHT", format!("{ww}: vertex {v} weight {w} is invalid")));
+                            }
+                            if w == 0.0 {
+                                continue;
+                            }
+                            let j = jv[k] as usize;
+                            let Some(&bone) = sk.remap.get(j) else {
+                                return Err(self.fail("GLTF_JOINT_RANGE", format!("{wj}: vertex {v} joint {j} >= skin joint count {}", sk.remap.len())));
+                            };
+                            if let Some(e) = out.infl[v].iter_mut().find(|e| e.0 == bone) {
+                                e.1 += w;
+                                self.tally("GLTF_DUPLICATE_JOINT", RIG_CAT_CONVERTED, RIG_SEV_LOW, "duplicate joint within a vertex; weights summed");
+                            } else {
+                                out.infl[v].push((bone, w));
+                            }
+                        }
+                    }
+                }
+                if p.get(&Semantic::Joints(MAX_WEIGHT_SETS)).is_some() {
+                    self.tally("GLTF_WEIGHT_SETS_DROPPED", RIG_CAT_DROPPED, RIG_SEV_HIGH, "JOINTS/WEIGHTS sets beyond 16 dropped");
+                }
+            }
+            None if p.get(&Semantic::Joints(0)).is_some() => {
+                self.tally("GLTF_JOINTS_WITHOUT_SKIN", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "mesh with JOINTS_0 instanced without a skin; weights dropped for that instance");
+            }
+            None => {}
+        }
+
+        let targets: Vec<gltf::mesh::MorphTarget> = p.morph_targets().collect();
+        for (k, t) in targets.iter().enumerate() {
+            self.check(t.positions(), &what(&format!("target {k} POSITION")), &[F32], &[Vec3], vc)?;
+            self.check(t.normals(), &what(&format!("target {k} NORMAL")), &[F32], &[Vec3], vc)?;
+        }
+        for (k, (mp, mn, mt)) in r.read_morph_targets().enumerate() {
+            let pos = match mp {
+                Some(it) => self.read_all(&what(&format!("target {k} POSITION")), Some(it), vc)?,
+                None => vec![[0.0; 3]; vc],
+            };
+            let nrm = match mn {
+                Some(it) => Some(self.read_all(&what(&format!("target {k} NORMAL")), Some(it), vc)?),
+                None => None,
+            };
+            if mt.is_some() {
+                self.tally("GLTF_MORPH_TANGENTS", RIG_CAT_DROPPED, RIG_SEV_LOW, "morph target tangent deltas dropped (not in IR)");
+            }
+            if pos.iter().chain(nrm.iter().flatten()).flatten().any(|v| !v.is_finite()) {
+                return Err(self.fail("GLTF_ACCESSOR", format!("{}: non-finite morph delta", what(&format!("target {k}")))));
+            }
+            out.morphs.push((pos, nrm));
+        }
+        out.material = p.material().index().map_or(-1, |i| i as i32);
+        Ok(Some(out))
+    }
+
+    fn mesh(&mut self, mesh: &gltf::Mesh, skin: Option<&Skel>, buffers: &[Vec<u8>]) -> R<i32> {
+        let mi = mesh.index();
+        // Primitives that reference the same vertex accessors (attributes and
+        // morph targets) share one vertex range instead of duplicating it.
+        let mut prims: Vec<Prim> = Vec::new();
+        let mut shared: Vec<Option<usize>> = Vec::new();
+        let mut seen: HashMap<Vec<String>, usize> = HashMap::new();
+        // Primitive extras/extensions (e.g. KHR_materials_variants), kept in the bag.
+        let mut prim_bag: Vec<(String, Value)> = Vec::new();
+        for p in mesh.primitives() {
+            if let Some(x) = extras(p.extras()) {
+                prim_bag.push((format!("primitive:{}:extras", p.index()), x));
+            }
+            if let Some(e) = ext_map(p.extensions()) {
+                prim_bag.push((format!("primitive:{}:extensions", p.index()), e));
+            }
+            if matches!(p.mode(), Mode::Points | Mode::Lines | Mode::LineLoop | Mode::LineStrip) {
+                self.tally("GLTF_PRIMITIVE_NOT_TRIANGLES", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "point/line primitive dropped (IR meshes are triangle lists)");
+                continue;
+            }
+            let mut key: Vec<String> = p.attributes().map(|(s, a)| format!("{s:?}={}", a.index())).collect();
+            key.sort();
+            key.extend(p.morph_targets().map(|t| format!("t{:?}/{:?}", t.positions().map(|a| a.index()), t.normals().map(|a| a.index()))));
+            if let Some(&j) = seen.get(&key) {
+                let vc = prims[j].pos.len();
+                let idx = self.indices(mi, &p, vc, buffers)?;
+                prims.push(Prim { idx, material: p.material().index().map_or(-1, |i| i as i32), ..Default::default() });
+                shared.push(Some(j));
+                continue;
+            }
+            if let Some(pr) = self.primitive(mi, &p, skin, buffers)? {
+                seen.insert(key, prims.len());
+                prims.push(pr);
+                shared.push(None);
+            }
+        }
+        let total: usize = prims.iter().map(|p| p.pos.len()).sum();
+        if total > u32::MAX as usize {
+            return Err(self.fail("GLTF_MESH_SIZE", format!("mesh {mi}: {total} vertices exceed u32")));
+        }
+        let mut positions = Vec::with_capacity(total);
+        let mut indices = Vec::new();
+        let mut submeshes = Vec::new();
+        let mut bases = Vec::with_capacity(prims.len());
+        for (k, p) in prims.iter().enumerate() {
+            let base = match shared[k] {
+                Some(j) => bases[j],
+                None => positions.len() as u32,
+            };
+            bases.push(base);
+            let start = indices.len() as u32;
+            positions.extend_from_slice(&p.pos);
+            indices.extend(p.idx.iter().map(|i| i + base));
+            submeshes.push((start, p.idx.len() as u32, p.material));
+        }
+        // Sharing primitives contribute no vertices of their own.
+        let prims: Vec<Prim> = prims.into_iter().zip(&shared).filter(|(_, s)| s.is_none()).map(|(p, _)| p).collect();
+        let name = mesh.name().map_or_else(|| format!("mesh_{mi}"), str::to_string);
+        let h = self.w.add_mesh(&name, &positions, &indices)?;
+
+        let mut zero_filled = false;
+        let (normals, f) = merge(&prims, [0.0f32; 3], |p| p.normals.as_ref());
+        zero_filled |= f;
+        if let Some(n) = normals {
+            self.w.set_vertex_attr(h, RIG_ATTR_NORMAL, 0, n.as_flattened())?;
+        }
+        let (tangents, f) = merge(&prims, [0.0f32; 4], |p| p.tangents.as_ref());
+        zero_filled |= f;
+        if let Some(t) = tangents {
+            self.w.set_vertex_attr(h, RIG_ATTR_TANGENT, 0, t.as_flattened())?;
+        }
+        let uv_sets = prims.iter().filter_map(|p| p.uvs.iter().rposition(Option::is_some)).max().map_or(0, |m| m + 1);
+        for set in 0..uv_sets {
+            let (uv, f) = merge(&prims, [0.0f32; 2], |p| p.uvs[set].as_ref());
+            zero_filled |= f;
+            // A set absent from every primitive (gap below a higher set) is zero-filled too.
+            let uv = uv.unwrap_or_else(|| {
+                zero_filled = true;
+                vec![[0.0; 2]; total]
+            });
+            self.w.set_vertex_attr(h, RIG_ATTR_UV, set as u32, uv.as_flattened())?;
+        }
+        let color_sets = prims.iter().filter_map(|p| p.colors.iter().rposition(Option::is_some)).max().map_or(0, |m| m + 1);
+        for set in 0..color_sets {
+            let (c, f) = merge(&prims, [1.0f32; 4], |p| p.colors[set].as_ref());
+            zero_filled |= f;
+            let c = c.unwrap_or_else(|| {
+                zero_filled = true;
+                vec![[1.0; 4]; total]
+            });
+            self.w.set_vertex_attr(h, RIG_ATTR_COLOR, set as u32, c.as_flattened())?;
+        }
+        if zero_filled {
+            self.tally("GLTF_ATTR_ZERO_FILLED", RIG_CAT_WARNING, RIG_SEV_LOW, "attribute missing on some primitives of a mesh; filled with zeros (colors with white)");
+        }
+        for (start, count, mat) in submeshes {
+            if count > 0 {
+                self.w.add_submesh(h, start, count, mat)?;
+            }
+        }
+
+        let (x, _) = split_extras(mesh.extras());
+        let mut names: Vec<String> = Vec::new();
+        let mut rest_extras = x;
+        if let Some(Value::Object(m)) = &mut rest_extras {
+            if let Some(Value::Array(a)) = m.remove("targetNames") {
+                names = a.iter().map(|v| v.as_str().unwrap_or_default().to_string()).collect();
+            }
+            if m.is_empty() {
+                rest_extras = None;
+            }
+        }
+        let targets = prims.iter().map(|p| p.morphs.len()).max().unwrap_or(0);
+        let weights = mesh.weights().unwrap_or(&[]);
+        for k in 0..targets {
+            let mut pos = Vec::with_capacity(total);
+            let any_n = prims.iter().any(|p| p.morphs.get(k).is_some_and(|m| m.1.is_some()));
+            let mut nrm = Vec::new();
+            for p in &prims {
+                match p.morphs.get(k) {
+                    Some((dp, dn)) => {
+                        pos.extend_from_slice(dp);
+                        if any_n {
+                            nrm.extend_from_slice(dn.as_deref().unwrap_or(&vec![[0.0; 3]; p.pos.len()]));
+                        }
+                    }
+                    None => {
+                        pos.extend(std::iter::repeat_n([0.0; 3], p.pos.len()));
+                        if any_n {
+                            nrm.extend(std::iter::repeat_n([0.0; 3], p.pos.len()));
+                        }
+                    }
+                }
+            }
+            let name = names.get(k).filter(|n| !n.is_empty()).cloned().unwrap_or_else(|| format!("target_{k}"));
+            let wgt = weights.get(k).copied().filter(|w| w.is_finite()).unwrap_or(0.0);
+            self.w.add_morph(h, &name, &pos, any_n.then_some(&nrm[..]), wgt)?;
+        }
+
+        if let Some(sk) = skin {
+            let mut counts = Vec::with_capacity(total);
+            let (mut bones, mut wts) = (Vec::new(), Vec::new());
+            for v in prims.iter().flat_map(|p| p.infl.iter()) {
+                counts.push(v.len() as u32);
+                for &(b, w) in v {
+                    bones.push(b);
+                    wts.push(w);
+                }
+            }
+            self.w.set_skin(h, sk.handle, &counts, &bones, &wts, &sk.ibms)?;
+        }
+        if let Some(x) = rest_extras {
+            self.bag(format!("gltf:mesh:{h}:extras"), &x)?;
+        }
+        if let Some(e) = ext_map(mesh.extensions()) {
+            self.bag(format!("gltf:mesh:{h}:extensions"), &e)?;
+        }
+        for (k, v) in prim_bag {
+            self.bag(format!("gltf:mesh:{h}:{k}"), &v)?;
+        }
+        Ok(h)
+    }
+
+    // -------------------------------------------------------------- document level
+
+    fn document_level(&mut self, doc: &Document, scene: Option<&gltf::Scene>) -> R<()> {
+        let root = doc.as_json();
+        for (n, code, what) in [
+            (doc.animations().len(), "GLTF_ANIMATIONS", "animation(s) dropped: ABI v1 has no animation API"),
+            (doc.cameras().len(), "GLTF_CAMERAS", "camera(s) dropped"),
+            (doc.images().len(), "GLTF_IMAGES", "image(s) dropped: textures are not carried by ABI v1"),
+        ] {
+            if n > 0 {
+                let sev = if code == "GLTF_ANIMATIONS" { RIG_SEV_HIGH } else { RIG_SEV_LOW };
+                self.w.report(RIG_CAT_DROPPED, sev, code, &format!("{n} {what}"));
+            }
+        }
+        let mut asset = Map::new();
+        // Our own exporter's stamp is not source provenance.
+        if let Some(g) = root.asset.generator.as_ref().filter(|g| !g.starts_with(crate::write::GENERATOR_PREFIX)) {
+            asset.insert("generator".into(), g.clone().into());
+        }
+        if let Some(c) = &root.asset.copyright {
+            asset.insert("copyright".into(), c.clone().into());
+        }
+        if let Some(x) = extras(&root.asset.extras) {
+            asset.insert("extras".into(), x);
+        }
+        if !asset.is_empty() {
+            self.bag("gltf:asset".into(), &Value::Object(asset))?;
+        }
+        if let Ok(Value::Object(r)) = serde_json::to_value(root)
+            && let Some(Value::Object(e)) = r.get("extensions")
+            && !e.is_empty()
+        {
+            self.bag("gltf:root:extensions".into(), &Value::Object(e.clone()))?;
+        }
+        let Some(s) = scene else { return Ok(()) };
+        let (x, bw) = split_extras(s.extras());
+        let mut sc = Map::new();
+        if let Some(n) = s.name() {
+            sc.insert("name".into(), n.into());
+        }
+        if let Some(x) = x {
+            sc.insert("extras".into(), x);
+        }
+        if !sc.is_empty() {
+            self.bag("gltf:scene".into(), &Value::Object(sc))?;
+        }
+        // Bag entries a Bonewrite export could not place natively.
+        if let Some(Value::Object(ext)) = bw.as_ref().and_then(|b| b.get("extensions")) {
+            for (k, v) in ext {
+                if self.w.set_extension(k, &v.to_string()).is_err() {
+                    self.tally("GLTF_BAG_KEY_REJECTED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "extras.bonewrite.extensions entry rejected by the host (key must be namespaced)");
+                }
+            }
+        }
+        Ok(())
+    }
+}

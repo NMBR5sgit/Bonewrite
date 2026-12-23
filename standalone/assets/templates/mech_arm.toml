@@ -1,0 +1,65 @@
+# Mechanical arm: base, N hinge joints alternating about Z and X, FABRIK control, two-finger gripper.
+format = "bonewrite.template/1"
+id = "mech_arm"
+name = "Mechanical arm"
+family = "mechanical"
+description = "Industrial arm with a degrees-of-freedom parameter, hinge limits, an IK target and a slider gripper."
+reference_size = 1.0
+
+[export]
+notes = ["Rigid parts: bind with rigid weighting."]
+
+[[parameters]]
+name = "dof"
+type = "int"
+default = 5
+min = 2
+max = 12
+label = "Degrees of freedom"
+
+[[parameters]]
+name = "gripper"
+type = "bool"
+default = true
+
+[[landmarks]]
+name = "base_root"
+pos = [0.0, 0.0, 0.0]
+
+[[landmarks]]
+name = "base_top"
+pos = [0.0, 0.15, 0.0]
+
+[[landmarks]]
+name = "reach_tip"
+pos = [0.0, 1.0, 0.0]
+
+[[modules]]
+id = "base"
+kind = "root"
+path = ["base_root", "base_top"]
+weighting = "rigid"
+constraints = [{ type = "fixed", on = 1 }]
+
+[[modules]]
+id = "link"
+kind = "hinge_link"
+attach = "base@last"
+path = [[0.0, 0.0, 0.0], [0.0, 0.85, 0.0]]
+segments = "${dof}"
+weighting = "rigid"
+constraints = [
+    { type = "hinge", on = "odd", axis = [0.0, 0.0, 1.0], limits = [-120.0, 120.0] },
+    { type = "hinge", on = "even", axis = [1.0, 0.0, 0.0], limits = [-100.0, 100.0] },
+]
+ik = { kind = "fabrik", target = "control", control_shape = "box", pattern = "ik_target" }
+
+[[modules]]
+id = "finger"
+kind = "piston"
+when = "gripper"
+attach = "link@last"
+path = [[0.02, 0.0, 0.0], [0.02, 0.08, 0.0]]
+repeat = { mirror = true }
+weighting = "rigid"
+constraints = [{ type = "slider", on = 1, axis = [1.0, 0.0, 0.0], limits = [-0.02, 0.0] }]

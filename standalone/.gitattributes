@@ -1,0 +1,21 @@
+# Shell scripts and Linux packaging files run inside Linux containers:
+# they must keep LF line endings on every checkout (ADR-0036).
+*.sh text eol=lf
+packaging/linux/** text eol=lf
+*.png binary
+*.ico binary
+# Test fixtures and binary formats are compared byte for byte: never
+# convert their line endings (core.autocrlf would otherwise touch the
+# ASCII FBX/OBJ/STL fixtures).
+*.fbx -text
+*.glb binary
+*.gltf -text
+*.obj -text
+*.stl -text
+*.bin binary
+*.bonewrite binary
+*.bwskel -text
+*.wasm binary
+*.rigplugin binary
+*.zip binary
+assets/fixtures/** -text
