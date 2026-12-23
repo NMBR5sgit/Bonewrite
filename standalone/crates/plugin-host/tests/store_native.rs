@@ -75,11 +75,12 @@ fn native_package_lifecycle_without_restart() {
     let mut reg = Registry::default();
     let preview = store.inspect(&bundle).unwrap();
     assert_eq!(preview.backend, Backend::Native);
-    assert_eq!(preview.capabilities, ["read_files"]);
+    // The STL plugin imports and exports (ADR-0046).
+    assert_eq!(preview.capabilities, ["read_files", "write_files"]);
 
     // Installed without approval: loaded, but reading files is denied.
     let out = store.install(&mut reg, &bundle, &[] as &[&str]).unwrap();
-    assert_eq!(out.unapproved, ["read_files"]);
+    assert_eq!(out.unapproved, ["read_files", "write_files"]);
     assert_eq!(reg.get(STL_ID).unwrap().backend(), "native");
     let e = import_ok(&reg).unwrap_err();
     assert!(e.contains("CAPABILITY_DENIED") || e.contains("permission") || e.contains("PERMISSION"), "{e}");

@@ -18,6 +18,7 @@ members = [
     "crates/builtins",
     "crates/roundtrip",
     "crates/cli",
+    "crates/mcp",
     "crates/render",
     "crates/app-ui",
     "crates/crash",
@@ -33,6 +34,14 @@ members = [
     "formats/obj/plugin",
     "formats/stl",
     "formats/stl/plugin",
+    "formats/dae",
+    "formats/dae/plugin",
+    "formats/bvh",
+    "formats/bvh/plugin",
+    "formats/3mf",
+    "formats/3mf/plugin",
+    "formats/ply",
+    "formats/ply/plugin",
     "platform",
 ]
 # Third-party-style plugins and author templates are their own workspaces.

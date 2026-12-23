@@ -45,9 +45,9 @@ fetch() { # url sha file
 }
 
 echo "== build (release) $VERSION"
-cargo build --release --locked -p bw_app_ui -p bw_cli -p bw_worker
+cargo build --release --locked -p bw_app_ui -p bw_cli -p bw_worker -p bw_mcp
 BIN=$TARGET/release
-for b in bonewrite bonewrite-studio bonewrite-worker; do
+for b in bonewrite bonewrite-studio bonewrite-worker bonewrite-mcp; do
     [ -x "$BIN/$b" ] || { echo "error: $BIN/$b missing" >&2; exit 1; }
 done
 
@@ -62,12 +62,13 @@ install -d "$ROOT/usr/lib/bonewrite" "$ROOT/usr/bin" "$ROOT/usr/share/applicatio
     "$ROOT/usr/share/mime/packages" "$ROOT/usr/share/doc/bonewrite" "$ROOT/usr/share/bonewrite"
 # The three programs sit together so the plugin worker is found next to
 # the app (current_exe resolves the /usr/bin symlinks).
-for b in bonewrite bonewrite-studio bonewrite-worker; do
+for b in bonewrite bonewrite-studio bonewrite-worker bonewrite-mcp; do
     install -m 0755 "$BIN/$b" "$ROOT/usr/lib/bonewrite/$b"
     strip --strip-unneeded "$ROOT/usr/lib/bonewrite/$b"
 done
 ln -s ../lib/bonewrite/bonewrite "$ROOT/usr/bin/bonewrite"
 ln -s ../lib/bonewrite/bonewrite-studio "$ROOT/usr/bin/bonewrite-studio"
+ln -s ../lib/bonewrite/bonewrite-mcp "$ROOT/usr/bin/bonewrite-mcp"
 subst packaging/linux/bonewrite-studio.desktop "$ROOT/usr/share/applications/$APP_ID.desktop"
 subst packaging/linux/bonewrite.metainfo.xml "$ROOT/usr/share/metainfo/$APP_ID.metainfo.xml"
 subst packaging/linux/bonewrite-mime.xml "$ROOT/usr/share/mime/packages/$APP_ID.xml"
@@ -79,7 +80,7 @@ for f in THIRD_PARTY.md LICENSE-MIT LICENSE-APACHE PLUGIN_GUIDE.md README.md; do
     install -m 0644 "$f" "$ROOT/usr/share/doc/bonewrite/$f"
 done
 # User docs keep the docs/ layout (their links are relative, ADR-0042).
-for f in docs/USER_GUIDE.md docs/CLI_REFERENCE.md docs/FORMAT_CAPABILITY_MATRIX.md; do
+for f in docs/USER_GUIDE.md docs/CLI_REFERENCE.md docs/FORMAT_CAPABILITY_MATRIX.md docs/MCP.md; do
     install -D -m 0644 "$f" "$ROOT/usr/share/doc/bonewrite/$f"
 done
 # Licence texts and third-party notices also live outside /usr/share/doc,
@@ -111,7 +112,7 @@ DEB=$WORK/deb
 cp -a "$ROOT" "$DEB"
 mkdir -p "$WORK/shlibs/debian"
 echo "Source: bonewrite" > "$WORK/shlibs/debian/control"
-SHLIBS=$(cd "$WORK/shlibs" && dpkg-shlibdeps -O -e"$ROOT/usr/lib/bonewrite/bonewrite" -e"$ROOT/usr/lib/bonewrite/bonewrite-studio" -e"$ROOT/usr/lib/bonewrite/bonewrite-worker" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
+SHLIBS=$(cd "$WORK/shlibs" && dpkg-shlibdeps -O -e"$ROOT/usr/lib/bonewrite/bonewrite" -e"$ROOT/usr/lib/bonewrite/bonewrite-studio" -e"$ROOT/usr/lib/bonewrite/bonewrite-worker" -e"$ROOT/usr/lib/bonewrite/bonewrite-mcp" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
 [ -n "$SHLIBS" ] || { echo "error: dpkg-shlibdeps found no dependencies" >&2; exit 1; }
 SIZE=$(du -sk "$DEB/usr" | cut -f1)
 install -d "$DEB/DEBIAN"
@@ -130,10 +131,10 @@ Priority: optional
 Homepage: https://bonewrite.com/
 Description: standalone 3D rigging studio
  Bonewrite builds skeletons for any topology, binds and paints skin
- weights, and converts rigs between glTF, FBX, OBJ and STL with a report
- of everything a format cannot carry. Includes the Studio
- (bonewrite-studio), the headless command line (bonewrite) and the plugin
- worker process.
+ weights, and converts rigs between glTF, FBX, COLLADA, BVH, OBJ, STL, PLY
+ and 3MF with a report of everything a format cannot carry. Includes the
+ Studio (bonewrite-studio), the headless command line (bonewrite), an MCP
+ server for AI agents (bonewrite-mcp) and the plugin worker process.
 EOF
 DEBFILE=$OUT/bonewrite_${VERSION}_amd64.deb
 dpkg-deb --root-owner-group -Zxz --build "$DEB" "$DEBFILE" > /dev/null
@@ -144,20 +145,26 @@ fetch "$APPIMAGETOOL_URL" "$APPIMAGETOOL_SHA" "$TOOLS/appimagetool-1.9.1-x86_64.
 fetch "$RUNTIME_URL" "$RUNTIME_SHA" "$TOOLS/runtime-20251108-x86_64"
 APPDIR=$WORK/Bonewrite.AppDir
 cp -a "$ROOT" "$APPDIR"
-rm -f "$APPDIR/usr/bin/bonewrite" "$APPDIR/usr/bin/bonewrite-studio"
+rm -f "$APPDIR/usr/bin/bonewrite" "$APPDIR/usr/bin/bonewrite-studio" "$APPDIR/usr/bin/bonewrite-mcp"
 ln -s ../lib/bonewrite/bonewrite "$APPDIR/usr/bin/bonewrite"
 ln -s ../lib/bonewrite/bonewrite-studio "$APPDIR/usr/bin/bonewrite-studio"
+ln -s ../lib/bonewrite/bonewrite-mcp "$APPDIR/usr/bin/bonewrite-mcp"
 cp "$APPDIR/usr/share/applications/$APP_ID.desktop" "$APPDIR/$APP_ID.desktop"
 cp "$APPDIR/usr/share/icons/hicolor/256x256/apps/$APP_ID.png" "$APPDIR/$APP_ID.png"
 ln -s "$APP_ID.png" "$APPDIR/.DirIcon"
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/bin/sh
 # Bonewrite AppImage entry point. `Bonewrite.AppImage` opens the Studio;
-# `Bonewrite.AppImage cli <args>` runs the headless command line.
+# `Bonewrite.AppImage cli <args>` runs the headless command line;
+# `Bonewrite.AppImage mcp <args>` runs the MCP server (docs/MCP.md).
 HERE=$(dirname "$(readlink -f "$0")")
 if [ "${1:-}" = "cli" ]; then
     shift
     exec "$HERE/usr/lib/bonewrite/bonewrite" "$@"
+fi
+if [ "${1:-}" = "mcp" ]; then
+    shift
+    exec "$HERE/usr/lib/bonewrite/bonewrite-mcp" "$@"
 fi
 exec "$HERE/usr/lib/bonewrite/bonewrite-studio" "$@"
 EOF
@@ -168,6 +175,7 @@ ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$TOOLS/appimagetool-1.9.1-x86_64.AppImag
     || { cat "$WORK/appimagetool.log" >&2; exit 1; }
 chmod 0755 "$APPIMAGE"
 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGE" cli --version
+APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGE" mcp --version
 
 echo "== checksums"
 (cd "$OUT" && sha256sum "$(basename "$DEBFILE")" "$(basename "$APPIMAGE")" > SHA256SUMS && cat SHA256SUMS)

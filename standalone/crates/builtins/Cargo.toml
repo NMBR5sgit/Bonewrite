@@ -16,6 +16,10 @@ fmt_gltf = { path = "../../formats/gltf" }
 fmt_fbx = { path = "../../formats/fbx" }
 fmt_obj = { path = "../../formats/obj" }
 fmt_stl = { path = "../../formats/stl" }
+fmt_ply = { path = "../../formats/ply" }
+fmt_3mf = { path = "../../formats/3mf" }
+fmt_bvh = { path = "../../formats/bvh" }
+fmt_dae = { path = "../../formats/dae" }
 
 [lints]
 workspace = true

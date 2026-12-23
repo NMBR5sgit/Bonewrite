@@ -1,0 +1,27 @@
+id = "bonewrite.dae"
+name = "COLLADA 1.4.1 / 1.5 (.dae)"
+version = "0.1.0"
+api_version = "1"
+kinds = ["importer"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files"]
+library = "fmt_dae_plugin"
+description = "Imports .dae meshes, node hierarchies, JOINT skeletons, skin controllers (bind shape baked, inverse bind matrices kept), morph controllers and common-profile base colours, converted to Y-up metres. Animations, textures, cameras, lights, physics and kinematics are reported Dropped."
+
+[importer]
+extensions = ["dae"]
+mime = ["model/vnd.collada+xml"]
+sniff_bytes = 1024
+
+[features]
+skeleton = "full"
+multi_root = "full"
+skin_weights = "full"
+influences_per_vertex = "unlimited"
+inverse_bind_matrices = "full"
+bind_vs_rest = "ibm-derived"
+morph_targets = "full"
+materials = "common-profile-base-color-alpha"
+textures = "none"
+animations = "none"
+extension_bag = "asset-and-effect-params"

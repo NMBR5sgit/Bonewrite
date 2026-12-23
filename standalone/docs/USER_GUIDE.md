@@ -13,7 +13,8 @@ Programs in the package:
 |---|---|
 | `bonewrite-studio` | The Studio, the graphical editor. |
 | `bonewrite` | The command line. See [`CLI_REFERENCE.md`](CLI_REFERENCE.md). |
-| `bonewrite-worker` | A helper process that runs native plugins in isolation. Keep it next to the other two. Do not start it yourself. |
+| `bonewrite-mcp` | The MCP server, so AI agents can inspect, rig and convert models. Your agent client starts it. See [`MCP.md`](MCP.md). |
+| `bonewrite-worker` | A helper process that runs native plugins in isolation. Keep it next to the others. Do not start it yourself. |
 
 Contents:
 
@@ -34,7 +35,7 @@ Contents:
 ### Windows (x86-64)
 
 Unpack `Bonewrite-<version>-windows-x86_64.zip` into any folder you can write to.
-It holds `bonewrite-studio.exe`, `bonewrite.exe`, `bonewrite-worker.exe`, the icon,
+It holds `bonewrite-studio.exe`, `bonewrite.exe`, `bonewrite-mcp.exe`, `bonewrite-worker.exe`, the icon,
 the licence files and `THIRD_PARTY.md`. Run `bonewrite-studio.exe`.
 No installation step is needed. To remove it, delete the folder.
 
@@ -53,7 +54,7 @@ The packages are not signed.
   ```
 
   The programs go to `/usr/lib/bonewrite`, with `bonewrite`, `bonewrite-studio` and
-  `bonewrite-worker` linked in `/usr/bin`. There is a desktop entry and a file type
+  `bonewrite-mcp` linked in `/usr/bin`. There is a desktop entry and a file type
   entry for `.bonewrite`. The package needs `libxkbcommon0` and `libvulkan1` or
   `libgl1`. It recommends the X11 or Wayland client libraries and the Mesa Vulkan
   drivers. Remove it with `sudo apt remove bonewrite`.
@@ -64,10 +65,11 @@ The packages are not signed.
   chmod +x Bonewrite-<version>-x86_64.AppImage
   ./Bonewrite-<version>-x86_64.AppImage              # opens the Studio
   ./Bonewrite-<version>-x86_64.AppImage cli --help   # runs the command line
+  ./Bonewrite-<version>-x86_64.AppImage mcp          # runs the MCP server
   ```
 
   Without arguments it opens the Studio. With `cli` as the first argument, the rest
-  goes to `bonewrite`. If your system has no FUSE, run it with `APPIMAGE_EXTRACT_AND_RUN=1`.
+  goes to `bonewrite`; with `mcp`, to `bonewrite-mcp`. If your system has no FUSE, run it with `APPIMAGE_EXTRACT_AND_RUN=1`.
 
 The install and the command line were tested in containers. The graphical Studio has
 **not** been tested on real Linux hardware (X11 or Wayland) yet.
@@ -85,15 +87,15 @@ See `README.md`.
 1. Start `bonewrite-studio` (or `bonewrite-studio <file>` to open a file at once).
    A window opens with an empty scene.
 2. Choose **File → Open…** and pick a model. Supported import formats are glTF and GLB,
-   FBX, OBJ and STL, plus `.bonewrite` projects. Plugins can add more.
+   FBX, COLLADA (DAE), BVH, OBJ, STL, PLY and 3MF, plus `.bonewrite` projects. Plugins can add more.
 3. The model appears in the viewport, framed. Its nodes and skeletons are listed in the
    **Outliner**. The status bar at the bottom shows messages, the frame time and counts of
    vertices and bones.
 4. Open **View → Fidelity report** to see what the import read, converted or dropped.
    The report opens by itself when an import has errors.
 
-OBJ and STL carry no skeleton, so you rig those models yourself. glTF and FBX files can
-bring a skeleton and skin weights.
+OBJ, STL, PLY and 3MF carry no skeleton, so you rig those models yourself. glTF, FBX and COLLADA files can
+bring a skeleton and skin weights. BVH brings a skeleton and its motion, but no mesh.
 
 Bonewrite stores its own data in a per-user folder. See
 [where files are kept](#where-bonewrite-keeps-files).
@@ -298,8 +300,9 @@ For machines and models made of separate parts:
 ### Export and the fidelity report
 
 **File → Export…** writes the scene. The format follows the file extension you choose. The
-list holds the formats of the exporter plugins that are loaded: glTF and GLB, and FBX in
-1.0.0. OBJ and STL can be imported but not exported.
+list holds the formats of the exporter plugins that are loaded: glTF and GLB, FBX, BVH,
+OBJ, STL and PLY. OBJ, STL and PLY keep the mesh only, and BVH keeps the skeleton only; the
+report lists what each one dropped. COLLADA and 3MF are import only.
 
 Every import and export produces a **fidelity report**. Open it with **View → Fidelity
 report**. Each entry has:
@@ -374,8 +377,8 @@ When you report a bug, you can attach the report file.
 
 ## 7. Plugins
 
-Plugins add formats, scripts and rig template packs. Bonewrite 1.0.0 ships four built-in
-format plugins: glTF, FBX, OBJ and STL.
+Plugins add formats, scripts and rig template packs. Bonewrite ships eight built-in
+format plugins: glTF (also GLB), FBX, COLLADA, BVH, OBJ, STL, PLY and 3MF.
 
 - **View → Plugins** lists loaded plugins, how they are isolated, which capabilities
   (read files, write files) each one has, and the installed packages. You can enable, disable,
@@ -518,9 +521,10 @@ See [Crash reports](#6-crash-reports).
 - No macOS build.
 - The graphical Studio has not been tested on real Linux hardware.
 - Windows installers and Linux packages are not signed.
-- Export formats: glTF/GLB and FBX only. OBJ and STL are import only. Collada is not
-  supported.
-- Animation clips are not read or written. Rig data that a format cannot hold is kept
+- Rigs can be exported to glTF/GLB, FBX and (skeleton only) BVH. OBJ, STL and PLY export the mesh only.
+  COLLADA and 3MF are import only. 3MF materials and colours are dropped and reported. COLLADA animations and textures are dropped and reported.
+- Animation clips are not read or written, except BVH motion, which is kept as one clip in an
+  extension entry and written back to BVH. Rig data that a format cannot hold is kept
   in a `.bonewrite` project.
 - No bone gizmo in the viewport. Bones are placed with tools and number fields.
 - Pose mode edits are not saved.

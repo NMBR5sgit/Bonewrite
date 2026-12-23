@@ -20,13 +20,13 @@ $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"$' | Selec
 if (-not $version) { throw 'no workspace version in Cargo.toml' }
 if (-not $NoBuild) {
     $ErrorActionPreference = 'Continue'
-    & cargo build --release --locked -p bw_app_ui -p bw_cli -p bw_worker 2>&1 | ForEach-Object { "$_" } | Select-String -Pattern '^(error|warning)|Finished'
+    & cargo build --release --locked -p bw_app_ui -p bw_cli -p bw_worker -p bw_mcp 2>&1 | ForEach-Object { "$_" } | Select-String -Pattern '^(error|warning)|Finished'
     $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne 0) { throw 'release build failed' }
 }
 $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
 $bin = Join-Path $targetDir 'release'
-foreach ($b in 'bonewrite', 'bonewrite-studio', 'bonewrite-worker') {
+foreach ($b in 'bonewrite', 'bonewrite-studio', 'bonewrite-worker', 'bonewrite-mcp') {
     $exe = Join-Path $bin "$b.exe"
     if (-not (Test-Path $exe)) { throw "$exe missing" }
     $bytes = [IO.File]::ReadAllBytes($exe)
@@ -36,7 +36,7 @@ foreach ($b in 'bonewrite', 'bonewrite-studio', 'bonewrite-worker') {
     }
     if (-not $hasPng) { throw "$exe carries no icon resource (build.rs skipped it?)" }
 }
-foreach ($f in 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'PLUGIN_GUIDE.md', 'README.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md') {
+foreach ($f in 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'PLUGIN_GUIDE.md', 'README.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md', 'docs\MCP.md') {
     if (-not (Test-Path $f)) { throw "$f missing (licences must ship in the installer)" }
 }
 
@@ -71,7 +71,7 @@ try {
     $p = Start-Process msiexec.exe -ArgumentList @('/a', "`"$msi`"", '/qn', "TARGETDIR=`"$stage`"") -Wait -PassThru
     if ($p.ExitCode -ne 0) { throw "msiexec /a failed ($($p.ExitCode))" }
     $files = Get-ChildItem $stage -Recurse -File | ForEach-Object { $_.Name }
-    foreach ($f in 'bonewrite.exe', 'bonewrite-studio.exe', 'bonewrite-worker.exe', 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE') {
+    foreach ($f in 'bonewrite.exe', 'bonewrite-studio.exe', 'bonewrite-worker.exe', 'bonewrite-mcp.exe', 'MCP.md', 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE') {
         if ($files -notcontains $f) { throw "MSI is missing $f" }
     }
 } finally {

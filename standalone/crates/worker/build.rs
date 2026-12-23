@@ -34,6 +34,7 @@ fn main() {
         "bw_cli" => ("Bonewrite command line", "bonewrite.exe"),
         "bw_app_ui" => ("Bonewrite Studio", "bonewrite-studio.exe"),
         "bw_worker" => ("Bonewrite plugin worker", "bonewrite-worker.exe"),
+        "bw_mcp" => ("Bonewrite MCP server", "bonewrite-mcp.exe"),
         other => panic!("unexpected package name {other}"),
     };
     let ico_path = ico.to_string_lossy().replace('\\', "/");

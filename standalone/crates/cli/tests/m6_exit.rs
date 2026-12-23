@@ -103,7 +103,9 @@ fn separately_built_plugins_install_and_convert_with_the_unchanged_cli() {
     let sample = bvh.join("samples/mini_biped.bvh");
     let gltf = t.0.join("biped.gltf");
     let back = t.0.join("biped.bvh");
-    let o = bonewrite(&["--plugins-root", s(&root), "--import", s(&sample), "--export", s(&gltf), "--export", s(&back), "--force", "--report", "json"]);
+    // Built-in BVH and PLY plugins exist too (ADR-0045, ADR-0047), so the
+    // installed packages are chosen explicitly.
+    let o = bonewrite(&["--plugins-root", s(&root), "--importer", "com.example.bvh", "--import", s(&sample), "--export", s(&gltf), "--export", s(&back), "--exporter", "com.example.bvh", "--force", "--report", "json"]);
     assert_eq!(code(&o), 0, "{}", show(&o));
     let v: Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(v["import"]["plugin"], "com.example.bvh", "{v}");
@@ -126,7 +128,7 @@ fn separately_built_plugins_install_and_convert_with_the_unchanged_cli() {
     assert!(ply.join("samples/cube.ply.expected.json").is_file());
     test_pack_install(&ply, &t.0.join("ply.rigplugin"), &root);
     let cube = t.0.join("cube.gltf");
-    let o = bonewrite(&["--plugins-root", s(&root), "--import", s(&ply.join("samples/cube.ply")), "--export", s(&cube), "--report", "json"]);
+    let o = bonewrite(&["--plugins-root", s(&root), "--importer", "com.bonewrite.example.wasm-ply", "--import", s(&ply.join("samples/cube.ply")), "--export", s(&cube), "--report", "json"]);
     assert_eq!(code(&o), 0, "{}", show(&o));
     let v: Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(v["import"]["plugin"], "com.bonewrite.example.wasm-ply", "{v}");

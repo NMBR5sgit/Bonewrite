@@ -16,11 +16,11 @@ The report is `target\rc\RC_REPORT.md`, and the raw results are `target\rc\windo
 
 | Input | Target | Pass when |
 |---|---|---|
-| every fixture (`.glb`, `.fbx`, `.obj`, `.stl`) | `glb`, `gltf`, `fbx`, `bonewrite` | exit 0, non-empty output, and the output imports again with exit 0 |
-| every fixture | `obj`, `stl` (import-only) | exit 4 with "no exporter" on stderr |
+| every fixture (`.glb`, `.fbx`, `.obj`, `.stl`, `.ply`, `.dae`, `.3mf`) | `glb`, `gltf`, `fbx`, `obj`, `stl`, `ply`, `bonewrite` | exit 0, non-empty output, and the output imports again with exit 0 |
+| every fixture | `dae`, `3mf` (import-only) | exit 4 with "no exporter" on stderr |
 | every file in `assets/fixtures/malformed` | `glb` | exit 3 (refused) |
 
-Any other result fails the case, including exit 7 (silent data loss), a crash or a timeout. There are 34 fixtures × 6 targets + 3 malformed files = 207 cases per column.
+Any other result fails the case, including exit 7 (silent data loss), a crash or a timeout. There are 37 fixtures × 9 targets + 3 malformed files = 336 cases per column. BVH files are not inputs: they carry no mesh.
 
 ## Columns
 

@@ -25,8 +25,12 @@ apt-get update -qq
 apt-get install -y -qq "$DEB" > "$WORK/apt.log" 2>&1 || { cat "$WORK/apt.log"; exit 1; }
 echo "installed: $(dpkg-query -W -f '${Package} ${Version}' bonewrite)"
 
-command -v bonewrite bonewrite-studio
+command -v bonewrite bonewrite-studio bonewrite-mcp
 bonewrite --version
+# The MCP server answers over stdio and exits when stdin closes.
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_formats","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}' \
+    | bonewrite-mcp --plugins-root "$WORK/store" > "$WORK/mcp.json"
+grep -q '"isError":false' "$WORK/mcp.json" || { cat "$WORK/mcp.json"; echo 'bonewrite-mcp did not answer'; exit 1; }
 [ -x /usr/lib/bonewrite/bonewrite-worker ]
 bonewrite --list-plugins --plugins-root "$WORK/store" > "$WORK/plugins.txt"
 grep -q "worker process (/usr/lib/bonewrite/bonewrite-worker)" "$WORK/plugins.txt" || { cat "$WORK/plugins.txt"; echo "worker not found beside the app"; exit 1; }
@@ -54,7 +58,7 @@ save_matrix "$WORK/rc-deb/rc_matrix.tsv" deb
 
 apt-get remove -y -qq bonewrite > /dev/null
 left=$(dpkg -L bonewrite 2>/dev/null || true)
-[ ! -e /usr/lib/bonewrite ] && [ ! -e /usr/bin/bonewrite ] || { echo "files left after removal: $left"; exit 1; }
+[ ! -e /usr/lib/bonewrite ] && [ ! -e /usr/bin/bonewrite ] && [ ! -e /usr/bin/bonewrite-mcp ] || { echo "files left after removal: $left"; exit 1; }
 # Documentation may be excluded by the image (path-exclude); it must at
 # least be in the package.
 dpkg-deb -c "$DEB" > "$WORK/contents.txt"

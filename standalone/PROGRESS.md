@@ -355,3 +355,26 @@ Exit criterion met: the release candidate passes the platform and format test ma
 - Post-M10, P0-8 done (2026-12-23): the code is on GitHub (NMBR5sgit/Bonewrite, app in `standalone/`, workflow `.github/workflows/standalone-ci.yml`, copied there by `scripts/sync_repo.ps1`). The first hosted run, 51250448600, is green: Windows gate and packages 38 min, Linux container gate and packages 30 min, and install tests on Ubuntu 20.04, 22.04 and 24.04 and Debian 12, with the RC matrix artefacts at 207/207 PASS for every `.deb` and AppImage. The repository uses SHA-256 object IDs, so `actions/checkout` must be v6.0.3 or later (v7 is used); v4 fails with `couldn't find remote ref <64-hex>`.
 - Post-M10 publisher (owner, 2026-12-23): Lee Weaver is the MSI Manufacturer, the MSIX `Publisher="CN=Lee Weaver"` and `PublisherDisplayName`, and the `CompanyName` in all three `.exe` version resources. The `.deb` Maintainer is `Lee Weaver <98245427+NMBR5sgit@users.noreply.github.com>` (GitHub no-reply). A code-signing certificate for the MSIX must have the subject `CN=Lee Weaver`. The app id `org.bonewrite.Studio` is unchanged.
 - Post-M10 app id (owner, 2026-12-23): `org.bonewrite.Studio` -> `com.bonewrite.Studio` (reverse-DNS of bonewrite.com, which the owner holds). Changed in the desktop entry, AppStream metainfo, MIME package and hicolor icon names (`package_linux.sh` APP_ID) and the install-test paths. The Windows MSIX identity `Bonewrite.Studio` is separate and unchanged. No publishing placeholders remain.
+
+## 2026-12-23: 1.1 formats and MCP server: DONE
+
+Owner request: an MCP server, and every 3D format that can be used without onerous licensing.
+
+### Done
+- MCP server `bonewrite-mcp` (`crates/mcp`, ADR-0044): stdio JSON-RPC, protocol `2026-07-28` plus `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`. Tools `list_formats`, `inspect_model`, `analyse_model`, `rig_model`, `convert_model`, `check_round_trip`. `--allow-dir` confines paths; `overwrite`/`force` guard writes; `detail` (`summary` default or `full`) bounds response size. `docs/MCP.md`.
+- Core `merge_meshes` (`Cmd::SetNodeMesh`, part ranges under `bonewrite:merged_parts`), so a multi-part model rigs as rigid parts.
+- New formats, all in-house and MIT/Apache-compatible:
+  - 3MF importer (ADR-0043, `quick-xml`);
+  - PLY importer and exporter (ADR-0045);
+  - OBJ and STL exporters (ADR-0046; supersedes the import-only notes in earlier ADRs);
+  - BVH importer and exporter, motion kept in `bvh:animation` (ADR-0047);
+  - COLLADA DAE importer with skins and morphs (ADR-0048; closes ISSUE-004 and R-13).
+- glTF exporter: a mesh on no node is written on a new root node (`GLTF_MESH_PLACED`) instead of being lost silently.
+- MSIX: the MCP alias is a second, hidden application `Bonewrite.Mcp` (one execution alias per application). The MSI, zip, `.deb` and AppImage (`mcp`) ship `bonewrite-mcp`; the Linux install test makes a real `tools/call`.
+- 3MF fixture test compares ZIP entries, not bytes: the zip crate writes the host OS into the central directory, so the bytes differ between Windows and Linux.
+- Gate: Windows check/test/clippy exit=0, 944 tests passed; Linux container gate 944 passed. RC matrix 336/336 on the Windows zip and on the `.deb` and AppImage on Ubuntu 20.04, 22.04, 24.04 and Debian 12. MSI and MSIX build.
+- johnny5.3mf (owner's model, a 58-part print plate) through the release MCP server: import 0.3 s; 57 meshes merged; `rigid.parts` (medium, 58%) gives 113 bones and 1 skinned mesh; exported to `.bonewrite`, GLB and FBX, each re-imported clean.
+
+### Not done
+- DAE and 3MF exporters. COLLADA animations and textures, and 3MF materials, are reported Dropped (ABI v1).
+- glTF/FBX export drops constraints and bone properties (reported; ABI v1).

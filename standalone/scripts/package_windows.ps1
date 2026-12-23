@@ -19,7 +19,7 @@ if (-not $NoBuild) {
     # cargo reports progress on stderr; PowerShell 5 would turn that into a
     # terminating error under 'Stop', so only the exit code decides.
     $ErrorActionPreference = 'Continue'
-    & cargo build --release --locked -p bw_app_ui -p bw_cli -p bw_worker 2>&1 | ForEach-Object { "$_" } | Select-String -Pattern '^(error|warning)|Finished'
+    & cargo build --release --locked -p bw_app_ui -p bw_cli -p bw_worker -p bw_mcp 2>&1 | ForEach-Object { "$_" } | Select-String -Pattern '^(error|warning)|Finished'
     $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne 0) { throw 'release build failed' }
 }
@@ -30,7 +30,7 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) ("bw_pkg_" + [Guid]::NewGuid().ToS
 $dir = Join-Path $stage $name
 New-Item -ItemType Directory -Force -Path $dir, $Out | Out-Null
 try {
-    foreach ($b in 'bonewrite', 'bonewrite-studio', 'bonewrite-worker') {
+    foreach ($b in 'bonewrite', 'bonewrite-studio', 'bonewrite-worker', 'bonewrite-mcp') {
         $exe = Join-Path $bin "$b.exe"
         if (-not (Test-Path $exe)) { throw "$exe missing" }
         Copy-Item $exe $dir
@@ -42,7 +42,7 @@ try {
     }
     # User docs keep the docs\ layout (their links are relative, ADR-0042).
     New-Item -ItemType Directory -Force -Path (Join-Path $dir 'docs') | Out-Null
-    foreach ($f in 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md') {
+    foreach ($f in 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md', 'docs\MCP.md') {
         if (-not (Test-Path $f)) { throw "$f missing" }
         Copy-Item $f (Join-Path $dir 'docs')
     }
@@ -51,8 +51,9 @@ Bonewrite $version (Windows x86_64, portable)
 
 bonewrite-studio.exe   the Studio
 bonewrite.exe          headless command line (bonewrite --help)
-bonewrite-worker.exe   plugin worker process; keep it next to the other two
+bonewrite-worker.exe   plugin worker process; keep it next to the others
                        so native plugins run isolated from the app
+bonewrite-mcp.exe      MCP server for AI agents over stdio (docs\MCP.md)
 
 Licence: MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE).
 Third-party components and their licences: THIRD_PARTY.md.

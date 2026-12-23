@@ -1,4 +1,4 @@
-//! The suite on a real first-party package: the STL importer, built as a
+//! The suite on a real first-party package: the STL importer and exporter, built as a
 //! cdylib and loaded from a §9.5 package directory like any third-party
 //! plugin.
 
@@ -23,10 +23,10 @@ fn stl_package_conforms() {
     for id in ["manifest", "load", "options.import", "import:cube_ascii.stl", "golden:cube_ascii.stl", "determinism:cube_ascii.stl", "robust.truncated:cube_ascii.stl", "robust.empty", "robust.random", "cancel.import"] {
         assert_pass(&r, id);
     }
-    // Importer only: export-side checks are skipped or absent, not failed.
-    assert_skip(&r, "options.export");
-    assert_skip(&r, "roundtrip:cube_ascii.stl");
-    assert!(r.get("robust.export_empty").is_none() && r.get("cancel.export").is_none());
+    // STL exports too (ADR-0046), so the export-side checks run and pass.
+    for id in ["options.export", "roundtrip:cube_ascii.stl", "robust.export_empty", "cancel.export"] {
+        assert_pass(&r, id);
+    }
     assert_eq!(r.exit_code(), 0);
     // Unloaded afterwards.
     assert!(reg.get(fmt_stl::PLUGIN_ID).is_none());

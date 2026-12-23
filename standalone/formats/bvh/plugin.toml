@@ -1,0 +1,31 @@
+id = "bonewrite.bvh"
+name = "BVH (Biovision Hierarchy: skeleton + motion)"
+version = "0.1.0"
+api_version = "1"
+kinds = ["importer", "exporter"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files", "write_files"]
+library = "fmt_bvh_plugin"
+description = "Imports and exports .bvh skeletons (multi-root) and motion with an in-house parser/writer. Motion travels as keyframes in the 'bvh:animation' scene extension (plugin ABI v1 has no animation API). Units: option 'scale' (default 0.01 = centimetres); Y-up assumed (option 'up_axis')."
+
+[importer]
+extensions = ["bvh"]
+mime = ["application/x-bvh"]
+sniff_bytes = 64
+
+[exporter]
+extensions = ["bvh"]
+requires = ["skeleton"]
+
+[features]
+skeleton = "full"
+multi_root = "full"
+skin_weights = "none"
+influences_per_vertex = "0"
+inverse_bind_matrices = "none"
+bind_vs_rest = "rest-only"
+morph_targets = "none"
+materials = "none"
+textures = "none"
+animations = "skeletal-trs-via-extension"
+extension_bag = "bvh:joints, bvh:animation"

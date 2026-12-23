@@ -36,7 +36,8 @@ Updated with every crate added. Transitive dependencies (62 packages in the lock
 |---|---|---|---|---|
 | serde | 1.0.230 | MIT OR Apache-2.0 | bw_math, bw_ir, bw_core, bw_project, bw_plugin_host | M0 |
 | serde_json | 1.0.157 | MIT OR Apache-2.0 | bw_ir, bw_core, bw_project, bw_plugin_host | M0 |
-| zip | 9.10.0 (`deflate` only) | MIT | bw_project, bw_plugin_host (`.rigplugin` bundles, M6, ADR-0026) | M0 |
+| zip | 9.10.0 (`deflate` only) | MIT | bw_project, bw_plugin_host (`.rigplugin` bundles, M6, ADR-0026), fmt_3mf (3MF packages, read in memory, ADR-0043) | M0 |
+| quick-xml | 0.41.0 (default features in fmt_3mf; none in fmt_dae) | MIT | fmt_3mf (streaming XML of 3MF model parts, relationships and vendor configs; no DTD or external entities, ADR-0043), fmt_dae (events into a bounded COLLADA tree; no DTD or entity expansion, ADR-0048) | ADR-0043, ADR-0048 |
 | blake3 | 1.8.9 | CC0-1.0 OR Apache-2.0 | bw_project | M0 |
 | toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | bw_plugin_host (plugin.toml), bw_templates (rig templates, M5) | M0 |
 | libloading | 0.9.1 | ISC | bw_plugin_host (native plugins) | M0 |

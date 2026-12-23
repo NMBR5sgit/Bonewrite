@@ -1,0 +1,129 @@
+//! 3MF importer for Bonewrite (RIG_API_VERSION 1), ADR-0043.
+//!
+//! The package is read through `RigHost.read_file` (capability gate), opened
+//! as a ZIP in memory (`zip`, deflate only) and every XML part is parsed as
+//! a stream (`quick-xml`), so a 40 MB model part never exists as one string.
+//! There is no exporter. `formats/3mf/plugin` is the cdylib twin.
+//!
+//! Mapping (3MF Core 1.3):
+//! * Root model part: the `3dmodel` relationship of `_rels/.rels`; without
+//!   it `3D/3dmodel.model` is tried (`3MF_RELS_MISSING`).
+//! * Units: `model@unit` (micron … meter, default millimeter) is converted
+//!   to metres at the boundary; axes: 3MF is right-handed Z-up, so
+//!   (x, y, z) → (x, z, −y) for positions and transforms (both Converted).
+//! * `<object>` with `<mesh>` → one IR mesh (one whole-mesh, material-less
+//!   submesh), shared by every node that instances it. `<components>` →
+//!   child nodes; `<build>/<item>` → one root node per item. Transforms are
+//!   the row-vector 3×4 matrices of the spec (`[x y z 1] · M`), decomposed
+//!   to TRS (shear is reported as Approximated).
+//! * Production extension: `p:path` references to other model parts are
+//!   followed and imported; `p:UUID`s are reported Dropped.
+//! * Names: `object@name`, else the PrusaSlicer / Bambu vendor config name
+//!   (Converted), else `object N`. Names are display only.
+//! * Model `<metadata>` → extension bag key `3mf:metadata` (a JSON object).
+//! * Everything else (materials, colours, textures, thumbnails, beam
+//!   lattices, slices, vendor files, unknown namespaces / attributes) is
+//!   reported Dropped by name; never silently discarded.
+//! * Hostile input: archive, per-entry and total decompressed sizes are
+//!   capped (declared size checked, reading stops at the cap), XML depth,
+//!   part, node and nesting counts are bounded, arithmetic is checked.
+
+mod archive;
+mod limits;
+mod model;
+mod read;
+mod tally;
+mod vendor;
+mod xml;
+
+#[cfg(test)]
+mod tests;
+
+use bw_plugin_abi::sdk::*;
+use bw_plugin_abi::*;
+use std::ffi::c_char;
+
+/// The package manifest (also shipped as `plugin.toml` next to the cdylib).
+pub const MANIFEST: &str = include_str!("../plugin.toml");
+
+/// Plugin id as declared in the manifest.
+pub const PLUGIN_ID: &str = "bonewrite.3mf";
+
+static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"bonewrite.3mf".as_ptr(), kinds: RIG_KIND_IMPORTER };
+
+extern "C" fn info() -> *const RigPluginInfo {
+    &INFO
+}
+extern "C" fn init(_h: *mut RigHost) -> i32 {
+    RIG_OK
+}
+extern "C" fn shutdown() {}
+
+/// A 3MF file is a ZIP (local file header `PK\3\4`). The first entry's name
+/// (at offset 30) or any entry name in the head decides the confidence:
+/// a `3D/` part or `3dmodel` is almost certainly 3MF; an OPC package
+/// (`[Content_Types].xml`, `_rels/`) might be; any other ZIP is left to the
+/// extension.
+fn sniff(head: &[u8]) -> i32 {
+    if !head.starts_with(b"PK\x03\x04") {
+        return 0;
+    }
+    let has = |needle: &[u8]| head.windows(needle.len()).any(|w| w.eq_ignore_ascii_case(needle));
+    if has(b"3D/") || has(b"3dmodel") {
+        return 90;
+    }
+    let first = head.get(26..28).map(|n| u16::from_le_bytes([n[0], n[1]]) as usize).unwrap_or(0);
+    let name = head.get(30..30 + first).unwrap_or(&[]);
+    if name == b"[Content_Types].xml" || name.starts_with(b"_rels/") {
+        return 50;
+    }
+    0
+}
+
+fn head<'a>(p: *const u8, n: usize) -> &'a [u8] {
+    if p.is_null() || n == 0 {
+        &[]
+    } else {
+        // SAFETY: the host passes `n` readable bytes at `p`.
+        unsafe { std::slice::from_raw_parts(p, n) }
+    }
+}
+
+extern "C" fn can_read(h: *const u8, n: usize, _ext: *const c_char) -> i32 {
+    guard(|| (sniff(head(h, n)) > 0) as i32)
+}
+extern "C" fn probe(_path: *const c_char, h: *const u8, n: usize) -> i32 {
+    guard(|| sniff(head(h, n)))
+}
+
+/// Only lowering the decompression budget is allowed (tests and cautious
+/// hosts); the hard caps in `limits` always apply.
+const IMPORT_SCHEMA: &std::ffi::CStr = c"{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"max_uncompressed_mib\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":1024,\"default\":1024,\"description\":\"Cap on the bytes decompressed from the package (total and per part), in MiB. Lower only.\"}}}";
+
+extern "C" fn import_schema() -> *const c_char {
+    IMPORT_SCHEMA.as_ptr()
+}
+
+extern "C" fn import(h: *mut RigHost, path: *const c_char, opt: *const RigImportOptions, scene: *mut RigScene) -> i32 {
+    guard(|| {
+        // SAFETY: host-provided pointers.
+        let Some(host) = (unsafe { Host::from_raw(h) }) else { return RIG_ERR_INVALID };
+        let Some(path) = (unsafe { cstr_arg(path) }) else { return RIG_ERR_INVALID };
+        // SAFETY: host-provided options pointer (or null).
+        let opts = unsafe { options_json(opt) };
+        match read::import(host, path, opts, scene) {
+            Ok(()) => RIG_OK,
+            Err(e) => e,
+        }
+    })
+}
+
+static IMPORTER: RigImporterV1 = RigImporterV1 { can_read, probe, read: import, options_schema_json: import_schema };
+
+extern "C" fn get_importer() -> *const RigImporterV1 {
+    &IMPORTER
+}
+
+/// Entry points for static registration and for `export_plugin!`.
+pub const ENTRY: PluginEntry =
+    PluginEntry { info, init, shutdown, get_importer: Some(get_importer), get_exporter: None, manifest_toml: MANIFEST };

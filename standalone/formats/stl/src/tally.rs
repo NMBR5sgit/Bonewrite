@@ -22,14 +22,28 @@ pub(crate) struct Tally {
 }
 
 impl Tally {
-    pub fn add(&mut self, code: &'static str, category: u32, severity: u32, message: &'static str, n: usize) {
+    pub fn add(
+        &mut self,
+        code: &'static str,
+        category: u32,
+        severity: u32,
+        message: &'static str,
+        n: usize,
+    ) {
         if n > 0 {
             self.entry(code, category, severity, message).count += n;
         }
     }
 
     /// Count one occurrence of `keyword` under `code`.
-    pub fn keyword(&mut self, code: &'static str, category: u32, severity: u32, message: &'static str, keyword: &str) {
+    pub fn keyword(
+        &mut self,
+        code: &'static str,
+        category: u32,
+        severity: u32,
+        message: &'static str,
+        keyword: &str,
+    ) {
         let e = self.entry(code, category, severity, message);
         e.count += 1;
         if e.keywords.len() < MAX_KEYWORDS || e.keywords.contains(keyword) {
@@ -37,8 +51,20 @@ impl Tally {
         }
     }
 
-    fn entry(&mut self, code: &'static str, category: u32, severity: u32, message: &'static str) -> &mut Note {
-        self.notes.entry(code).or_insert(Note { category, severity, message, count: 0, keywords: BTreeSet::new() })
+    fn entry(
+        &mut self,
+        code: &'static str,
+        category: u32,
+        severity: u32,
+        message: &'static str,
+    ) -> &mut Note {
+        self.notes.entry(code).or_insert(Note {
+            category,
+            severity,
+            message,
+            count: 0,
+            keywords: BTreeSet::new(),
+        })
     }
 
     #[cfg(test)]
@@ -52,7 +78,12 @@ impl Tally {
                 format!("{} (count {})", n.message, n.count)
             } else {
                 let list: Vec<&str> = n.keywords.iter().map(String::as_str).collect();
-                format!("{} (count {}; keywords: {})", n.message, n.count, list.join(", "))
+                format!(
+                    "{} (count {}; keywords: {})",
+                    n.message,
+                    n.count,
+                    list.join(", ")
+                )
             };
             w.report(n.category, n.severity, code, &msg);
         }

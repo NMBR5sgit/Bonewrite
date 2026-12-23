@@ -61,8 +61,27 @@
         </uap:Extension>
       </Extensions>
     </Application>
-  </Applications>
-  <Capabilities>
+    <!-- The MCP server (ADR-0044). An application may declare only one execution
+         alias, so it is a second application, hidden from the Start menu, whose
+         alias puts bonewrite-mcp.exe on %LOCALAPPDATA%\Microsoft\WindowsApps. -->
+    <Application Id="Bonewrite.Mcp" Executable="bonewrite-mcp.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Bonewrite MCP server"
+        Description="Model Context Protocol server for AI agents (stdio)."
+        BackgroundColor="#1E1E1E"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        AppListEntry="none">
+      </uap:VisualElements>
+      <Extensions>
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="bonewrite-mcp.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="bonewrite-mcp.exe"/>
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>  <Capabilities>
     <rescap:Capability Name="runFullTrust"/>
   </Capabilities>
 </Package>

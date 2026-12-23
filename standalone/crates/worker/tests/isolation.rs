@@ -193,8 +193,8 @@ fn import_and_export_match_in_process() {
 fn the_real_stl_package_matches_in_process() {
     let t = tmp("stl");
     let pkg = package(&t.0, fmt_stl::PLUGIN_ID, fmt_stl::MANIFEST, &libs().1);
-    let native = in_process(trust(&["read_files"]), &pkg);
-    let worker = isolated(trust(&["read_files"]), &pkg, WorkerPolicy::default());
+    let native = in_process(trust(&["read_files", "write_files"]), &pkg);
+    let worker = isolated(trust(&["read_files", "write_files"]), &pkg, WorkerPolicy::default());
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures/cube_ascii.stl");
     assert_eq!(worker.select_importer(&fixture).unwrap().id(), fmt_stl::PLUGIN_ID);
     let a = native.import(&fixture, OpOptions::default()).unwrap();
@@ -204,7 +204,14 @@ fn the_real_stl_package_matches_in_process() {
     assert_eq!(a.logs, b.logs);
     assert_eq!(b.scene.meshes[0].positions.len(), 8);
     let wp = worker.get(fmt_stl::PLUGIN_ID).unwrap();
-    assert!(wp.has_importer() && !wp.has_exporter());
+    assert!(wp.has_importer() && wp.has_exporter());
+    // Export through the worker writes the same bytes and report.
+    std::fs::create_dir_all(t.0.join("n")).unwrap();
+    std::fs::create_dir_all(t.0.join("w")).unwrap();
+    let xa = native.export(&a.scene, &t.0.join("n/out.stl"), OpOptions::default()).unwrap();
+    let xb = worker.export(&b.scene, &t.0.join("w/out.stl"), OpOptions::default()).unwrap();
+    assert_eq!(xa.report, xb.report);
+    assert_eq!(std::fs::read(t.0.join("n/out.stl")).unwrap(), std::fs::read(t.0.join("w/out.stl")).unwrap());
 }
 
 #[test]

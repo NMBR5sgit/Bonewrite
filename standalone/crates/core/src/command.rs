@@ -61,6 +61,9 @@ pub enum Cmd {
     SetNodeTransform { id: NodeId, local: Trs },
     RenameNode { id: NodeId, name: String },
     SetNodeVisible { id: NodeId, visible: bool },
+    /// Set (or clear) the mesh a node references. `NODE_MISSING` for an
+    /// unknown node, `MESH_MISSING` when `mesh` names no mesh.
+    SetNodeMesh { id: NodeId, mesh: Option<MeshId> },
     /// Change a node's parent (None = scene root). `keep_world` recomputes
     /// `local` so the node does not move; parenting under itself or a
     /// descendant is `NODE_CYCLE`.
@@ -415,6 +418,18 @@ impl Cmd {
                 let n = node_mut(scene, id)?;
                 let old = std::mem::replace(&mut n.visible, visible);
                 Ok(Cmd::SetNodeVisible { id, visible: old })
+            }
+            Cmd::SetNodeMesh { id, mesh } => {
+                if let Some(m) = mesh
+                    && scene.mesh(m).is_none()
+                {
+                    // Report a missing node first, as every other node command does.
+                    node_mut(scene, id)?;
+                    return Err(e("MESH_MISSING", format!("mesh {m}")));
+                }
+                let n = node_mut(scene, id)?;
+                let old = std::mem::replace(&mut n.mesh, mesh);
+                Ok(Cmd::SetNodeMesh { id, mesh: old })
             }
             Cmd::ReparentNode { id, new_parent, keep_world } => {
                 let idx = scene.nodes.iter().position(|n| n.id == id).ok_or_else(|| e("NODE_MISSING", format!("node {id}")))?;
@@ -1153,5 +1168,31 @@ mod tests {
         let back: Cmd = serde_json::from_str(&j).unwrap();
         assert_eq!(back, c);
         assert_eq!(Cmd::RemoveMesh { id: 1 }.label(), "remove_mesh");
+    }
+
+    #[test]
+    fn set_node_mesh_roundtrips_and_validates() {
+        let mut s = node_scene();
+        s.nodes[0].mesh = Some(1);
+        let before = s.clone();
+        let inv = Cmd::SetNodeMesh { id: 1, mesh: None }.apply(&mut s).unwrap();
+        assert_eq!(s.nodes[0].mesh, None);
+        assert_eq!(inv, Cmd::SetNodeMesh { id: 1, mesh: Some(1) });
+        let redo = inv.apply(&mut s).unwrap();
+        assert_eq!(s, before);
+        redo.apply(&mut s).unwrap();
+        assert_eq!(s.nodes[0].mesh, None);
+
+        let before = s.clone();
+        assert_eq!(Cmd::SetNodeMesh { id: 99, mesh: Some(1) }.apply(&mut s).unwrap_err().code, "NODE_MISSING");
+        assert_eq!(Cmd::SetNodeMesh { id: 99, mesh: None }.apply(&mut s).unwrap_err().code, "NODE_MISSING");
+        assert_eq!(Cmd::SetNodeMesh { id: 2, mesh: Some(42) }.apply(&mut s).unwrap_err().code, "MESH_MISSING");
+        assert_eq!(s, before);
+
+        let c = Cmd::SetNodeMesh { id: 2, mesh: Some(1) };
+        assert_eq!(c.label(), "set_node_mesh");
+        let j = serde_json::to_string(&c).unwrap();
+        assert!(j.contains(r#""op":"set_node_mesh""#));
+        assert_eq!(serde_json::from_str::<Cmd>(&j).unwrap(), c);
     }
 }

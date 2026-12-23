@@ -38,6 +38,9 @@
       <Component Id="WorkerExe">
         <File Source="$(BinDir)\bonewrite-worker.exe" KeyPath="yes" />
       </Component>
+      <Component Id="McpExe">
+        <File Source="$(BinDir)\bonewrite-mcp.exe" KeyPath="yes" />
+      </Component>
       <Component Id="DocThirdParty"><File Source="$(DocDir)\THIRD_PARTY.md" KeyPath="yes" /></Component>
       <Component Id="DocLicenseMit"><File Source="$(DocDir)\LICENSE-MIT" KeyPath="yes" /></Component>
       <Component Id="DocLicenseApache"><File Source="$(DocDir)\LICENSE-APACHE" KeyPath="yes" /></Component>
@@ -46,6 +49,7 @@
       <Component Id="DocUserGuide" Subdirectory="docs"><File Source="$(DocDir)\docs\USER_GUIDE.md" KeyPath="yes" /></Component>
       <Component Id="DocCliReference" Subdirectory="docs"><File Source="$(DocDir)\docs\CLI_REFERENCE.md" KeyPath="yes" /></Component>
       <Component Id="DocFormatMatrix" Subdirectory="docs"><File Source="$(DocDir)\docs\FORMAT_CAPABILITY_MATRIX.md" KeyPath="yes" /></Component>
+      <Component Id="DocMcp" Subdirectory="docs"><File Source="$(DocDir)\docs\MCP.md" KeyPath="yes" /></Component>
       <Component Id="IconFileComp">
         <File Source="$(IconFile)" KeyPath="yes" />
       </Component>

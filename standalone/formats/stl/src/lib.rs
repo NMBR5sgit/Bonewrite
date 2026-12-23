@@ -1,10 +1,23 @@
-//! STL importer for Bonewrite (RIG_API_VERSION 1): ASCII and binary.
+//! STL importer and exporter for Bonewrite (RIG_API_VERSION 1): ASCII and binary.
 //!
-//! An in-house parser (no third-party crates); the file is read through
-//! `RigHost.read_file`, so the capability gate applies. There is no
-//! exporter. `formats/stl/plugin` is the cdylib twin.
+//! An in-house parser and writer (no third-party crates); files go through
+//! `RigHost.read_file` / `write_file`, so the capability gate applies.
+//! `formats/stl/plugin` is the cdylib twin.
 //!
-//! Mapping:
+//! Export (`write.rs`): all meshes are merged into one solid with node world
+//! transforms applied (a mesh used by several nodes appears once per node).
+//! Binary by default (`format = "ascii"` for text); the 80-byte binary header
+//! starts with "Bonewrite", never `solid`, so readers cannot mistake it for
+//! ASCII. Facet normals are recomputed from the winding (counter-clockwise =
+//! outward; zero-area facets get a zero normal). Coordinates are the
+//! canonical metres times the `scale` option (1000 = millimetres) and keep
+//! the canonical Y-up axes; the unit is reported (`STL_UNITS`). Skeletons,
+//! skin weights, morph targets, extension bag, materials, UVs, colours,
+//! per-vertex normals and tangents are reported as dropped (animations are
+//! reported by the host). A scene without triangles is an error
+//! (`STL_NO_GEOMETRY`), not an empty file.
+//!
+//! Import mapping:
 //! * Detection: a file is binary when its size is exactly
 //!   `84 + 50 * facet_count` (even if the header starts with `solid`, as
 //!   many exporters write); otherwise text starting with `solid` is ASCII;
@@ -30,7 +43,10 @@
 mod parse;
 mod read;
 mod tally;
+mod write;
 
+#[cfg(test)]
+mod export_tests;
 #[cfg(test)]
 mod tests;
 
@@ -44,7 +60,11 @@ pub const MANIFEST: &str = include_str!("../plugin.toml");
 /// Plugin id as declared in the manifest.
 pub const PLUGIN_ID: &str = "bonewrite.stl";
 
-static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"bonewrite.stl".as_ptr(), kinds: RIG_KIND_IMPORTER };
+static INFO: RigPluginInfo = RigPluginInfo {
+    api_version: RIG_API_VERSION,
+    plugin_id: c"bonewrite.stl".as_ptr(),
+    kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER,
+};
 
 extern "C" fn info() -> *const RigPluginInfo {
     &INFO
@@ -58,8 +78,13 @@ extern "C" fn shutdown() {}
 /// without a `facet` keyword (or with NUL bytes) scores lower. Binary STL
 /// has no magic and is selected by extension.
 fn sniff(head: &[u8]) -> i32 {
-    let t = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head).trim_ascii_start();
-    let solid = t.len() >= 5 && t[..5].eq_ignore_ascii_case(b"solid") && t.get(5).is_none_or(|b| b.is_ascii_whitespace());
+    let t = head
+        .strip_prefix(b"\xEF\xBB\xBF")
+        .unwrap_or(head)
+        .trim_ascii_start();
+    let solid = t.len() >= 5
+        && t[..5].eq_ignore_ascii_case(b"solid")
+        && t.get(5).is_none_or(|b| b.is_ascii_whitespace());
     if !solid {
         return 0;
     }
@@ -90,11 +115,20 @@ extern "C" fn import_schema() -> *const c_char {
     c"{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{}}".as_ptr()
 }
 
-extern "C" fn import(h: *mut RigHost, path: *const c_char, _opt: *const RigImportOptions, scene: *mut RigScene) -> i32 {
+extern "C" fn import(
+    h: *mut RigHost,
+    path: *const c_char,
+    _opt: *const RigImportOptions,
+    scene: *mut RigScene,
+) -> i32 {
     guard(|| {
         // SAFETY: host-provided pointers.
-        let Some(host) = (unsafe { Host::from_raw(h) }) else { return RIG_ERR_INVALID };
-        let Some(path) = (unsafe { cstr_arg(path) }) else { return RIG_ERR_INVALID };
+        let Some(host) = (unsafe { Host::from_raw(h) }) else {
+            return RIG_ERR_INVALID;
+        };
+        let Some(path) = (unsafe { cstr_arg(path) }) else {
+            return RIG_ERR_INVALID;
+        };
         match read::import(host, path, scene) {
             Ok(()) => RIG_OK,
             Err(e) => e,
@@ -102,12 +136,72 @@ extern "C" fn import(h: *mut RigHost, path: *const c_char, _opt: *const RigImpor
     })
 }
 
-static IMPORTER: RigImporterV1 = RigImporterV1 { can_read, probe, read: import, options_schema_json: import_schema };
+extern "C" fn export_schema() -> *const c_char {
+    c"{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"format\":{\"type\":\"string\",\"enum\":[\"binary\",\"ascii\"],\"default\":\"binary\",\"description\":\"binary (80-byte header, little-endian) or ASCII text.\"},\"scale\":{\"type\":\"number\",\"minimum\":0.000001,\"maximum\":1000000,\"default\":1.0,\"description\":\"Multiplier applied to the scene's metres: 1 = metres, 1000 = millimetres (typical for 3D printing), 100 = centimetres.\"}}}".as_ptr()
+}
+
+extern "C" fn validate(h: *mut RigHost, scene: *const RigScene, report: *mut RigReport) -> i32 {
+    guard(|| {
+        // SAFETY: host-provided pointers.
+        let Some(host) = (unsafe { Host::from_raw(h) }) else {
+            return RIG_ERR_INVALID;
+        };
+        let reader = SceneReader::new(host, scene);
+        for i in write::plan_issues(&reader) {
+            host.report_add(report, i.category, i.severity, i.code, &i.message);
+        }
+        RIG_OK
+    })
+}
+
+extern "C" fn export(
+    h: *mut RigHost,
+    scene: *const RigScene,
+    path: *const c_char,
+    opt: *const RigExportOptions,
+) -> i32 {
+    guard(|| {
+        // SAFETY: host-provided pointers.
+        let Some(host) = (unsafe { Host::from_raw(h) }) else {
+            return RIG_ERR_INVALID;
+        };
+        let Some(path) = (unsafe { cstr_arg(path) }) else {
+            return RIG_ERR_INVALID;
+        };
+        // SAFETY: `RigExportOptions` and `RigImportOptions` are layout-identical (see `options_json`).
+        let opts = write::Opts::parse(unsafe { options_json(opt as *const RigImportOptions) });
+        match write::export(host, scene, path, opts) {
+            Ok(()) => RIG_OK,
+            Err(e) => e,
+        }
+    })
+}
+
+static IMPORTER: RigImporterV1 = RigImporterV1 {
+    can_read,
+    probe,
+    read: import,
+    options_schema_json: import_schema,
+};
+static EXPORTER: RigExporterV1 = RigExporterV1 {
+    validate,
+    write: export,
+    options_schema_json: export_schema,
+};
 
 extern "C" fn get_importer() -> *const RigImporterV1 {
     &IMPORTER
 }
+extern "C" fn get_exporter() -> *const RigExporterV1 {
+    &EXPORTER
+}
 
 /// Entry points for static registration and for `export_plugin!`.
-pub const ENTRY: PluginEntry =
-    PluginEntry { info, init, shutdown, get_importer: Some(get_importer), get_exporter: None, manifest_toml: MANIFEST };
+pub const ENTRY: PluginEntry = PluginEntry {
+    info,
+    init,
+    shutdown,
+    get_importer: Some(get_importer),
+    get_exporter: Some(get_exporter),
+    manifest_toml: MANIFEST,
+};

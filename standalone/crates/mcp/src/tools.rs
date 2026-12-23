@@ -1,0 +1,698 @@
+//! The MCP tools. Each one is stateless: it reads the files it is given,
+//! works on an in-memory scene and writes at most one output file.
+//!
+//! | Tool | Writes | What it does |
+//! |---|---|---|
+//! | `list_formats` | no | Registered importers/exporters and their extensions |
+//! | `inspect_model` | no | Import, then counts, bounds, skeletons and the import report |
+//! | `analyse_model` | no | Import, optional mesh merge, then every auto-rig proposal |
+//! | `rig_model` | `output` | Import, merge, apply proposals (best one by default), export |
+//! | `convert_model` | `output` | Import and export, with both fidelity reports |
+//! | `check_round_trip` | temp file | Export to a format, import back, list what changed |
+//!
+//! Tool execution problems (bad arguments, unreadable files, failed
+//! imports, nothing to propose) are results with `isError: true` and a
+//! message the model can act on, as the tools specification asks.
+
+use crate::scene_info::{report_json, summary};
+use crate::{Config, resolve_path};
+use bw_autorig::suite::{KINDS, SuiteOutput, parse_kinds, propose};
+use bw_autorig::{Limits, Proposal, ProposalKind};
+use bw_core::FidelityReport;
+use bw_core::naming::{PROJECT_EXTENSION, PROJECT_FORMAT_ID};
+use bw_ir::{IrScene, MeshId};
+use bw_plugin_host::{HostError, OpOptions, Registry};
+use serde_json::{Map, Value, json};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Proposal kinds that build a rig structure (as opposed to metadata such
+/// as a symmetry plane, or weights that need a skeleton first). The
+/// automatic plan applies the best-ranked one of these.
+const STRUCTURE_KINDS: [ProposalKind; 5] = [ProposalKind::Humanoid, ProposalKind::Rigid, ProposalKind::Skeleton, ProposalKind::Template, ProposalKind::Chain];
+
+/// Name of the mesh (and node) a merge creates.
+pub const MERGED_NAME: &str = "merged";
+
+fn string_array_schema(desc: &str) -> Value {
+    json!({ "type": "array", "items": { "type": "string" }, "description": desc })
+}
+
+fn options_schema(desc: &str) -> Value {
+    json!({ "type": ["object", "string"], "description": desc })
+}
+
+fn merge_schema() -> Value {
+    json!({
+        "type": "string",
+        "enum": ["auto", "always", "never"],
+        "default": "auto",
+        "description": "Merge every mesh into one before analysing, baking node transforms, so each former mesh becomes one part (island) for the rigid-parts analyser. auto: merge when there are two or more mesh instances and none is skinned or morphed. always: merge or fail. never: analyse the first mesh only."
+    })
+}
+
+fn detail_schema() -> Value {
+    json!({
+        "type": "string",
+        "enum": ["summary", "full"],
+        "default": "summary",
+        "description": "summary: every analyser list longer than 12 items (per-part metrics, evidence, warnings; round-trip differences, which groups summarises) is cut to its first 12, and each cut is listed in omitted with its full length. Fidelity reports are never cut. full: everything, which can be many megabytes for a large model."
+    })
+}
+
+/// Lists kept in `detail: "summary"` results.
+pub const SUMMARY_LIST_LIMIT: usize = 12;
+
+/// Cut every array longer than `limit` to its first `limit` items and
+/// record where, so a summary never hides that something was left out.
+pub fn summarise(v: &mut Value, path: &str, limit: usize, omitted: &mut Vec<Value>) {
+    match v {
+        Value::Array(a) => {
+            if a.len() > limit {
+                omitted.push(json!({ "path": path, "kept": limit, "total": a.len() }));
+                a.truncate(limit);
+            }
+            for (i, item) in a.iter_mut().enumerate() {
+                summarise(item, &format!("{path}[{i}]"), limit, omitted);
+            }
+        }
+        Value::Object(m) => {
+            for (k, item) in m.iter_mut() {
+                summarise(item, &format!("{path}.{k}"), limit, omitted);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn analysers_schema() -> Value {
+    string_array_schema(&format!("Analysers to run (default all): {}", KINDS.join(", ")))
+}
+
+/// Tool definitions, in a fixed order.
+pub fn definitions() -> Vec<Value> {
+    let path = |d: &str| json!({ "type": "string", "description": d });
+    let flag = |d: &str| json!({ "type": "boolean", "default": false, "description": d });
+    let importer = json!({ "type": "string", "description": "Importer plugin id (see list_formats); default: chosen from the file" });
+    let exporter = json!({ "type": "string", "description": "Exporter plugin id; default: chosen from the output extension" });
+    let read_only = json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false });
+    let writes = json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false });
+    vec![
+        json!({
+            "name": "list_formats",
+            "title": "List formats",
+            "description": "List the 3D formats this Bonewrite can import and export (built-in and installed plugins), with file extensions. The native .bonewrite project format is always available and lossless.",
+            "inputSchema": { "type": "object", "additionalProperties": false },
+            "annotations": read_only,
+        }),
+        json!({
+            "name": "inspect_model",
+            "title": "Inspect a model",
+            "description": "Import a 3D file and describe it: nodes, meshes, vertex and triangle counts, world bounds in metres (+Y up), skeletons and bones, skins, materials, animations, plus the importer's fidelity report (what was read, converted, approximated or dropped). Changes nothing.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": path("Absolute path of the file to read"),
+                    "importer": importer,
+                    "import_options": options_schema("Importer options (JSON object), validated against the plugin's schema"),
+                },
+                "required": ["path"],
+                "additionalProperties": false,
+            },
+            "annotations": read_only,
+        }),
+        json!({
+            "name": "analyse_model",
+            "title": "Analyse a model for rigging",
+            "description": "Import a 3D file and run the automatic rigging analysers. Returns ranked proposals, each with an id, kind, label, confidence 0..1, level (high/medium/low), metrics, evidence and warnings, plus the reason for every analyser that proposed nothing. Pass chosen ids to rig_model. Changes nothing. Proposal ids are stable for the same file and settings.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": path("Absolute path of the file to analyse"),
+                    "analysers": analysers_schema(),
+                    "merge_meshes": merge_schema(),
+                    "detail": detail_schema(),
+                    "importer": importer,
+                    "import_options": options_schema("Importer options (JSON object)"),
+                },
+                "required": ["path"],
+                "additionalProperties": false,
+            },
+            "annotations": read_only,
+        }),
+        json!({
+            "name": "rig_model",
+            "title": "Rig a model",
+            "description": "Import a 3D file, optionally merge its meshes, apply rigging proposals and write the rigged result. Without 'proposals' the best-ranked structural proposal (humanoid, rigid parts, curve skeleton...) is applied, then automatic weights if they are proposed and the mesh is not yet skinned. With 'proposals', those ids are applied in order and the analysers run again after each one (so 'weights.auto' can follow 'skeleton.curve'). The output format follows the extension: .glb/.gltf/.fbx keep skeletons and skins; .bonewrite is a lossless project. Returns what was applied, the final scene summary and the export fidelity report. Never overwrites unless overwrite is true.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "input": path("Absolute path of the file to rig"),
+                    "output": path("Absolute path to write (its directory must exist)"),
+                    "proposals": string_array_schema("Proposal ids to apply in order (from analyse_model). Default: automatic plan"),
+                    "analysers": analysers_schema(),
+                    "merge_meshes": merge_schema(),
+                    "detail": detail_schema(),
+                    "overwrite": flag("Replace the output file if it exists"),
+                    "force": flag("Export even when the pre-flight report has errors"),
+                    "importer": importer,
+                    "import_options": options_schema("Importer options (JSON object)"),
+                    "exporter": exporter,
+                    "export_options": options_schema("Exporter options (JSON object)"),
+                },
+                "required": ["input", "output"],
+                "additionalProperties": false,
+            },
+            "annotations": writes,
+        }),
+        json!({
+            "name": "convert_model",
+            "title": "Convert a model",
+            "description": "Import a 3D file and export it to another format chosen by the output extension, with both fidelity reports. Use it to turn a .bonewrite project into .glb/.fbx, or the reverse. Never overwrites unless overwrite is true.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "input": path("Absolute path of the file to read"),
+                    "output": path("Absolute path to write (its directory must exist)"),
+                    "overwrite": flag("Replace the output file if it exists"),
+                    "force": flag("Export even when the pre-flight report has errors"),
+                    "importer": importer,
+                    "import_options": options_schema("Importer options (JSON object)"),
+                    "exporter": exporter,
+                    "export_options": options_schema("Exporter options (JSON object)"),
+                },
+                "required": ["input", "output"],
+                "additionalProperties": false,
+            },
+            "annotations": writes,
+        }),
+        json!({
+            "name": "check_round_trip",
+            "title": "Check a round trip",
+            "description": "Import a file, export it to the given format in a temporary file, import that back and list every difference, and whether any change was not mentioned by a report (silent loss). Use it to check what a target format keeps before converting. The temporary file is deleted.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": path("Absolute path of the file to read"),
+                    "extension": { "type": "string", "description": "Target format extension without the dot, e.g. glb, fbx, bonewrite" },
+                    "detail": detail_schema(),
+                    "importer": importer,
+                    "import_options": options_schema("Importer options (JSON object)"),
+                },
+                "required": ["path", "extension"],
+                "additionalProperties": false,
+            },
+            "annotations": read_only,
+        }),
+    ]
+}
+
+/// A tool failure the model can act on (`isError: true`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolFailure {
+    pub message: String,
+    pub detail: Value,
+}
+
+impl ToolFailure {
+    fn new(message: impl Into<String>) -> Self {
+        Self { message: message.into(), detail: Value::Null }
+    }
+    fn with(message: impl Into<String>, detail: Value) -> Self {
+        Self { message: message.into(), detail }
+    }
+}
+
+type Outcome = Result<(String, Value), ToolFailure>;
+
+/// `CallToolResult`: a one-paragraph summary for the model, the full data
+/// as `structuredContent`, and the same JSON as text for clients that only
+/// read text content.
+fn result(summary: &str, data: &Value, is_error: bool) -> Value {
+    let compact = serde_json::to_string(data).unwrap_or_default();
+    json!({
+        "content": [ { "type": "text", "text": summary }, { "type": "text", "text": compact } ],
+        "structuredContent": data,
+        "isError": is_error,
+    })
+}
+
+/// Arguments, checked against the tool's schema by hand (unknown keys,
+/// wrong types) so a mistake comes back as an actionable message.
+struct Args<'a> {
+    map: &'a Map<String, Value>,
+}
+
+impl<'a> Args<'a> {
+    fn new(tool: &str, v: &'a Value) -> Result<Self, ToolFailure> {
+        let map = v.as_object().ok_or_else(|| ToolFailure::new("arguments must be an object"))?;
+        let def = definitions().into_iter().find(|d| d["name"] == tool).ok_or_else(|| ToolFailure::new(format!("unknown tool {tool}")))?;
+        let known: Vec<String> = def["inputSchema"]["properties"].as_object().map(|p| p.keys().cloned().collect()).unwrap_or_default();
+        if let Some(k) = map.keys().find(|k| !known.contains(k)) {
+            return Err(ToolFailure::new(format!("unknown argument '{k}' for {tool} (known: {})", if known.is_empty() { "none".into() } else { known.join(", ") })));
+        }
+        Ok(Self { map })
+    }
+
+    fn str_opt(&self, k: &str) -> Result<Option<&'a str>, ToolFailure> {
+        match self.map.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) => Ok(Some(s)),
+            Some(_) => Err(ToolFailure::new(format!("'{k}' must be a string"))),
+        }
+    }
+
+    fn str(&self, k: &str) -> Result<&'a str, ToolFailure> {
+        self.str_opt(k)?.ok_or_else(|| ToolFailure::new(format!("'{k}' is required")))
+    }
+
+    fn flag(&self, k: &str) -> Result<bool, ToolFailure> {
+        match self.map.get(k) {
+            None | Some(Value::Null) => Ok(false),
+            Some(Value::Bool(b)) => Ok(*b),
+            Some(_) => Err(ToolFailure::new(format!("'{k}' must be true or false"))),
+        }
+    }
+
+    fn list(&self, k: &str) -> Result<Option<Vec<String>>, ToolFailure> {
+        match self.map.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Array(a)) => a.iter().map(|v| v.as_str().map(str::to_string).ok_or_else(|| ToolFailure::new(format!("'{k}' must be an array of strings")))).collect::<Result<Vec<_>, _>>().map(Some),
+            Some(_) => Err(ToolFailure::new(format!("'{k}' must be an array of strings"))),
+        }
+    }
+
+    /// Options as the JSON text the plugin host validates.
+    fn options(&self, k: &str) -> Result<Option<String>, ToolFailure> {
+        match self.map.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(s)) => Ok(Some(s.clone())),
+            Some(v @ Value::Object(_)) => Ok(Some(v.to_string())),
+            Some(_) => Err(ToolFailure::new(format!("'{k}' must be a JSON object"))),
+        }
+    }
+
+    fn analysers(&self) -> Result<Vec<&'static str>, ToolFailure> {
+        match self.list("analysers")? {
+            None => Ok(KINDS.to_vec()),
+            Some(l) => parse_kinds(&l.join(",")).map_err(ToolFailure::new),
+        }
+    }
+
+    fn full(&self) -> Result<bool, ToolFailure> {
+        match self.str_opt("detail")? {
+            None | Some("summary") => Ok(false),
+            Some("full") => Ok(true),
+            Some(other) => Err(ToolFailure::new(format!("detail must be summary or full, got '{other}'"))),
+        }
+    }
+
+    fn merge(&self) -> Result<Merge, ToolFailure> {
+        match self.str_opt("merge_meshes")? {
+            None | Some("auto") => Ok(Merge::Auto),
+            Some("always") => Ok(Merge::Always),
+            Some("never") => Ok(Merge::Never),
+            Some(other) => Err(ToolFailure::new(format!("merge_meshes must be auto, always or never, got '{other}'"))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Merge {
+    Auto,
+    Always,
+    Never,
+}
+
+fn is_project(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case(PROJECT_EXTENSION))
+}
+
+fn error_report(e: &HostError) -> Option<&FidelityReport> {
+    match e {
+        HostError::Plugin { report, .. } | HostError::ExportBlocked { report } => Some(report),
+        _ => None,
+    }
+}
+
+/// A proposal for the agent: no edit script (`cmd`) and no viewport
+/// preview geometry (both can be megabytes for a large mesh).
+pub fn proposal_value(p: &Proposal) -> Value {
+    let mut v = bw_cli::propose_cmd::proposal_json(p);
+    if let Value::Object(m) = &mut v {
+        m.remove("preview");
+    }
+    v
+}
+
+fn suite_value(o: &SuiteOutput) -> Value {
+    json!({
+        "mesh": o.mesh,
+        "analysis": o.analysis,
+        "proposals": o.proposals.iter().map(proposal_value).collect::<Vec<_>>(),
+        "not_proposed": o.failures.iter().map(|(k, why)| json!({ "analyser": k, "reason": why })).collect::<Vec<_>>(),
+    })
+}
+
+/// Apply `detail`: in summary mode long lists in the analyser output
+/// (`analysis`, `runs`) are cut and listed in `omitted` (empty when
+/// nothing was cut). Fidelity reports, notes and the scene summary are
+/// never cut.
+fn detailed(mut data: Value, full: bool) -> Value {
+    if !full {
+        let mut omitted = Vec::new();
+        for key in ["analysis", "runs"] {
+            if let Some(v) = data.get_mut(key) {
+                summarise(v, &format!("$.{key}"), SUMMARY_LIST_LIMIT, &mut omitted);
+            }
+        }
+        data["omitted"] = Value::Array(omitted);
+    }
+    data
+}
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// The tool implementations, with the plugin registry loaded once.
+pub struct Tools {
+    pub config: Config,
+    registry: Registry,
+    load_failures: Vec<(PathBuf, String)>,
+}
+
+impl Tools {
+    pub fn new(config: Config) -> Self {
+        let args = bw_cli::Args { plugin_dirs: config.plugin_dirs.clone(), plugins_root: config.plugins_root.clone(), ..Default::default() };
+        let (registry, load_failures) = bw_cli::registry(&args);
+        for (p, e) in &load_failures {
+            eprintln!("warning: plugin package {} not loaded: {e}", p.display());
+        }
+        Self { config, registry, load_failures }
+    }
+
+    /// Run a tool. `name` must be one of [`definitions`] (the protocol
+    /// layer checks); the result is always a `CallToolResult`.
+    pub fn call(&self, name: &str, args: &Value) -> Value {
+        let outcome = Args::new(name, args).and_then(|a| match name {
+            "list_formats" => Ok(self.list_formats()),
+            "inspect_model" => self.inspect(&a),
+            "analyse_model" => self.analyse(&a),
+            "rig_model" => self.rig(&a),
+            "convert_model" => self.convert(&a),
+            "check_round_trip" => self.round_trip(&a),
+            other => Err(ToolFailure::new(format!("unknown tool {other}"))),
+        });
+        match outcome {
+            Ok((text, data)) => result(&text, &data, false),
+            Err(f) => {
+                let data = json!({ "error": f.message, "detail": f.detail });
+                result(&format!("error: {}", f.message), &data, true)
+            }
+        }
+    }
+
+    fn list_formats(&self) -> (String, Value) {
+        let mut formats: Vec<Value> = self
+            .registry
+            .plugins()
+            .iter()
+            .map(|p| {
+                let m = &p.manifest;
+                json!({
+                    "id": p.id(),
+                    "name": m.name,
+                    "version": m.version,
+                    "import_extensions": m.importer.as_ref().map(|s| s.extensions.clone()).unwrap_or_default(),
+                    "export_extensions": m.exporter.as_ref().map(|s| s.extensions.clone()).unwrap_or_default(),
+                    "importer": p.has_importer(),
+                    "exporter": p.has_exporter(),
+                    "backend": p.backend(),
+                })
+            })
+            .collect();
+        formats.push(json!({
+            "id": PROJECT_FORMAT_ID, "name": "Bonewrite project (lossless)", "version": env!("CARGO_PKG_VERSION"),
+            "import_extensions": [PROJECT_EXTENSION], "export_extensions": [PROJECT_EXTENSION],
+            "importer": true, "exporter": true, "backend": "native",
+        }));
+        let imports: Vec<String> = formats.iter().filter(|f| f["importer"] == true).flat_map(|f| f["import_extensions"].as_array().cloned().unwrap_or_default()).filter_map(|e| e.as_str().map(str::to_string)).collect();
+        let exports: Vec<String> = formats.iter().filter(|f| f["exporter"] == true).flat_map(|f| f["export_extensions"].as_array().cloned().unwrap_or_default()).filter_map(|e| e.as_str().map(str::to_string)).collect();
+        let data = json!({
+            "formats": formats,
+            "plugin_load_failures": self.load_failures.iter().map(|(p, e)| json!({ "path": p, "error": e })).collect::<Vec<_>>(),
+        });
+        (format!("Import: {}. Export: {}.", imports.join(", "), exports.join(", ")), data)
+    }
+
+    fn input(&self, a: &Args, key: &str) -> Result<PathBuf, ToolFailure> {
+        let p = resolve_path(&self.config, a.str(key)?, false).map_err(ToolFailure::new)?;
+        if !p.is_file() {
+            return Err(ToolFailure::new(format!("{} is not a file", p.display())));
+        }
+        Ok(p)
+    }
+
+    fn output(&self, a: &Args) -> Result<PathBuf, ToolFailure> {
+        let p = resolve_path(&self.config, a.str("output")?, true).map_err(ToolFailure::new)?;
+        if p.exists() && !a.flag("overwrite")? {
+            return Err(ToolFailure::new(format!("{} exists; pass overwrite: true to replace it", p.display())));
+        }
+        Ok(p)
+    }
+
+    fn import(&self, a: &Args, path: &Path) -> Result<(IrScene, Value), ToolFailure> {
+        let (scene, report, plugin) = if is_project(path) {
+            let (s, r) = bw_project::load(path).map_err(|e| ToolFailure::new(format!("cannot open project {}: {e}", path.display())))?;
+            (s, r, PROJECT_FORMAT_ID.to_string())
+        } else {
+            let op = OpOptions { plugin_id: a.str_opt("importer")?.map(str::to_string), options_json: a.options("import_options")?, ..Default::default() };
+            match self.registry.import(path, op) {
+                Ok(o) => (o.scene, o.report, o.plugin_id),
+                Err(e) => {
+                    let detail = json!({ "report": error_report(&e).map(report_json) });
+                    return Err(ToolFailure::with(format!("import of {} failed: {e}", path.display()), detail));
+                }
+            }
+        };
+        let rep = json!({ "path": path, "plugin": plugin, "fidelity": report_json(&report) });
+        if report.has_errors() {
+            return Err(ToolFailure::with(format!("import of {} reported errors", path.display()), json!({ "import": rep })));
+        }
+        Ok((scene, rep))
+    }
+
+    fn export(&self, a: &Args, scene: &IrScene, path: &Path) -> Result<Value, ToolFailure> {
+        let exporter = a.str_opt("exporter")?.map(str::to_string);
+        let options = a.options("export_options")?;
+        let force = a.flag("force")?;
+        let (report, plugin) = if is_project(path) && exporter.is_none() {
+            if options.is_some() {
+                return Err(ToolFailure::new("the native project writer takes no export_options"));
+            }
+            bw_project::save(scene, path).map_err(|e| ToolFailure::new(format!("cannot write {}: {e}", path.display())))?;
+            (FidelityReport::new("export", PROJECT_FORMAT_ID), PROJECT_FORMAT_ID.to_string())
+        } else {
+            let op = OpOptions { plugin_id: exporter, options_json: options, force, ..Default::default() };
+            match self.registry.export(scene, path, op) {
+                Ok(o) => (o.report, o.plugin_id),
+                Err(e) => {
+                    let detail = json!({ "report": error_report(&e).map(report_json) });
+                    return Err(ToolFailure::with(format!("export to {} failed: {e}", path.display()), detail));
+                }
+            }
+        };
+        Ok(json!({ "path": path, "plugin": plugin, "fidelity": report_json(&report) }))
+    }
+
+    fn inspect(&self, a: &Args) -> Outcome {
+        let path = self.input(a, "path")?;
+        let (scene, import) = self.import(a, &path)?;
+        let s = summary(&scene);
+        let text = format!(
+            "{}: {} node(s), {} mesh(es), {} vertices, {} triangles, {} skeleton(s), {} skinned mesh(es).",
+            path.display(),
+            s["nodes"],
+            s["mesh_count"],
+            s["vertices"],
+            s["triangles"],
+            scene.skeletons.len(),
+            s["skinned_meshes"]
+        );
+        Ok((text, json!({ "scene": s, "import": import })))
+    }
+
+    /// Merge meshes as `mode` asks. Returns the mesh the analysers should
+    /// look at (`None` = the first mesh with triangles).
+    fn prepare(scene: &mut IrScene, mode: Merge, notes: &mut Vec<String>) -> Result<Option<MeshId>, ToolFailure> {
+        let instances = scene.nodes.iter().filter(|n| n.mesh.and_then(|m| scene.mesh(m)).is_some_and(|m| m.indices.len() >= 3)).count();
+        if mode == Merge::Never || (mode == Merge::Auto && instances < 2) {
+            return Ok(None);
+        }
+        let id = scene.next_mesh_id();
+        match bw_core::mesh_tools::merge_meshes(scene, None, MERGED_NAME) {
+            Ok(out) => {
+                out.cmd.apply(scene).map_err(|e| ToolFailure::new(format!("merging meshes failed: {}: {}", e.code, e.message)))?;
+                notes.extend(out.notes);
+                Ok(Some(id))
+            }
+            Err(e) if mode == Merge::Auto => {
+                notes.push(format!("meshes not merged ({}): {}", e.code, e.message));
+                Ok(None)
+            }
+            Err(e) => Err(ToolFailure::new(format!("merge_meshes: {}: {}", e.code, e.message))),
+        }
+    }
+
+    fn run_suite(scene: &IrScene, mesh: Option<MeshId>, kinds: &[&str]) -> Result<SuiteOutput, ToolFailure> {
+        propose(scene, mesh, kinds, &Limits::default()).map_err(|e| ToolFailure::new(format!("analysis failed: {e}")))
+    }
+
+    fn analyse(&self, a: &Args) -> Outcome {
+        let path = self.input(a, "path")?;
+        let kinds = a.analysers()?;
+        let mode = a.merge()?;
+        let full = a.full()?;
+        let (mut scene, import) = self.import(a, &path)?;
+        let mut notes = Vec::new();
+        let mesh = Self::prepare(&mut scene, mode, &mut notes)?;
+        let out = Self::run_suite(&scene, mesh, &kinds)?;
+        let best: Vec<String> = out.proposals.iter().map(|p| format!("{} ({} {:.0}%)", p.id, p.level().label(), p.confidence * 100.0)).collect();
+        let text = if best.is_empty() {
+            format!("No proposals for {}. Reasons are in not_proposed.", path.display())
+        } else {
+            format!("Proposals for {}, best first: {}.", path.display(), best.join(", "))
+        };
+        Ok((text, detailed(json!({ "analysis": suite_value(&out), "merge_notes": notes, "import": import }), full)))
+    }
+
+    fn rig(&self, a: &Args) -> Outcome {
+        let input = self.input(a, "input")?;
+        let output = self.output(a)?;
+        let kinds = a.analysers()?;
+        let mode = a.merge()?;
+        let plan = a.list("proposals")?;
+        let full = a.full()?;
+        // Validate every option before the (possibly long) work starts.
+        a.options("export_options")?;
+        a.str_opt("exporter")?;
+        a.flag("force")?;
+        let (mut scene, import) = self.import(a, &input)?;
+        let mut notes = Vec::new();
+        let mesh = Self::prepare(&mut scene, mode, &mut notes)?;
+        let mut runs = Vec::new();
+        let mut applied = Vec::new();
+        let mut current = Self::run_suite(&scene, mesh, &kinds)?;
+        runs.push(suite_value(&current));
+        let fail = |msg: String, runs: &Vec<Value>, applied: &Vec<Value>, notes: &Vec<String>| ToolFailure::with(msg, json!({ "runs": runs, "applied": applied, "merge_notes": notes }));
+        match &plan {
+            Some(ids) => {
+                for (n, id) in ids.iter().enumerate() {
+                    let Some(p) = current.proposals.iter().find(|p| &p.id == id).cloned() else {
+                        let known: Vec<&str> = current.proposals.iter().map(|p| p.id.as_str()).collect();
+                        let msg = format!("no proposal '{id}' to apply (available now: {})", if known.is_empty() { "none".into() } else { known.join(", ") });
+                        return Err(fail(msg, &runs, &applied, &notes));
+                    };
+                    p.cmd.clone().apply(&mut scene).map_err(|e| fail(format!("applying '{id}' failed: {}: {}", e.code, e.message), &runs, &applied, &notes))?;
+                    applied.push(json!({ "id": p.id, "label": p.label, "confidence": p.confidence, "warnings": p.warnings }));
+                    if n + 1 < ids.len() {
+                        current = Self::run_suite(&scene, mesh, &kinds)?;
+                        runs.push(suite_value(&current));
+                    }
+                }
+            }
+            None => {
+                let Some(best) = current.proposals.iter().find(|p| STRUCTURE_KINDS.contains(&p.kind)).cloned() else {
+                    return Err(fail("no rig structure was proposed for this model; see runs[0].not_proposed for each analyser's reason".into(), &runs, &applied, &notes));
+                };
+                best.cmd.clone().apply(&mut scene).map_err(|e| fail(format!("applying '{}' failed: {}: {}", best.id, e.code, e.message), &runs, &applied, &notes))?;
+                applied.push(json!({ "id": best.id, "label": best.label, "confidence": best.confidence, "warnings": best.warnings }));
+                let target = current.mesh;
+                if scene.mesh(target).is_some_and(|m| m.skin.is_none()) {
+                    current = Self::run_suite(&scene, Some(target), &kinds)?;
+                    runs.push(suite_value(&current));
+                    if let Some(w) = current.proposals.iter().find(|p| p.kind == ProposalKind::Weights).cloned() {
+                        w.cmd.clone().apply(&mut scene).map_err(|e| fail(format!("applying '{}' failed: {}: {}", w.id, e.code, e.message), &runs, &applied, &notes))?;
+                        applied.push(json!({ "id": w.id, "label": w.label, "confidence": w.confidence, "warnings": w.warnings }));
+                    } else {
+                        notes.push("no weights were proposed after the skeleton; the mesh is not skinned".into());
+                    }
+                }
+            }
+        }
+        let export = self.export(a, &scene, &output)?;
+        let s = summary(&scene);
+        let ids: Vec<&str> = applied.iter().filter_map(|v| v["id"].as_str()).collect();
+        let bones: usize = scene.skeletons.iter().map(|k| k.bones.len()).sum();
+        let text = format!(
+            "Rigged {} -> {}: applied {}; {} skeleton(s), {} bone(s), {} skinned mesh(es). Export report ok: {}.",
+            input.display(),
+            output.display(),
+            ids.join(", "),
+            scene.skeletons.len(),
+            bones,
+            s["skinned_meshes"],
+            export["fidelity"]["ok"]
+        );
+        Ok((text, detailed(json!({ "applied": applied, "merge_notes": notes, "scene": s, "export": export, "runs": runs, "import": import }), full)))
+    }
+
+    fn convert(&self, a: &Args) -> Outcome {
+        let input = self.input(a, "input")?;
+        let output = self.output(a)?;
+        let (scene, import) = self.import(a, &input)?;
+        let export = self.export(a, &scene, &output)?;
+        let text = format!("Converted {} -> {} (export report ok: {}).", input.display(), output.display(), export["fidelity"]["ok"]);
+        Ok((text, json!({ "import": import, "export": export })))
+    }
+
+    fn round_trip(&self, a: &Args) -> Outcome {
+        let path = self.input(a, "path")?;
+        let ext = a.str("extension")?.trim_start_matches('.');
+        if ext.is_empty() || ext.len() > 16 || !ext.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Err(ToolFailure::new(format!("'{ext}' is not a file extension")));
+        }
+        let full = a.full()?;
+        let (scene, import) = self.import(a, &path)?;
+        let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let temp = std::env::temp_dir().join(format!("{}-{}-{n}.{ext}", crate::SERVER_NAME, std::process::id()));
+        let opt = bw_roundtrip::DiffOptions::default();
+        let rt = if is_project(&temp) {
+            bw_project::save(&scene, &temp).and_then(|()| bw_project::load(&temp)).map_err(|e| e.to_string()).map(|(back, report)| bw_roundtrip::RoundTrip {
+                file: temp.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
+                exporter: PROJECT_FORMAT_ID.into(),
+                importer: PROJECT_FORMAT_ID.into(),
+                export: FidelityReport::new("export", PROJECT_FORMAT_ID),
+                import: report,
+                differences: bw_roundtrip::diff_scenes(&scene, &back, &opt),
+            })
+        } else {
+            bw_roundtrip::round_trip(&self.registry, &scene, &temp, &opt).map_err(|e| e.to_string())
+        };
+        let _ = std::fs::remove_file(&temp);
+        let rt = rt.map_err(|e| ToolFailure::new(format!("round trip via .{ext} failed: {e}")))?;
+        let mut v = rt.to_json();
+        let mut omitted = Vec::new();
+        if !full {
+            // `groups` summarise every difference; the raw list can be
+            // tens of megabytes for a large skinned mesh.
+            if let Some(Value::Array(d)) = v.get_mut("differences")
+                && d.len() > SUMMARY_LIST_LIMIT
+            {
+                omitted.push(json!({ "path": "$.round_trip.differences", "kept": SUMMARY_LIST_LIMIT, "total": d.len() }));
+                d.truncate(SUMMARY_LIST_LIMIT);
+            }
+        }
+        let text = format!(
+            "Round trip {} via .{ext}: {} difference group(s), lossless: {}, silent loss: {}.",
+            path.display(),
+            v["groups"].as_array().map(|g| g.len()).unwrap_or(0),
+            v["lossless"],
+            v["silent_loss"]
+        );
+        let mut data = json!({ "round_trip": v, "import": import });
+        if !full {
+            data["omitted"] = Value::Array(omitted);
+        }
+        Ok((text, data))
+    }
+}

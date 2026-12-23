@@ -60,7 +60,9 @@ pub fn triangulate(p: &[[f64; 3]], out: &mut Vec<[usize; 3]>) -> Method {
     }
     // Drop the dominant axis; with this cyclic choice the projected signed
     // area has the sign of nrm[axis].
-    let axis = (0..3).max_by(|&a, &b| nrm[a].abs().total_cmp(&nrm[b].abs())).unwrap_or(2);
+    let axis = (0..3)
+        .max_by(|&a, &b| nrm[a].abs().total_cmp(&nrm[b].abs()))
+        .unwrap_or(2);
     let proj = |v: [f64; 3]| match axis {
         0 => [v[1], v[2]],
         1 => [v[2], v[0]],
@@ -69,7 +71,12 @@ pub fn triangulate(p: &[[f64; 3]], out: &mut Vec<[usize; 3]>) -> Method {
     let sign = nrm[axis].signum();
     let q: Vec<[f64; 2]> = p.iter().map(|&v| proj(v)).collect();
     // Scale-relative tolerance for convexity.
-    let extent = q.iter().flatten().map(|v| v.abs()).fold(0.0, f64::max).max(1e-30);
+    let extent = q
+        .iter()
+        .flatten()
+        .map(|v| v.abs())
+        .fold(0.0, f64::max)
+        .max(1e-30);
     let eps = extent * extent * 1e-12;
 
     let start = out.len();
@@ -113,7 +120,11 @@ pub fn triangulate(p: &[[f64; 3]], out: &mut Vec<[usize; 3]>) -> Method {
 /// Twice the vector area of a triangle.
 pub fn tri_cross(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> [f64; 3] {
     let (u, v) = (sub(b, a), sub(c, a));
-    [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ]
 }
 
 #[cfg(test)]
@@ -134,7 +145,13 @@ mod tests {
     #[test]
     fn concave_pentagon_is_ear_clipped_with_area_and_winding_kept() {
         // Concave at (2,1); a fan from corner 0 would flip a triangle.
-        let p = [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 4.0, 0.0], [2.0, 1.0, 0.0], [0.0, 4.0, 0.0]];
+        let p = [
+            [0.0, 0.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [4.0, 4.0, 0.0],
+            [2.0, 1.0, 0.0],
+            [0.0, 4.0, 0.0],
+        ];
         let mut fan_t = Vec::new();
         fan(5, &mut fan_t);
         assert!(!area_z(&p, &fan_t).1, "fixture must defeat a fan");
@@ -149,7 +166,10 @@ mod tests {
     #[test]
     fn clockwise_and_tilted_polygons_keep_their_winding() {
         // Clockwise square (normal -Z) in a tilted plane.
-        let p: Vec<[f64; 3]> = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]].iter().map(|v| [v[0], v[1], 0.3 * v[0]]).collect();
+        let p: Vec<[f64; 3]> = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]]
+            .iter()
+            .map(|v| [v[0], v[1], 0.3 * v[0]])
+            .collect();
         let mut t = Vec::new();
         triangulate(&p, &mut t);
         let poly_n = newell(&p);
@@ -166,10 +186,12 @@ mod tests {
         assert_eq!(triangulate(&line, &mut t), Method::Fan);
         assert_eq!(t.len(), 2);
         let n = MAX_EAR_CLIP + 1;
-        let circle: Vec<[f64; 3]> = (0..n).map(|i| {
-            let a = i as f64 / n as f64 * std::f64::consts::TAU;
-            [a.cos(), a.sin(), 0.0]
-        }).collect();
+        let circle: Vec<[f64; 3]> = (0..n)
+            .map(|i| {
+                let a = i as f64 / n as f64 * std::f64::consts::TAU;
+                [a.cos(), a.sin(), 0.0]
+            })
+            .collect();
         let mut t = Vec::new();
         assert_eq!(triangulate(&circle, &mut t), Method::Fan);
         assert_eq!(t.len(), n - 2);

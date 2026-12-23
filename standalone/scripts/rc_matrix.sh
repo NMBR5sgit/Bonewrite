@@ -6,10 +6,10 @@
 #   e.g. rc_matrix.sh /fixtures /tmp/rc bonewrite
 #        rc_matrix.sh /fixtures /tmp/rc env APPIMAGE_EXTRACT_AND_RUN=1 ./Bonewrite.AppImage cli
 #
-# For every fixture (glb, fbx, obj, stl) and every target extension:
-#   - targets with an exporter (glb, gltf, fbx, bonewrite): exit 0, a
-#     non-empty output, and the output imports again with exit 0;
-#   - import-only targets (obj, stl): exit 4 and "no exporter" on stderr;
+# For every mesh fixture (glb, fbx, obj, stl, ply, dae, 3mf) and every target extension:
+#   - targets with an exporter (glb, gltf, fbx, obj, stl, ply, bonewrite):
+#     exit 0, a non-empty output, and the output imports again with exit 0;
+#   - import-only targets (dae, 3mf): exit 4 and "no exporter" on stderr;
 # and every file in <fixtures>/malformed must be refused with exit 3.
 # Any other outcome (including 7 = silent data loss, or a crash) fails.
 # Writes <work dir>/rc_matrix.tsv and prints a summary; exits with the
@@ -21,8 +21,8 @@ WORK=$2
 shift 2
 BW=("$@")
 
-EXPORT_EXTS="glb gltf fbx bonewrite"
-IMPORT_ONLY_EXTS="obj stl"
+EXPORT_EXTS="glb gltf fbx obj stl ply bonewrite"
+IMPORT_ONLY_EXTS="dae 3mf"
 
 mkdir -p "$WORK/out" "$WORK/store"
 TSV=$WORK/rc_matrix.tsv
@@ -42,7 +42,7 @@ run_bw() { # args... ; sets code, leaves stderr in $WORK/err.txt
     code=$?
 }
 
-for f in "$FIX"/*.glb "$FIX"/*.fbx "$FIX"/*.obj "$FIX"/*.stl; do
+for f in "$FIX"/*.glb "$FIX"/*.fbx "$FIX"/*.obj "$FIX"/*.stl "$FIX"/*.ply "$FIX"/*.dae "$FIX"/*.3mf; do
     [ -f "$f" ] || continue
     name=$(basename "$f")
     stem=${name%.*}

@@ -29,7 +29,11 @@ pub(crate) struct LogicalLines<'a> {
 }
 
 pub(crate) fn logical_lines(text: &str) -> LogicalLines<'_> {
-    LogicalLines { text, pos: 0, line: 0 }
+    LogicalLines {
+        text,
+        pos: 0,
+        line: 0,
+    }
 }
 
 impl<'a> LogicalLines<'a> {
@@ -124,7 +128,16 @@ pub(crate) struct Object {
 
 impl Object {
     fn corner(&mut self, c: Corner) -> u32 {
-        let key = Key { v: c.v, vt: c.vt, vn: c.vn, fill: if c.vn == NONE { c.fill.map(f32::to_bits) } else { [0; 3] } };
+        let key = Key {
+            v: c.v,
+            vt: c.vt,
+            vn: c.vn,
+            fill: if c.vn == NONE {
+                c.fill.map(f32::to_bits)
+            } else {
+                [0; 3]
+            },
+        };
         let next = self.corners.len() as u32;
         *self.map.entry(key).or_insert_with(|| {
             self.corners.push(c);
@@ -145,7 +158,10 @@ impl Object {
         for c in &self.corners {
             let next = kept.len() as u32;
             let i = *seen.entry((c.v, c.vt)).or_insert_with(|| {
-                kept.push(Corner { fill: [0.0; 3], ..*c });
+                kept.push(Corner {
+                    fill: [0.0; 3],
+                    ..*c
+                });
                 next
             });
             remap.push(i);
@@ -200,27 +216,49 @@ enum IndexError {
 fn resolve(tok: &str, count: usize) -> Result<u32, IndexError> {
     let i: i64 = tok.parse().map_err(|_| IndexError::NotInteger)?;
     let r = match i {
-        0 => return Err(IndexError::Range("index 0 is invalid (OBJ indices start at 1)".into())),
+        0 => {
+            return Err(IndexError::Range(
+                "index 0 is invalid (OBJ indices start at 1)".into(),
+            ));
+        }
         i if i > 0 => i - 1,
         i => count as i64 + i,
     };
     if r < 0 || r >= count as i64 {
-        return Err(IndexError::Range(format!("index {i} out of range ({count} defined so far)")));
+        return Err(IndexError::Range(format!(
+            "index {i} out of range ({count} defined so far)"
+        )));
     }
     Ok(r as u32)
 }
 
 /// Free-form curve / surface statements (no IR representation).
-const FREEFORM: &[&str] =
-    &["vp", "cstype", "deg", "bmat", "step", "curv", "curv2", "surf", "parm", "trim", "hole", "scrv", "sp", "end", "con"];
+const FREEFORM: &[&str] = &[
+    "vp", "cstype", "deg", "bmat", "step", "curv", "curv2", "surf", "parm", "trim", "hole", "scrv",
+    "sp", "end", "con",
+];
 /// Display / render attributes.
-const RENDER_ATTRS: &[&str] = &["mg", "bevel", "c_interp", "d_interp", "lod", "shadow_obj", "trace_obj", "ctech", "stech"];
+const RENDER_ATTRS: &[&str] = &[
+    "mg",
+    "bevel",
+    "c_interp",
+    "d_interp",
+    "lod",
+    "shadow_obj",
+    "trace_obj",
+    "ctech",
+    "stech",
+];
 
 impl Parser {
     fn err(&mut self, code: &'static str, line: usize, message: impl Into<String>) {
         self.o.error_count += 1;
         if self.o.errors.len() < MAX_ERRORS {
-            self.o.errors.push(ParseError { code, line, message: message.into() });
+            self.o.errors.push(ParseError {
+                code,
+                line,
+                message: message.into(),
+            });
         }
     }
 
@@ -231,11 +269,19 @@ impl Parser {
             match t.parse::<f32>() {
                 Ok(x) if x.is_finite() => v.push(x),
                 Ok(_) => {
-                    self.err("OBJ_NON_FINITE", line, format!("line {line}: '{kw}' has a non-finite value '{t}'"));
+                    self.err(
+                        "OBJ_NON_FINITE",
+                        line,
+                        format!("line {line}: '{kw}' has a non-finite value '{t}'"),
+                    );
                     return None;
                 }
                 Err(_) => {
-                    self.err("OBJ_BAD_NUMBER", line, format!("line {line}: '{kw}' value '{t}' is not a number"));
+                    self.err(
+                        "OBJ_BAD_NUMBER",
+                        line,
+                        format!("line {line}: '{kw}' value '{t}' is not a number"),
+                    );
                     return None;
                 }
             }
@@ -255,7 +301,10 @@ impl Parser {
             self.by_name.insert(name.to_string(), i);
             return;
         }
-        self.o.objects.push(Object { name: name.to_string(), ..Default::default() });
+        self.o.objects.push(Object {
+            name: name.to_string(),
+            ..Default::default()
+        });
         let i = self.o.objects.len() - 1;
         self.by_name.insert(name.to_string(), i);
         self.cur = Some(i);
@@ -270,14 +319,24 @@ impl Parser {
             3 => self.push_position([v[0], v[1], v[2]], None),
             4 => {
                 if v[3] != 1.0 {
-                    self.o.tally.add("OBJ_VERTEX_W_DROPPED", RIG_CAT_DROPPED, RIG_SEV_LOW, "rational vertex weights (v x y z w, w != 1) dropped", 1);
+                    self.o.tally.add(
+                        "OBJ_VERTEX_W_DROPPED",
+                        RIG_CAT_DROPPED,
+                        RIG_SEV_LOW,
+                        "rational vertex weights (v x y z w, w != 1) dropped",
+                        1,
+                    );
                 }
                 self.push_position([v[0], v[1], v[2]], None)
             }
             6 => self.push_position([v[0], v[1], v[2]], Some([v[3], v[4], v[5], 1.0])),
             7 => self.push_position([v[0], v[1], v[2]], Some([v[3], v[4], v[5], v[6]])),
             n => {
-                self.err("OBJ_BAD_VERTEX", line, format!("line {line}: 'v' has {n} values (expected 3, 4, 6 or 7)"));
+                self.err(
+                    "OBJ_BAD_VERTEX",
+                    line,
+                    format!("line {line}: 'v' has {n} values (expected 3, 4, 6 or 7)"),
+                );
                 self.push_position([0.0; 3], None)
             }
         }
@@ -296,12 +355,25 @@ impl Parser {
             Some([u, v]) => [*u, *v],
             Some([u, v, w]) => {
                 if *w != 0.0 {
-                    self.o.tally.add("OBJ_UV_W_DROPPED", RIG_CAT_DROPPED, RIG_SEV_LOW, "third texture coordinate (vt u v w, w != 0) dropped", 1);
+                    self.o.tally.add(
+                        "OBJ_UV_W_DROPPED",
+                        RIG_CAT_DROPPED,
+                        RIG_SEV_LOW,
+                        "third texture coordinate (vt u v w, w != 0) dropped",
+                        1,
+                    );
                 }
                 [*u, *v]
             }
             Some(other) => {
-                self.err("OBJ_BAD_UV", line, format!("line {line}: 'vt' has {} values (expected 1 to 3)", other.len()));
+                self.err(
+                    "OBJ_BAD_UV",
+                    line,
+                    format!(
+                        "line {line}: 'vt' has {} values (expected 1 to 3)",
+                        other.len()
+                    ),
+                );
                 [0.0; 2]
             }
             None => [0.0; 2],
@@ -314,7 +386,11 @@ impl Parser {
         let n = match v.as_deref() {
             Some([x, y, z]) => [*x, *y, *z],
             Some(other) => {
-                self.err("OBJ_BAD_NORMAL", line, format!("line {line}: 'vn' has {} values (expected 3)", other.len()));
+                self.err(
+                    "OBJ_BAD_NORMAL",
+                    line,
+                    format!("line {line}: 'vn' has {} values (expected 3)", other.len()),
+                );
                 [0.0; 3]
             }
             None => [0.0; 3],
@@ -322,15 +398,32 @@ impl Parser {
         self.o.normals.push(n);
     }
 
-    fn index(&mut self, line: usize, tok: &str, part: &str, count: usize, what: &str) -> Option<u32> {
+    fn index(
+        &mut self,
+        line: usize,
+        tok: &str,
+        part: &str,
+        count: usize,
+        what: &str,
+    ) -> Option<u32> {
         match resolve(part, count) {
             Ok(i) => Some(i),
             Err(IndexError::NotInteger) => {
-                self.err("OBJ_BAD_NUMBER", line, format!("line {line}: face corner '{tok}': {what} index '{part}' is not an integer"));
+                self.err(
+                    "OBJ_BAD_NUMBER",
+                    line,
+                    format!(
+                        "line {line}: face corner '{tok}': {what} index '{part}' is not an integer"
+                    ),
+                );
                 None
             }
             Err(IndexError::Range(m)) => {
-                self.err("OBJ_INDEX_OUT_OF_RANGE", line, format!("line {line}: face corner '{tok}': {what} {m}"));
+                self.err(
+                    "OBJ_INDEX_OUT_OF_RANGE",
+                    line,
+                    format!("line {line}: face corner '{tok}': {what} {m}"),
+                );
                 None
             }
         }
@@ -339,23 +432,42 @@ impl Parser {
     fn face(&mut self, line: usize, rest: &str) {
         let toks: Vec<&str> = rest.split_ascii_whitespace().collect();
         if toks.len() < 3 {
-            self.err("OBJ_BAD_FACE", line, format!("line {line}: face has {} corner(s); at least 3 are required", toks.len()));
+            self.err(
+                "OBJ_BAD_FACE",
+                line,
+                format!(
+                    "line {line}: face has {} corner(s); at least 3 are required",
+                    toks.len()
+                ),
+            );
             return;
         }
-        let (np, nt, nn) = (self.o.positions.len(), self.o.uvs.len(), self.o.normals.len());
+        let (np, nt, nn) = (
+            self.o.positions.len(),
+            self.o.uvs.len(),
+            self.o.normals.len(),
+        );
         let mut corners: Vec<(u32, u32, u32)> = Vec::with_capacity(toks.len());
         for tok in &toks {
             let parts: Vec<&str> = tok.split('/').collect();
             if parts.len() > 3 || parts[0].is_empty() {
-                self.err("OBJ_BAD_FACE", line, format!("line {line}: malformed face corner '{tok}'"));
+                self.err(
+                    "OBJ_BAD_FACE",
+                    line,
+                    format!("line {line}: malformed face corner '{tok}'"),
+                );
                 return;
             }
-            let Some(v) = self.index(line, tok, parts[0], np, "position") else { return };
+            let Some(v) = self.index(line, tok, parts[0], np, "position") else {
+                return;
+            };
             let vt = match parts.get(1) {
-                Some(p) if !p.is_empty() => match self.index(line, tok, p, nt, "texture coordinate") {
-                    Some(i) => i,
-                    None => return,
-                },
+                Some(p) if !p.is_empty() => {
+                    match self.index(line, tok, p, nt, "texture coordinate") {
+                        Some(i) => i,
+                        None => return,
+                    }
+                }
                 _ => NONE,
             };
             let vn = match parts.get(2) {
@@ -371,11 +483,20 @@ impl Parser {
             let stem = self.stem.clone();
             self.select(&stem);
         }
-        let pts: Vec<[f64; 3]> = corners.iter().map(|c| self.o.positions[c.0 as usize].map(f64::from)).collect();
+        let pts: Vec<[f64; 3]> = corners
+            .iter()
+            .map(|c| self.o.positions[c.0 as usize].map(f64::from))
+            .collect();
         self.scratch.clear();
         match tri::triangulate(&pts, &mut self.scratch) {
             Method::Triangle => {}
-            Method::EarClip => self.o.tally.add("OBJ_TRIANGULATED", RIG_CAT_CONVERTED, RIG_SEV_INFO, "polygons with more than three corners triangulated (ear clipping, winding kept)", 1),
+            Method::EarClip => self.o.tally.add(
+                "OBJ_TRIANGULATED",
+                RIG_CAT_CONVERTED,
+                RIG_SEV_INFO,
+                "polygons with more than three corners triangulated (ear clipping, winding kept)",
+                1,
+            ),
             Method::Fan => {
                 self.o.tally.add("OBJ_TRIANGULATED", RIG_CAT_CONVERTED, RIG_SEV_INFO, "polygons with more than three corners triangulated (ear clipping, winding kept)", 1);
                 self.o.tally.add(
@@ -390,7 +511,11 @@ impl Parser {
         let fill = {
             let n = tri::newell(&pts);
             let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-            if len > 0.0 && len.is_finite() { n.map(|x| (x / len) as f32) } else { [0.0; 3] }
+            if len > 0.0 && len.is_finite() {
+                n.map(|x| (x / len) as f32)
+            } else {
+                [0.0; 3]
+            }
         };
         self.o.faces += 1;
         let mat = self.mat;
@@ -434,8 +559,20 @@ impl Parser {
                     self.o.mtllibs.push((line, rest.to_string()));
                 }
             }
-            "l" => self.o.tally.add("OBJ_LINES_DROPPED", RIG_CAT_DROPPED, RIG_SEV_LOW, "line elements ('l') dropped (the IR has triangle meshes only)", 1),
-            "p" => self.o.tally.add("OBJ_POINTS_DROPPED", RIG_CAT_DROPPED, RIG_SEV_LOW, "point elements ('p') dropped (the IR has triangle meshes only)", 1),
+            "l" => self.o.tally.add(
+                "OBJ_LINES_DROPPED",
+                RIG_CAT_DROPPED,
+                RIG_SEV_LOW,
+                "line elements ('l') dropped (the IR has triangle meshes only)",
+                1,
+            ),
+            "p" => self.o.tally.add(
+                "OBJ_POINTS_DROPPED",
+                RIG_CAT_DROPPED,
+                RIG_SEV_LOW,
+                "point elements ('p') dropped (the IR has triangle meshes only)",
+                1,
+            ),
             "s" => self.o.tally.add(
                 "OBJ_SMOOTHING_GROUPS_DROPPED",
                 RIG_CAT_DROPPED,
@@ -443,27 +580,53 @@ impl Parser {
                 "smoothing group statements ('s') ignored; shading comes from 'vn' normals only",
                 1,
             ),
-            "maplib" | "usemap" => {
-                self.o.tally.keyword("OBJ_TEXTURES_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "texture maps not imported (ABI v1 materials have no texture slots)", kw)
-            }
-            k if FREEFORM.contains(&k) => {
-                self.o.tally.keyword("OBJ_FREEFORM_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "free-form curve/surface statements dropped", kw)
-            }
-            k if RENDER_ATTRS.contains(&k) => {
-                self.o.tally.keyword("OBJ_RENDER_ATTRIBUTES_DROPPED", RIG_CAT_DROPPED, RIG_SEV_LOW, "display/render attribute statements dropped", kw)
-            }
-            _ => self.o.tally.keyword("OBJ_UNKNOWN_STATEMENT", RIG_CAT_WARNING, RIG_SEV_LOW, "unknown OBJ statements ignored", kw),
+            "maplib" | "usemap" => self.o.tally.keyword(
+                "OBJ_TEXTURES_DROPPED",
+                RIG_CAT_DROPPED,
+                RIG_SEV_MEDIUM,
+                "texture maps not imported (ABI v1 materials have no texture slots)",
+                kw,
+            ),
+            k if FREEFORM.contains(&k) => self.o.tally.keyword(
+                "OBJ_FREEFORM_DROPPED",
+                RIG_CAT_DROPPED,
+                RIG_SEV_MEDIUM,
+                "free-form curve/surface statements dropped",
+                kw,
+            ),
+            k if RENDER_ATTRS.contains(&k) => self.o.tally.keyword(
+                "OBJ_RENDER_ATTRIBUTES_DROPPED",
+                RIG_CAT_DROPPED,
+                RIG_SEV_LOW,
+                "display/render attribute statements dropped",
+                kw,
+            ),
+            _ => self.o.tally.keyword(
+                "OBJ_UNKNOWN_STATEMENT",
+                RIG_CAT_WARNING,
+                RIG_SEV_LOW,
+                "unknown OBJ statements ignored",
+                kw,
+            ),
         }
     }
 }
 
 /// Parse OBJ bytes. `stem` names faces outside any `o`/`g`. `check` is
 /// called periodically with the fraction read; an `Err` aborts (cancel).
-pub(crate) fn parse(bytes: &[u8], stem: &str, check: &mut dyn FnMut(f32) -> Result<(), i32>) -> Result<Obj, i32> {
+pub(crate) fn parse(
+    bytes: &[u8],
+    stem: &str,
+    check: &mut dyn FnMut(f32) -> Result<(), i32>,
+) -> Result<Obj, i32> {
     let text = String::from_utf8_lossy(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes));
     let mut p = Parser {
         o: Obj::default(),
-        stem: if stem.is_empty() { "obj".into() } else { stem.to_string() },
+        stem: if stem.is_empty() {
+            "obj".into()
+        } else {
+            stem.to_string()
+        },
         cur: None,
         by_name: HashMap::new(),
         mat: NONE,
@@ -471,7 +634,13 @@ pub(crate) fn parse(bytes: &[u8], stem: &str, check: &mut dyn FnMut(f32) -> Resu
         scratch: Vec::new(),
     };
     if matches!(text, std::borrow::Cow::Owned(_)) {
-        p.o.tally.add("OBJ_INVALID_UTF8", RIG_CAT_WARNING, RIG_SEV_LOW, "invalid UTF-8 replaced by U+FFFD in names", 1);
+        p.o.tally.add(
+            "OBJ_INVALID_UTF8",
+            RIG_CAT_WARNING,
+            RIG_SEV_LOW,
+            "invalid UTF-8 replaced by U+FFFD in names",
+            1,
+        );
     }
     let mut lines = logical_lines(&text);
     let mut n = 0usize;
@@ -480,8 +649,15 @@ pub(crate) fn parse(bytes: &[u8], stem: &str, check: &mut dyn FnMut(f32) -> Resu
         if n.is_multiple_of(CHECK_EVERY) {
             check(lines.pos as f32 / text.len().max(1) as f32)?;
         }
-        if p.o.positions.len() >= NONE as usize || p.o.uvs.len() >= NONE as usize || p.o.normals.len() >= NONE as usize {
-            p.err("OBJ_TOO_LARGE", line, format!("line {line}: more than {} elements of one kind", NONE - 1));
+        if p.o.positions.len() >= NONE as usize
+            || p.o.uvs.len() >= NONE as usize
+            || p.o.normals.len() >= NONE as usize
+        {
+            p.err(
+                "OBJ_TOO_LARGE",
+                line,
+                format!("line {line}: more than {} elements of one kind", NONE - 1),
+            );
             break;
         }
         p.statement(line, &l);
@@ -506,19 +682,31 @@ mod tests {
     fn logical_lines_handle_comments_continuations_and_line_ends() {
         let t = "# c\r\nv 1 2 \\\r\n 3 # tail\r\rf 1 2 3\nlast";
         let v: Vec<(usize, String)> = logical_lines(t).collect();
-        assert_eq!(v, vec![(2, "v 1 2   3".to_string()), (5, "f 1 2 3".into()), (6, "last".into())]);
+        assert_eq!(
+            v,
+            vec![
+                (2, "v 1 2   3".to_string()),
+                (5, "f 1 2 3".into()),
+                (6, "last".into())
+            ]
+        );
     }
 
     #[test]
     fn every_corner_form_and_negative_indices() {
-        let o = ok("v 0 0 0\nv 1 0 0\nv 1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvn 0 0 1\n\
-                    f 1 2 3\nf 1/1 2/2 3/3\nf 1//1 2//1 3//1\nf 1/1/1 2/2/1 3/3/1\nf -3/-3/-1 -2/-2/-1 -1/-1/-1\n");
+        let o = ok(
+            "v 0 0 0\nv 1 0 0\nv 1 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvn 0 0 1\n\
+                    f 1 2 3\nf 1/1 2/2 3/3\nf 1//1 2//1 3//1\nf 1/1/1 2/2/1 3/3/1\nf -3/-3/-1 -2/-2/-1 -1/-1/-1\n",
+        );
         assert_eq!(o.faces, 5);
         let ob = &o.objects[0];
         assert_eq!(ob.name, "stem");
         // (v), (v,vt), (v,vn), (v,vt,vn) are distinct corners; the last face reuses the fourth set.
         assert_eq!(ob.corners.len(), 12);
-        assert_eq!(&ob.tris[3], &ob.tris[4], "negative indices resolve to the same corners");
+        assert_eq!(
+            &ob.tris[3], &ob.tris[4],
+            "negative indices resolve to the same corners"
+        );
         assert!(ob.any_uv && ob.any_normal);
     }
 
@@ -533,9 +721,15 @@ mod tests {
 
     #[test]
     fn objects_groups_and_materials() {
-        let o = ok("v 0 0 0\nv 1 0 0\nv 1 1 0\no A\ng A_body\nusemtl red\nf 1 2 3\ng B\nusemtl blue\nf 1 2 3\nusemtl red\nf 3 2 1\ng A_body\nf 1 3 2\n");
+        let o = ok(
+            "v 0 0 0\nv 1 0 0\nv 1 1 0\no A\ng A_body\nusemtl red\nf 1 2 3\ng B\nusemtl blue\nf 1 2 3\nusemtl red\nf 3 2 1\ng A_body\nf 1 3 2\n",
+        );
         let names: Vec<&str> = o.objects.iter().map(|o| o.name.as_str()).collect();
-        assert_eq!(names, ["A_body", "B"], "empty 'o A' renamed by the following 'g'; re-selected names append");
+        assert_eq!(
+            names,
+            ["A_body", "B"],
+            "empty 'o A' renamed by the following 'g'; re-selected names append"
+        );
         assert_eq!(o.materials, ["red", "blue"]);
         assert_eq!(o.objects[0].tri_mat, vec![0, 0]);
         assert_eq!(o.objects[1].tri_mat, vec![1, 0]);
@@ -543,7 +737,8 @@ mod tests {
 
     #[test]
     fn vertex_colours_w_and_uvw() {
-        let o = ok("v 0 0 0 1 0 0\nv 1 0 0 2\nv 1 1 0 0 1 0 0.5\nvt 0.5\nvt 0 1 0.25\nf 1/1 2/2 3/2\n");
+        let o =
+            ok("v 0 0 0 1 0 0\nv 1 0 0 2\nv 1 1 0 0 1 0 0.5\nvt 0.5\nvt 0 1 0.25\nf 1/1 2/2 3/2\n");
         assert_eq!(o.colors[0], [1.0, 0.0, 0.0, 1.0]);
         assert_eq!(o.colors[2], [0.0, 1.0, 0.0, 0.5]);
         assert_eq!(o.colored, [true, false, true]);
@@ -553,7 +748,9 @@ mod tests {
 
     #[test]
     fn ignored_statements_are_tallied() {
-        let o = ok("v 0 0 0\nv 1 0 0\nv 1 1 0\nl 1 2\np 1\ns 1\ns off\ncstype bezier\ncurv 0 1 1 2\nsurf 0 1 0 1 1 2 3\nend\nusemap m\nmaplib a.map\nlod 1\nbevel on\nfrobnicate 3\nzap\nf 1 2 3\n");
+        let o = ok(
+            "v 0 0 0\nv 1 0 0\nv 1 1 0\nl 1 2\np 1\ns 1\ns off\ncstype bezier\ncurv 0 1 1 2\nsurf 0 1 0 1 1 2 3\nend\nusemap m\nmaplib a.map\nlod 1\nbevel on\nfrobnicate 3\nzap\nf 1 2 3\n",
+        );
         let t = &o.tally.notes;
         assert_eq!(t["OBJ_LINES_DROPPED"].count, 1);
         assert_eq!(t["OBJ_POINTS_DROPPED"].count, 1);
@@ -563,20 +760,47 @@ mod tests {
         assert_eq!(t["OBJ_RENDER_ATTRIBUTES_DROPPED"].count, 2);
         let u = &t["OBJ_UNKNOWN_STATEMENT"];
         assert_eq!(u.count, 2);
-        assert_eq!(u.keywords.iter().map(String::as_str).collect::<Vec<_>>(), ["frobnicate", "zap"]);
+        assert_eq!(
+            u.keywords.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["frobnicate", "zap"]
+        );
         assert_eq!(u.category, RIG_CAT_WARNING);
     }
 
     #[test]
     fn malformed_input_reports_errors_with_line_numbers() {
         let cases: &[(&str, &str, usize)] = &[
-            ("v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 4\n", "OBJ_INDEX_OUT_OF_RANGE", 4),
-            ("v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 0\n", "OBJ_INDEX_OUT_OF_RANGE", 4),
-            ("v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 -4\n", "OBJ_INDEX_OUT_OF_RANGE", 4),
-            ("v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1/2 2 3\n", "OBJ_INDEX_OUT_OF_RANGE", 4),
-            ("v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1//1 2 3\n", "OBJ_INDEX_OUT_OF_RANGE", 4),
+            (
+                "v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 4\n",
+                "OBJ_INDEX_OUT_OF_RANGE",
+                4,
+            ),
+            (
+                "v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 0\n",
+                "OBJ_INDEX_OUT_OF_RANGE",
+                4,
+            ),
+            (
+                "v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 -4\n",
+                "OBJ_INDEX_OUT_OF_RANGE",
+                4,
+            ),
+            (
+                "v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1/2 2 3\n",
+                "OBJ_INDEX_OUT_OF_RANGE",
+                4,
+            ),
+            (
+                "v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1//1 2 3\n",
+                "OBJ_INDEX_OUT_OF_RANGE",
+                4,
+            ),
             ("v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 x\n", "OBJ_BAD_NUMBER", 4),
-            ("v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 99999999999999999999999\n", "OBJ_BAD_NUMBER", 4),
+            (
+                "v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 99999999999999999999999\n",
+                "OBJ_BAD_NUMBER",
+                4,
+            ),
             ("v 0 zero 0\n", "OBJ_BAD_NUMBER", 1),
             ("\nv 0 nan 0\n", "OBJ_NON_FINITE", 2),
             ("v 0 inf 0\n", "OBJ_NON_FINITE", 1),
@@ -584,14 +808,27 @@ mod tests {
             ("vt 1 2 3 4\n", "OBJ_BAD_UV", 1),
             ("vn 1 2\n", "OBJ_BAD_NORMAL", 1),
             ("v 0 0 0\nv 1 0 0\nf 1 2\n", "OBJ_BAD_FACE", 3),
-            ("v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1/1/1/1 2 3\n", "OBJ_BAD_FACE", 4),
+            (
+                "v 0 0 0\nv 1 0 0\nv 1 1 0\nf 1/1/1/1 2 3\n",
+                "OBJ_BAD_FACE",
+                4,
+            ),
             ("v 0 0 0\nv 1 0 0\nv 1 1 0\nf /1 2 3\n", "OBJ_BAD_FACE", 4),
         ];
         for (src, code, line) in cases {
             let o = parse(src.as_bytes(), "s", &mut |_| Ok(())).unwrap();
             assert_eq!(o.errors.len(), 1, "{src}: {:?}", o.errors);
-            assert_eq!((o.errors[0].code, o.errors[0].line), (*code, *line), "{src}: {:?}", o.errors);
-            assert!(o.errors[0].message.starts_with(&format!("line {line}:")), "{:?}", o.errors[0]);
+            assert_eq!(
+                (o.errors[0].code, o.errors[0].line),
+                (*code, *line),
+                "{src}: {:?}",
+                o.errors
+            );
+            assert!(
+                o.errors[0].message.starts_with(&format!("line {line}:")),
+                "{:?}",
+                o.errors[0]
+            );
         }
     }
 
@@ -605,17 +842,29 @@ mod tests {
 
     #[test]
     fn huge_indices_and_garbage_never_panic() {
-        let src = format!("v 0 0 0\nf {} {} {}\nf -{} 1 1\nf 1/{}/ 1 1\n\0\u{1}garbage\nf ////\n", u64::MAX, i64::MAX, i64::MIN, u32::MAX, u32::MAX);
+        let src = format!(
+            "v 0 0 0\nf {} {} {}\nf -{} 1 1\nf 1/{}/ 1 1\n\0\u{1}garbage\nf ////\n",
+            u64::MAX,
+            i64::MAX,
+            i64::MIN,
+            u32::MAX,
+            u32::MAX
+        );
         let o = parse(src.as_bytes(), "s", &mut |_| Ok(())).unwrap();
         assert!(o.error_count >= 4, "{:?}", o.errors);
-        let bytes: Vec<u8> = (0..4096u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+        let bytes: Vec<u8> = (0..4096u32)
+            .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
+            .collect();
         let _ = parse(&bytes, "s", &mut |_| Ok(()));
     }
 
     #[test]
     fn cancellation_aborts() {
         let src = "v 0 0 0\n".repeat(CHECK_EVERY + 1);
-        assert_eq!(parse(src.as_bytes(), "s", &mut |_| Err(RIG_ERR_CANCELLED)).err(), Some(RIG_ERR_CANCELLED));
+        assert_eq!(
+            parse(src.as_bytes(), "s", &mut |_| Err(RIG_ERR_CANCELLED)).err(),
+            Some(RIG_ERR_CANCELLED)
+        );
     }
 
     #[test]

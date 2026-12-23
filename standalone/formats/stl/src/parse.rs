@@ -50,17 +50,28 @@ impl Stl {
 }
 
 fn starts_with_solid(bytes: &[u8]) -> bool {
-    let t = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes).trim_ascii_start();
-    t.len() >= 5 && t[..5].eq_ignore_ascii_case(b"solid") && t.get(5).is_none_or(|b| b.is_ascii_whitespace())
+    let t = bytes
+        .strip_prefix(b"\xEF\xBB\xBF")
+        .unwrap_or(bytes)
+        .trim_ascii_start();
+    t.len() >= 5
+        && t[..5].eq_ignore_ascii_case(b"solid")
+        && t.get(5).is_none_or(|b| b.is_ascii_whitespace())
 }
 
 /// Parse STL bytes. `stem` names unnamed solids; `check` is called
 /// periodically with the fraction read and aborts on `Err` (cancel).
-pub(crate) fn parse(bytes: &[u8], stem: &str, check: &mut dyn FnMut(f32) -> Result<(), i32>) -> Result<Stl, i32> {
+pub(crate) fn parse(
+    bytes: &[u8],
+    stem: &str,
+    check: &mut dyn FnMut(f32) -> Result<(), i32>,
+) -> Result<Stl, i32> {
     let stem = if stem.is_empty() { "stl" } else { stem };
     let mut out = Stl::default();
-    let declared = (bytes.len() >= HEADER + 4).then(|| u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as u64);
-    let exact = declared.is_some_and(|n| (HEADER as u64 + 4) + n * RECORD as u64 == bytes.len() as u64);
+    let declared = (bytes.len() >= HEADER + 4)
+        .then(|| u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as u64);
+    let exact =
+        declared.is_some_and(|n| (HEADER as u64 + 4) + n * RECORD as u64 == bytes.len() as u64);
     if !exact && starts_with_solid(bytes) && !bytes.contains(&0) {
         ascii(bytes, stem, &mut out, check)?;
         return Ok(out);
@@ -79,7 +90,13 @@ pub(crate) fn parse(bytes: &[u8], stem: &str, check: &mut dyn FnMut(f32) -> Resu
         return Ok(out);
     }
     if have > need {
-        out.tally.add("STL_TRAILING_BYTES", RIG_CAT_DROPPED, RIG_SEV_LOW, "bytes after the declared binary facets ignored", (have - need) as usize);
+        out.tally.add(
+            "STL_TRAILING_BYTES",
+            RIG_CAT_DROPPED,
+            RIG_SEV_LOW,
+            "bytes after the declared binary facets ignored",
+            (have - need) as usize,
+        );
     }
     binary(bytes, n as usize, stem, &mut out, check)?;
     Ok(out)
@@ -90,31 +107,69 @@ fn f3(b: &[u8]) -> [f32; 3] {
     [f(0), f(4), f(8)]
 }
 
-fn binary(bytes: &[u8], n: usize, stem: &str, out: &mut Stl, check: &mut dyn FnMut(f32) -> Result<(), i32>) -> Result<(), i32> {
+fn binary(
+    bytes: &[u8],
+    n: usize,
+    stem: &str,
+    out: &mut Stl,
+    check: &mut dyn FnMut(f32) -> Result<(), i32>,
+) -> Result<(), i32> {
     out.binary = true;
     let header = &bytes[..HEADER];
     let text_end = header.iter().position(|&b| b == 0).unwrap_or(HEADER);
-    out.header = header[..text_end].iter().map(|&b| if (0x20..0x7F).contains(&b) { b as char } else { ' ' }).collect::<String>().trim().to_string();
+    out.header = header[..text_end]
+        .iter()
+        .map(|&b| {
+            if (0x20..0x7F).contains(&b) {
+                b as char
+            } else {
+                ' '
+            }
+        })
+        .collect::<String>()
+        .trim()
+        .to_string();
     let upper = out.header.to_ascii_uppercase();
     if upper.contains("COLOR=") || upper.contains("MATERIAL=") {
-        out.tally.add("STL_HEADER_COLOR_DROPPED", RIG_CAT_DROPPED, RIG_SEV_LOW, "binary header COLOR=/MATERIAL= (Materialise Magics) values not imported", 1);
+        out.tally.add(
+            "STL_HEADER_COLOR_DROPPED",
+            RIG_CAT_DROPPED,
+            RIG_SEV_LOW,
+            "binary header COLOR=/MATERIAL= (Materialise Magics) values not imported",
+            1,
+        );
     }
     // `n` is bounded by the file size validated by the caller.
     let mut facets = Vec::with_capacity(n);
     let mut attrs = 0usize;
-    for (i, r) in bytes[HEADER + 4..HEADER + 4 + n * RECORD].as_chunks::<RECORD>().0.iter().enumerate() {
+    for (i, r) in bytes[HEADER + 4..HEADER + 4 + n * RECORD]
+        .as_chunks::<RECORD>()
+        .0
+        .iter()
+        .enumerate()
+    {
         if i > 0 && i.is_multiple_of(CHECK_EVERY) {
             check(i as f32 / n as f32)?;
         }
-        let f = Facet { normal: f3(&r[0..12]), v: [f3(&r[12..24]), f3(&r[24..36]), f3(&r[36..48])] };
+        let f = Facet {
+            normal: f3(&r[0..12]),
+            v: [f3(&r[12..24]), f3(&r[24..36]), f3(&r[36..48])],
+        };
         if u16::from_le_bytes([r[48], r[49]]) != 0 {
             attrs += 1;
         }
         if f.v.iter().flatten().any(|x| !x.is_finite()) {
-            out.err("STL_NON_FINITE", format!("facet {i}: non-finite vertex coordinate"));
+            out.err(
+                "STL_NON_FINITE",
+                format!("facet {i}: non-finite vertex coordinate"),
+            );
             continue;
         }
-        let normal = if f.normal.iter().all(|x| x.is_finite()) { f.normal } else { [0.0; 3] };
+        let normal = if f.normal.iter().all(|x| x.is_finite()) {
+            f.normal
+        } else {
+            [0.0; 3]
+        };
         facets.push(Facet { normal, ..f });
     }
     out.tally.add(
@@ -124,7 +179,10 @@ fn binary(bytes: &[u8], n: usize, stem: &str, out: &mut Stl, check: &mut dyn FnM
         "facets with a non-zero attribute byte count (e.g. VisCAM/SolidView colour) whose attribute is not imported",
         attrs,
     );
-    out.solids.push(Solid { name: stem.to_string(), facets });
+    out.solids.push(Solid {
+        name: stem.to_string(),
+        facets,
+    });
     Ok(())
 }
 
@@ -137,7 +195,12 @@ enum State {
     AfterLoop,
 }
 
-fn ascii(bytes: &[u8], stem: &str, out: &mut Stl, check: &mut dyn FnMut(f32) -> Result<(), i32>) -> Result<(), i32> {
+fn ascii(
+    bytes: &[u8],
+    stem: &str,
+    out: &mut Stl,
+    check: &mut dyn FnMut(f32) -> Result<(), i32>,
+) -> Result<(), i32> {
     let text = String::from_utf8_lossy(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes));
     let mut state = State::Outside;
     let mut cur: Option<Solid> = None;
@@ -161,12 +224,24 @@ fn ascii(bytes: &[u8], stem: &str, out: &mut Stl, check: &mut dyn FnMut(f32) -> 
         };
         let kw = kw.to_ascii_lowercase();
         let syntax = |out: &mut Stl, expected: &str| {
-            out.err("STL_ASCII_SYNTAX", format!("line {line}: expected {expected}, found '{}'", l.chars().take(60).collect::<String>()));
+            out.err(
+                "STL_ASCII_SYNTAX",
+                format!(
+                    "line {line}: expected {expected}, found '{}'",
+                    l.chars().take(60).collect::<String>()
+                ),
+            );
         };
         let nums = |out: &mut Stl, rest: &str, after: &str| -> Option<[f32; 3]> {
             let toks: Vec<&str> = rest.split_ascii_whitespace().collect();
             if toks.len() != 3 {
-                out.err("STL_BAD_NUMBER", format!("line {line}: '{after}' needs 3 numbers, found {}", toks.len()));
+                out.err(
+                    "STL_BAD_NUMBER",
+                    format!(
+                        "line {line}: '{after}' needs 3 numbers, found {}",
+                        toks.len()
+                    ),
+                );
                 return None;
             }
             let mut v = [0.0f32; 3];
@@ -174,11 +249,17 @@ fn ascii(bytes: &[u8], stem: &str, out: &mut Stl, check: &mut dyn FnMut(f32) -> 
                 match t.parse::<f32>() {
                     Ok(x) if x.is_finite() => v[k] = x,
                     Ok(_) => {
-                        out.err("STL_NON_FINITE", format!("line {line}: non-finite value '{t}'"));
+                        out.err(
+                            "STL_NON_FINITE",
+                            format!("line {line}: non-finite value '{t}'"),
+                        );
                         return None;
                     }
                     Err(_) => {
-                        out.err("STL_BAD_NUMBER", format!("line {line}: '{t}' is not a number"));
+                        out.err(
+                            "STL_BAD_NUMBER",
+                            format!("line {line}: '{t}' is not a number"),
+                        );
                         return None;
                     }
                 }
@@ -195,11 +276,17 @@ fn ascii(bytes: &[u8], stem: &str, out: &mut Stl, check: &mut dyn FnMut(f32) -> 
                 } else {
                     format!("{stem}_{k}")
                 };
-                cur = Some(Solid { name, facets: Vec::new() });
+                cur = Some(Solid {
+                    name,
+                    facets: Vec::new(),
+                });
                 state = State::Solid;
             }
             (State::Solid, "facet") => {
-                let r = rest.get(..6).filter(|p| p.eq_ignore_ascii_case("normal")).map(|_| &rest[6..]);
+                let r = rest
+                    .get(..6)
+                    .filter(|p| p.eq_ignore_ascii_case("normal"))
+                    .map(|_| &rest[6..]);
                 let Some(r) = r else {
                     syntax(out, "'facet normal'");
                     return Ok(());
@@ -208,7 +295,13 @@ fn ascii(bytes: &[u8], stem: &str, out: &mut Stl, check: &mut dyn FnMut(f32) -> 
                 normal = match nums(&mut Stl::default(), r, "facet normal") {
                     Some(n) => n,
                     None => {
-                        out.tally.add("STL_BAD_NORMALS", RIG_CAT_WARNING, RIG_SEV_LOW, "malformed or non-finite facet normals ignored", 1);
+                        out.tally.add(
+                            "STL_BAD_NORMALS",
+                            RIG_CAT_WARNING,
+                            RIG_SEV_LOW,
+                            "malformed or non-finite facet normals ignored",
+                            1,
+                        );
                         [0.0; 3]
                     }
                 };
@@ -219,28 +312,51 @@ fn ascii(bytes: &[u8], stem: &str, out: &mut Stl, check: &mut dyn FnMut(f32) -> 
                 state = State::Outside;
             }
             (State::Solid, _) => {
-                out.tally.keyword("STL_UNKNOWN_STATEMENT", RIG_CAT_WARNING, RIG_SEV_LOW, "unknown statements inside a solid ignored", &kw);
+                out.tally.keyword(
+                    "STL_UNKNOWN_STATEMENT",
+                    RIG_CAT_WARNING,
+                    RIG_SEV_LOW,
+                    "unknown statements inside a solid ignored",
+                    &kw,
+                );
             }
             (State::Facet, "outer") if rest.eq_ignore_ascii_case("loop") => {
                 verts.clear();
                 state = State::Loop;
             }
             (State::Loop, "vertex") => {
-                let Some(v) = nums(out, rest, "vertex") else { return Ok(()) };
+                let Some(v) = nums(out, rest, "vertex") else {
+                    return Ok(());
+                };
                 verts.push(v);
             }
             (State::Loop, "endloop") => state = State::AfterLoop,
             (State::AfterLoop, "endfacet") => {
                 if verts.len() < 3 {
-                    out.err("STL_BAD_FACET", format!("line {line}: facet has {} vertices; at least 3 are required", verts.len()));
+                    out.err(
+                        "STL_BAD_FACET",
+                        format!(
+                            "line {line}: facet has {} vertices; at least 3 are required",
+                            verts.len()
+                        ),
+                    );
                     return Ok(());
                 }
                 if verts.len() > 3 {
-                    out.tally.add("STL_POLYGON_TRIANGULATED", RIG_CAT_CONVERTED, RIG_SEV_INFO, "facets with more than three vertices triangulated as a fan", 1);
+                    out.tally.add(
+                        "STL_POLYGON_TRIANGULATED",
+                        RIG_CAT_CONVERTED,
+                        RIG_SEV_INFO,
+                        "facets with more than three vertices triangulated as a fan",
+                        1,
+                    );
                 }
                 let s = cur.as_mut().expect("inside a solid");
                 for i in 1..verts.len() - 1 {
-                    s.facets.push(Facet { normal, v: [verts[0], verts[i], verts[i + 1]] });
+                    s.facets.push(Facet {
+                        normal,
+                        v: [verts[0], verts[i], verts[i + 1]],
+                    });
                 }
                 state = State::Solid;
             }
@@ -259,7 +375,13 @@ fn ascii(bytes: &[u8], stem: &str, out: &mut Stl, check: &mut dyn FnMut(f32) -> 
     match state {
         State::Outside => {}
         State::Solid => {
-            out.tally.add("STL_MISSING_ENDSOLID", RIG_CAT_WARNING, RIG_SEV_LOW, "file ends without 'endsolid'; the open solid was kept", 1);
+            out.tally.add(
+                "STL_MISSING_ENDSOLID",
+                RIG_CAT_WARNING,
+                RIG_SEV_LOW,
+                "file ends without 'endsolid'; the open solid was kept",
+                1,
+            );
             out.solids.extend(cur.take());
         }
         _ => out.err("STL_TRUNCATED", "ASCII STL ends inside a facet".to_string()),
@@ -279,12 +401,16 @@ mod tests {
 
     #[test]
     fn ascii_multiple_solids_and_names() {
-        let src = format!("solid a b\n{TRI}endsolid a b\nsolid\n{TRI}{TRI}endsolid\n  SOLID\nENDSOLID\n");
+        let src =
+            format!("solid a b\n{TRI}endsolid a b\nsolid\n{TRI}{TRI}endsolid\n  SOLID\nENDSOLID\n");
         let s = p(src.as_bytes());
         assert!(s.errors.is_empty(), "{:?}", s.errors);
         let names: Vec<&str> = s.solids.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, ["a b", "stem_1", "stem_2"]);
-        assert_eq!(s.solids.iter().map(|s| s.facets.len()).collect::<Vec<_>>(), [1, 2, 0]);
+        assert_eq!(
+            s.solids.iter().map(|s| s.facets.len()).collect::<Vec<_>>(),
+            [1, 2, 0]
+        );
         assert_eq!(s.solids[0].facets[0].v[1], [1.0, 0.0, 0.0]);
         assert!(!s.binary);
     }
@@ -295,24 +421,52 @@ mod tests {
         let s = p(src.as_bytes());
         assert!(s.errors.is_empty(), "{:?}", s.errors);
         assert_eq!(s.solids[0].facets.len(), 2);
-        assert!(s.tally.has("STL_POLYGON_TRIANGULATED") && s.tally.has("STL_MISSING_ENDSOLID") && s.tally.has("STL_UNKNOWN_STATEMENT"));
+        assert!(
+            s.tally.has("STL_POLYGON_TRIANGULATED")
+                && s.tally.has("STL_MISSING_ENDSOLID")
+                && s.tally.has("STL_UNKNOWN_STATEMENT")
+        );
     }
 
     #[test]
     fn ascii_errors_carry_line_numbers() {
         for (src, code, line) in [
-            ("solid\nfacet normal 0 0 1\nouter loop\nvertex 0 x 0\n", "STL_BAD_NUMBER", 4),
-            ("solid\nfacet normal 0 0 1\nouter loop\nvertex 0 0\n", "STL_BAD_NUMBER", 4),
-            ("solid\nfacet normal 0 0 1\nouter loop\nvertex 0 nan 0\n", "STL_NON_FINITE", 4),
-            ("solid\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nendloop\nendfacet\n", "STL_BAD_FACET", 7),
-            ("solid\nfacet normal 0 0 1\nvertex 0 0 0\n", "STL_ASCII_SYNTAX", 3),
+            (
+                "solid\nfacet normal 0 0 1\nouter loop\nvertex 0 x 0\n",
+                "STL_BAD_NUMBER",
+                4,
+            ),
+            (
+                "solid\nfacet normal 0 0 1\nouter loop\nvertex 0 0\n",
+                "STL_BAD_NUMBER",
+                4,
+            ),
+            (
+                "solid\nfacet normal 0 0 1\nouter loop\nvertex 0 nan 0\n",
+                "STL_NON_FINITE",
+                4,
+            ),
+            (
+                "solid\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nendloop\nendfacet\n",
+                "STL_BAD_FACET",
+                7,
+            ),
+            (
+                "solid\nfacet normal 0 0 1\nvertex 0 0 0\n",
+                "STL_ASCII_SYNTAX",
+                3,
+            ),
             ("solid\nendsolid\ngarbage\n", "STL_ASCII_SYNTAX", 3),
             ("solid\nfacet 0 0 1\n", "STL_ASCII_SYNTAX", 2),
         ] {
             let s = p(src.as_bytes());
             assert_eq!(s.errors.len(), 1, "{src}: {:?}", s.errors);
             assert_eq!(s.errors[0].code, code, "{src}");
-            assert!(s.errors[0].message.starts_with(&format!("line {line}:")), "{src}: {:?}", s.errors[0]);
+            assert!(
+                s.errors[0].message.starts_with(&format!("line {line}:")),
+                "{src}: {:?}",
+                s.errors[0]
+            );
         }
         let s = p(b"solid\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\n");
         assert_eq!(s.errors[0].code, "STL_TRUNCATED");
@@ -337,7 +491,11 @@ mod tests {
     fn binary_detection_attributes_header_and_size_checks() {
         let f = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
         // Header starting with "solid" is still binary when the size matches.
-        let s = p(&bin(b"solid exported COLOR=\x01\x02\x03\xff", &[(f, 0), (f, 0x8001)], None));
+        let s = p(&bin(
+            b"solid exported COLOR=\x01\x02\x03\xff",
+            &[(f, 0), (f, 0x8001)],
+            None,
+        ));
         assert!(s.binary && s.errors.is_empty());
         assert_eq!(s.solids[0].name, "stem");
         assert_eq!(s.solids[0].facets.len(), 2);
@@ -348,7 +506,11 @@ mod tests {
         // Truncated: declares 3, has 2.
         let s = p(&bin(b"x", &[(f, 0), (f, 0)], Some(3)));
         assert_eq!(s.errors[0].code, "STL_TRUNCATED");
-        assert!(s.errors[0].message.contains("declares 3 facets"), "{:?}", s.errors);
+        assert!(
+            s.errors[0].message.contains("declares 3 facets"),
+            "{:?}",
+            s.errors
+        );
         // Absurd count: no allocation, clean error.
         let s = p(&bin(b"x", &[(f, 0)], Some(u32::MAX)));
         assert_eq!(s.errors[0].code, "STL_TRUNCATED");
@@ -373,6 +535,12 @@ mod tests {
     fn cancellation_aborts() {
         let f = [0.0f32; 12];
         let facets = vec![(f, 0u16); CHECK_EVERY + 1];
-        assert_eq!(parse(&bin(b"x", &facets, None), "s", &mut |_| Err(RIG_ERR_CANCELLED)).err(), Some(RIG_ERR_CANCELLED));
+        assert_eq!(
+            parse(&bin(b"x", &facets, None), "s", &mut |_| Err(
+                RIG_ERR_CANCELLED
+            ))
+            .err(),
+            Some(RIG_ERR_CANCELLED)
+        );
     }
 }

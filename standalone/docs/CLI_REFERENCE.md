@@ -56,8 +56,9 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 
 Notes:
 
-- Built-in formats in 1.0.0: glTF 2.0 and GLB (import and export), FBX (import and
-  export), OBJ (import only), STL (import only). `bonewrite --list-plugins` shows what is
+- Built-in formats: glTF 2.0 and GLB, FBX and BVH (import and export, with skeletons;
+  BVH without meshes), OBJ, STL and PLY (import and export, mesh only), COLLADA DAE (import
+  only, with skins and morphs) and 3MF (import only; geometry, components and build items). `bonewrite --list-plugins` shows what is
   registered on your machine, including installed plugins. See
   `docs/FORMAT_CAPABILITY_MATRIX.md` for what each format carries.
 - A `.bonewrite` file as `--import` or `--export` is handled by the native project code,

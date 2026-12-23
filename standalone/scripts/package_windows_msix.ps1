@@ -1,6 +1,6 @@
 # Bonewrite MSIX package (M10 installers, ADR-0038): unsigned
 # Bonewrite-<v>-x64.msix built with the Windows SDK makeappx.exe from the
-# three release executables, the AppxManifest template and generated tiles.
+# four release executables, the AppxManifest template and generated tiles.
 # Verified by a makeappx unpack round trip plus manifest checks.
 #
 # Signing needs the owner's certificate (MSIX Identity Publisher must equal
@@ -31,7 +31,7 @@ if (-not $NoBuild) {
     # cargo reports progress on stderr; PowerShell 5 would turn that into a
     # terminating error under 'Stop', so only the exit code decides.
     $ErrorActionPreference = 'Continue'
-    & cargo build --release --locked -p bw_app_ui -p bw_cli -p bw_worker 2>&1 | ForEach-Object { "$_" } | Select-String -Pattern '^(error|warning)|Finished'
+    & cargo build --release --locked -p bw_app_ui -p bw_cli -p bw_worker -p bw_mcp 2>&1 | ForEach-Object { "$_" } | Select-String -Pattern '^(error|warning)|Finished'
     $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne 0) { throw 'release build failed' }
 }
@@ -61,7 +61,7 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) ("bw_msix_" + [Guid]::NewGuid().To
 $pkgDir = Join-Path $stage 'pkg'
 New-Item -ItemType Directory -Force -Path $pkgDir, (Join-Path $pkgDir 'Assets'), $Out | Out-Null
 try {
-    foreach ($b in 'bonewrite', 'bonewrite-studio', 'bonewrite-worker') {
+    foreach ($b in 'bonewrite', 'bonewrite-studio', 'bonewrite-worker', 'bonewrite-mcp') {
         $exe = Join-Path $bin "$b.exe"
         if (-not (Test-Path $exe)) { throw "$exe missing" }
         # The build.rs embeds the icon only when the SDK rc.exe was found;
@@ -85,7 +85,7 @@ try {
         Copy-Item $f $pkgDir
     }
     New-Item -ItemType Directory -Force -Path (Join-Path $pkgDir 'docs') | Out-Null
-    foreach ($f in 'PLUGIN_GUIDE.md', 'README.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md') {
+    foreach ($f in 'PLUGIN_GUIDE.md', 'README.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md', 'docs\MCP.md') {
         if (-not (Test-Path $f)) { throw "$f missing" }
         Copy-Item $f (Join-Path $pkgDir $f)
     }
@@ -94,7 +94,7 @@ Bonewrite $msixVersion (Windows x64, MSIX)
 
 Full-trust desktop package. Installs per user; the worker process
 bonewrite-worker.exe sits next to bonewrite-studio.exe as required.
-Execution alias: bonewrite.exe (CLI) on the PATH via
+Execution aliases: bonewrite.exe (CLI) and bonewrite-mcp.exe (MCP server) on the PATH via
 %LOCALAPPDATA%\Microsoft\WindowsApps. File type: .bonewrite.
 
 Unsigned build: sideload with Add-AppxPackage after enabling
@@ -117,7 +117,7 @@ Third-party components and their licences: THIRD_PARTY.md.
     if (-not (Test-Path $vManifest)) { throw 'unpacked package has no AppxManifest.xml' }
     $vText = Get-Content $vManifest -Raw
     if ($vText -notmatch "Version=""$([regex]::Escape($msixVersion))""") { throw 'unpacked manifest version mismatch' }
-    foreach ($f in 'bonewrite.exe', 'bonewrite-studio.exe', 'bonewrite-worker.exe', 'Assets\Square44x44Logo.png', 'Assets\Square150x150Logo.png', 'Assets\StoreLogo.png', 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'README.md', 'PLUGIN_GUIDE.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md') {
+    foreach ($f in 'bonewrite.exe', 'bonewrite-studio.exe', 'bonewrite-worker.exe', 'bonewrite-mcp.exe', 'docs\MCP.md', 'Assets\Square44x44Logo.png', 'Assets\Square150x150Logo.png', 'Assets\StoreLogo.png', 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'README.md', 'PLUGIN_GUIDE.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md') {
         if (-not (Test-Path (Join-Path $verify $f))) { throw "unpacked package is missing $f" }
     }
 

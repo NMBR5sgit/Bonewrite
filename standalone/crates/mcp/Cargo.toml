@@ -1,0 +1,26 @@
+[package]
+name = "bw_mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite MCP server: inspect, analyse, rig and convert 3D assets for AI agents over the Model Context Protocol (stdio)."
+
+[[bin]]
+name = "bonewrite-mcp"
+path = "src/main.rs"
+
+[dependencies]
+bw_core = { path = "../core" }
+bw_ir = { path = "../ir" }
+bw_math = { path = "../math" }
+bw_project = { path = "../project" }
+bw_plugin_host = { path = "../plugin-host" }
+bw_autorig = { path = "../autorig" }
+bw_roundtrip = { path = "../roundtrip" }
+bw_cli = { path = "../cli" }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

@@ -32,7 +32,11 @@ fn cross(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> [f64; 3] {
     let (a, b, c) = (a.map(f64::from), b.map(f64::from), c.map(f64::from));
     let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ]
 }
 
 /// Weld identical positions in first-appearance order (linear, hashed).
@@ -51,7 +55,9 @@ pub(crate) fn weld(s: &Solid) -> Welded {
         }
         if f.normal != [0.0; 3] {
             w.stored_normals += 1;
-            let dot = g[0] * f64::from(f.normal[0]) + g[1] * f64::from(f.normal[1]) + g[2] * f64::from(f.normal[2]);
+            let dot = g[0] * f64::from(f.normal[0])
+                + g[1] * f64::from(f.normal[1])
+                + g[2] * f64::from(f.normal[2]);
             if dot < 0.0 {
                 w.winding_mismatch += 1;
             }
@@ -72,8 +78,13 @@ pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> R<()> {
     let mut w = SceneWriter::new(host, scene);
     let bytes = host.read_file(path)?;
     host.checkpoint(0.05, "parsing STL")?;
-    let stem = Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut stl = parse::parse(&bytes, &stem, &mut |f| host.checkpoint(0.05 + 0.6 * f, "parsing STL"))?;
+    let stem = Path::new(path)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut stl = parse::parse(&bytes, &stem, &mut |f| {
+        host.checkpoint(0.05 + 0.6 * f, "parsing STL")
+    })?;
     let size = bytes.len();
     drop(bytes);
     let mut tally = std::mem::take(&mut stl.tally);
@@ -83,7 +94,15 @@ pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> R<()> {
             w.report(RIG_CAT_ERROR, RIG_SEV_HIGH, e.code, &e.message);
         }
         if stl.error_count > stl.errors.len() {
-            w.report(RIG_CAT_ERROR, RIG_SEV_HIGH, "STL_ERRORS_TRUNCATED", &format!("{} further error(s) not listed", stl.error_count - stl.errors.len()));
+            w.report(
+                RIG_CAT_ERROR,
+                RIG_SEV_HIGH,
+                "STL_ERRORS_TRUNCATED",
+                &format!(
+                    "{} further error(s) not listed",
+                    stl.error_count - stl.errors.len()
+                ),
+            );
         }
         tally.flush(&mut w);
         return Err(RIG_ERR_FORMAT);
@@ -92,8 +111,18 @@ pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> R<()> {
     w.set_metadata("format", "\"stl\"")?;
     w.set_metadata("source_unit_scale_meters", "1.0")?;
     w.set_metadata("source_right_handed", "true")?;
-    w.report(RIG_CAT_WARNING, RIG_SEV_LOW, "STL_UNITS_ASSUMED", "units unspecified, assumed metres (STL carries no unit)");
-    w.report(RIG_CAT_WARNING, RIG_SEV_LOW, "STL_AXES_ASSUMED", "STL has no axis convention; coordinates imported unchanged and read as Y-up");
+    w.report(
+        RIG_CAT_WARNING,
+        RIG_SEV_LOW,
+        "STL_UNITS_ASSUMED",
+        "units unspecified, assumed metres (STL carries no unit)",
+    );
+    w.report(
+        RIG_CAT_WARNING,
+        RIG_SEV_LOW,
+        "STL_AXES_ASSUMED",
+        "STL has no axis convention; coordinates imported unchanged and read as Y-up",
+    );
 
     host.checkpoint(0.7, "welding")?;
     let (mut meshes, mut facets, mut verts, mut tris) = (0usize, 0usize, 0usize, 0usize);
@@ -102,8 +131,20 @@ pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> R<()> {
     for s in &stl.solids {
         facets += s.facets.len();
         let wd = weld(s);
-        tally.add("STL_DEGENERATE_FACETS", RIG_CAT_DROPPED, RIG_SEV_LOW, "facets repeating a vertex (zero area, no topology) dropped", wd.degenerate);
-        tally.add("STL_ZERO_AREA_FACETS", RIG_CAT_WARNING, RIG_SEV_LOW, "zero-area facets with distinct vertices kept", wd.zero_area);
+        tally.add(
+            "STL_DEGENERATE_FACETS",
+            RIG_CAT_DROPPED,
+            RIG_SEV_LOW,
+            "facets repeating a vertex (zero area, no topology) dropped",
+            wd.degenerate,
+        );
+        tally.add(
+            "STL_ZERO_AREA_FACETS",
+            RIG_CAT_WARNING,
+            RIG_SEV_LOW,
+            "zero-area facets with distinct vertices kept",
+            wd.zero_area,
+        );
         stored += wd.stored_normals;
         mismatch += wd.winding_mismatch;
         if wd.indices.is_empty() {
@@ -119,7 +160,13 @@ pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> R<()> {
         verts += wd.positions.len();
         tris += wd.indices.len() / 3;
     }
-    tally.add("STL_EMPTY_SOLIDS_DROPPED", RIG_CAT_DROPPED, RIG_SEV_LOW, "solids without usable facets not emitted (their names are lost)", empty);
+    tally.add(
+        "STL_EMPTY_SOLIDS_DROPPED",
+        RIG_CAT_DROPPED,
+        RIG_SEV_LOW,
+        "solids without usable facets not emitted (their names are lost)",
+        empty,
+    );
     tally.add(
         "STL_NORMALS_DROPPED",
         RIG_CAT_DROPPED,
@@ -135,10 +182,19 @@ pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> R<()> {
         mismatch,
     );
     if meshes == 0 {
-        w.report(RIG_CAT_WARNING, RIG_SEV_MEDIUM, "STL_NO_FACETS", "the file has no usable facets; no mesh was imported");
+        w.report(
+            RIG_CAT_WARNING,
+            RIG_SEV_MEDIUM,
+            "STL_NO_FACETS",
+            "the file has no usable facets; no mesh was imported",
+        );
     }
     let kind = if stl.binary { "binary" } else { "ASCII" };
-    let header = if stl.binary { format!("; header '{}'", stl.header) } else { String::new() };
+    let header = if stl.binary {
+        format!("; header '{}'", stl.header)
+    } else {
+        String::new()
+    };
     w.report(
         RIG_CAT_READ,
         RIG_SEV_INFO,

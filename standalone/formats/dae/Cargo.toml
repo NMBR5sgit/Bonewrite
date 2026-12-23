@@ -1,0 +1,25 @@
+[package]
+name = "fmt_dae"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite COLLADA 1.4.1 / 1.5 (.dae) importer with skeletons, skin weights and morphs, as a RIG_API_VERSION 1 plugin."
+
+[dependencies]
+bw_plugin_abi = { path = "../../crates/plugin-abi" }
+bw_math = { path = "../../crates/math" }
+serde_json = { workspace = true }
+# XML tokenizer only (no serde, no encoding feature): UTF-8 input, no DTD
+# entity expansion. Same version as formats/3mf.
+quick-xml = { version = "0.41.0", default-features = false }
+
+[dev-dependencies]
+bw_plugin_host = { path = "../../crates/plugin-host" }
+bw_ir = { path = "../../crates/ir" }
+bw_core = { path = "../../crates/core" }
+bw_rig_engine = { path = "../../crates/rig-engine" }
+
+[lints]
+workspace = true

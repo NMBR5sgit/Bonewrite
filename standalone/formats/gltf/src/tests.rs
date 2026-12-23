@@ -385,6 +385,26 @@ fn unassigned_triangles_and_no_submesh_meshes_are_kept() {
     assert_eq!(b.meshes[0].indices, a.meshes[0].indices);
 }
 
+/// A skinned mesh that no node places (scenes built in code, e.g. the
+/// auto-rig corpus) is written on a new root node with its skin, and the
+/// report says so; before, the skin vanished without a report entry.
+#[test]
+fn unplaced_skinned_mesh_gets_a_node_and_keeps_its_skin() {
+    let t = Tmp::new("unplaced");
+    let mut a = import(&fixtures().join("cylinder_2bone.glb")).scene;
+    for n in &mut a.nodes {
+        n.mesh = None;
+    }
+    let o = t.0.join("o.glb");
+    let out = reg().export(&a, &o, OpOptions::default()).unwrap();
+    assert!(codes(&out.report).contains(&"GLTF_MESH_PLACED"), "{}", out.report.to_text());
+    let b = import(&o).scene;
+    assert!(b.meshes[0].skin.is_some(), "skin kept");
+    let holder = b.nodes.iter().find(|n| n.mesh.is_some()).expect("a node places the mesh");
+    assert_eq!(holder.parent, None);
+    assert_eq!(holder.name, a.meshes[0].name);
+}
+
 // ------------------------------------------------------------------ malformed input
 
 #[test]

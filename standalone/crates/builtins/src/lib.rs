@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 /// Format plugins compiled into the binaries, in registration order.
 pub fn entries() -> Vec<PluginEntry> {
-    vec![fmt_gltf::ENTRY, fmt_fbx::ENTRY, fmt_obj::ENTRY, fmt_stl::ENTRY]
+    vec![fmt_gltf::ENTRY, fmt_fbx::ENTRY, fmt_obj::ENTRY, fmt_stl::ENTRY, fmt_ply::ENTRY, fmt_3mf::ENTRY, fmt_bvh::ENTRY, fmt_dae::ENTRY]
 }
 
 /// Where native plugin packages run (spec §9.9 crash isolation).
@@ -87,38 +87,53 @@ mod tests {
         let missing = std::env::temp_dir().join("bw_builtins_no_such_dir_7f3a");
         let (reg, failed) = registry(Trust::default(), &[&missing]);
         assert_eq!(reg.plugins().len(), entries().len());
-        for id in [fmt_gltf::PLUGIN_ID, fmt_fbx::PLUGIN_ID] {
+        for id in [fmt_gltf::PLUGIN_ID, fmt_fbx::PLUGIN_ID, fmt_obj::PLUGIN_ID, fmt_stl::PLUGIN_ID, fmt_ply::PLUGIN_ID, fmt_bvh::PLUGIN_ID] {
             assert!(reg.get(id).is_some_and(|p| p.has_importer() && p.has_exporter()), "{id}");
         }
-        // Geometry-only formats: import, no export.
-        for id in [fmt_obj::PLUGIN_ID, fmt_stl::PLUGIN_ID] {
+        // Import-only formats.
+        for id in [fmt_3mf::PLUGIN_ID, fmt_dae::PLUGIN_ID] {
             assert!(reg.get(id).is_some_and(|p| p.has_importer() && !p.has_exporter()), "{id}");
         }
         assert_eq!(failed.len(), 1);
         assert_eq!(failed[0].0, missing);
     }
 
-    /// OBJ and STL by path through the full registry (content sniffing and
-    /// extensions decide among all built-ins); neither can be an export target.
+    /// Geometry formats by path through the full registry (content sniffing
+    /// and extensions decide among all built-ins), then back out through the
+    /// exporter the extension selects, with the loss reported.
     #[test]
-    fn obj_and_stl_import_by_path_and_have_no_exporter() {
+    fn geometry_formats_import_and_export_by_path() {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures");
         let (reg, failed) = registry(Trust::default(), &[] as &[PathBuf]);
         assert!(failed.is_empty(), "{failed:?}");
-        for (file, id, meshes, verts) in [("quad_ngon.obj", fmt_obj::PLUGIN_ID, 1, 9), ("cube_ascii.stl", fmt_stl::PLUGIN_ID, 1, 8)] {
+        for (file, id, verts) in [("quad_ngon.obj", fmt_obj::PLUGIN_ID, 9), ("cube_ascii.stl", fmt_stl::PLUGIN_ID, 8), ("vertex_colors.ply", fmt_ply::PLUGIN_ID, 5)] {
             let out = reg.import(&fixtures.join(file), bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("{file}: {e:?}"));
             assert_eq!(out.plugin_id, id, "{file}");
-            assert_eq!(out.scene.meshes.len(), meshes, "{file}");
+            assert_eq!(out.scene.meshes.len(), 1, "{file}");
             assert_eq!(out.scene.meshes[0].positions.len(), verts, "{file}");
             assert!(out.scene.skeletons.is_empty(), "{file}");
             assert!(!out.report.has_errors(), "{file}: {}", out.report.to_text());
             let ext = Path::new(file).extension().unwrap().to_string_lossy().into_owned();
-            let target = std::env::temp_dir().join(format!("bw_builtins_noexp.{ext}"));
-            assert!(
-                matches!(reg.export(&out.scene, &target, bw_plugin_host::OpOptions::default()), Err(bw_plugin_host::HostError::NoExporter(_))),
-                "{file}"
-            );
-            assert!(!target.exists());
+            let target = std::env::temp_dir().join(format!("bw_builtins_exp_{}.{ext}", std::process::id()));
+            let e = reg.export(&out.scene, &target, bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("{file}: {e:?}"));
+            assert_eq!(e.plugin_id, id, "{file}");
+            assert!(target.is_file(), "{file}");
+            let back = reg.import(&target, bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("{file} again: {e:?}"));
+            assert_eq!(back.scene.meshes[0].indices.len(), out.scene.meshes[0].indices.len(), "{file}");
+            let _ = std::fs::remove_file(&target);
+            let _ = std::fs::remove_file(target.with_extension("mtl"));
         }
+        // 3MF (import only): a ZIP package, picked by sniffing among all built-ins.
+        let out = reg.import(&fixtures.join("parts_plate.3mf"), bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("parts_plate.3mf: {e:?}"));
+        assert_eq!(out.plugin_id, fmt_3mf::PLUGIN_ID);
+        assert_eq!((out.scene.meshes.len(), out.scene.nodes.len()), (3, 5));
+        assert!(!out.report.has_errors(), "{}", out.report.to_text());
+        // COLLADA (import only) with a skin, and BVH (skeleton only).
+        let out = reg.import(&fixtures.join("skinned_2bone.dae"), bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("skinned_2bone.dae: {e:?}"));
+        assert_eq!(out.plugin_id, fmt_dae::PLUGIN_ID);
+        assert!(out.scene.meshes[0].skin.is_some() && out.scene.skeletons[0].bones.len() == 2, "{}", out.report.to_text());
+        let out = reg.import(&fixtures.join("walk_cycle.bvh"), bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("walk_cycle.bvh: {e:?}"));
+        assert_eq!(out.plugin_id, fmt_bvh::PLUGIN_ID);
+        assert_eq!(out.scene.skeletons[0].bones.len(), 17);
     }
 }

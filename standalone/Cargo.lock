@@ -597,9 +597,13 @@ dependencies = [
  "bw_plugin_host",
  "bw_plugin_wasm",
  "bw_worker",
+ "fmt_3mf",
+ "fmt_bvh",
+ "fmt_dae",
  "fmt_fbx",
  "fmt_gltf",
  "fmt_obj",
+ "fmt_ply",
  "fmt_stl",
 ]
 
@@ -683,6 +687,21 @@ name = "bw_math"
 version = "1.0.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "bw_mcp"
+version = "1.0.0"
+dependencies = [
+ "bw_autorig",
+ "bw_cli",
+ "bw_core",
+ "bw_ir",
+ "bw_math",
+ "bw_plugin_host",
+ "bw_project",
+ "bw_roundtrip",
+ "serde_json",
 ]
 
 [[package]]
@@ -1797,6 +1816,73 @@ dependencies = [
 ]
 
 [[package]]
+name = "fmt_3mf"
+version = "1.0.0"
+dependencies = [
+ "bw_core",
+ "bw_ir",
+ "bw_math",
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "quick-xml",
+ "serde_json",
+ "zip",
+]
+
+[[package]]
+name = "fmt_3mf_plugin"
+version = "1.0.0"
+dependencies = [
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "fmt_3mf",
+]
+
+[[package]]
+name = "fmt_bvh"
+version = "1.0.0"
+dependencies = [
+ "bw_core",
+ "bw_ir",
+ "bw_math",
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "serde_json",
+]
+
+[[package]]
+name = "fmt_bvh_plugin"
+version = "1.0.0"
+dependencies = [
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "fmt_bvh",
+]
+
+[[package]]
+name = "fmt_dae"
+version = "1.0.0"
+dependencies = [
+ "bw_core",
+ "bw_ir",
+ "bw_math",
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "bw_rig_engine",
+ "quick-xml",
+ "serde_json",
+]
+
+[[package]]
+name = "fmt_dae_plugin"
+version = "1.0.0"
+dependencies = [
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "fmt_dae",
+]
+
+[[package]]
 name = "fmt_fbx"
 version = "1.0.0"
 dependencies = [
@@ -1848,8 +1934,10 @@ version = "1.0.0"
 dependencies = [
  "bw_core",
  "bw_ir",
+ "bw_math",
  "bw_plugin_abi",
  "bw_plugin_host",
+ "serde_json",
 ]
 
 [[package]]
@@ -1862,13 +1950,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "fmt_ply"
+version = "1.0.0"
+dependencies = [
+ "bw_core",
+ "bw_ir",
+ "bw_math",
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "serde_json",
+]
+
+[[package]]
+name = "fmt_ply_plugin"
+version = "1.0.0"
+dependencies = [
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "fmt_ply",
+]
+
+[[package]]
 name = "fmt_stl"
 version = "1.0.0"
 dependencies = [
  "bw_core",
  "bw_ir",
+ "bw_math",
  "bw_plugin_abi",
  "bw_plugin_host",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,23 @@
+[package]
+name = "fmt_3mf"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite 3MF (3D Manufacturing Format) Core importer, in-memory ZIP + streaming XML, as a RIG_API_VERSION 1 plugin."
+
+[dependencies]
+bw_plugin_abi = { path = "../../crates/plugin-abi" }
+bw_math = { path = "../../crates/math" }
+zip = { workspace = true }
+quick-xml = "0.41.0"
+serde_json = { workspace = true }
+
+[dev-dependencies]
+bw_plugin_host = { path = "../../crates/plugin-host" }
+bw_ir = { path = "../../crates/ir" }
+bw_core = { path = "../../crates/core" }
+
+[lints]
+workspace = true

@@ -100,11 +100,14 @@ fn obj_and_stl_to_glb() {
         assert!(entries.iter().any(|e| e["code"] == warn), "{file}: {r}");
         assert!(std::fs::read(&glb).unwrap().starts_with(b"glTF"), "{file}");
     }
-    // Geometry-only formats are not export targets.
+    // Geometry formats are export targets too (mesh only, loss reported).
     let src = fixtures().join("cube_ascii.stl").to_string_lossy().into_owned();
-    let o = bw(args!["--import", src, "--export", t.p("x.obj")]);
-    assert_eq!(code(&o), 4, "{}", text(&o.stderr));
-    assert!(text(&o.stderr).contains("x.obj"), "{}", text(&o.stderr));
+    for ext in ["obj", "stl", "ply"] {
+        let out = t.p(&format!("x.{ext}"));
+        let o = bw(args!["--import", src.clone(), "--export", out.clone()]);
+        assert_eq!(code(&o), 0, "{ext}: {}", text(&o.stderr));
+        assert!(std::path::Path::new(&out).is_file(), "{ext}");
+    }
 }
 
 #[test]

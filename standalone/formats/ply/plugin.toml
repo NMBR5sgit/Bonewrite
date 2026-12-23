@@ -1,0 +1,31 @@
+id = "bonewrite.ply"
+name = "PLY (Stanford polygon, ASCII / binary)"
+version = "0.1.0"
+api_version = "1"
+kinds = ["importer", "exporter"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files", "write_files"]
+library = "fmt_ply_plugin"
+description = "Imports and exports .ply meshes: ascii, binary_little_endian and binary_big_endian. Positions, normals, vertex colours, one UV set, polygons fan-triangulated. Geometry only: never a skeleton, skin, morph or material."
+
+[importer]
+extensions = ["ply"]
+mime = ["model/ply", "application/x-ply"]
+sniff_bytes = 256
+
+[exporter]
+extensions = ["ply"]
+requires = ["mesh"]
+
+[features]
+skeleton = "none"
+multi_root = "none"
+skin_weights = "none"
+influences_per_vertex = "0"
+inverse_bind_matrices = "none"
+bind_vs_rest = "none"
+morph_targets = "none"
+materials = "vertex-color"
+textures = "none"
+animations = "none"
+extension_bag = "none"

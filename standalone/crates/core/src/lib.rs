@@ -6,12 +6,15 @@
 //! * [`ops`] — structural skeleton helpers (topological reorder + skin remap).
 //! * [`rig_tools`] — bone construction, mirror/radial symmetry and rename
 //!   tools; each returns one undoable command.
+//! * [`mesh_tools`] — merge several meshes (world transforms baked in) into one
+//!   undoable batch.
 //!
 //! This crate knows no file formats (spec §9.1).
 
 pub mod command;
 pub mod history;
 pub mod mech_tools;
+pub mod mesh_tools;
 pub mod ops;
 pub mod report;
 pub mod rig_tools;
@@ -34,6 +37,8 @@ pub mod naming {
     pub const PLUGIN_BUNDLE_EXTENSION: &str = "rigplugin";
     /// Native plugin worker process (ADR-0029).
     pub const WORKER_BINARY: &str = "bonewrite-worker";
+    /// Model Context Protocol server for AI agents (ADR-0044).
+    pub const MCP_BINARY: &str = "bonewrite-mcp";
     /// Crash reports live in `<user data dir>/crashes` (ADR-0034).
     pub const CRASH_DIR: &str = "crashes";
 }

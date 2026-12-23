@@ -11,15 +11,17 @@ Version 1.0.0. Written in Rust.
 |---|---|
 | `bonewrite-studio` | The graphical Studio |
 | `bonewrite` | The headless command line |
+| `bonewrite-mcp` | MCP server: lets AI agents inspect, rig and convert models |
 | `bonewrite-worker` | Helper process that runs native plugins in isolation |
 
-Formats in 1.0.0: glTF/GLB and FBX (import and export), OBJ and STL (import). Native
+Formats: glTF/GLB, FBX, OBJ, STL, PLY and BVH (import and export), COLLADA (DAE) and 3MF (import). Native
 projects use the `.bonewrite` extension. Plugins (`.rigplugin`) can add more.
 
 ## Documentation
 
 - [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md): install, the Studio, workflows, shortcuts, troubleshooting
 - [`docs/CLI_REFERENCE.md`](docs/CLI_REFERENCE.md): every flag, output format and exit code of `bonewrite`
+- [`docs/MCP.md`](docs/MCP.md): the MCP server for AI agents and its tools
 - [`PLUGIN_GUIDE.md`](PLUGIN_GUIDE.md): writing, packing and installing plugins
 - [`docs/FORMAT_CAPABILITY_MATRIX.md`](docs/FORMAT_CAPABILITY_MATRIX.md): what each format can carry
 - [`docs/decisions/`](docs/decisions/): architecture decision records

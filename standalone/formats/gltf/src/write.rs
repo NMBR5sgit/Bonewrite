@@ -563,6 +563,28 @@ fn build(r: &SceneReader) -> Built {
             gl_nodes.push(Value::Object(o));
         }
     }
+    // A mesh that no node places would be written but never instanced:
+    // invisible in every viewer and, when skinned, without its skin (a glTF
+    // skin hangs on the node). Each such mesh gets a new root node at the
+    // origin, after the bone nodes so no index above moves.
+    let placed: std::collections::BTreeSet<usize> = nodes.iter().filter_map(|n| usize::try_from(n.mesh).ok()).collect();
+    for (mi, slot) in mesh_map.iter().enumerate() {
+        let Some((gm, skin)) = *slot else { continue };
+        if placed.contains(&mi) {
+            continue;
+        }
+        let name = r.mesh_name(mi).unwrap_or_default();
+        let mut o = Map::new();
+        o.insert("name".into(), name.clone().into());
+        o.insert("mesh".into(), gm.into());
+        if let Some(s) = skin {
+            o.insert("skin".into(), s.into());
+        }
+        scene_roots.push(gl_nodes.len());
+        gl_nodes.push(Value::Object(o));
+        let keeps = if skin.is_some() { " and keeps its skin" } else { "" };
+        issue(RIG_CAT_CONVERTED, RIG_SEV_LOW, "GLTF_MESH_PLACED", format!("mesh {mi} '{name}' is on no node; written on a new root node at the origin so it is visible{keeps}"));
+    }
 
     let gl_skins: Vec<Value> = skins
         .iter()

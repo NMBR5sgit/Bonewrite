@@ -4,10 +4,10 @@
 #
 # Usage: powershell -File scripts\rc_matrix.ps1 -Bonewrite <path\bonewrite.exe> [-Fixtures <dir>] [-Work <dir>]
 #
-# For every fixture (glb, fbx, obj, stl) and every target extension:
-#   - targets with an exporter (glb, gltf, fbx, bonewrite): exit 0, a
-#     non-empty output, and the output imports again with exit 0;
-#   - import-only targets (obj, stl): exit 4 and "no exporter" on stderr;
+# For every mesh fixture (glb, fbx, obj, stl, ply, dae, 3mf) and every target extension:
+#   - targets with an exporter (glb, gltf, fbx, obj, stl, ply, bonewrite):
+#     exit 0, a non-empty output, and the output imports again with exit 0;
+#   - import-only targets (dae, 3mf): exit 4 and "no exporter" on stderr;
 # and every file in <fixtures>\malformed must be refused with exit 3.
 # Any other outcome (including 7 = silent data loss, or a crash) fails.
 # Writes <work>\rc_matrix.tsv; exits with the number of failed cases (max 100).
@@ -21,8 +21,8 @@ $root = Split-Path $PSScriptRoot -Parent
 if (-not $Fixtures) { $Fixtures = Join-Path $root 'assets\fixtures' }
 if (-not $Work) { $Work = Join-Path $root 'target\rc\windows' }
 $Bonewrite = (Resolve-Path $Bonewrite).Path
-$exportExts = 'glb', 'gltf', 'fbx', 'bonewrite'
-$importOnlyExts = 'obj', 'stl'
+$exportExts = 'glb', 'gltf', 'fbx', 'obj', 'stl', 'ply', 'bonewrite'
+$importOnlyExts = 'dae', '3mf'
 
 New-Item -ItemType Directory -Force (Join-Path $Work 'out'), (Join-Path $Work 'store') | Out-Null
 $store = Join-Path $Work 'store'
@@ -57,7 +57,7 @@ function Run-Bw([string[]]$a) {
     return $p.ExitCode
 }
 
-$inputs = Get-ChildItem $Fixtures -File | Where-Object { $_.Extension -in '.glb', '.fbx', '.obj', '.stl' } | Sort-Object { $_.Extension }, Name
+$inputs = Get-ChildItem $Fixtures -File | Where-Object { $_.Extension -in '.glb', '.fbx', '.obj', '.stl', '.ply', '.dae', '.3mf' } | Sort-Object { $_.Extension }, Name
 foreach ($f in $inputs) {
     $srcExt = $f.Extension.TrimStart('.')
     foreach ($ext in $exportExts) {

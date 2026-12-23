@@ -2,16 +2,20 @@ id = "bonewrite.stl"
 name = "STL (ASCII / binary)"
 version = "0.1.0"
 api_version = "1"
-kinds = ["importer"]
+kinds = ["importer", "exporter"]
 license = "MIT OR Apache-2.0"
-capabilities = ["read_files"]
+capabilities = ["read_files", "write_files"]
 library = "fmt_stl_plugin"
-description = "Imports ASCII and binary .stl triangle soups, welded on exact positions; one mesh per solid. Geometry only: never a skeleton, material or UV."
+description = "Imports ASCII and binary .stl triangle soups, welded on exact positions; one mesh per solid. Writes binary (default) or ASCII STL, all meshes merged with world transforms, optional unit scale. Geometry only: never a skeleton, material or UV."
 
 [importer]
 extensions = ["stl"]
 mime = ["model/stl"]
 sniff_bytes = 256
+
+[exporter]
+extensions = ["stl"]
+requires = ["mesh"]
 
 [features]
 skeleton = "none"

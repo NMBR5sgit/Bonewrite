@@ -1,0 +1,27 @@
+id = "bonewrite.3mf"
+name = "3MF (3D Manufacturing Format)"
+version = "0.1.0"
+api_version = "1"
+kinds = ["importer"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files"]
+library = "fmt_3mf_plugin"
+description = "Imports .3mf packages (3MF Core: meshes, components, build items; production-extension parts): one mesh per object, shared by every instance; Z-up model units converted to Y-up metres. Geometry only: never a skeleton, material or UV."
+
+[importer]
+extensions = ["3mf"]
+mime = ["model/3mf"]
+sniff_bytes = 512
+
+[features]
+skeleton = "none"
+multi_root = "none"
+skin_weights = "none"
+influences_per_vertex = "0"
+inverse_bind_matrices = "none"
+bind_vs_rest = "none"
+morph_targets = "none"
+materials = "none"
+textures = "none"
+animations = "none"
+extension_bag = "model-metadata"
