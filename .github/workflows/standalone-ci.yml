@@ -3,6 +3,8 @@
 # run (scripts\gate.ps1 on Windows, scripts\linux_docker.ps1 for Linux)
 # predicts a green CI run. Third-party actions are limited to GitHub's own
 # checkout and artifact actions; toolchains come from rustup directly.
+# The GitHub repository uses SHA-256 object IDs: actions/checkout supports
+# them from v6.0.3 ("Fix checkout init for SHA-256 repositories"), so v7.
 #
 # In the GitHub repository this file is `.github/workflows/standalone-ci.yml`
 # at the repository root (GitHub only runs workflows from there) and the
@@ -36,7 +38,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Toolchain
         shell: pwsh
         run: |
@@ -66,7 +68,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build container
         run: docker build -t bonewrite-build:ubuntu20.04 packaging/linux
       - name: Gate (check, test, clippy -D warnings)
@@ -94,7 +96,7 @@ jobs:
       matrix:
         image: ["ubuntu:20.04", "ubuntu:22.04", "ubuntu:24.04", "debian:12"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with:
           name: bonewrite-linux-x86_64
