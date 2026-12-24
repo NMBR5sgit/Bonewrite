@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Bonewrite BVH (Biovision Hierarchy) importer and exporter: skeleton + motion, in-house parser and writer, as a RIG_API_VERSION 1 plugin."
+description = "Bonewrite BVH (Biovision Hierarchy) importer and exporter: skeleton + motion, in-house parser and writer, as a plugin ABI v2 plugin (typed animation clips)."
 
 [dependencies]
 bw_plugin_abi = { path = "../../crates/plugin-abi" }

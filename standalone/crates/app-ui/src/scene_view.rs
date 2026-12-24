@@ -3,7 +3,7 @@
 
 use crate::document::BoneRef;
 use bw_ir::{BoneDisplay, BoneShape, IrScene, NodeId};
-use bw_math::{Mat4 as DMat4, mat4_mul, mat4_transform_point};
+use bw_math::{Mat4 as DMat4, Trs, mat4_mul, mat4_transform_point};
 use bw_render::{LineVertex, MeshVertex, OrbitCamera, point_segment_distance};
 use bw_rig_engine::{Deformed, ScenePose, SkinCache, SkinMethod, SkinStats, deform_mesh_with, node_world_matrices, skeleton_node_world};
 use glam::{Mat4, Vec2, Vec3};
@@ -182,6 +182,14 @@ impl SceneView {
     /// [`Self::evaluate_pose`] with per-mesh morph weights (expression
     /// preview); `None`, or a missing entry, uses the default weights.
     pub fn evaluate_pose_with(&mut self, scene: &IrScene, pose: &ScenePose, morph_weights: Option<&[Vec<f32>]>) {
+        self.evaluate_pose_nodes(scene, pose, morph_weights, None);
+    }
+
+    /// [`Self::evaluate_pose_with`] with node local transforms replacing the
+    /// scene's own (clip preview: animated nodes move their meshes and
+    /// skeleton roots). `None`, or a slice of the wrong length, uses the
+    /// scene's locals.
+    pub fn evaluate_pose_nodes(&mut self, scene: &IrScene, pose: &ScenePose, morph_weights: Option<&[Vec<f32>]>, node_locals: Option<&[Trs]>) {
         if self.caches.len() != scene.meshes.len() {
             self.rebuild(scene);
         }
@@ -206,7 +214,15 @@ impl SceneView {
                 (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
             })
             .collect();
-        let worlds = node_world_matrices(scene);
+        let worlds = match node_locals.filter(|l| l.len() == scene.nodes.len()) {
+            // Only the node forest matters for world matrices: a node-only
+            // copy avoids cloning meshes.
+            Some(locals) => {
+                let nodes = IrScene { nodes: scene.nodes.iter().zip(locals).map(|(n, l)| bw_ir::IrNode { local: *l, ..n.clone() }).collect(), ..IrScene::default() };
+                node_world_matrices(&nodes)
+            }
+            None => node_world_matrices(scene),
+        };
         let mesh_index: std::collections::HashMap<bw_ir::MeshId, usize> = scene.meshes.iter().enumerate().map(|(i, m)| (m.id, i)).collect();
         // Hidden nodes hide their whole subtree.
         let hidden = hidden_nodes(scene);

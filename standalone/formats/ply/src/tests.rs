@@ -857,7 +857,7 @@ fn everything_ply_cannot_carry_is_reported_dropped() {
         m.submeshes[0].material = Some(0);
         m.skin = Some(bw_ir::IrSkinBinding { skeleton: 0, influences_per_vertex: vec![vec![bw_ir::Influence { bone_index: 0, weight: 1.0 }]; 5], inverse_bind_matrices: vec![bw_math::IDENTITY] });
     }
-    s.materials.push(IrMaterial { name: "skin".into(), base_color: [1.0; 4], metallic: 0.0, roughness: 1.0 });
+    s.materials.push(IrMaterial { name: "skin".into(), base_color: [1.0; 4], metallic: 0.0, roughness: 1.0, ..IrMaterial::default() });
     s.skeletons.push(IrSkeleton { id: 0, name: "rig".into(), bones: vec![IrBone::new(0, -1, "root", Trs::default(), 1.0), IrBone::new(1, 0, "tip", Trs::default(), 1.0)], root_count: 1 });
     s.nodes[0].skeleton = Some(0);
     s.extensions.data.insert("x:thing".into(), serde_json::json!({"a": 1}));

@@ -617,9 +617,11 @@ dependencies = [
  "bw_core",
  "bw_crash",
  "bw_ir",
+ "bw_math",
  "bw_platform",
  "bw_plugin_host",
  "bw_project",
+ "bw_rig_engine",
  "bw_roundtrip",
  "fmt_gltf",
  "serde_json",
@@ -700,6 +702,7 @@ dependencies = [
  "bw_math",
  "bw_plugin_host",
  "bw_project",
+ "bw_rig_engine",
  "bw_roundtrip",
  "serde_json",
 ]
@@ -766,6 +769,7 @@ dependencies = [
  "bytemuck",
  "egui-wgpu",
  "glam",
+ "image",
  "pollster 0.4.0",
 ]
 
@@ -2699,6 +2703,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

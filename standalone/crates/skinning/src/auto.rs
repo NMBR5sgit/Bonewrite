@@ -12,8 +12,8 @@
 //!
 //! Islands flagged rigid (mechanical parts) never go through a smooth
 //! solver: each gets 100 % weight on its nearest bone. Every result is
-//! clamped, pruned, limited to `max_influences`, normalised, validated and
-//! reported; the method actually used is always named in the notes.
+//! clamped, pruned, limited to `max_influences` (continuously, see
+//! [`ops::limit_continuous`]), normalised, validated and reported; the method actually used is always named in the notes.
 //! Weights are computed on welded vertices, so seams never tear.
 
 use crate::Note;
@@ -325,7 +325,7 @@ pub fn auto_weights(input: &AutoInput<'_>, settings: &AutoSettings, progress: &m
         Category::Read,
         "SKIN_AUTO_SETTINGS",
         format!(
-            "method {:?}, max influences {}, prune < {}, heat c {}, voxel resolution {} falloff {}, BBW iterations {}; mesh: {} vertices ({} welded), {} triangles, {} island(s), {} boundary / {} non-manifold edge(s), {} degenerate triangle(s)",
+            "method {:?}, max influences {} (continuous limit), prune < {}, heat c {}, voxel resolution {} falloff {}, BBW iterations {}; mesh: {} vertices ({} welded), {} triangles, {} island(s), {} boundary / {} non-manifold edge(s), {} degenerate triangle(s)",
             settings.method,
             settings.max_influences,
             settings.prune_below,
@@ -429,7 +429,7 @@ pub fn auto_weights(input: &AutoInput<'_>, settings: &AutoSettings, progress: &m
                 }
                 let mut one = vec![list];
                 ops::prune(&mut one, settings.prune_below, None, &[], nb);
-                ops::limit(&mut one, settings.max_influences.max(1), None, &[], nb);
+                ops::limit_continuous(&mut one, settings.max_influences.max(1), None, &[], nb);
                 let mut list = one.pop().unwrap_or_default();
                 let fixed = list.is_empty();
                 if fixed {

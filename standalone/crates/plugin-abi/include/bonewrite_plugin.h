@@ -1,7 +1,13 @@
 /* SPDX-License-Identifier: MIT
  *
- * Bonewrite plugin C ABI — RIG_API_VERSION 1 (spec §9.7, ADR-0010).
+ * Bonewrite plugin C ABI — RIG_API_VERSION 2 (spec §9.7, ADR-0010, ADR-0049).
  * Mirrors crates/plugin-abi/src/lib.rs; layout pinned by tests.
+ *
+ * Versions (ADR-0049): v2 appends image, texture, material-extra and
+ * animation functions to the END of RigHost; every v1 field keeps its
+ * offset. The host loads v1 and v2 plugins and sets RigHost.api_version to
+ * the version the plugin declared in RigPluginInfo. Read the v2 fields
+ * only when host->api_version >= 2. A v1 plugin is unchanged.
  *
  * Ownership: the host owns RigScene / RigReport. Plugins mutate and read
  * them only through RigHost functions. Pointers returned by host read
@@ -25,7 +31,10 @@ extern "C" {
 #  define RIG_EXPORT __attribute__((visibility("default")))
 #endif
 
-#define RIG_API_VERSION 1u
+#define RIG_API_VERSION     2u  /* newest version this header defines */
+#define RIG_API_VERSION_MIN 1u  /* oldest version the host still loads */
+#define RIG_API_V1          1u
+#define RIG_API_V2          2u
 
 /* Plugin kinds (bitmask, spec §9.4) */
 #define RIG_KIND_IMPORTER         (1u << 0)
@@ -76,6 +85,43 @@ extern "C" {
 #define RIG_ATTR_TANGENT  2u  /* 4 floats */
 #define RIG_ATTR_UV       3u  /* 2 floats, `set` = UV set */
 #define RIG_ATTR_COLOR    4u  /* 4 floats, `set` = color set */
+
+/* v2: material texture slots */
+#define RIG_TEX_BASE_COLOR          0u  /* sRGB RGBA */
+#define RIG_TEX_METALLIC_ROUGHNESS  1u  /* linear, G = roughness, B = metallic */
+#define RIG_TEX_NORMAL              2u  /* tangent space */
+#define RIG_TEX_OCCLUSION           3u  /* linear, R */
+#define RIG_TEX_EMISSIVE            4u  /* sRGB RGB */
+#define RIG_TEX_SLOT_COUNT          5u
+
+/* v2: sampler codes */
+#define RIG_WRAP_REPEAT           0u
+#define RIG_WRAP_CLAMP_TO_EDGE    1u
+#define RIG_WRAP_MIRRORED_REPEAT  2u
+#define RIG_FILTER_UNSET                   0u  /* not specified (renderers use linear) */
+#define RIG_FILTER_NEAREST                 1u
+#define RIG_FILTER_LINEAR                  2u
+#define RIG_FILTER_NEAREST_MIPMAP_NEAREST  3u  /* minification only from here */
+#define RIG_FILTER_LINEAR_MIPMAP_NEAREST   4u
+#define RIG_FILTER_NEAREST_MIPMAP_LINEAR   5u
+#define RIG_FILTER_LINEAR_MIPMAP_LINEAR    6u
+
+/* v2: alpha modes */
+#define RIG_ALPHA_OPAQUE  0u
+#define RIG_ALPHA_MASK    1u
+#define RIG_ALPHA_BLEND   2u
+
+/* v2: animation channels */
+#define RIG_ANIM_TARGET_BONE   0u  /* target = skeleton handle, bone = bone index */
+#define RIG_ANIM_TARGET_NODE   1u  /* target = node handle */
+#define RIG_ANIM_TARGET_MORPH  2u  /* target = mesh handle; path must be WEIGHTS */
+#define RIG_ANIM_PATH_TRANSLATION  0u  /* 3 floats */
+#define RIG_ANIM_PATH_ROTATION     1u  /* quaternion x y z w */
+#define RIG_ANIM_PATH_SCALE        2u  /* 3 floats */
+#define RIG_ANIM_PATH_WEIGHTS      3u  /* one per morph target */
+#define RIG_INTERP_STEP          0u
+#define RIG_INTERP_LINEAR        1u
+#define RIG_INTERP_CUBIC_SPLINE  2u  /* in-tangent, value, out-tangent per key */
 
 typedef struct RigScene  RigScene;   /* opaque, host-owned */
 typedef struct RigReport RigReport;  /* opaque, host-owned */
@@ -167,6 +213,53 @@ typedef struct RigMaterialDesc {
     float       roughness;
 } RigMaterialDesc;
 
+/* v2: an encoded image (PNG, JPEG, ...); the host never decodes it. */
+typedef struct RigImageDesc {
+    const char    *name;
+    const char    *mime_type;  /* e.g. "image/png"; NULL or "" = unknown (host sniffs) */
+    const uint8_t *data;       /* encoded bytes; empty only if the source image was missing */
+    size_t         data_len;
+    const char    *uri;        /* source path / URI, informational, may be NULL */
+} RigImageDesc;
+
+/* v2: a material's use of an image. */
+typedef struct RigTextureDesc {
+    int32_t  image;          /* image handle */
+    uint32_t uv_set;         /* mesh UV set */
+    uint32_t wrap_u;         /* RIG_WRAP_* */
+    uint32_t wrap_v;
+    uint32_t mag_filter;     /* RIG_FILTER_UNSET / _NEAREST / _LINEAR */
+    uint32_t min_filter;     /* RIG_FILTER_* */
+    uint32_t has_transform;  /* non-zero: the UV transform applies (KHR_texture_transform) */
+    float    offset[2];
+    float    rotation;       /* radians, counter-clockwise */
+    float    scale[2];
+} RigTextureDesc;
+
+/* v2: material fields beyond RigMaterialDesc (glTF defaults: 0, 1, 1, OPAQUE, 0.5, 0). */
+typedef struct RigMaterialExt {
+    float    emissive_factor[3]; /* linear RGB */
+    float    normal_scale;
+    float    occlusion_strength;
+    uint32_t alpha_mode;         /* RIG_ALPHA_* */
+    float    alpha_cutoff;
+    uint32_t double_sided;
+} RigMaterialExt;
+
+/* v2: one keyed property of a bone, node or mesh. Absolute local values in UISG. */
+typedef struct RigAnimChannelDesc {
+    uint32_t     target_kind;    /* RIG_ANIM_TARGET_* */
+    int32_t      target;         /* skeleton, node or mesh handle */
+    int32_t      bone;           /* bone index (bone targets), else -1 */
+    uint32_t     path;           /* RIG_ANIM_PATH_* */
+    uint32_t     interpolation;  /* RIG_INTERP_* */
+    uint32_t     reserved;       /* must be 0 */
+    const float *times;          /* seconds, strictly increasing */
+    size_t       key_count;
+    const float *values;         /* key_count * (3 if cubic else 1) * width, key-major */
+    size_t       value_count;
+} RigAnimChannelDesc;
+
 typedef void (*RigProgressFn)(float fraction, const char *message);
 
 typedef struct RigHost {
@@ -220,6 +313,21 @@ typedef struct RigHost {
     /* export pre-flight */
     void    (*report_add)(RigReport *r, uint32_t category, uint32_t severity,
                           const char *code, const char *message);
+
+    /* v2 - read only when api_version >= 2 */
+    int32_t (*scene_add_image)(RigScene *s, const RigImageDesc *image);
+    int32_t (*scene_set_material_texture)(RigScene *s, int32_t material, uint32_t slot, const RigTextureDesc *texture);
+    int32_t (*scene_set_material_ext)(RigScene *s, int32_t material, const RigMaterialExt *ext);
+    int32_t (*scene_add_animation)(RigScene *s, const char *name);
+    int32_t (*scene_add_anim_channel)(RigScene *s, int32_t clip, const RigAnimChannelDesc *channel);
+    size_t  (*scene_image_count)(const RigScene *s);
+    int32_t (*scene_get_image)(const RigScene *s, size_t index, RigImageDesc *out);
+    int32_t (*scene_get_material_texture)(const RigScene *s, size_t material, uint32_t slot,
+                                          RigTextureDesc *out); /* RIG_ERR_NOT_FOUND = empty slot */
+    int32_t (*scene_get_material_ext)(const RigScene *s, size_t material, RigMaterialExt *out);
+    size_t  (*scene_animation_count)(const RigScene *s);
+    int32_t (*scene_get_animation)(const RigScene *s, size_t index, const char **out_name, size_t *out_channel_count);
+    int32_t (*scene_get_anim_channel)(const RigScene *s, size_t clip, size_t index, RigAnimChannelDesc *out);
 } RigHost;
 
 typedef struct RigImporterV1 {

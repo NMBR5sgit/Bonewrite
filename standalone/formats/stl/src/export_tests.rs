@@ -403,6 +403,7 @@ fn rigged() -> IrScene {
         base_color: [1.0, 0.0, 0.0, 1.0],
         metallic: 0.0,
         roughness: 0.5,
+        ..IrMaterial::default()
     });
     let m = &mut s.meshes[0];
     m.normals = vec![[0.0, 0.0, 1.0]; 4];

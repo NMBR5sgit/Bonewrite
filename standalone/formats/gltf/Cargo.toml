@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Bonewrite glTF 2.0 / GLB importer + in-house GLB writer, as a RIG_API_VERSION 1 plugin."
+description = "Bonewrite glTF 2.0 / GLB importer + in-house GLB writer, as a plugin ABI v2 plugin."
 
 [dependencies]
 bw_plugin_abi = { path = "../../crates/plugin-abi" }

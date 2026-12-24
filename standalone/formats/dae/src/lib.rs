@@ -1,4 +1,4 @@
-//! COLLADA 1.4.1 / 1.5 (`.dae`) importer for Bonewrite (RIG_API_VERSION 1).
+//! COLLADA 1.4.1 / 1.5 (`.dae`) importer for Bonewrite (plugin ABI v2).
 //!
 //! An in-house reader over a bounded XML tree built with `quick-xml` (a
 //! tokenizer only: UTF-8, no DTD entity expansion). The file is read through
@@ -26,8 +26,21 @@
 //! * Morphs: `<morph>` NORMALIZED/RELATIVE targets become IR morph targets
 //!   (position deltas; normal deltas when the target splits identically).
 //! * Materials: common-profile diffuse colour (emission for `<constant>`)
-//!   and transparency → base colour/alpha; other parameters are kept in the
-//!   extension bag; textures are Dropped (ABI v1 has no texture slots).
+//!   and transparency → base colour/alpha (alpha mode Blend when below 1);
+//!   other parameters are kept in the extension bag. `<double_sided>` extras
+//!   set the double-sided flag.
+//! * Textures (ABI v2): `<texture>` in diffuse (emission for `<constant>`) →
+//!   base-colour texture, in `emission` → emissive texture (factor 1), in
+//!   `<bump>` → normal texture (Approximated). The chain sampler2D → surface
+//!   (1.4.1) or instance_image (1.5) → `<image>` is followed; `wrap_s/t`
+//!   and `minfilter/magfilter` become the sampler (BORDER is approximated
+//!   by clamp). `texcoord` is resolved through `<bind_vertex_input>`
+//!   (`input_set`) of the instance_material, else UV set 0. Images come from
+//!   `<init_from>` (file read relative to the `.dae`) or an embedded hex
+//!   payload, kept encoded. Paths that are URLs, drive or absolute paths or
+//!   contain `..` are never read (`DAE_IMAGE_PATH_REJECTED`); an unreadable
+//!   file keeps a pixel-less image (`DAE_IMAGE_MISSING`). Other texture
+//!   slots (specular, ambient, ...) are Dropped.
 //! * Animations, cameras, lights, physics, kinematics and `<extra>`
 //!   techniques are reported Dropped with names and counts.
 
@@ -36,10 +49,13 @@ mod geom;
 mod read;
 mod scene;
 mod tally;
+mod tex;
 mod xml;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tex_tests;
 
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
@@ -52,7 +68,7 @@ pub const MANIFEST: &str = include_str!("../plugin.toml");
 pub const PLUGIN_ID: &str = "bonewrite.dae";
 
 static INFO: RigPluginInfo = RigPluginInfo {
-    api_version: RIG_API_VERSION,
+    api_version: RIG_API_V2,
     plugin_id: c"bonewrite.dae".as_ptr(),
     kinds: RIG_KIND_IMPORTER,
 };

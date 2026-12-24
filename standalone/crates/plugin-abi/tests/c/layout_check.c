@@ -1,6 +1,7 @@
 /* Compile-time layout check of bonewrite_plugin.h against the sizes pinned
  * in crates/plugin-abi/src/lib.rs (64-bit). Run: scripts/check_c_header.ps1 */
 #include "../../include/bonewrite_plugin.h"
+#include <stddef.h>
 #include <stdio.h>
 
 #define CHECK(T, N) _Static_assert(sizeof(T) == (N), #T " size drift")
@@ -16,9 +17,16 @@ CHECK(RigSkinDesc, 56);
 CHECK(RigMaterialDesc, 32);
 CHECK(RigImporterV1, 32);
 CHECK(RigExporterV1, 24);
-CHECK(RigHost, 8 + 36 * 8);
+/* v1 prefix (36 function pointers) is unchanged; v2 appends 12. */
+_Static_assert(offsetof(RigHost, report_add) == 8 + 35 * 8, "RigHost v1 prefix drift");
+_Static_assert(offsetof(RigHost, scene_add_image) == 8 + 36 * 8, "RigHost v2 start drift");
+CHECK(RigHost, 8 + 48 * 8);
+CHECK(RigImageDesc, 40);
+CHECK(RigTextureDesc, 48);
+CHECK(RigMaterialExt, 32);
+CHECK(RigAnimChannelDesc, 56);
 
 int main(void) {
-    printf("bonewrite_plugin.h layout OK (api %u)\n", RIG_API_VERSION);
+    printf("bonewrite_plugin.h layout OK (api %u, min %u)\n", RIG_API_VERSION, RIG_API_VERSION_MIN);
     return 0;
 }

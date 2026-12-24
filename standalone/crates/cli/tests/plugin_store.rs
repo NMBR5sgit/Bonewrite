@@ -48,7 +48,7 @@ fn fixture_library() -> PathBuf {
         &format!(
             "//! STL importer re-exported under a non-built-in id (test fixture).\n\
              use bw_plugin_abi::*;\n\
-             static INFO: RigPluginInfo = RigPluginInfo {{ api_version: RIG_API_VERSION, plugin_id: c\"{ID}\".as_ptr(), kinds: RIG_KIND_IMPORTER }};\n\
+             static INFO: RigPluginInfo = RigPluginInfo {{ api_version: RIG_API_V1, plugin_id: c\"{ID}\".as_ptr(), kinds: RIG_KIND_IMPORTER }};\n\
              extern \"C\" fn info() -> *const RigPluginInfo {{ &INFO }}\n\
              const ENTRY: PluginEntry = PluginEntry {{ info, ..fmt_stl::ENTRY }};\n\
              bw_plugin_abi::export_plugin!(ENTRY);\n"

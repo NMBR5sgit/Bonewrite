@@ -1,12 +1,14 @@
 //! Pose mode: a transient FK pose the animator moves bones in, evaluated
-//! with the rig's constraints (spec §6.2.4). The pose is not scene data:
+//! with the rig's constraints (spec Â§6.2.4). The pose is not scene data:
 //! it is not saved and not part of undo. Rest edits stay in rig mode.
 
 use crate::document::BoneRef;
 use bw_ir::IrScene;
 use bw_math::Trs;
 use bw_rig_engine::expression::{apply_to_pose, evaluate_expressions};
+use crate::timeline::ClipClock;
 use bw_rig_engine::motion::{self, MotionSettings, TestMotion};
+use bw_rig_engine::sample_clip;
 use bw_rig_engine::{ConstraintStats, Pose, ScenePose, apply_constraints};
 use std::collections::BTreeMap;
 
@@ -16,7 +18,10 @@ pub struct PoseMode {
     pub fk: ScenePose,
     /// Test motion replacing the FK pose while it is chosen.
     pub motion: Option<MotionPlayback>,
-    /// Expression preview sliders (expression id → weight).
+    /// Animation clip replacing the FK pose while it is previewed. Never set
+    /// together with motion: only one preview source plays at a time.
+    pub clip: Option<ClipPlayback>,
+    /// Expression preview sliders (expression id â†’ weight).
     pub expression_weights: BTreeMap<u32, f32>,
     /// Bone ids per skeleton the pose was built for (detects rig edits).
     layout: Vec<(u32, Vec<u32>)>,
@@ -30,7 +35,7 @@ fn layout(scene: &IrScene) -> Vec<(u32, Vec<u32>)> {
 
 impl PoseMode {
     pub fn new(scene: &IrScene) -> Self {
-        Self { fk: ScenePose::rest(scene), motion: None, expression_weights: BTreeMap::new(), layout: layout(scene), revision: 0 }
+        Self { fk: ScenePose::rest(scene), motion: None, clip: None, expression_weights: BTreeMap::new(), layout: layout(scene), revision: 0 }
     }
 
     /// Follow structural rig edits: a skeleton whose bones changed keeps
@@ -83,9 +88,12 @@ impl PoseMode {
         (pose, stats)
     }
 
-    /// Choose a test motion (spec §6.3.4), or `None` to go back to the FK
+    /// Choose a test motion (spec Â§6.3.4), or `None` to go back to the FK
     /// pose. The clock restarts and playback starts.
     pub fn set_motion(&mut self, motion: Option<TestMotion>) {
+        if motion.is_some() {
+            self.clip = None;
+        }
         self.motion = motion.map(|motion| MotionPlayback { motion, time: 0.0, playing: true, settings: self.motion.as_ref().map(|m| m.settings.clone()).unwrap_or_default() });
         self.revision += 1;
     }
@@ -114,6 +122,32 @@ impl PoseMode {
         }
     }
 
+    /// Preview an animation clip (or `None` to stop). Starting a clip stops
+    /// the test motion: only one preview source at a time.
+    pub fn set_clip(&mut self, clip: Option<ClipPlayback>) {
+        if clip.is_some() {
+            self.motion = None;
+        }
+        self.clip = clip;
+        self.revision += 1;
+    }
+
+    /// Advance a playing clip by `dt` seconds. A clip that no longer exists
+    /// (deleted, undone) ends the preview. True when the pose changed.
+    pub fn advance_clip(&mut self, dt: f64, scene: &IrScene) -> bool {
+        let Some(c) = &mut self.clip else { return false };
+        let Some(clip) = scene.animations.iter().find(|a| a.name == c.name) else {
+            self.clip = None;
+            self.revision += 1;
+            return true;
+        };
+        if c.clock.advance(dt, f64::from(clip.end_time())) {
+            self.revision += 1;
+            return true;
+        }
+        false
+    }
+
     /// Preview weight of expression `id` (0..1; 0 removes it).
     pub fn set_expression_weight(&mut self, id: u32, w: f32) {
         let w = if w.is_finite() { w.clamp(0.0, 1.0) } else { 0.0 };
@@ -138,15 +172,28 @@ impl PoseMode {
     /// motion's attribute overrides; plus expression morph weights for
     /// deformation. Nothing is written to the scene.
     pub fn preview(&self, scene: &IrScene) -> Preview {
-        let (mut pose, attributes, mut notes) = match &self.motion {
-            Some(m) => {
-                let s = motion::sample(scene, m.motion, m.time, &m.settings);
-                (s.pose, s.attributes, s.notes)
+        let mut node_locals = None;
+        let mut clip_morphs = None;
+        let playing_clip = self.clip.as_ref().and_then(|c| scene.animations.iter().find(|a| a.name == c.name).map(|a| (a, c.clock.time)));
+        let (mut pose, attributes, mut notes) = if let Some((clip, time)) = playing_clip {
+            let s = sample_clip(scene, clip, time as f32);
+            let notes = if s.skipped > 0 { vec![format!("clip '{}': {} channel(s) skipped (inconsistent or aimed at something missing)", clip.name, s.skipped)] } else { Vec::new() };
+            node_locals = Some(s.nodes);
+            if s.morph_weights.iter().any(Option::is_some) {
+                clip_morphs = Some(s.morph_weights.into_iter().map(Option::unwrap_or_default).collect::<Vec<_>>());
             }
-            None => (self.fk.clone(), BTreeMap::new(), Vec::new()),
+            (s.pose, BTreeMap::new(), notes)
+        } else {
+            match &self.motion {
+                Some(m) => {
+                    let s = motion::sample(scene, m.motion, m.time, &m.settings);
+                    (s.pose, s.attributes, s.notes)
+                }
+                None => (self.fk.clone(), BTreeMap::new(), Vec::new()),
+            }
         };
         let morph_weights = if self.expression_weights.is_empty() {
-            None
+            clip_morphs
         } else {
             let r = evaluate_expressions(scene, &self.expression_weights);
             apply_to_pose(&mut pose, &r);
@@ -164,8 +211,16 @@ impl PoseMode {
             apply_constraints(&sc, &mut pose)
         };
         notes.dedup();
-        Preview { pose, stats, morph_weights, notes }
+        Preview { pose, stats, morph_weights, node_locals, notes }
     }
+}
+
+/// An animation clip being previewed, by name (indices shift when clips
+/// are added or deleted).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClipPlayback {
+    pub name: String,
+    pub clock: ClipClock,
 }
 
 /// A test motion being previewed.
@@ -185,6 +240,9 @@ pub struct Preview {
     pub stats: ConstraintStats,
     /// Per-mesh morph weights when expressions are previewed.
     pub morph_weights: Option<Vec<Vec<f32>>>,
+    /// Node local transforms of a previewed clip (`IrScene::nodes` order);
+    /// `None` when no clip plays (the scene's own locals apply).
+    pub node_locals: Option<Vec<Trs>>,
     /// Notes from the test motion (bad settings repaired and so on).
     pub notes: Vec<String>,
 }

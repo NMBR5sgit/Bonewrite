@@ -10,6 +10,7 @@ The text of `bonewrite --help` is the source of truth for flags. A test
 - [Synopsis](#synopsis)
 - [Conversion options](#conversion-options)
 - [Automation: `--propose` and `--apply`](#automation---propose-and---apply)
+- [Animation: `--animate`](#animation---animate)
 - [Reports and JSON output](#reports-and-json-output)
 - [`bonewrite plugin`](#bonewrite-plugin)
 - [Exit codes](#exit-codes)
@@ -30,7 +31,7 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 - Every flag that takes a value needs a value that does not start with `--`.
   A value such as a JSON string is fine; a path that begins with `--` is not.
 - Without `--import`, only `--help`, `--version` and `--list-plugins` are accepted.
-  `--export`, `--round-trip`, `--propose` and `--apply` need an `--import`.
+  `--export`, `--round-trip`, `--propose`, `--apply` and `--animate` need an `--import`.
 
 ## Conversion options
 
@@ -83,6 +84,21 @@ Applied proposals change the scene that is then exported or round-tripped.
 If an `--apply` fails (unknown id, or the proposal does not apply), the run reports
 exit code 10, keeps the proposals applied before it, and still performs the exports.
 
+## Animation: `--animate`
+
+| Flag | Argument | Meaning |
+|---|---|---|
+| `--animate` | `<list>` | Bake procedural motions into animation clips, after any `--apply` and before exporting. `auto`, or a comma list of `idle`, `walk`, `run`, `jaw_test`, `wing_flap`, `tail_sway`, `wheel_spin`, `hinge_sweep`, `twist`, `bend`. Each motion gives one clip named after it, and a clip with the same name is replaced. |
+| `--fps` | `<n>` | Keys per second for `--animate`, 1 to 240. Default 30. |
+| `--loops` | `<n>` | Whole loops per clip for `--animate`, 1 to 100. Default 1. |
+
+- **Choosing motions.** Motions follow bone roles, not bone names. `auto` bakes the first of `walk`, `tail_sway`, `wing_flap`, `wheel_spin`, `hinge_sweep` and `idle` that applies to the rig.
+- **What a key holds.** Keys are absolute local bone transforms with constraints already applied. The last key closes the loop, so the clip loops seamlessly.
+- **Requirements.** The scene needs a skeleton: rig it first, for example with `--apply skeleton.curve --apply weights.auto`.
+- **Failure.** If any motion does not apply, nothing is added, the run exits with code 10 and the exports still run.
+- **Formats.** glTF/GLB and FBX keep the clips. For other formats, the export report says what was dropped.
+- **Errors.** `--fps` and `--loops` without `--animate` are usage errors, and so is listing a motion twice.
+
 ## Reports and JSON output
 
 ### Text (default)
@@ -110,6 +126,7 @@ Top-level keys of a conversion run:
 | `plugin_load_failures` | array | `{ "path", "error" }` for each package that failed to load |
 | `import` | object | `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }` (`report` can be `null`). |
 | `automation` | object | Only with `--propose` or `--apply`. See below. |
+| `animation` | object | Only with `--animate`: `{ "ok", "clips": [{ "name", "channels", "keys", "duration_seconds", "notes" }] }`, or `{ "ok": false, "error" }`. |
 | `exports` | array | One per `--export`: `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }`. |
 | `round_trips` | array | One per `--round-trip`. See below. |
 | `exit_code` | number | The exit code of the run |
@@ -219,7 +236,7 @@ The first failure decides the exit code. Later failures do not replace it.
 | `7` | `EXIT_SILENT_LOSS` | A `--round-trip` changed data that no report entry mentions. |
 | `8` | `EXIT_STORE` | A `plugin` store command was refused or failed (invalid package, conflict, not installed, i/o). |
 | `9` | `EXIT_CONFORMANCE` | `plugin test` found failing conformance checks. |
-| `10` | `EXIT_AUTOMATION` | `--propose` or `--apply` failed: no mesh to analyse, unknown proposal id, or the proposal did not apply. |
+| `10` | `EXIT_AUTOMATION` | `--propose`, `--apply` or `--animate` failed: no mesh to analyse, unknown proposal id, the proposal did not apply, or a motion could not be baked (no skeleton, or the rig lacks the bones it needs). |
 
 A panic writes a local crash report and says where on stderr
 (see the user guide, "Crash reports").

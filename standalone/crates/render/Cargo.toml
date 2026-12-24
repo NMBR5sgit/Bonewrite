@@ -12,6 +12,7 @@ bw_math = { path = "../math" }
 egui-wgpu = { workspace = true }
 glam = { workspace = true }
 bytemuck = { workspace = true }
+image = { workspace = true }
 
 [dev-dependencies]
 pollster = { workspace = true }

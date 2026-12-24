@@ -16,6 +16,7 @@
 //! renormalised sets, invalid influences) is counted in [`SkinStats`] so the
 //! UI can report it.
 
+pub mod clip;
 mod constraints;
 pub mod expression;
 pub mod motion;
@@ -23,6 +24,7 @@ mod par;
 mod pose;
 mod skin;
 
+pub use clip::{AUTO_MOTIONS, BakeSettings, BakedMotion, ClipSample, animate_scene, auto_motion, bake_motion, put_clip, sample_clip};
 pub use constraints::{ConstraintStats, Problem, apply_constraints, path_point, read_channel, skeleton_node_world, write_channel};
 pub use pose::{Pose, ScenePose, node_world_matrices};
 pub use skin::{Palette, SkinCache, SkinMethod, SkinStats, apply_morphs, palette};

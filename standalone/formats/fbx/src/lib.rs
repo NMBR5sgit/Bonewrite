@@ -1,9 +1,13 @@
-//! FBX adapter for Bonewrite (RIG_API_VERSION 1).
+//! FBX adapter for Bonewrite (RIG_API_VERSION 2: textures and animation).
 //!
 //! Reading uses ufbx (MIT OR Unlicense) on bytes obtained through
 //! `RigHost.read_file`, so the capability gate applies and ufbx never opens
-//! files itself. Writing is an in-house FBX 7.4 binary encoder
-//! ([`binary`]); the Autodesk FBX SDK is not used (ADR-0006). This rlib
+//! files itself; external texture files are read the same way, from the
+//! FBX's own directory only. Animation stacks are baked to linear TRS and
+//! morph-weight keys. Writing is an in-house FBX 7.4 binary encoder
+//! ([`binary`]) that also writes Video/Texture objects and animation
+//! stacks, layers, curve nodes and curves; the Autodesk FBX SDK is not
+//! used (ADR-0006). This rlib
 //! exposes [`ENTRY`] for built-in registration; `formats/fbx/plugin` is the
 //! cdylib twin. The mapping is ADR-0016.
 
@@ -27,7 +31,7 @@ pub const PLUGIN_ID: &str = "bonewrite.fbx";
 pub use write::CREATOR_PREFIX;
 
 static INFO: RigPluginInfo =
-    RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"bonewrite.fbx".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+    RigPluginInfo { api_version: RIG_API_V2, plugin_id: c"bonewrite.fbx".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 
 extern "C" fn info() -> *const RigPluginInfo {
     &INFO

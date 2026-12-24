@@ -478,7 +478,7 @@ fn load_into_keeps_existing_trust_and_skips_store_metadata() {
 mod builtin {
     use bw_plugin_abi::*;
     pub const MANIFEST: &str = "id = \"test.builtin\"\nname = \"B\"\nversion = \"1.0.0\"\napi_version = \"1\"\nkinds = [\"template_pack\"]\n";
-    static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"test.builtin".as_ptr(), kinds: RIG_KIND_TEMPLATE_PACK };
+    static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_V1, plugin_id: c"test.builtin".as_ptr(), kinds: RIG_KIND_TEMPLATE_PACK };
     extern "C" fn info() -> *const RigPluginInfo {
         &INFO
     }

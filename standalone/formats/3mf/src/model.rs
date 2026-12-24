@@ -65,8 +65,38 @@ pub(crate) fn to_canonical(p: [f64; 3], unit: f64) -> [f64; 3] {
 pub(crate) enum Geom {
     /// Neither mesh nor components (e.g. slice-only objects).
     None,
-    Mesh { positions: Vec<[f32; 3]>, indices: Vec<u32> },
+    /// `props`: (triangle index, own property attributes), sorted by
+    /// triangle; only triangles that wrote `pid`/`p1`/`p2`/`p3`.
+    Mesh { positions: Vec<[f32; 3]>, indices: Vec<u32>, props: Vec<(u32, TriProp)> },
     Components(Vec<Comp>),
+}
+
+/// `triangle@pid` / `p1` / `p2` / `p3` as written (None: absent or invalid).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TriProp {
+    pub pid: Option<u32>,
+    pub p: [Option<u32>; 3],
+}
+
+/// `<m:texture2d>` (materials extension): an image part and its sampler.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Tex2d {
+    pub id: u32,
+    pub path: String,
+    pub contenttype: String,
+    /// `tilestyleu` / `tilestylev` as written (default "wrap").
+    pub tile: [String; 2],
+    /// `filter` as written (default "auto").
+    pub filter: String,
+}
+
+/// `<m:texture2dgroup>`: per-index texture coordinates for one texture.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Tex2dGroup {
+    pub id: u32,
+    pub texid: u32,
+    /// (u, v) as written: origin bottom-left.
+    pub coords: Vec<[f32; 2]>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -86,6 +116,11 @@ pub(crate) struct Object {
     pub geom: Geom,
     /// Failed validation; reported, never emitted.
     pub bad: bool,
+    /// `object@pid` / `pindex`: the default property of its triangles.
+    pub pid: Option<u32>,
+    pub pindex: Option<u32>,
+    /// Which of `pid` / `pindex` were written (for the dropped report).
+    pub prop_attrs: Vec<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -105,6 +140,10 @@ pub(crate) struct Model {
     pub metadata: Vec<(String, String)>,
     /// A `<build>` element was present.
     pub has_build: bool,
+    /// `<m:texture2d>` resources, in document order.
+    pub textures: Vec<Tex2d>,
+    /// `<m:texture2dgroup>` resources, in document order.
+    pub groups: Vec<Tex2dGroup>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,6 +158,7 @@ enum Ctx {
     Components,
     Build,
     ObjMetaGroup,
+    Tex2Group,
     /// A vertex / triangle / component / item / object metadata written as
     /// a start tag: children are unexpected.
     Leaf,
@@ -133,6 +173,10 @@ struct ObjBuilder {
     positions: Vec<[f32; 3]>,
     indices: Vec<u32>,
     comps: Vec<Comp>,
+    props: Vec<(u32, TriProp)>,
+    pid: Option<u32>,
+    pindex: Option<u32>,
+    prop_attrs: Vec<&'static str>,
     has_mesh: bool,
     has_comps: bool,
     first_error: Option<String>,
@@ -155,6 +199,7 @@ struct Parser<'s> {
     errors: &'s mut Errors,
     model: Model,
     obj: Option<ObjBuilder>,
+    group: Option<Tex2dGroup>,
     meta_name: Option<String>,
     meta_text: String,
     seen_model: bool,
@@ -180,8 +225,9 @@ pub(crate) fn parse(
         part: part.to_string(),
         tally,
         errors,
-        model: Model { unit_name: "millimeter".into(), unit: 1e-3, objects: Vec::new(), items: Vec::new(), metadata: Vec::new(), has_build: false },
+        model: Model { unit_name: "millimeter".into(), unit: 1e-3, objects: Vec::new(), items: Vec::new(), metadata: Vec::new(), has_build: false, textures: Vec::new(), groups: Vec::new() },
         obj: None,
+        group: None,
         meta_name: None,
         meta_text: String::new(),
         seen_model: false,
@@ -347,6 +393,18 @@ impl Parser<'_> {
                 self.tally.keyword("3MF_MATERIALS_DROPPED", D, RIG_SEV_MEDIUM, "materials, colours and textures (materials extension) not imported", "basematerials");
                 Ctx::Skip
             }
+            (Ctx::Resources, false, b"texture2d") if ns == &Ns::Material => {
+                self.texture2d(e, res)?;
+                Ctx::Leaf
+            }
+            (Ctx::Resources, false, b"texture2dgroup") if ns == &Ns::Material => {
+                self.texture2dgroup(e, res)?;
+                Ctx::Tex2Group
+            }
+            (Ctx::Tex2Group, false, b"tex2coord") if ns == &Ns::Material => {
+                self.tex2coord(e, res)?;
+                Ctx::Leaf
+            }
             (Ctx::Object, true, b"mesh") => {
                 if let Some(o) = self.obj.as_mut() {
                     if o.has_mesh || o.has_comps {
@@ -415,6 +473,11 @@ impl Parser<'_> {
                 }
             }
             Ctx::Object => self.close_object(),
+            Ctx::Tex2Group => {
+                if let Some(g) = self.group.take() {
+                    self.model.groups.push(g);
+                }
+            }
             _ => {}
         }
     }
@@ -495,7 +558,9 @@ impl Parser<'_> {
             }
             Ok(true)
         })?;
-        let supported = |n: &Ns| matches!(n, Ns::Core | Ns::Production);
+        // The materials extension is understood for texture2d / texture2dgroup;
+        // its colour and material groups are dropped with a report.
+        let supported = |n: &Ns| matches!(n, Ns::Core | Ns::Production | Ns::Material);
         if let Some(req) = required {
             let bad: Vec<String> = req.split_ascii_whitespace().filter(|pfx| !supported(&xml::prefix_ns(res, pfx))).map(|pfx| format!("{pfx} ({})", xml::prefix_ns(res, pfx).label())).collect();
             if !bad.is_empty() {
@@ -525,6 +590,10 @@ impl Parser<'_> {
             positions: Vec::new(),
             indices: Vec::new(),
             comps: Vec::new(),
+            props: Vec::new(),
+            pid: None,
+            pindex: None,
+            prop_attrs: Vec::new(),
             has_mesh: false,
             has_comps: false,
             first_error: None,
@@ -549,7 +618,16 @@ impl Parser<'_> {
                 b"type" => b.otype = xml::text(a).map_err(|m| fail("3MF_XML", format!("{}: {m}", p.part)))?,
                 b"thumbnail" => p.tally.add("3MF_THUMBNAILS_DROPPED", D, RIG_SEV_LOW, "thumbnail images not imported", 1),
                 b"partnumber" => p.tally.add("3MF_PARTNUMBERS_DROPPED", D, RIG_SEV_LOW, "object / item part numbers not kept", 1),
-                b"pid" | b"pindex" => p.tally.keyword("3MF_MATERIALS_DROPPED", D, RIG_SEV_MEDIUM, "materials, colours and textures (materials extension) not imported", &format!("object@{}", String::from_utf8_lossy(l))),
+                // Resolved against the texture groups at emission; whatever is
+                // not a texture reference is reported there.
+                b"pid" => {
+                    b.pid = xml::index(&a.value);
+                    b.prop_attrs.push("object@pid");
+                }
+                b"pindex" => {
+                    b.pindex = xml::index(&a.value);
+                    b.prop_attrs.push("object@pindex");
+                }
                 _ => return Ok(false),
             }
             Ok(true)
@@ -589,11 +667,11 @@ impl Parser<'_> {
         let geom = if b.has_comps {
             Geom::Components(b.comps)
         } else if b.has_mesh {
-            Geom::Mesh { positions: b.positions, indices: b.indices }
+            Geom::Mesh { positions: b.positions, indices: b.indices, props: b.props }
         } else {
             Geom::None
         };
-        self.model.objects.push(Object { id: b.id, name: b.name, otype: b.otype, geom, bad });
+        self.model.objects.push(Object { id: b.id, name: b.name, otype: b.otype, geom, bad, pid: b.pid, pindex: b.pindex, prop_attrs: b.prop_attrs });
     }
 
     fn vertex(&mut self, e: &BytesStart<'_>, res: &NamespaceResolver) -> Result<(), Stop> {
@@ -632,6 +710,7 @@ impl Parser<'_> {
     fn triangle(&mut self, e: &BytesStart<'_>, res: &NamespaceResolver) -> Result<(), Stop> {
         let mut t: [Option<u32>; 3] = [None; 3];
         let mut bad = false;
+        let mut prop = TriProp { pid: None, p: [None; 3] };
         let mut props = false;
         self.attrs(e, res, "triangle", |_, ns, l, a| {
             if ns != &Ns::None {
@@ -641,8 +720,14 @@ impl Parser<'_> {
                 b"v1" => 0,
                 b"v2" => 1,
                 b"v3" => 2,
-                b"p1" | b"p2" | b"p3" | b"pid" => {
+                b"pid" => {
                     props = true;
+                    prop.pid = xml::index(&a.value);
+                    return Ok(true);
+                }
+                b"p1" | b"p2" | b"p3" => {
+                    props = true;
+                    prop.p[usize::from(l[1] - b'1')] = xml::index(&a.value);
                     return Ok(true);
                 }
                 _ => return Ok(false),
@@ -651,9 +736,6 @@ impl Parser<'_> {
             bad |= t[i].is_none();
             Ok(true)
         })?;
-        if props {
-            self.tally.add("3MF_TRIANGLE_PROPERTIES_DROPPED", D, RIG_SEV_MEDIUM, "per-triangle property assignments (pid/p1/p2/p3: materials, colours, texture coordinates) not imported", 1);
-        }
         let Some(o) = self.obj.as_mut() else { return Ok(()) };
         let tri = o.indices.len() / 3;
         match t {
@@ -661,10 +743,78 @@ impl Parser<'_> {
                 if a == b || b == c || a == c {
                     o.degenerate += 1;
                 } else {
+                    if props && let Ok(k) = u32::try_from(tri) {
+                        o.props.push((k, prop));
+                    }
                     o.indices.extend([a, b, c]);
                 }
             }
             _ => o.error(format!("triangle {tri} has a missing or invalid vertex index")),
+        }
+        Ok(())
+    }
+
+    fn texture2d(&mut self, e: &BytesStart<'_>, res: &NamespaceResolver) -> Result<(), Stop> {
+        let (mut id, mut path, mut ct) = (None, None, String::new());
+        let (mut tile, mut filter) = (["wrap".to_string(), "wrap".to_string()], "auto".to_string());
+        self.attrs(e, res, "texture2d", |p, ns, l, a| {
+            let v = || xml::text(a).map_err(|m| Stop::Fail(fail("3MF_XML", format!("{}: {m}", p.part))));
+            match (ns, l) {
+                (Ns::None, b"id") => id = xml::index(&a.value),
+                (Ns::None, b"path") => path = Some(v()?),
+                (Ns::None, b"contenttype") => ct = v()?,
+                (Ns::None, b"tilestyleu") => tile[0] = v()?,
+                (Ns::None, b"tilestylev") => tile[1] = v()?,
+                (Ns::None, b"filter") => filter = v()?,
+                _ => return Ok(false),
+            }
+            Ok(true)
+        })?;
+        match (id, path) {
+            (Some(id), Some(path)) => self.model.textures.push(Tex2d { id, path, contenttype: ct, tile, filter }),
+            _ => self.tally.add("3MF_TEXTURE_INVALID", D, RIG_SEV_MEDIUM, "texture2d resources without a valid id or path not imported", 1),
+        }
+        Ok(())
+    }
+
+    fn texture2dgroup(&mut self, e: &BytesStart<'_>, res: &NamespaceResolver) -> Result<(), Stop> {
+        let (mut id, mut texid) = (None, None);
+        self.attrs(e, res, "texture2dgroup", |_, ns, l, a| {
+            match (ns, l) {
+                (Ns::None, b"id") => id = xml::index(&a.value),
+                (Ns::None, b"texid") => texid = xml::index(&a.value),
+                _ => return Ok(false),
+            }
+            Ok(true)
+        })?;
+        match (id, texid) {
+            (Some(id), Some(texid)) => self.group = Some(Tex2dGroup { id, texid, coords: Vec::new() }),
+            _ => {
+                self.tally.add("3MF_TEXTURE_INVALID", D, RIG_SEV_MEDIUM, "texture2d resources without a valid id or path not imported", 1);
+                self.group = None;
+            }
+        }
+        Ok(())
+    }
+
+    fn tex2coord(&mut self, e: &BytesStart<'_>, res: &NamespaceResolver) -> Result<(), Stop> {
+        let mut uv = [f64::NAN; 2];
+        self.attrs(e, res, "tex2coord", |_, ns, l, a| {
+            let i = match (ns, l) {
+                (Ns::None, b"u") => 0,
+                (Ns::None, b"v") => 1,
+                _ => return Ok(false),
+            };
+            uv[i] = xml::number(&a.value).unwrap_or(f64::NAN);
+            Ok(true)
+        })?;
+        let f = uv.map(|x| x as f32);
+        let ok = f.iter().all(|x| x.is_finite());
+        if !ok {
+            self.tally.add("3MF_TEXCOORD_INVALID", W, RIG_SEV_LOW, "tex2coord elements with a missing or invalid u/v replaced by (0, 0)", 1);
+        }
+        if let Some(g) = self.group.as_mut() {
+            g.coords.push(if ok { f } else { [0.0, 0.0] });
         }
         Ok(())
     }

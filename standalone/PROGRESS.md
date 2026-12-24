@@ -378,3 +378,40 @@ Owner request: an MCP server, and every 3D format that can be used without onero
 ### Not done
 - DAE and 3MF exporters. COLLADA animations and textures, and 3MF materials, are reported Dropped (ABI v1).
 - glTF/FBX export drops constraints and bone properties (reported; ABI v1).
+## 2026-12-23: Textures and animation clips: DONE
+
+Owner request: texture support end to end, then animation authoring in the Studio, then ship.
+
+### Done
+- **IR schema 1.4 and plugin ABI v2** (ADR-0049).
+  - The IR gains images, texture references with sampler, UV set and transform, material extras, and typed `IrAnimationClip`s. Projects from 1.3 migrate on load.
+  - `RIG_API_VERSION 2` appends 12 host functions and still loads v1 plugins. A v2 exporter reports its own losses.
+  - Spec section 9.7 still says version 1. The spec is not edited, so the plugin-abi and canonical-scene skills record the change instead.
+- **Formats:**
+  - glTF reads and writes all PBR texture slots and animation: TRS and morph weights, step, linear and cubic spline. Reparented targets are baked.
+  - FBX reads and writes textures and animation stacks. Channel order is recorded in `bonewrite_channel_order`, so a round trip compares by position.
+  - OBJ/MTL and PLY read and write textures; DAE and 3MF import them. DAE maps bound UV sets to IR set indices.
+  - BVH motion is a typed clip, and old `bvh:animation` projects still export.
+  - STL stays on v1.
+- **Viewport:** textured shading (ADR-0050, `image` 0.25 with PNG and JPEG only; it was already a dependency through eframe). Decoding runs on a worker thread with a per-image cache, samplers, alpha modes and emissive, plus a **Textures** toggle.
+- **Automatic weights:** a continuous influence limit (`ops::limit_continuous`). On Nora, edges with a weight jump above 0.2 fell from 3,505 to 23.
+- **Rig engine:** `sample_clip` evaluates clips, and `bake_motion` / `animate_scene` turn the procedural test motions into seamlessly looping clips. The automatic choice order is walk, tail_sway, wing_flap, wheel_spin, hinge_sweep, idle.
+- **CLI and MCP:** the CLI gains `--animate auto|<list>`, `--fps` and `--loops` (exit 10 on failure), and the MCP server gains `animate_model`.
+- **Studio:**
+  - **Timeline panel:** clip picker, play, pause, stop and step, loop, speed and scrubbing, with node-local overrides in the viewport.
+  - **Clip commands:** bake, rename and delete are undoable through the new `Cmd::SetClip`, and they survive the undo journal. `Space` plays and pauses.
+  - **Saved layouts:** a layout now records the panels it knew about (`known`). A panel added in a later version, such as Timeline, opens once in an existing layout. A panel the user closed stays closed.
+- **Docs:** USER_GUIDE, CLI_REFERENCE, MCP.md, FORMAT_CAPABILITY_MATRIX, PLUGIN_GUIDE and ARCHITECTURE are updated, and `CHANGELOG.md` is new. ROUNDTRIP_RESULTS is re-blessed: every change is reported, and FBX step channels come back as held linear keys (Approximated).
+- **Gate:** Windows check/test/clippy exit=0 with 1,090 tests; the Linux container gate passed 1,089 tests before the final layout fix and test. The MSI builds, and an administrative extract runs `bonewrite --animate`.
+- **Real models**, rigged and animated by the release MCP server, then played back in Blender 5.3 from the GLB's own actions:
+  - **Nora** (985,953 vertices): Walk (1.2 s, 15 channels) and Idle (4 s, 7 channels).
+  - **The cowgirl model:** Walk.
+  - **Johnny5:** a print plate of rigid parts, so the automatic choice is Hinge sweep (3 s, 31 channels).
+  - **Textures** render in Blender and in the Studio.
+  - **Studio playback** was checked live: Nora walks after Play, at 30 ms a frame.
+
+### Not done
+- Keys cannot be edited by hand (no key insert or move, no auto-key). Clips come from baking or import.
+- The viewport does not draw normal, occlusion or metallic-roughness maps, and blended parts are not depth-sorted.
+- BVH writes every joint in ZXY order (reported); the source rotation order is not kept.
+- The MSI was not installed on this machine: a per-machine install needs a UAC prompt that the owner must accept.

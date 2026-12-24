@@ -1,4 +1,4 @@
-//! glTF 2.0 / GLB adapter for Bonewrite (RIG_API_VERSION 1).
+//! glTF 2.0 / GLB adapter for Bonewrite (plugin ABI v2, ADR-0049).
 //!
 //! This rlib exposes [`ENTRY`] so the app can register it as a built-in
 //! plugin. `formats/gltf/plugin` is the thin cdylib that exports the same
@@ -7,6 +7,7 @@
 //! the gltf crate is used without its `import` feature. The format mapping is
 //! ADR-0012.
 
+mod anim;
 mod b64;
 mod read;
 mod write;
@@ -25,7 +26,7 @@ pub const MANIFEST: &str = include_str!("../plugin.toml");
 pub const PLUGIN_ID: &str = "bonewrite.gltf";
 
 static INFO: RigPluginInfo =
-    RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"bonewrite.gltf".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+    RigPluginInfo { api_version: RIG_API_V2, plugin_id: c"bonewrite.gltf".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 
 extern "C" fn info() -> *const RigPluginInfo {
     &INFO

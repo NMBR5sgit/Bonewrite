@@ -1,6 +1,7 @@
 //! Parsed OBJ → IR through the host scene API (mapping: crate docs).
 
-use crate::mtl::{self, MtlMaterial};
+use crate::mtl::{self, MapRef, MtlMaterial};
+use crate::tex;
 use crate::parse::{self, NONE, Obj, Object};
 use crate::tally::Tally;
 use bw_plugin_abi::sdk::*;
@@ -114,7 +115,8 @@ fn materials(
         let names: Vec<String> = match host.read_file(&whole.to_string_lossy()) {
             Ok(bytes) => {
                 if seen_libs.insert(arg.clone()) {
-                    lib(&bytes, arg, &mut defs, &mut mtl_tally, &mut warnings, w);
+                    let ldir = whole.parent().unwrap_or(dir);
+                    lib(&bytes, arg, ldir, &mut defs, &mut mtl_tally, &mut warnings, w);
                 }
                 Vec::new()
             }
@@ -130,8 +132,9 @@ fn materials(
             if !seen_libs.insert(name.clone()) {
                 continue;
             }
-            match host.read_file(&dir.join(&name).to_string_lossy()) {
-                Ok(bytes) => lib(&bytes, &name, &mut defs, &mut mtl_tally, &mut warnings, w),
+            let file = dir.join(&name);
+            match host.read_file(&file.to_string_lossy()) {
+                Ok(bytes) => lib(&bytes, &name, file.parent().unwrap_or(dir), &mut defs, &mut mtl_tally, &mut warnings, w),
                 Err(rc) => not_read(w, *line, &name, rc),
             }
         }
@@ -147,6 +150,7 @@ fn materials(
     tally.merge(mtl_tally);
 
     let mut handle_of: HashMap<String, i32> = HashMap::new();
+    let mut imgs: HashMap<String, i32> = HashMap::new();
     let mut clamped = false;
     for d in &defs {
         if handle_of.contains_key(&d.name) {
@@ -162,13 +166,14 @@ fn materials(
         let (col, metallic, roughness) = d.ir(&mut clamped);
         let h = w.add_material(&d.name, col, metallic, roughness)?;
         handle_of.insert(d.name.clone(), h);
+        textures(host, w, tally, &mut imgs, d, h, &mut clamped)?;
     }
     if clamped {
         tally.add(
             "OBJ_MTL_VALUE_CLAMPED",
             RIG_CAT_APPROXIMATED,
             RIG_SEV_LOW,
-            "material colour/alpha/metallic/roughness values clamped to 0..1",
+            "material colour/alpha/emissive/metallic/roughness values clamped to 0..1",
             1,
         );
     }
@@ -191,12 +196,16 @@ fn materials(
 fn lib(
     bytes: &[u8],
     name: &str,
+    dir: &Path,
     defs: &mut Vec<MtlMaterial>,
     tally: &mut Tally,
     warnings: &mut Vec<String>,
     w: &mut SceneWriter<'_>,
 ) {
-    let m = mtl::parse(bytes, name, tally, warnings);
+    let mut m = mtl::parse(bytes, name, tally, warnings);
+    for d in &mut m {
+        d.dir = dir.to_path_buf();
+    }
     w.report(
         RIG_CAT_READ,
         RIG_SEV_INFO,
@@ -204,6 +213,165 @@ fn lib(
         &format!("material library '{name}': {} material(s)", m.len()),
     );
     defs.extend(m);
+}
+
+/// Resolved path of a texture statement's file, `None` when it is rejected.
+fn resolve(d: &MtlMaterial, file: &str) -> Option<String> {
+    tex::safe_rel(file).ok().map(|r| d.dir.join(r).to_string_lossy().into_owned())
+}
+
+/// The image behind a texture statement: resolved relative to the MTL file,
+/// read through the host once per path. `None` when the path is rejected
+/// (absolute, URL, `..`). An unreadable file keeps a pixel-less image with
+/// its path, so the texture reference survives (reported
+/// `OBJ_IMAGE_MISSING`). Also returns the resolved path (the identity of
+/// the image for comparing statements).
+fn load_image(
+    host: Host<'_>,
+    w: &mut SceneWriter<'_>,
+    tally: &mut Tally,
+    imgs: &mut HashMap<String, i32>,
+    d: &MtlMaterial,
+    file: &str,
+) -> R<Option<(i32, String)>> {
+    let rel = match tex::safe_rel(file) {
+        Ok(r) => r,
+        Err(_) => {
+            tally.keyword(
+                "OBJ_IMAGE_PATH_REJECTED",
+                RIG_CAT_DROPPED,
+                RIG_SEV_MEDIUM,
+                "texture paths that are absolute, URLs, drive paths or escape the model directory are never read; the texture is dropped",
+                file,
+            );
+            return Ok(None);
+        }
+    };
+    let full = d.dir.join(&rel).to_string_lossy().into_owned();
+    if let Some(&h) = imgs.get(&full) {
+        return Ok(Some((h, full)));
+    }
+    let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
+    let h = match host.read_file(&full) {
+        Ok(bytes) => {
+            tally.add("OBJ_IMAGES_READ", RIG_CAT_READ, RIG_SEV_INFO, "texture image file(s) read (kept encoded, never decoded)", 1);
+            let mime = tex::mime_for(&name, &bytes).to_string();
+            w.add_image(&ImageInfo { name, mime_type: mime, data: &bytes, uri: Some(rel) })?
+        }
+        Err(_) => {
+            tally.keyword(
+                "OBJ_IMAGE_MISSING",
+                RIG_CAT_DROPPED,
+                RIG_SEV_MEDIUM,
+                "texture image files that could not be read; the images are kept without pixels",
+                &rel,
+            );
+            let mime = tex::mime_for(&name, &[]).to_string();
+            w.add_image(&ImageInfo { name, mime_type: mime, data: &[], uri: Some(rel) })?
+        }
+    };
+    imgs.insert(full.clone(), h);
+    Ok(Some((h, full)))
+}
+
+/// Texture settings of one MTL map statement (OBJ `-o`/`-s` act on bottom-left
+/// coordinates, the IR's transform on top-left ones: `v' = sv*v + (1 - sv - ov)`).
+fn texture_desc(image: i32, m: &MapRef, tally: &mut Tally) -> RigTextureDesc {
+    let mut t = RigTextureDesc::new(image);
+    if m.clamp {
+        t.wrap_u = RIG_WRAP_CLAMP_TO_EDGE;
+        t.wrap_v = RIG_WRAP_CLAMP_TO_EDGE;
+        tally.add("OBJ_CLAMP_READ", RIG_CAT_CONVERTED, RIG_SEV_INFO, "-clamp on mapped to ClampToEdge wrapping", 1);
+    }
+    if let Some((o, s)) = m.xform {
+        t.has_transform = 1;
+        t.offset = [o[0], 1.0 - s[1] - o[1]];
+        t.scale = s;
+        tally.add("OBJ_UV_TRANSFORM_CONVERTED", RIG_CAT_CONVERTED, RIG_SEV_INFO, "-o/-s mapped to a UV transform (v offset converted from bottom-left to top-left)", 1);
+    }
+    t
+}
+
+fn set_texture(w: &mut SceneWriter<'_>, tally: &mut Tally, material: i32, slot: u32, t: &RigTextureDesc) -> R<()> {
+    match w.set_material_texture(material, slot, t) {
+        Ok(()) => {
+            tally.add("OBJ_TEXTURES_READ", RIG_CAT_READ, RIG_SEV_INFO, "texture reference(s) mapped to material slots", 1);
+            Ok(())
+        }
+        Err(RIG_ERR_INVALID) => {
+            tally.add("OBJ_TEXTURE_INVALID", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "texture references with a non-finite UV transform dropped", 1);
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Texture slots and material extras of one MTL material.
+fn textures(
+    host: Host<'_>,
+    w: &mut SceneWriter<'_>,
+    tally: &mut Tally,
+    imgs: &mut HashMap<String, i32>,
+    d: &MtlMaterial,
+    h: i32,
+    clamped: &mut bool,
+) -> R<()> {
+    let mut ext = RigMaterialExt { emissive_factor: d.emissive(clamped), ..RigMaterialExt::default() };
+
+    let mut kd_path = None;
+    if let Some(m) = &d.map_kd
+        && let Some((img, full)) = load_image(host, w, tally, imgs, d, &m.file)?
+    {
+        let t = texture_desc(img, m, tally);
+        set_texture(w, tally, h, RIG_TEX_BASE_COLOR, &t)?;
+        kd_path = Some(full);
+    }
+    if let Some(m) = &d.map_bump
+        && let Some((img, _)) = load_image(host, w, tally, imgs, d, &m.file)?
+    {
+        let t = texture_desc(img, m, tally);
+        set_texture(w, tally, h, RIG_TEX_NORMAL, &t)?;
+        ext.normal_scale = m.bump_mult.unwrap_or(1.0);
+        if m.assumed_normal {
+            tally.add("OBJ_BUMP_ASSUMED_NORMAL", RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "map_Bump/bump maps are taken to be tangent-space normal maps (the Blender, Unity and Unreal convention); height maps are not converted", 1);
+        }
+    }
+    if let Some(m) = &d.map_ke
+        && let Some((img, _)) = load_image(host, w, tally, imgs, d, &m.file)?
+    {
+        let t = texture_desc(img, m, tally);
+        set_texture(w, tally, h, RIG_TEX_EMISSIVE, &t)?;
+    }
+    if let Some(m) = &d.map_d {
+        // The IR has no separate alpha texture: alpha is the base colour texture's alpha channel.
+        let same = matches!((resolve(d, &m.file), &kd_path), (Some(p), Some(k)) if p == *k);
+        if same {
+            ext.alpha_mode = RIG_ALPHA_BLEND;
+            tally.add("OBJ_ALPHA_MODE_BLEND", RIG_CAT_CONVERTED, RIG_SEV_INFO, "map_d naming the map_Kd image imported as alpha_mode Blend (alpha comes from the base colour texture's alpha channel; the MTL has no cutoff, so Mask is never chosen)", 1);
+        } else {
+            tally.add("OBJ_MAP_D_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "map_d images other than the map_Kd image dropped: the IR carries alpha only in the base colour texture and the host never decodes pixels to merge channels", 1);
+        }
+    }
+    match (&d.map_pr, &d.map_pm) {
+        (None, None) => {}
+        (Some(pr), Some(pm)) => {
+            let shared = matches!((resolve(d, &pr.file), resolve(d, &pm.file)), (Some(a), Some(b)) if a == b);
+            let loaded = if shared { load_image(host, w, tally, imgs, d, &pr.file)? } else { None };
+            match loaded {
+                Some((img, _)) => {
+                    let t = texture_desc(img, pr, tally);
+                    set_texture(w, tally, h, RIG_TEX_METALLIC_ROUGHNESS, &t)?;
+                    tally.add("OBJ_MR_PACKED_ASSUMED", RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "map_Pr and map_Pm naming one image imported as a glTF-style packed metallic-roughness texture (G = roughness, B = metallic)", 1);
+                }
+                None => tally.add("OBJ_MAP_PBR_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "map_Pr/map_Pm that do not name one shared image dropped: separate or single roughness/metallic maps cannot be packed without decoding pixels", 1),
+            }
+        }
+        _ => tally.add("OBJ_MAP_PBR_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "map_Pr/map_Pm that do not name one shared image dropped: separate or single roughness/metallic maps cannot be packed without decoding pixels", 1),
+    }
+    if ext != RigMaterialExt::default() && w.set_material_ext(h, &ext) == Err(RIG_ERR_INVALID) {
+        tally.add("OBJ_MATERIAL_NON_FINITE", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "non-finite normal scale or emissive values reset to the defaults", 1);
+    }
+    Ok(())
 }
 
 fn not_read(w: &mut SceneWriter<'_>, line: usize, name: &str, rc: i32) {

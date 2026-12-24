@@ -87,11 +87,20 @@ impl<'a> Host<'a> {
     pub unsafe fn from_raw(h: *const RigHost) -> Option<Self> {
         // SAFETY: caller contract.
         let raw = unsafe { h.as_ref()? };
-        (raw.api_version == RIG_API_VERSION).then_some(Self { raw })
+        api_version_supported(raw.api_version).then_some(Self { raw })
     }
 
     pub fn raw(&self) -> &'a RigHost {
         self.raw
+    }
+    /// The version the host table was built for (the plugin's declared one).
+    pub fn version(&self) -> u32 {
+        self.raw.api_version
+    }
+    /// `Err(RIG_ERR_UNSUPPORTED)` unless the table carries v2 functions
+    /// (reading them from a v1 table would be out of bounds).
+    pub fn require_v2(&self) -> Result<&'a RigHost, i32> {
+        if self.raw.api_version >= RIG_API_V2 { Ok(self.raw) } else { Err(RIG_ERR_UNSUPPORTED) }
     }
 
     pub fn log(&self, level: i32, msg: &str) {
@@ -291,6 +300,74 @@ impl<'a> SceneWriter<'a> {
         let (c, m) = (c_string(code), c_string(msg));
         (self.host.raw.scene_report)(self.scene, category, severity, c.as_ptr(), m.as_ptr());
     }
+
+    // ---- v2 (each returns Err(RIG_ERR_UNSUPPORTED) on a v1 host table)
+
+    /// Add an encoded image; returns its handle.
+    pub fn add_image(&mut self, image: &ImageInfo<'_>) -> Result<i32, i32> {
+        let raw = self.host.require_v2()?;
+        let (n, m) = (c_string(&image.name), c_string(&image.mime_type));
+        let u = image.uri.as_deref().map(c_string);
+        let d = RigImageDesc {
+            name: n.as_ptr(),
+            mime_type: m.as_ptr(),
+            data: image.data.as_ptr(),
+            data_len: image.data.len(),
+            uri: u.as_ref().map_or(std::ptr::null(), |u| u.as_ptr()),
+        };
+        check((raw.scene_add_image)(self.scene, &d))
+    }
+    pub fn set_material_texture(&mut self, material: i32, slot: u32, texture: &RigTextureDesc) -> Result<(), i32> {
+        let raw = self.host.require_v2()?;
+        check((raw.scene_set_material_texture)(self.scene, material, slot, texture)).map(|_| ())
+    }
+    pub fn set_material_ext(&mut self, material: i32, ext: &RigMaterialExt) -> Result<(), i32> {
+        let raw = self.host.require_v2()?;
+        check((raw.scene_set_material_ext)(self.scene, material, ext)).map(|_| ())
+    }
+    /// Add an empty clip; returns its handle.
+    pub fn add_animation(&mut self, name: &str) -> Result<i32, i32> {
+        let raw = self.host.require_v2()?;
+        let n = c_string(name);
+        check((raw.scene_add_animation)(self.scene, n.as_ptr()))
+    }
+    pub fn add_anim_channel(&mut self, clip: i32, ch: &ChannelInfo<'_>) -> Result<i32, i32> {
+        let raw = self.host.require_v2()?;
+        let d = RigAnimChannelDesc {
+            target_kind: ch.target_kind,
+            target: ch.target,
+            bone: ch.bone,
+            path: ch.path,
+            interpolation: ch.interpolation,
+            reserved: 0,
+            times: ch.times.as_ptr(),
+            key_count: ch.times.len(),
+            values: ch.values.as_ptr(),
+            value_count: ch.values.len(),
+        };
+        check((raw.scene_add_anim_channel)(self.scene, clip, &d))
+    }
+}
+
+/// v2 image (owned strings; bytes borrowed).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImageInfo<'a> {
+    pub name: String,
+    pub mime_type: String,
+    pub data: &'a [u8],
+    pub uri: Option<String>,
+}
+
+/// v2 animation channel (see [`RigAnimChannelDesc`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChannelInfo<'a> {
+    pub target_kind: u32,
+    pub target: i32,
+    pub bone: i32,
+    pub path: u32,
+    pub interpolation: u32,
+    pub times: &'a [f32],
+    pub values: &'a [f32],
 }
 
 // ------------------------------------------------------------------ reader
@@ -532,6 +609,78 @@ impl<'a> SceneReader<'a> {
         check((self.host.raw.scene_get_metadata)(self.scene, c.as_ptr(), &mut j)).ok()?;
         // SAFETY: host string valid for this call.
         Some(unsafe { cstr_owned(j) })
+    }
+
+    // ---- v2 (empty / None on a v1 host table)
+
+    pub fn image_count(&self) -> usize {
+        self.host.require_v2().map_or(0, |raw| (raw.scene_image_count)(self.scene))
+    }
+    pub fn image(&self, i: usize) -> Option<ImageInfo<'a>> {
+        let raw = self.host.require_v2().ok()?;
+        let mut o = RigImageDesc { name: std::ptr::null(), mime_type: std::ptr::null(), data: std::ptr::null(), data_len: 0, uri: std::ptr::null() };
+        check((raw.scene_get_image)(self.scene, i, &mut o)).ok()?;
+        // SAFETY: host strings and bytes valid for this call.
+        unsafe {
+            Some(ImageInfo {
+                name: cstr_owned(o.name),
+                mime_type: cstr_owned(o.mime_type),
+                data: slice(o.data, o.data_len),
+                uri: (!o.uri.is_null()).then(|| cstr_owned(o.uri)),
+            })
+        }
+    }
+    /// The texture in `slot` (`RIG_TEX_*`), `None` when the slot is empty.
+    pub fn material_texture(&self, material: usize, slot: u32) -> Option<RigTextureDesc> {
+        let raw = self.host.require_v2().ok()?;
+        let mut o = RigTextureDesc::new(-1);
+        check((raw.scene_get_material_texture)(self.scene, material, slot, &mut o)).ok()?;
+        Some(o)
+    }
+    pub fn material_ext(&self, material: usize) -> Option<RigMaterialExt> {
+        let raw = self.host.require_v2().ok()?;
+        let mut o = RigMaterialExt::default();
+        check((raw.scene_get_material_ext)(self.scene, material, &mut o)).ok()?;
+        Some(o)
+    }
+    pub fn animation_count(&self) -> usize {
+        self.host.require_v2().map_or(0, |raw| (raw.scene_animation_count)(self.scene))
+    }
+    /// (name, channel_count)
+    pub fn animation(&self, i: usize) -> Option<(String, usize)> {
+        let raw = self.host.require_v2().ok()?;
+        let (mut n, mut c): (*const c_char, usize) = (std::ptr::null(), 0);
+        check((raw.scene_get_animation)(self.scene, i, &mut n, &mut c)).ok()?;
+        // SAFETY: host string valid for this call.
+        Some((unsafe { cstr_owned(n) }, c))
+    }
+    pub fn anim_channel(&self, clip: usize, i: usize) -> Option<ChannelInfo<'a>> {
+        let raw = self.host.require_v2().ok()?;
+        let mut o = RigAnimChannelDesc {
+            target_kind: 0,
+            target: -1,
+            bone: -1,
+            path: 0,
+            interpolation: 0,
+            reserved: 0,
+            times: std::ptr::null(),
+            key_count: 0,
+            values: std::ptr::null(),
+            value_count: 0,
+        };
+        check((raw.scene_get_anim_channel)(self.scene, clip, i, &mut o)).ok()?;
+        // SAFETY: host guarantees sizes; memory valid for the current call.
+        unsafe {
+            Some(ChannelInfo {
+                target_kind: o.target_kind,
+                target: o.target,
+                bone: o.bone,
+                path: o.path,
+                interpolation: o.interpolation,
+                times: slice(o.times, o.key_count),
+                values: slice(o.values, o.value_count),
+            })
+        }
     }
 }
 

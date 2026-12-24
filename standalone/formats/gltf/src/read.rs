@@ -4,6 +4,7 @@
 //! readers touch it, so malformed files produce `RIG_ERR_FORMAT` plus a
 //! report entry, never a panic. `guard` stays as the backstop.
 
+use crate::anim::Track;
 use crate::b64;
 use bw_math::{IDENTITY, Mat4, Trs, mat4_inverse, mat4_mul};
 use bw_plugin_abi::sdk::*;
@@ -131,6 +132,7 @@ pub fn import(host: Host<'_>, path: &str, opts: &Value, scene: *mut RigScene) ->
     im.w.set_metadata("source_unit_scale_meters", "1.0")?;
     im.w.set_metadata("source_right_handed", "true")?;
 
+    im.images(&doc, &buffers, path)?;
     im.materials(&doc)?;
     let skels = im.skins(&doc, &buffers, &graph)?;
     host.checkpoint(0.4, "meshes")?;
@@ -191,6 +193,7 @@ pub fn import(host: Host<'_>, path: &str, opts: &Value, scene: *mut RigScene) ->
     let mut order: Vec<usize> = (0..n).filter(|&i| is_ir(i)).collect();
     order.sort_by_key(|&i| (graph.depth[i], i));
     let mut ir: Vec<Option<(i32, bool)>> = vec![None; n];
+    let mut node_anim = vec![NodeAnim::Skip; n];
     for i in order {
         let node = &nodes[i];
         let reroot = |im: &mut Imp, code: &'static str, msg: &'static str| {
@@ -223,6 +226,14 @@ pub fn import(host: Host<'_>, path: &str, opts: &Value, scene: *mut RigScene) ->
         let name = node.name().map_or_else(|| format!("node_{i}"), str::to_string);
         let h = im.w.add_node(&name, parent, rig(&local), mesh, skeleton)?;
         ir[i] = Some((h, world_ok));
+        node_anim[i] = if !world_ok {
+            NodeAnim::Ignored
+        } else if parent < 0 {
+            // A root, or re-rooted: IR local = world = parent world * glTF local.
+            NodeAnim::Ir { handle: h, pre: graph.parent[i].and_then(|p| non_identity(graph.world[p], 1e-9)) }
+        } else {
+            NodeAnim::Ir { handle: h, pre: None }
+        };
         if let Some(m) = matrix {
             im.tally("GLTF_SHEAR", RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, "sheared node matrix decomposed to TRS; raw matrix kept in gltf:node:*:matrix");
             im.bag(format!("gltf:node:{h}:matrix"), &json!(m))?;
@@ -243,6 +254,17 @@ pub fn import(host: Host<'_>, path: &str, opts: &Value, scene: *mut RigScene) ->
         im.w.report(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_SCENE_SKIPPED", &format!("{skipped} node(s) outside the imported scene skipped"));
     }
 
+    // Morph targets per node: the IR mesh it instances and its morph count.
+    let morph_of: Vec<Option<(i32, usize)>> = (0..n)
+        .map(|i| {
+            let m = nodes[i].mesh()?;
+            let skin = if skinned(i) && is_ir(i) { nodes[i].skin().map(|s| s.index()) } else { None };
+            let h = mesh_handle.get(&(m.index(), skin)).or_else(|| mesh_handle.get(&(m.index(), None)))?;
+            Some((*h, m.primitives().map(|p| p.morph_targets().len()).max().unwrap_or(0)))
+        })
+        .collect();
+    host.checkpoint(0.9, "animations")?;
+    im.animations(&doc, &buffers, &graph, &skels, &node_anim, &morph_of)?;
     im.document_level(&doc, chosen.as_ref())?;
     im.flush();
     host.progress(1.0, "glTF imported");
@@ -451,43 +473,211 @@ impl Graph {
 
 // ------------------------------------------------------------------ materials
 
+/// (encoded bytes, media type, source file relative to the document).
+type ImageBytes = (Vec<u8>, String, Option<String>);
+
+/// Encoded bytes of one glTF image, or why they are unavailable.
+fn image_bytes(img: &gltf::Image, buffers: &[Vec<u8>], dir: &Path, host: Host<'_>) -> Result<ImageBytes, String> {
+    match img.source() {
+        gltf::image::Source::View { view, mime_type } => {
+            if !view_ok(&view, buffers) {
+                return Err(format!("bufferView {} is out of range", view.index()));
+            }
+            let b = &buffers[view.buffer().index()];
+            Ok((b[view.offset()..view.offset() + view.length()].to_vec(), mime_type.to_string(), None))
+        }
+        gltf::image::Source::Uri { uri, mime_type } => {
+            let mime = mime_type.unwrap_or_default().to_string();
+            if let Some(rest) = uri.strip_prefix("data:") {
+                let (head, payload) = rest.split_once(";base64,").ok_or("data URI is not base64")?;
+                let data = b64::decode(payload).ok_or("invalid base64 payload")?;
+                Ok((data, if mime.is_empty() { head.to_string() } else { mime }, None))
+            } else {
+                let rel = percent_decode(uri).filter(|r| !r.contains("://") && !r.is_empty()).ok_or_else(|| format!("unsupported URI '{uri}'"))?;
+                let p = dir.join(&rel);
+                match host.read_file(&p.to_string_lossy()) {
+                    Ok(d) => Ok((d, mime, Some(rel))),
+                    Err(rc) => Err(format!("cannot read '{}' (rc {rc})", p.display())),
+                }
+            }
+        }
+    }
+}
+
+fn wrap_code(w: gltf::texture::WrappingMode) -> u32 {
+    use gltf::texture::WrappingMode as W;
+    match w {
+        W::Repeat => RIG_WRAP_REPEAT,
+        W::ClampToEdge => RIG_WRAP_CLAMP_TO_EDGE,
+        W::MirroredRepeat => RIG_WRAP_MIRRORED_REPEAT,
+    }
+}
+
+fn mag_code(f: Option<gltf::texture::MagFilter>) -> u32 {
+    use gltf::texture::MagFilter as M;
+    match f {
+        None => RIG_FILTER_UNSET,
+        Some(M::Nearest) => RIG_FILTER_NEAREST,
+        Some(M::Linear) => RIG_FILTER_LINEAR,
+    }
+}
+
+fn min_code(f: Option<gltf::texture::MinFilter>) -> u32 {
+    use gltf::texture::MinFilter as M;
+    match f {
+        None => RIG_FILTER_UNSET,
+        Some(M::Nearest) => RIG_FILTER_NEAREST,
+        Some(M::Linear) => RIG_FILTER_LINEAR,
+        Some(M::NearestMipmapNearest) => RIG_FILTER_NEAREST_MIPMAP_NEAREST,
+        Some(M::LinearMipmapNearest) => RIG_FILTER_LINEAR_MIPMAP_NEAREST,
+        Some(M::NearestMipmapLinear) => RIG_FILTER_NEAREST_MIPMAP_LINEAR,
+        Some(M::LinearMipmapLinear) => RIG_FILTER_LINEAR_MIPMAP_LINEAR,
+    }
+}
+
+/// glTF texture reference fields shared by every slot type.
+struct TexUse<'a> {
+    texture: gltf::Texture<'a>,
+    tex_coord: u32,
+    transform: Option<&'a Value>,
+}
+
+/// KHR_texture_transform as (offset, rotation, scale, texCoord override).
+type TexTransform = ([f32; 2], f32, [f32; 2], Option<u32>);
+
+fn texture_transform(v: &Value) -> Option<TexTransform> {
+    let pair = |k: &str, d: [f32; 2]| -> Option<[f32; 2]> {
+        match v.get(k) {
+            None => Some(d),
+            Some(a) => {
+                let a = a.as_array().filter(|a| a.len() == 2)?;
+                Some([a[0].as_f64()? as f32, a[1].as_f64()? as f32])
+            }
+        }
+    };
+    let rot = match v.get("rotation") {
+        None => 0.0,
+        Some(r) => r.as_f64()? as f32,
+    };
+    let tc = match v.get("texCoord") {
+        None => None,
+        Some(t) => Some(u32::try_from(t.as_u64()?).ok()?),
+    };
+    Some((pair("offset", [0.0, 0.0])?, rot, pair("scale", [1.0, 1.0])?, tc))
+}
+
 impl Imp<'_> {
+    /// Every glTF image becomes one IR image in document order, so image
+    /// handles equal glTF image indices. Unreadable images are kept with
+    /// empty data and reported, so texture references stay valid.
+    fn images(&mut self, doc: &Document, buffers: &[Vec<u8>], path: &str) -> R<()> {
+        let dir = Path::new(path).parent().unwrap_or(Path::new(""));
+        for img in doc.images() {
+            let i = img.index();
+            let name = img.name().map_or_else(|| format!("image_{i}"), str::to_string);
+            let (data, mime, uri) = match image_bytes(&img, buffers, dir, self.host) {
+                Ok((d, m, None)) => {
+                    // A Bonewrite export records the original file of embedded pixels.
+                    let (_, bw) = split_extras(img.extras());
+                    let src = bw.and_then(|b| b.get("source_uri").and_then(Value::as_str).map(str::to_string));
+                    (d, m, src)
+                }
+                Ok(v) => v,
+                Err(why) => {
+                    self.w.report(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_IMAGE_MISSING", &format!("image {i} ('{name}'): {why}; kept without pixels"));
+                    let uri = match img.source() {
+                        gltf::image::Source::Uri { uri, .. } if !uri.starts_with("data:") => Some(uri.to_string()),
+                        _ => None,
+                    };
+                    (Vec::new(), String::new(), uri)
+                }
+            };
+            let h = self.w.add_image(&ImageInfo { name, mime_type: mime, data: &data, uri })?;
+            debug_assert_eq!(h as usize, i);
+            if let Some(e) = ext_map(img.extensions()) {
+                self.bag(format!("gltf:image:{h}:extensions"), &e)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn set_texture(&mut self, material: i32, slot: u32, t: TexUse<'_>) -> R<bool> {
+        let tex = &t.texture;
+        let s = tex.sampler();
+        let mut d = RigTextureDesc {
+            uv_set: t.tex_coord,
+            wrap_u: wrap_code(s.wrap_s()),
+            wrap_v: wrap_code(s.wrap_t()),
+            mag_filter: mag_code(s.mag_filter()),
+            min_filter: min_code(s.min_filter()),
+            ..RigTextureDesc::new(tex.source().index() as i32)
+        };
+        if let Some(v) = t.transform {
+            match texture_transform(v) {
+                Some((offset, rotation, scale, tc)) => {
+                    d.has_transform = 1;
+                    d.offset = offset;
+                    d.rotation = rotation;
+                    d.scale = scale;
+                    if let Some(tc) = tc {
+                        d.uv_set = tc;
+                    }
+                }
+                None => self.tally("GLTF_TEXTURE_TRANSFORM_INVALID", RIG_CAT_DROPPED, RIG_SEV_LOW, "malformed KHR_texture_transform ignored"),
+            }
+        }
+        if d.uv_set >= MAX_UV_SETS {
+            self.tally("GLTF_TEXTURE_UV_SET", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "texture reference on a UV set beyond 8 dropped");
+            return Ok(false);
+        }
+        match self.w.set_material_texture(material, slot, &d) {
+            Ok(()) => Ok(true),
+            Err(RIG_ERR_INVALID) => {
+                self.tally("GLTF_TEXTURE_INVALID", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "texture reference with non-finite transform or bad sampler dropped");
+                Ok(false)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     fn materials(&mut self, doc: &Document) -> R<()> {
-        let mut textures = 0usize;
         for m in doc.materials() {
             let i = m.index().unwrap_or(0);
             let pbr = m.pbr_metallic_roughness();
             let name = m.name().map_or_else(|| format!("material_{i}"), str::to_string);
             let h = self.w.add_material(&name, pbr.base_color_factor(), pbr.metallic_factor(), pbr.roughness_factor())?;
-            textures += [
-                pbr.base_color_texture().is_some(),
-                pbr.metallic_roughness_texture().is_some(),
-                m.normal_texture().is_some(),
-                m.occlusion_texture().is_some(),
-                m.emissive_texture().is_some(),
-            ]
-            .iter()
-            .filter(|b| **b)
-            .count();
+            let tt = "KHR_texture_transform";
+            if let Some(t) = pbr.base_color_texture() {
+                self.set_texture(h, RIG_TEX_BASE_COLOR, TexUse { texture: t.texture(), tex_coord: t.tex_coord(), transform: t.extension_value(tt) })?;
+            }
+            if let Some(t) = pbr.metallic_roughness_texture() {
+                self.set_texture(h, RIG_TEX_METALLIC_ROUGHNESS, TexUse { texture: t.texture(), tex_coord: t.tex_coord(), transform: t.extension_value(tt) })?;
+            }
+            if let Some(t) = m.normal_texture() {
+                self.set_texture(h, RIG_TEX_NORMAL, TexUse { texture: t.texture(), tex_coord: t.tex_coord(), transform: t.extension_value(tt) })?;
+            }
+            if let Some(t) = m.occlusion_texture() {
+                self.set_texture(h, RIG_TEX_OCCLUSION, TexUse { texture: t.texture(), tex_coord: t.tex_coord(), transform: t.extension_value(tt) })?;
+            }
+            if let Some(t) = m.emissive_texture() {
+                self.set_texture(h, RIG_TEX_EMISSIVE, TexUse { texture: t.texture(), tex_coord: t.tex_coord(), transform: t.extension_value(tt) })?;
+            }
+            let ext = RigMaterialExt {
+                emissive_factor: m.emissive_factor(),
+                normal_scale: m.normal_texture().map_or(1.0, |t| t.scale()),
+                occlusion_strength: m.occlusion_texture().map_or(1.0, |t| t.strength()),
+                alpha_mode: match m.alpha_mode() {
+                    AlphaMode::Opaque => RIG_ALPHA_OPAQUE,
+                    AlphaMode::Mask => RIG_ALPHA_MASK,
+                    AlphaMode::Blend => RIG_ALPHA_BLEND,
+                },
+                alpha_cutoff: m.alpha_cutoff().unwrap_or(0.5),
+                double_sided: u32::from(m.double_sided()),
+            };
+            if self.w.set_material_ext(h, &ext) == Err(RIG_ERR_INVALID) {
+                self.tally("GLTF_MATERIAL_NON_FINITE", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "non-finite emissive, alpha cutoff, normal scale or occlusion strength reset to the glTF defaults");
+            }
             let mut props = Map::new();
-            match m.alpha_mode() {
-                AlphaMode::Opaque => {}
-                AlphaMode::Mask => {
-                    props.insert("alphaMode".into(), "MASK".into());
-                }
-                AlphaMode::Blend => {
-                    props.insert("alphaMode".into(), "BLEND".into());
-                }
-            }
-            if let Some(c) = m.alpha_cutoff() {
-                props.insert("alphaCutoff".into(), json!(c));
-            }
-            if m.double_sided() {
-                props.insert("doubleSided".into(), true.into());
-            }
-            if m.emissive_factor() != [0.0; 3] {
-                props.insert("emissiveFactor".into(), json!(m.emissive_factor()));
-            }
             if let Some(e) = ext_map(m.extensions()) {
                 props.insert("extensions".into(), e);
             }
@@ -497,14 +687,6 @@ impl Imp<'_> {
             if !props.is_empty() {
                 self.bag(format!("gltf:material:{h}"), &Value::Object(props))?;
             }
-        }
-        if textures > 0 {
-            self.w.report(
-                RIG_CAT_DROPPED,
-                RIG_SEV_MEDIUM,
-                "GLTF_TEXTURES",
-                &format!("{textures} material texture reference(s) dropped: ABI v1 carries PBR factors only"),
-            );
         }
         Ok(())
     }
@@ -518,6 +700,33 @@ struct Skel {
     remap: Vec<u32>,
     /// in bone order
     ibms: Vec<[f64; 16]>,
+    /// Per joint, how its node animation maps onto the bone.
+    joints: Vec<JointAnim>,
+}
+
+/// How a joint node's glTF animation maps to its IR bone.
+struct JointAnim {
+    node: usize,
+    bone: u32,
+    /// `Some(pre)`: bone local = pre * node local (baked); `None`: equal.
+    pre: Option<Mat4>,
+    /// The parent joint's node: ancestors below it are folded into `pre`.
+    stop: Option<usize>,
+}
+
+/// How a glTF node's TRS animation maps to its IR node.
+#[derive(Clone, Copy)]
+pub(crate) enum NodeAnim {
+    /// Not imported (outside the scene, or a pure joint).
+    Skip,
+    /// A skinned mesh node: glTF ignores its transform.
+    Ignored,
+    Ir { handle: i32, pre: Option<Mat4> },
+}
+
+/// `None` when `m` is the identity within `tol`.
+fn non_identity(m: Mat4, tol: f64) -> Option<Mat4> {
+    (bw_math::mat4_max_abs_diff(&m, &IDENTITY) > tol).then_some(m)
 }
 
 impl Imp<'_> {
@@ -630,6 +839,18 @@ impl Imp<'_> {
                 }
                 bones.push(B { p, parent: pj.map_or(-1, |q| remap[q] as i32), rest, bind, rest_raw });
             }
+            let mut joint_anim = Vec::with_capacity(n);
+            for &p in &order {
+                let node = joints[p];
+                let pj = parent_joint(p);
+                let pre = match (pj, g.parent[node]) {
+                    (Some(pj), Some(par)) if par == joints[pj] => None,
+                    (Some(pj), Some(par)) => mat4_inverse(&g.world[joints[pj]]).and_then(|inv| non_identity(mat4_mul(&inv, &g.world[par]), 1e-9)),
+                    (None, Some(par)) => non_identity(g.world[par], 1e-9),
+                    _ => None,
+                };
+                joint_anim.push(JointAnim { node, bone: remap[p], pre, stop: pj.map(|q| joints[q]) });
+            }
 
             // Lengths: Bonewrite extras, else first child distance, else parent's, else 0.1.
             let mut len: Vec<Option<f64>> = bones
@@ -700,7 +921,7 @@ impl Imp<'_> {
             for p in 0..n {
                 sorted[remap[p] as usize] = ibms[p];
             }
-            out.push(Skel { handle, remap, ibms: sorted });
+            out.push(Skel { handle, remap, ibms: sorted, joints: joint_anim });
         }
         Ok(out)
     }
@@ -1109,15 +1330,9 @@ impl Imp<'_> {
 
     fn document_level(&mut self, doc: &Document, scene: Option<&gltf::Scene>) -> R<()> {
         let root = doc.as_json();
-        for (n, code, what) in [
-            (doc.animations().len(), "GLTF_ANIMATIONS", "animation(s) dropped: ABI v1 has no animation API"),
-            (doc.cameras().len(), "GLTF_CAMERAS", "camera(s) dropped"),
-            (doc.images().len(), "GLTF_IMAGES", "image(s) dropped: textures are not carried by ABI v1"),
-        ] {
-            if n > 0 {
-                let sev = if code == "GLTF_ANIMATIONS" { RIG_SEV_HIGH } else { RIG_SEV_LOW };
-                self.w.report(RIG_CAT_DROPPED, sev, code, &format!("{n} {what}"));
-            }
+        let cameras = doc.cameras().len();
+        if cameras > 0 {
+            self.w.report(RIG_CAT_DROPPED, RIG_SEV_LOW, "GLTF_CAMERAS", &format!("{cameras} camera(s) dropped"));
         }
         let mut asset = Map::new();
         // Our own exporter's stamp is not source provenance.
@@ -1156,6 +1371,212 @@ impl Imp<'_> {
             for (k, v) in ext {
                 if self.w.set_extension(k, &v.to_string()).is_err() {
                     self.tally("GLTF_BAG_KEY_REJECTED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "extras.bonewrite.extensions entry rejected by the host (key must be namespaced)");
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+// ------------------------------------------------------------------ animations
+
+/// The TRS tracks of one node in one animation.
+#[derive(Default)]
+struct NodeTracks {
+    trs: [Option<Track>; 3],
+    weights: Option<Track>,
+}
+
+/// One IR thing a glTF node's TRS animation drives.
+struct Target {
+    kind: u32,
+    handle: i32,
+    bone: i32,
+    /// Static matrix baked in front of the node's local transform.
+    pre: Option<Mat4>,
+    /// Stop node for the animated-ancestor check.
+    stop: Option<usize>,
+}
+
+const TRS_PATHS: [u32; 3] = [RIG_ANIM_PATH_TRANSLATION, RIG_ANIM_PATH_ROTATION, RIG_ANIM_PATH_SCALE];
+
+/// Is any node from `from` up to (not including) `stop` animated?
+fn chain_animated(g: &Graph, from: Option<usize>, stop: Option<usize>, animated: &BTreeMap<usize, NodeTracks>) -> bool {
+    let mut q = from;
+    while let Some(n) = q {
+        if Some(n) == stop {
+            return false;
+        }
+        if animated.get(&n).is_some_and(|t| t.trs.iter().any(Option::is_some)) {
+            return true;
+        }
+        q = g.parent[n];
+    }
+    false
+}
+
+impl Imp<'_> {
+    /// Read and check one channel's sampler; `Err` = a message for the
+    /// dropped-channel report.
+    fn track(&mut self, ch: &gltf::animation::Channel, buffers: &[Vec<u8>]) -> Result<(u32, Track), String> {
+        use gltf::animation::{Interpolation as I, Property, util::ReadOutputs};
+        let get = |b: gltf::Buffer| buffers.get(b.index()).map(Vec::as_slice);
+        let s = ch.sampler();
+        expect(&s.input(), "input", &[DataType::F32], &[Dimensions::Scalar])?;
+        let norm = [DataType::F32, DataType::I8, DataType::U8, DataType::I16, DataType::U16];
+        let (path, width) = match ch.target().property() {
+            Property::Translation => (RIG_ANIM_PATH_TRANSLATION, 3),
+            Property::Rotation => (RIG_ANIM_PATH_ROTATION, 4),
+            Property::Scale => (RIG_ANIM_PATH_SCALE, 3),
+            Property::MorphTargetWeights => (RIG_ANIM_PATH_WEIGHTS, 0),
+        };
+        match path {
+            RIG_ANIM_PATH_ROTATION => expect(&s.output(), "output", &norm, &[Dimensions::Vec4])?,
+            RIG_ANIM_PATH_WEIGHTS => expect(&s.output(), "output", &norm, &[Dimensions::Scalar])?,
+            _ => expect(&s.output(), "output", &[DataType::F32], &[Dimensions::Vec3])?,
+        }
+        let interp = match s.interpolation() {
+            I::Step => RIG_INTERP_STEP,
+            I::Linear => RIG_INTERP_LINEAR,
+            I::CubicSpline => RIG_INTERP_CUBIC_SPLINE,
+        };
+        let reader = ch.reader(get);
+        let times: Vec<f32> = reader.read_inputs().ok_or("input accessor has no data")?.collect();
+        let values: Vec<f32> = match reader.read_outputs().ok_or("output accessor has no data")? {
+            ReadOutputs::Translations(it) => it.flatten().collect(),
+            ReadOutputs::Rotations(it) => it.into_f32().flatten().collect(),
+            ReadOutputs::Scales(it) => it.flatten().collect(),
+            ReadOutputs::MorphTargetWeights(it) => it.into_f32().collect(),
+        };
+        let width = if width > 0 {
+            width
+        } else {
+            let g = times.len() * crate::anim::groups(interp);
+            if g == 0 || !values.len().is_multiple_of(g) {
+                return Err(format!("{} weight values do not divide into {} key(s)", values.len(), times.len()));
+            }
+            values.len() / g
+        };
+        let mut t = Track { interp, times, values, width };
+        if let Some(p) = t.problem() {
+            return Err(p);
+        }
+        if path == RIG_ANIM_PATH_ROTATION {
+            t.normalize_rotations();
+        }
+        Ok((path, t))
+    }
+
+    fn channel(&mut self, clip: i32, tg: &Target, path: u32, interpolation: u32, times: &[f32], values: &[f32]) -> bool {
+        let info = ChannelInfo { target_kind: tg.kind, target: tg.handle, bone: tg.bone, path, interpolation, times, values };
+        self.w.add_anim_channel(clip, &info).is_ok()
+    }
+
+    /// Animations → typed IR clips (one per glTF animation, in order).
+    /// Joint and node TRS keys are kept exactly when the glTF local is the
+    /// IR local, and baked through the static parent matrix otherwise.
+    fn animations(&mut self, doc: &Document, buffers: &[Vec<u8>], g: &Graph, skels: &[Skel], nodes: &[NodeAnim], morph_of: &[Option<(i32, usize)>]) -> R<()> {
+        let mut bones_of: BTreeMap<usize, Vec<(i32, &JointAnim)>> = BTreeMap::new();
+        for sk in skels {
+            for j in &sk.joints {
+                bones_of.entry(j.node).or_default().push((sk.handle, j));
+            }
+        }
+        for anim in doc.animations() {
+            let ai = anim.index();
+            let name = anim.name().map_or_else(|| format!("animation_{ai}"), str::to_string);
+            let clip = self.w.add_animation(&name)?;
+            if let Some(x) = extras(anim.extras()) {
+                self.bag(format!("gltf:animation:{clip}:extras"), &x)?;
+            }
+            if let Some(e) = ext_map(anim.extensions()) {
+                self.bag(format!("gltf:animation:{clip}:extensions"), &e)?;
+            }
+            // Channels grouped per node, nodes in order of first appearance,
+            // so a round trip through the writer keeps the clip's order.
+            let mut by_node: BTreeMap<usize, NodeTracks> = BTreeMap::new();
+            let mut node_order: Vec<usize> = Vec::new();
+            for ch in anim.channels() {
+                let node = ch.target().node().index();
+                if !node_order.contains(&node) {
+                    node_order.push(node);
+                }
+                match self.track(&ch, buffers) {
+                    Ok((path, t)) => {
+                        let e = by_node.entry(node).or_default();
+                        let slot = match path {
+                            RIG_ANIM_PATH_WEIGHTS => &mut e.weights,
+                            p => &mut e.trs[p as usize],
+                        };
+                        if slot.is_some() {
+                            self.tally("GLTF_ANIMATION_DUPLICATE", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "second channel for the same node and path in one animation dropped (glTF forbids it)");
+                        } else {
+                            *slot = Some(t);
+                        }
+                    }
+                    Err(m) => self.w.report(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_ANIMATION_INVALID", &format!("animation {ai} '{name}' channel {}: {m}; dropped", ch.index())),
+                }
+            }
+            let mut morph_done = BTreeSet::new();
+            for (node, tracks) in node_order.iter().filter_map(|n| by_node.get(n).map(|t| (*n, t))) {
+                if let Some(w) = &tracks.weights {
+                    match morph_of.get(node).copied().flatten() {
+                        Some((mesh, count)) if count == w.width => {
+                            if !morph_done.insert(mesh) {
+                                self.tally("GLTF_ANIMATION_MORPH_SHARED", RIG_CAT_DROPPED, RIG_SEV_LOW, "morph weight animation of a second node sharing the same mesh dropped (IR morph animation is per mesh)");
+                            } else if !self.channel(clip, &Target { kind: RIG_ANIM_TARGET_MORPH, handle: mesh, bone: -1, pre: None, stop: None }, RIG_ANIM_PATH_WEIGHTS, w.interp, &w.times, &w.values) {
+                                self.tally("GLTF_ANIMATION_REJECTED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "animation channel rejected by the host; dropped");
+                            }
+                        }
+                        Some((_, count)) => self.w.report(
+                            RIG_CAT_DROPPED,
+                            RIG_SEV_MEDIUM,
+                            "GLTF_ANIMATION_INVALID",
+                            &format!("animation {ai} '{name}': node {node} weights keys have {} value(s), the mesh has {count} morph target(s); dropped", w.width),
+                        ),
+                        None => self.w.report(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_ANIMATION_INVALID", &format!("animation {ai} '{name}': node {node} has no mesh with morph targets; weights channel dropped")),
+                    }
+                }
+                if tracks.trs.iter().all(Option::is_none) {
+                    continue;
+                }
+                let mut targets: Vec<Target> = Vec::new();
+                for (skel, j) in bones_of.get(&node).into_iter().flatten() {
+                    targets.push(Target { kind: RIG_ANIM_TARGET_BONE, handle: *skel, bone: j.bone as i32, pre: j.pre, stop: j.stop });
+                }
+                match nodes.get(node).copied().unwrap_or(NodeAnim::Skip) {
+                    NodeAnim::Ir { handle, pre } => targets.push(Target { kind: RIG_ANIM_TARGET_NODE, handle, bone: -1, pre, stop: None }),
+                    NodeAnim::Ignored => self.tally("GLTF_ANIMATION_IGNORED", RIG_CAT_DROPPED, RIG_SEV_LOW, "TRS animation of a skinned mesh node dropped: glTF ignores that node's transform"),
+                    NodeAnim::Skip if targets.is_empty() => {
+                        self.tally("GLTF_ANIMATION_TARGET_SKIPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "animation of a node outside the imported scene dropped")
+                    }
+                    NodeAnim::Skip => {}
+                }
+                for tg in &targets {
+                    let ok = match tg.pre {
+                        None => TRS_PATHS
+                            .iter()
+                            .zip(&tracks.trs)
+                            .filter_map(|(p, t)| t.as_ref().map(|t| (p, t)))
+                            .all(|(&p, t)| self.channel(clip, tg, p, t.interp, &t.times, &t.values)),
+                        Some(pre) => {
+                            let [tr, rot, sc] = &tracks.trs;
+                            let b = crate::anim::bake(&pre, &g.local[node], tr.as_ref(), rot.as_ref(), sc.as_ref(), SHEAR_TOL);
+                            self.tally("GLTF_ANIMATION_BAKED", RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "animation of a node whose glTF parent is not its IR parent baked through the parent transform to linear keys at the source key times");
+                            if b.sheared {
+                                self.tally("GLTF_ANIMATION_SHEAR", RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, "baked animation keys have shear; decomposed to TRS");
+                            }
+                            if chain_animated(g, g.parent[node], tg.stop, &by_node) {
+                                self.tally("GLTF_ANIMATION_ANCESTOR", RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, "an animated non-joint ancestor between a joint and its parent joint is baked at its rest transform");
+                            }
+                            [(RIG_ANIM_PATH_TRANSLATION, &b.t), (RIG_ANIM_PATH_ROTATION, &b.r), (RIG_ANIM_PATH_SCALE, &b.s)]
+                                .iter()
+                                .all(|(p, v)| self.channel(clip, tg, *p, RIG_INTERP_LINEAR, &b.times, v))
+                        }
+                    };
+                    if !ok {
+                        self.tally("GLTF_ANIMATION_REJECTED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "animation channel rejected by the host; dropped");
+                    }
                 }
             }
         }

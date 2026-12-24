@@ -1,15 +1,20 @@
-//! BVH (Biovision Hierarchy) adapter for Bonewrite (RIG_API_VERSION 1):
+//! BVH (Biovision Hierarchy) adapter for Bonewrite (plugin ABI v2):
 //! skeleton + motion import and export with an in-house parser and writer.
+//! MOTION maps to typed animation clips (LINEAR translation/rotation
+//! channels per joint); the exporter writes the first clip that targets
+//! the exported skeleton and reports everything else it cannot hold.
 //!
 //! * [`parse`] — BVH text → [`parse::Document`] (pure, bounded, no panics).
 //! * [`rot`] — rotation conventions (channel order = intrinsic order).
-//! * [`clip`] — the `bvh:animation` keyframe extension: ABI v1 has no
-//!   animation API, so motion travels in the scene extension bag.
+//! * [`clip`] — the legacy `bvh:animation` keyframe extension (written by
+//!   ABI v1 builds; still accepted on export when a scene has no typed clip).
+//! * `anim` — exporter-side channel sampling.
 //! * `read` / `write` — the IR mapping (module docs there).
 //!
 //! This rlib exposes [`ENTRY`] for built-in registration;
 //! `formats/bvh/plugin` is the cdylib twin.
 
+mod anim;
 pub mod clip;
 pub mod parse;
 mod read;
@@ -38,7 +43,7 @@ pub const DEFAULT_SCALE: f64 = 0.01;
 pub const DEFAULT_FRAME_TIME: f64 = 1.0 / 30.0;
 
 static INFO: RigPluginInfo =
-    RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"bonewrite.bvh".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+    RigPluginInfo { api_version: RIG_API_V2, plugin_id: c"bonewrite.bvh".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 
 extern "C" fn info() -> *const RigPluginInfo {
     &INFO
@@ -84,8 +89,8 @@ extern "C" fn export_schema() -> *const c_char {
     concat!(
         r#"{"type":"object","additionalProperties":false,"properties":{"#,
         r#""skeleton":{"type":"integer","minimum":0,"default":0,"description":"Skeleton index to write (others are reported as dropped)."},"#,
-        r#""clip":{"type":"integer","minimum":-1,"default":0,"description":"Clip index in bvh:animation; -1 writes only the rest pose."},"#,
-        r#""frame_rate":{"type":"number","minimum":0,"maximum":1000,"default":0,"description":"Resample at this many frames/s; 0 uses the clip's keys."},"#,
+        r#""clip":{"type":"integer","minimum":-1,"default":0,"description":"Index among the animation clips that target the skeleton; -1 writes only the rest pose."},"#,
+        r#""frame_rate":{"type":"number","minimum":0,"maximum":1000,"default":0,"description":"Resample at this many frames/s; 0 uses the clip's keys (uniform) or its finest key spacing."},"#,
         r#""scale":{"type":"number","title":"Metres per BVH unit","minimum":1e-9,"maximum":1e9,"default":0.01,"description":"0.01 writes centimetres."},"#,
         r#""up_axis":{"type":"string","enum":["y","z"],"default":"y","description":"Up axis to write."}"#,
         "}}\0"

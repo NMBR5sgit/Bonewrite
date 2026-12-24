@@ -149,6 +149,37 @@ impl Bin {
 
 // ------------------------------------------------------------------ helpers
 
+/// PNG / JPEG magic (the only types core glTF holds).
+fn sniff_mime(d: &[u8]) -> Option<String> {
+    if d.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png".into())
+    } else if d.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg".into())
+    } else {
+        None
+    }
+}
+
+fn wrap_gl(c: u32) -> u32 {
+    match c {
+        RIG_WRAP_CLAMP_TO_EDGE => 33071,
+        RIG_WRAP_MIRRORED_REPEAT => 33648,
+        _ => 10497,
+    }
+}
+
+fn filter_gl(c: u32) -> Option<u32> {
+    match c {
+        RIG_FILTER_NEAREST => Some(9728),
+        RIG_FILTER_LINEAR => Some(9729),
+        RIG_FILTER_NEAREST_MIPMAP_NEAREST => Some(9984),
+        RIG_FILTER_LINEAR_MIPMAP_NEAREST => Some(9985),
+        RIG_FILTER_NEAREST_MIPMAP_LINEAR => Some(9986),
+        RIG_FILTER_LINEAR_MIPMAP_LINEAR => Some(9987),
+        _ => None,
+    }
+}
+
 fn trs_of(t: &RigTrs) -> Trs {
     Trs { t: t.t, r: t.r, s: t.s }
 }
@@ -346,6 +377,7 @@ fn build(r: &SceneReader) -> Built {
         .collect();
     let mut gl_meshes: Vec<Value> = Vec::new();
     let mut mesh_map: Vec<Option<(usize, Option<usize>)>> = vec![None; mesh_count];
+    let mut mesh_targets = vec![0usize; mesh_count];
     let mut unnormalized = 0usize;
     for (mi, slot) in mesh_map.iter_mut().enumerate() {
         let Some(m) = r.mesh(mi) else { continue };
@@ -493,6 +525,7 @@ fn build(r: &SceneReader) -> Built {
         if let Some(e) = take_object(&mut bag, &format!("gltf:mesh:{mi}:extensions")) {
             mj["extensions"] = Value::Object(e);
         }
+        mesh_targets[mi] = targets.len();
         *slot = Some((gl_meshes.len(), skin_index));
         gl_meshes.push(mj);
     }
@@ -567,6 +600,7 @@ fn build(r: &SceneReader) -> Built {
     // invisible in every viewer and, when skinned, without its skin (a glTF
     // skin hangs on the node). Each such mesh gets a new root node at the
     // origin, after the bone nodes so no index above moves.
+    let mut placed_node: BTreeMap<usize, usize> = BTreeMap::new();
     let placed: std::collections::BTreeSet<usize> = nodes.iter().filter_map(|n| usize::try_from(n.mesh).ok()).collect();
     for (mi, slot) in mesh_map.iter().enumerate() {
         let Some((gm, skin)) = *slot else { continue };
@@ -581,6 +615,7 @@ fn build(r: &SceneReader) -> Built {
             o.insert("skin".into(), s.into());
         }
         scene_roots.push(gl_nodes.len());
+        placed_node.insert(mi, gl_nodes.len());
         gl_nodes.push(Value::Object(o));
         let keeps = if skin.is_some() { " and keeps its skin" } else { "" };
         issue(RIG_CAT_CONVERTED, RIG_SEV_LOW, "GLTF_MESH_PLACED", format!("mesh {mi} '{name}' is on no node; written on a new root node at the origin so it is visible{keeps}"));
@@ -596,6 +631,77 @@ fn build(r: &SceneReader) -> Built {
         })
         .collect();
 
+    // Images: PNG and JPEG are core glTF; anything else has no core place.
+    let mut gl_images = Vec::new();
+    let mut image_map: Vec<Option<usize>> = Vec::new();
+    for k in 0..r.image_count() {
+        let Some(img) = r.image(k) else {
+            image_map.push(None);
+            continue;
+        };
+        let mime = if img.mime_type.is_empty() { sniff_mime(img.data).unwrap_or_default() } else { img.mime_type.clone() };
+        let mut o = json!({ "name": img.name });
+        if img.data.is_empty() {
+            match &img.uri {
+                Some(u) if !u.contains("://") => {
+                    o["uri"] = u.clone().into();
+                    issue(RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, "GLTF_IMAGE_EXTERNAL", format!("image {k} ('{}') has no pixels; written as a reference to '{u}'", img.name));
+                }
+                _ => {
+                    issue(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_IMAGE_EMPTY", format!("image {k} ('{}') has no pixels and no file reference; dropped with its texture uses", img.name));
+                    image_map.push(None);
+                    continue;
+                }
+            }
+        } else if mime == "image/png" || mime == "image/jpeg" {
+            o["bufferView"] = bin.view(img.data, None).into();
+            o["mimeType"] = mime.into();
+            // Where the pixels originally came from (provenance only).
+            if let Some(u) = &img.uri {
+                o["extras"] = json!({ "bonewrite": { "source_uri": u } });
+            }
+        } else {
+            let what = if mime.is_empty() { "unknown type" } else { mime.as_str() };
+            issue(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_IMAGE_TYPE", format!("image {k} ('{}', {what}): core glTF holds PNG and JPEG only; dropped with its texture uses", img.name));
+            image_map.push(None);
+            continue;
+        }
+        if let Some(e) = take_object(&mut bag, &format!("gltf:image:{k}:extensions")) {
+            o["extensions"] = Value::Object(e);
+        }
+        gl_images.push(o);
+        image_map.push(Some(gl_images.len() - 1));
+    }
+    let mut gl_samplers: Vec<Value> = Vec::new();
+    let mut gl_textures: Vec<Value> = Vec::new();
+    let mut texture_info = |t: &RigTextureDesc| -> Option<Value> {
+        let image = (*image_map.get(usize::try_from(t.image).ok()?)?)?;
+        let mut s = json!({ "wrapS": wrap_gl(t.wrap_u), "wrapT": wrap_gl(t.wrap_v) });
+        if let Some(f) = filter_gl(t.mag_filter) {
+            s["magFilter"] = f.into();
+        }
+        if let Some(f) = filter_gl(t.min_filter) {
+            s["minFilter"] = f.into();
+        }
+        let sampler = gl_samplers.iter().position(|x| *x == s).unwrap_or_else(|| {
+            gl_samplers.push(s);
+            gl_samplers.len() - 1
+        });
+        let tex = json!({ "sampler": sampler, "source": image });
+        let index = gl_textures.iter().position(|x| *x == tex).unwrap_or_else(|| {
+            gl_textures.push(tex);
+            gl_textures.len() - 1
+        });
+        let mut info = json!({ "index": index });
+        if t.uv_set != 0 {
+            info["texCoord"] = t.uv_set.into();
+        }
+        if t.has_transform != 0 {
+            info["extensions"] = json!({ "KHR_texture_transform": { "offset": t.offset, "rotation": t.rotation, "scale": t.scale } });
+        }
+        Some(info)
+    };
+    let mut lost_textures = 0usize;
     let materials: Vec<Value> = (0..r.material_count())
         .filter_map(|k| r.material(k).map(|m| (k, m)))
         .map(|(k, m)| {
@@ -603,6 +709,8 @@ fn build(r: &SceneReader) -> Built {
                 "name": m.name,
                 "pbrMetallicRoughness": { "baseColorFactor": m.base_color, "metallicFactor": m.metallic, "roughnessFactor": m.roughness },
             });
+            // Bag first (older projects kept alpha and emissive there), then
+            // the native fields, which win.
             if let Some(props) = take_object(&mut bag, &format!("gltf:material:{k}")) {
                 for (pk, pv) in props {
                     if matches!(pk.as_str(), "alphaMode" | "alphaCutoff" | "doubleSided" | "emissiveFactor" | "extensions" | "extras") {
@@ -610,9 +718,162 @@ fn build(r: &SceneReader) -> Built {
                     }
                 }
             }
+            if let Some(x) = r.material_ext(k) {
+                if x.emissive_factor != [0.0; 3] {
+                    o["emissiveFactor"] = json!(x.emissive_factor);
+                }
+                match x.alpha_mode {
+                    RIG_ALPHA_MASK => {
+                        o["alphaMode"] = "MASK".into();
+                        o["alphaCutoff"] = json!(x.alpha_cutoff);
+                    }
+                    RIG_ALPHA_BLEND => o["alphaMode"] = "BLEND".into(),
+                    _ => {}
+                }
+                if x.double_sided != 0 {
+                    o["doubleSided"] = true.into();
+                }
+            }
+            let ext = r.material_ext(k).unwrap_or_default();
+            for slot in [RIG_TEX_BASE_COLOR, RIG_TEX_METALLIC_ROUGHNESS, RIG_TEX_NORMAL, RIG_TEX_OCCLUSION, RIG_TEX_EMISSIVE] {
+                let Some(t) = r.material_texture(k, slot) else { continue };
+                let Some(mut info) = texture_info(&t) else {
+                    lost_textures += 1;
+                    continue;
+                };
+                match slot {
+                    RIG_TEX_BASE_COLOR => o["pbrMetallicRoughness"]["baseColorTexture"] = info,
+                    RIG_TEX_METALLIC_ROUGHNESS => o["pbrMetallicRoughness"]["metallicRoughnessTexture"] = info,
+                    RIG_TEX_NORMAL => {
+                        if ext.normal_scale != 1.0 {
+                            info["scale"] = json!(ext.normal_scale);
+                        }
+                        o["normalTexture"] = info;
+                    }
+                    RIG_TEX_OCCLUSION => {
+                        if ext.occlusion_strength != 1.0 {
+                            info["strength"] = json!(ext.occlusion_strength);
+                        }
+                        o["occlusionTexture"] = info;
+                    }
+                    _ => o["emissiveTexture"] = info,
+                }
+            }
             o
         })
         .collect();
+    if lost_textures > 0 {
+        issue(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_TEXTURES_DROPPED", format!("{lost_textures} texture slot(s) dropped because their image could not be written"));
+    }
+    // Animations: one glTF animation per clip, one sampler per channel
+    // (input accessors shared between channels with identical key times).
+    // Bone and node values are local TRS, which is exactly what the joint
+    // and node transforms written above hold.
+    let mut gl_anims: Vec<Value> = Vec::new();
+    let mut time_acc: BTreeMap<Vec<u32>, usize> = BTreeMap::new();
+    let (mut lost_channels, mut empty_clips) = (0usize, Vec::new());
+    for ci in 0..r.animation_count() {
+        let Some((name, count)) = r.animation(ci) else { continue };
+        let (mut samplers, mut channels) = (Vec::new(), Vec::new());
+        for k in 0..count {
+            let Some(ch) = r.anim_channel(ci, k) else {
+                lost_channels += 1;
+                continue;
+            };
+            let path = match ch.path {
+                RIG_ANIM_PATH_TRANSLATION => "translation",
+                RIG_ANIM_PATH_ROTATION => "rotation",
+                RIG_ANIM_PATH_SCALE => "scale",
+                _ => "weights",
+            };
+            let groups = if ch.interpolation == RIG_INTERP_CUBIC_SPLINE { 3 } else { 1 };
+            let width = if ch.times.is_empty() { 0 } else { ch.values.len() / (ch.times.len() * groups) };
+            let targets: Vec<usize> = match ch.target_kind {
+                RIG_ANIM_TARGET_BONE => usize::try_from(ch.target)
+                    .ok()
+                    .zip(usize::try_from(ch.bone).ok())
+                    .filter(|&(s, b)| s < skels.len() && b < skels[s].1.len())
+                    .map(|(s, b)| bone_base[s] + b)
+                    .into_iter()
+                    .collect(),
+                RIG_ANIM_TARGET_NODE => usize::try_from(ch.target).ok().filter(|&n| n < nodes.len()).into_iter().collect(),
+                _ => match usize::try_from(ch.target).ok().filter(|&m| m < mesh_count && mesh_map[m].is_some() && mesh_targets[m] == width) {
+                    Some(m) => (0..nodes.len()).filter(|&i| nodes[i].mesh == m as i32).chain(placed_node.get(&m).copied()).collect(),
+                    None => Vec::new(),
+                },
+            };
+            if targets.is_empty() || width == 0 {
+                lost_channels += 1;
+                continue;
+            }
+            let key: Vec<u32> = ch.times.iter().map(|t| t.to_bits()).collect();
+            let input = *time_acc.entry(key).or_insert_with(|| bin.floats(ch.times, 1, "SCALAR", true, None));
+            let ty = match ch.path {
+                RIG_ANIM_PATH_ROTATION => ("VEC4", 4),
+                RIG_ANIM_PATH_WEIGHTS => ("SCALAR", 1),
+                _ => ("VEC3", 3),
+            };
+            let output = bin.floats(ch.values, ty.1, ty.0, false, None);
+            let interpolation = match ch.interpolation {
+                RIG_INTERP_STEP => "STEP",
+                RIG_INTERP_CUBIC_SPLINE => "CUBICSPLINE",
+                _ => "LINEAR",
+            };
+            samplers.push(json!({ "input": input, "output": output, "interpolation": interpolation }));
+            let sampler = samplers.len() - 1;
+            for node in targets {
+                // glTF: a node with a matrix must not be TRS-animated.
+                if ch.path != RIG_ANIM_PATH_WEIGHTS
+                    && let Some(o) = gl_nodes.get_mut(node).and_then(Value::as_object_mut)
+                    && o.remove("matrix").is_some()
+                {
+                    let local = match node.checked_sub(nodes.len()) {
+                        None => nodes[node].local,
+                        Some(_) => {
+                            let s = bone_base.iter().rposition(|&b| b <= node).unwrap_or(0);
+                            skels[s].1[node - bone_base[s]].rest_local
+                        }
+                    };
+                    put_trs(o, &local);
+                    issue(
+                        RIG_CAT_APPROXIMATED,
+                        RIG_SEV_MEDIUM,
+                        "GLTF_ANIMATED_MATRIX",
+                        format!("glTF node {node} is animated, so its sheared rest matrix is written as TRS (glTF forbids animating a matrix node)"),
+                    );
+                }
+                channels.push(json!({ "sampler": sampler, "target": { "node": node, "path": path } }));
+            }
+        }
+        if channels.is_empty() {
+            empty_clips.push(name);
+            continue;
+        }
+        let mut a = json!({ "name": name, "samplers": samplers, "channels": channels });
+        if let Some(x) = bag.remove(&format!("gltf:animation:{ci}:extras")) {
+            a["extras"] = x;
+        }
+        if let Some(e) = take_object(&mut bag, &format!("gltf:animation:{ci}:extensions")) {
+            a["extensions"] = Value::Object(e);
+        }
+        gl_anims.push(a);
+    }
+    if lost_channels > 0 {
+        issue(
+            RIG_CAT_DROPPED,
+            RIG_SEV_HIGH,
+            "GLTF_ANIMATION_CHANNEL_DROPPED",
+            format!("{lost_channels} animation channel(s) dropped: their bone, node or mesh is not written, or the morph weight count does not match the mesh"),
+        );
+    }
+    if !empty_clips.is_empty() {
+        issue(
+            RIG_CAT_DROPPED,
+            RIG_SEV_LOW,
+            "GLTF_ANIMATION_EMPTY",
+            format!("{} clip(s) with no writable channel not written (a glTF animation needs at least one channel): {}", empty_clips.len(), empty_clips.join(", ")),
+        );
+    }
 
     let mut scene = json!({ "nodes": scene_roots });
     let mut scene_extras = Map::new();
@@ -656,7 +917,11 @@ fn build(r: &SceneReader) -> Built {
     put("nodes", gl_nodes);
     put("meshes", gl_meshes);
     put("skins", gl_skins);
+    put("animations", gl_anims);
     put("materials", materials);
+    put("textures", gl_textures);
+    put("images", gl_images);
+    put("samplers", gl_samplers);
     let Bin { data, views, accessors } = bin;
     put("bufferViews", views);
     put("accessors", accessors);

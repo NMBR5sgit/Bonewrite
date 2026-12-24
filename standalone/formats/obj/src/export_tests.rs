@@ -99,6 +99,7 @@ fn red() -> IrMaterial {
         base_color: [1.0, 0.0, 0.0, 0.5],
         metallic: 0.25,
         roughness: 0.75,
+        ..IrMaterial::default()
     }
 }
 
@@ -515,7 +516,7 @@ fn everything_obj_cannot_carry_is_reported_as_dropped() {
         "OBJ_UV_SETS_DROPPED",
         "OBJ_TANGENTS_DROPPED",
         "OBJ_EXTENSIONS_DROPPED",
-        "EXPORT_ANIMATIONS_DROPPED", // reported by the host: animations are not visible to plugins
+        "OBJ_ANIMATIONS_DROPPED", // v2 exporters report animations themselves (the host no longer does)
     ] {
         assert_eq!(
             entry(&out.report, code).category,

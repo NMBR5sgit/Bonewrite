@@ -5,7 +5,7 @@ use super::*;
 use crate::clip::{ANIMATION_KEY, Clip, JOINTS_KEY};
 use crate::parse::Channel;
 use bw_core::{Category, FidelityReport};
-use bw_ir::{IrBone, IrScene, IrSkeleton};
+use bw_ir::{AnimPath, AnimTarget, Interpolation, IrAnimChannel, IrAnimationClip, IrBone, IrScene, IrSkeleton};
 use bw_math::{Quat, Trs, quat_from_axis_angle, quat_mul, quat_rotate};
 use bw_plugin_host::{ExportOutcome, HostError, ImportOutcome, OpOptions, Registry};
 use std::path::{Path, PathBuf};
@@ -84,11 +84,65 @@ fn plugin_err(r: Result<ImportOutcome, HostError>) -> (i32, FidelityReport) {
     }
 }
 
+/// The scene's typed clips in the per-bone track shape of [`Clip`] (all of
+/// a track's channels share the key times).
 fn clips(scene: &IrScene) -> Vec<Clip> {
-    let v = scene.extensions.data.get(ANIMATION_KEY).unwrap_or_else(|| panic!("no {ANIMATION_KEY}"));
-    let (c, rej) = clip::from_json(v);
-    assert_eq!(rej, clip::Rejected::default());
-    c
+    scene
+        .animations
+        .iter()
+        .map(|a| {
+            let times: Vec<f64> = a.channels.first().map(|c| c.times.iter().map(|t| f64::from(*t)).collect()).unwrap_or_default();
+            let mut tracks: Vec<clip::Track> = Vec::new();
+            for ch in &a.channels {
+                assert_eq!(ch.times.iter().map(|t| f64::from(*t)).collect::<Vec<_>>(), times, "channels share key times");
+                let AnimTarget::Bone { skeleton, bone_id } = ch.target else { panic!("not a bone channel") };
+                let name = scene.skeletons.iter().find(|s| s.id == skeleton).and_then(|s| s.bones.iter().find(|b| b.id == bone_id)).map(|b| b.name.clone()).unwrap();
+                let at = match tracks.iter().position(|t| t.bone_id == bone_id) {
+                    Some(i) => i,
+                    None => {
+                        tracks.push(clip::Track { bone_id, bone: name, translation: None, rotation: None });
+                        tracks.len() - 1
+                    }
+                };
+                let v: Vec<f64> = ch.values.iter().map(|x| f64::from(*x)).collect();
+                match ch.path {
+                    AnimPath::Translation => tracks[at].translation = Some(v.chunks(3).map(|c| [c[0], c[1], c[2]]).collect()),
+                    AnimPath::Rotation => tracks[at].rotation = Some(v.chunks(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()),
+                    p => panic!("unexpected path {p:?}"),
+                }
+            }
+            let frame_time = (times.len() > 1).then(|| times[1] - times[0]);
+            Clip { name: a.name.clone(), skeleton: Some(0), frame_time, times, tracks }
+        })
+        .collect()
+}
+
+/// A typed clip for skeleton id `sk` from per-bone tracks.
+fn typed_clip(sk: u32, c: &Clip) -> IrAnimationClip {
+    let times: Vec<f32> = c.times.iter().map(|t| *t as f32).collect();
+    let mut channels = Vec::new();
+    for t in &c.tracks {
+        let target = AnimTarget::Bone { skeleton: sk, bone_id: t.bone_id };
+        if let Some(v) = &t.translation {
+            channels.push(IrAnimChannel {
+                target,
+                path: AnimPath::Translation,
+                interpolation: Interpolation::Linear,
+                times: times.clone(),
+                values: v.iter().flatten().map(|x| *x as f32).collect(),
+            });
+        }
+        if let Some(v) = &t.rotation {
+            channels.push(IrAnimChannel {
+                target,
+                path: AnimPath::Rotation,
+                interpolation: Interpolation::Linear,
+                times: times.clone(),
+                values: v.iter().flatten().map(|x| *x as f32).collect(),
+            });
+        }
+    }
+    IrAnimationClip { name: c.name.clone(), channels }
 }
 
 fn close3(a: [f64; 3], b: [f64; 3], eps: f64) -> bool {
@@ -97,8 +151,8 @@ fn close3(a: [f64; 3], b: [f64; 3], eps: f64) -> bool {
 
 /// Angle between two rotations (radians), sign-independent.
 fn qdist(a: Quat, b: Quat) -> f64 {
-    let d = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]).abs().min(1.0);
-    2.0 * d.acos()
+    let s = if a.iter().zip(&b).map(|(x, y)| x * y).sum::<f64>() < 0.0 { -1.0 } else { 1.0 };
+    2.0 * a.iter().zip(&b).map(|(x, y)| (x - s * y).abs()).fold(0.0, f64::max)
 }
 
 /// Hand-written: two ROOTs, End Sites, a name with a space, a brace on the
@@ -294,7 +348,12 @@ fn imports_multi_root_skeleton_and_clip() {
     assert!(lens.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-12), "{lens:?}");
     assert_eq!(s.source_metadata.format.as_deref(), Some("bvh"));
     assert_eq!(s.source_metadata.source_unit_scale_meters, Some(0.01));
-    assert!(s.animations.is_empty());
+    assert!(!s.extensions.data.contains_key(ANIMATION_KEY), "motion is a typed clip, not the legacy extension");
+    assert_eq!(s.animations.len(), 1);
+    assert_eq!(s.animations[0].name, "x", "clip is named after the file stem");
+    assert!(s.animations[0].channels.iter().all(|c| c.interpolation == Interpolation::Linear && c.problem().is_none()));
+    // Hips and Prop have translation + rotation, Left Leg and Spine rotation only; Fixed has none.
+    assert_eq!(s.animations[0].channels.len(), 2 + 1 + 1 + 2);
 
     let c = clips(s);
     assert_eq!(c.len(), 1);
@@ -305,13 +364,13 @@ fn imports_multi_root_skeleton_and_clip() {
     let ids: Vec<u32> = c.tracks.iter().map(|t| t.bone_id).collect();
     assert_eq!(ids, [0, 1, 2, 4]);
     let hips = &c.tracks[0];
-    assert!(close3(hips.translation.as_ref().unwrap()[1], [0.01, 0.91, 0.02], 1e-15));
-    assert!(qdist(hips.rotation.as_ref().unwrap()[1], rot::compose([(2, 10.0), (0, 20.0), (1, 30.0)])) < 1e-12);
+    assert!(close3(hips.translation.as_ref().unwrap()[1], [0.01, 0.91, 0.02], 1e-6));
+    assert!(qdist(hips.rotation.as_ref().unwrap()[1], rot::compose([(2, 10.0), (0, 20.0), (1, 30.0)])) < 1e-6);
     let leg = &c.tracks[1];
     assert!(leg.translation.is_none());
-    assert!(qdist(leg.rotation.as_ref().unwrap()[1], rot::compose([(0, 30.0), (1, -20.0), (2, 10.0)])) < 1e-12);
+    assert!(qdist(leg.rotation.as_ref().unwrap()[1], rot::compose([(0, 30.0), (1, -20.0), (2, 10.0)])) < 1e-6);
     let prop = &c.tracks[3];
-    assert!(close3(prop.translation.as_ref().unwrap()[2], [0.52, 0.0, 0.02], 1e-15));
+    assert!(close3(prop.translation.as_ref().unwrap()[2], [0.52, 0.0, 0.02], 1e-6));
 
     // bvh:joints keeps CHANNELS and End Sites (metres).
     let j = &s.extensions.data[JOINTS_KEY];
@@ -320,7 +379,7 @@ fn imports_multi_root_skeleton_and_clip() {
     assert!(j[0]["end_site"].is_null());
 
     let r = &out.report;
-    assert_eq!(entry(r, "BVH_MOTION_AS_EXTENSION").category, Category::Converted);
+    assert_eq!(entry(r, "BVH_MOTION_AS_CLIP").category, Category::Converted);
     assert_eq!(entry(r, "BVH_UNITS_ASSUMED").category, Category::Read);
     assert_eq!(entry(r, "BVH_END_SITES_AS_LENGTH").category, Category::Converted);
     assert!(!has(r, "BVH_BONE_LENGTH_DEFAULTED"));
@@ -334,7 +393,7 @@ fn import_rotation_order_against_known_vector() {
     let t = "HIERARCHY\nROOT a\n{\nOFFSET 0 0 0\nCHANNELS 2 Zrotation Xrotation\nEnd Site\n{\nOFFSET 0 1 0\n}\n}\nMOTION\nFrames: 1\nFrame Time: 0.1\n90 90\n";
     let c = clips(&import(t).scene);
     let q = c[0].tracks[0].rotation.as_ref().unwrap()[0];
-    assert!(close3(quat_rotate(q, [0.0, 1.0, 0.0]), [0.0, 0.0, 1.0], 1e-12));
+    assert!(close3(quat_rotate(q, [0.0, 1.0, 0.0]), [0.0, 0.0, 1.0], 1e-6));
 }
 
 #[test]
@@ -365,10 +424,10 @@ fn motion_count_mismatches_are_reported() {
     // Zero frame time with several frames.
     let out = import(&format!("{head}Frames: 2\nFrame Time: 0\n1 2 3 4 5 6\n"));
     assert_eq!(entry(&out.report, "BVH_FRAME_TIME_DEFAULTED").category, Category::Approximated);
-    assert!((clips(&out.scene)[0].times[1] - DEFAULT_FRAME_TIME).abs() < 1e-15);
+    assert!((clips(&out.scene)[0].times[1] - DEFAULT_FRAME_TIME).abs() < 1e-7);
     // No MOTION, and MOTION with no complete frame.
     let out = import("HIERARCHY\nROOT a\n{\nOFFSET 0 0 0\n}\n");
-    assert!(has(&out.report, "BVH_NO_MOTION") && !out.scene.extensions.data.contains_key(ANIMATION_KEY));
+    assert!(has(&out.report, "BVH_NO_MOTION") && out.scene.animations.is_empty());
     assert!(has(&out.report, "BVH_BONE_LENGTH_DEFAULTED"));
     let out = import(&format!("{head}Frames: 2\nFrame Time: 0.1\n1 2\n"));
     assert!(has(&out.report, "BVH_NO_FRAMES") && has(&out.report, "BVH_MOTION_TRUNCATED"));
@@ -376,7 +435,7 @@ fn motion_count_mismatches_are_reported() {
     let t = "HIERARCHY\nROOT a\n{\nOFFSET 0 0 0\nCHANNELS 4 Xrotation Xscale Yscale Zscale\n}\nMOTION\nFrames: 1\nFrame Time: 0.1\n5 1 2 1\n";
     let out = import(t);
     assert_eq!(entry(&out.report, "BVH_SCALE_CHANNELS_DROPPED").category, Category::Dropped);
-    assert!(qdist(clips(&out.scene)[0].tracks[0].rotation.as_ref().unwrap()[0], rot::axis_quat(0, 5.0)) < 1e-12);
+    assert!(qdist(clips(&out.scene)[0].tracks[0].rotation.as_ref().unwrap()[0], rot::axis_quat(0, 5.0)) < 1e-6);
 }
 
 #[test]
@@ -434,8 +493,8 @@ fn round_trip_keeps_bones_offsets_and_keys() {
             let ga = ta.and_then(|t| t.translation.as_ref()).map_or(bone.rest_local.t, |v| v[f]);
             let rb = tb.rotation.as_ref().unwrap()[f];
             let gb = tb.translation.as_ref().map_or(sb.bones[i].rest_local.t, |v| v[f]);
-            assert!(qdist(ra, rb) < 1e-7, "{} frame {f}: {ra:?} vs {rb:?}", bone.name);
-            assert!(close3(ga, gb, 1e-9), "{} frame {f}: {ga:?} vs {gb:?}", bone.name);
+            assert!(qdist(ra, rb) < 1e-6, "{} frame {f}: {ra:?} vs {rb:?}", bone.name);
+            assert!(close3(ga, gb, 2e-6), "{} frame {f}: {ga:?} vs {gb:?}", bone.name);
         }
     }
     // End Sites come back from bvh:joints.
@@ -488,8 +547,18 @@ fn world_heads(sk: &IrSkeleton, c: &Clip) -> Vec<Vec<[f64; 3]>> {
 }
 
 /// An IR scene that is not from BVH: rest rotations, keyed translation and
-/// rotation, plus data BVH cannot hold.
+/// rotation, plus data BVH cannot hold. Its motion is a typed clip.
 fn ir_scene() -> IrScene {
+    let mut s = ir_scene_legacy();
+    let (c, rej) = clip::from_json(&s.extensions.data.remove(ANIMATION_KEY).unwrap());
+    assert_eq!(rej, clip::Rejected::default());
+    s.animations.push(typed_clip(0, &c[0]));
+    s
+}
+
+/// The same scene with its motion in the legacy `bvh:animation` extension
+/// (what ABI v1 builds of this plugin imported).
+fn ir_scene_legacy() -> IrScene {
     let qz = quat_from_axis_angle([0.0, 0.0, 1.0], 0.5);
     let qx = quat_from_axis_angle([1.0, 0.0, 0.0], 0.3);
     let mut s = IrScene::default();
@@ -541,7 +610,7 @@ fn ir_export_keeps_posed_world_positions_and_reports_losses() {
         blend_shapes: vec![bw_ir::IrBlendShape { name: "b".into(), position_deltas: vec![[0.0; 3]; 3], ..Default::default() }],
         ..Default::default()
     });
-    s.materials.push(bw_ir::IrMaterial { name: "mat".into(), base_color: [1.0; 4], metallic: 0.0, roughness: 1.0 });
+    s.materials.push(bw_ir::IrMaterial { name: "mat".into(), base_color: [1.0; 4], metallic: 0.0, roughness: 1.0, ..bw_ir::IrMaterial::default() });
     let (text, out) = export(&s);
     let r = &out.report;
     for code in [
@@ -571,7 +640,7 @@ fn ir_export_keeps_posed_world_positions_and_reports_losses() {
     assert_eq!(wa.len(), wb.len());
     for (f, (x, y)) in wa.iter().zip(&wb).enumerate() {
         for (k, (p, q)) in x.iter().zip(y).enumerate() {
-            assert!(close3(*p, *q, 1e-7), "frame {f} bone {k}: {p:?} vs {q:?}");
+            assert!(close3(*p, *q, 2e-6), "frame {f} bone {k}: {p:?} vs {q:?}");
         }
     }
     // The tip End Site is the posed tail: check frame 0 world tail positions.
@@ -586,7 +655,7 @@ fn ir_export_keeps_posed_world_positions_and_reports_losses() {
     let e = b.scene.extensions.data[JOINTS_KEY][2]["end_site"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect::<Vec<_>>();
     // Re-imported frames are world-aligned at rest; at frame 0 (the rest
     // pose) the BVH world rotation is identity, so tail = head + End Site.
-    assert!(close3(tail_a, [wb[0][2][0] + e[0], wb[0][2][1] + e[1], wb[0][2][2] + e[2]], 1e-7));
+    assert!(close3(tail_a, [wb[0][2][0] + e[0], wb[0][2][1] + e[1], wb[0][2][2] + e[2]], 2e-6));
 }
 
 #[test]
@@ -595,12 +664,12 @@ fn export_options_select_skeleton_clip_and_rate() {
     // Second skeleton, rest frame only: option-dependent notes come from write.
     let (text, out) = export_with(&s, r#"{"skeleton":1,"clip":-1}"#).unwrap();
     assert!(text.contains("ROOT o\n") && text.contains("Frames: 1\n"), "{text}");
-    assert!(has(&out.report, "BVH_REST_FRAME_ONLY") && has(&out.report, "BVH_EXTRA_CLIPS_DROPPED"));
+    assert!(has(&out.report, "BVH_REST_FRAME_ONLY") && has(&out.report, "BVH_ANIMATION_DROPPED"));
     assert!(has(&out.report, "BVH_TRACKS_UNMATCHED") || !text.contains("ROOT root"));
     // Resampling at 8 frames/s over 0.5 s gives 5 frames.
     let (text, out) = export_with(&s, r#"{"frame_rate":8}"#).unwrap();
     assert!(text.contains("Frames: 5\nFrame Time: 0.125\n"), "{text}");
-    assert_eq!(entry(&out.report, "BVH_RESAMPLED").category, Category::Approximated);
+    assert_eq!(entry(&out.report, "BVH_ANIMATION_RESAMPLED").category, Category::Approximated);
     // Out-of-range selections fail with a coded error.
     for (o, code) in [(r#"{"skeleton":5}"#, "BVH_SKELETON_OPTION"), (r#"{"clip":3}"#, "BVH_CLIP_OPTION")] {
         match export_with(&s, o) {
@@ -620,10 +689,10 @@ fn uneven_keys_and_z_up_export() {
     let mut s = ir_scene();
     let mut c = clips(&s).remove(0);
     c.times = vec![0.0, 0.1, 0.5];
-    s.extensions.data.insert(ANIMATION_KEY.into(), clip::to_json(&[c]));
+    s.animations[0] = typed_clip(0, &c);
     let (text, out) = export(&s);
     assert!(text.contains("Frames: 6\nFrame Time: 0.1\n"), "{text}");
-    assert!(has(&out.report, "BVH_RESAMPLED"));
+    assert!(has(&out.report, "BVH_ANIMATION_RESAMPLED"));
 
     let a = import(SAMPLE);
     let (text, out) = export_with(&a.scene, r#"{"up_axis":"z","scale":0.01}"#).unwrap();
@@ -751,7 +820,7 @@ fn walk_cycle_fixture_is_current_and_round_trips() {
     let wb = world_heads(&b.scene.skeletons[0], &clips(&b.scene)[0]);
     for (x, y) in wa.iter().zip(&wb) {
         for (p, q) in x.iter().zip(y) {
-            assert!(close3(*p, *q, 1e-7));
+            assert!(close3(*p, *q, 2e-6));
         }
     }
     // The fixture's own numbers come back exactly (4-decimal source values).
@@ -766,4 +835,218 @@ fn walk_cycle_fixture_is_current_and_round_trips() {
     for (x, y) in ms.values.iter().zip(&mb.values) {
         assert!((x - y).abs() < 2e-6, "{x} vs {y}");
     }
+}
+
+// ------------------------------------------------------------------ typed clips (plugin ABI v2)
+
+/// A one-joint file whose Xrotation passes 180 degrees: the raw quaternion
+/// signs flip, the imported keys must stay continuous.
+#[test]
+fn import_quaternions_are_continuous_and_positions_follow_the_space_options() {
+    let t = "HIERARCHY\nROOT a\n{\nOFFSET 0 0 0\nCHANNELS 4 Xposition Yposition Zposition Xrotation\nEnd Site\n{\nOFFSET 0 1 0\n}\n}\nMOTION\nFrames: 4\nFrame Time: 0.25\n10 20 30 0\n10 20 30 150\n10 20 30 300\n10 20 30 450\n";
+    let out = import(t);
+    let ch = &out.scene.animations[0].channels;
+    let rot = ch.iter().find(|c| c.path == AnimPath::Rotation).unwrap();
+    assert_eq!(rot.times, [0.0, 0.25, 0.5, 0.75]);
+    for k in 1..4 {
+        let dot: f32 = (0..4).map(|i| rot.values[(k - 1) * 4 + i] * rot.values[k * 4 + i]).sum();
+        assert!(dot > 0.0, "keys {} and {k} flip sign", k - 1);
+    }
+    // Same space as the rest pose: scale 0.01, then Z-up -> Y-up (x, z, -y).
+    let out = import_with(t, r#"{"up_axis":"z"}"#).unwrap();
+    let tr = out.scene.animations[0].channels.iter().find(|c| c.path == AnimPath::Translation).unwrap();
+    assert!(close3([tr.values[0] as f64, tr.values[1] as f64, tr.values[2] as f64], [0.1, 0.3, -0.2], 1e-6), "{:?}", &tr.values[..3]);
+    // The rotation about the file's X axis is a rotation about IR X (x is unchanged by the conversion).
+    let rot = out.scene.animations[0].channels.iter().find(|c| c.path == AnimPath::Rotation).unwrap();
+    let q = [rot.values[4] as f64, rot.values[5] as f64, rot.values[6] as f64, rot.values[7] as f64];
+    assert!(qdist(q, rot::axis_quat(0, 150.0)) < 1e-6 || qdist(q, rot::axis_quat(0, -210.0)) < 1e-6, "{q:?}");
+    // Targets are the skeleton handle and bone index.
+    assert!(out.scene.animations[0].channels.iter().all(|c| c.target == AnimTarget::Bone { skeleton: out.scene.skeletons[0].id, bone_id: 0 }));
+}
+
+#[test]
+fn import_clip_name_uses_the_file_stem() {
+    let t = Tmp::new("stem");
+    let p = t.write("My Walk.bvh", SAMPLE);
+    let out = reg().import(&p, OpOptions::default()).unwrap();
+    assert_eq!(out.scene.animations[0].name, "My Walk");
+}
+
+/// Import -> export -> import gives the same clip, and a second export is
+/// byte-identical to the first (the f32 key noise is absorbed).
+#[test]
+fn clip_round_trip_is_stable_and_exports_are_byte_identical() {
+    for text in [SAMPLE.to_string(), walk_cycle()] {
+        let a = import(&text);
+        let (t1, _) = export(&a.scene);
+        let b = import(&t1);
+        let (t2, _) = export(&b.scene);
+        assert_eq!(t1, t2);
+        let (ca, cb) = (&a.scene.animations[0], &b.scene.animations[0]);
+        assert_eq!(ca.name, cb.name);
+        assert_eq!(ca.channels[0].times, cb.channels[0].times);
+    }
+    let a = import(SAMPLE);
+    let (t1, _) = export(&a.scene);
+    let b = import(&t1);
+    let (ca, cb) = (&clips(&a.scene)[0], &clips(&b.scene)[0]);
+    assert_eq!(ca.times, cb.times);
+    for tb in &cb.tracks {
+        let ta = ca.tracks.iter().find(|t| t.bone_id == tb.bone_id);
+        for f in 0..ca.times.len() {
+            let ra = ta.and_then(|t| t.rotation.as_ref()).map_or(bw_math::QUAT_IDENTITY, |v| v[f]);
+            assert!(qdist(ra, tb.rotation.as_ref().unwrap()[f]) < 1e-5, "bone {} frame {f}", tb.bone_id);
+        }
+    }
+    // A scene that is not from BVH (rest rotations, translation keys) is stable too.
+    let (t1, _) = export(&ir_scene());
+    let (t2, _) = export(&import(&t1).scene);
+    assert_eq!(t1, t2);
+    let (t3, _) = export(&import(&t2).scene);
+    assert_eq!(t2, t3);
+}
+
+#[test]
+fn legacy_extension_scenes_still_export_the_same_file() {
+    let (typed, a) = export(&ir_scene());
+    let legacy_scene = ir_scene_legacy();
+    assert!(legacy_scene.animations.is_empty());
+    let (legacy, b) = export(&legacy_scene);
+    assert_eq!(typed, legacy);
+    assert_eq!(a.report, b.report);
+    // A scene with both uses the typed clip and reports the legacy one.
+    let mut both = ir_scene();
+    both.extensions.data.insert(ANIMATION_KEY.into(), ir_scene_legacy().extensions.data[ANIMATION_KEY].clone());
+    let (text, out) = export(&both);
+    assert_eq!(text, typed);
+    assert_eq!(entry(&out.report, "BVH_ANIMATION_DROPPED").category, Category::Dropped);
+}
+
+fn morph_scene() -> IrScene {
+    let mut s = ir_scene();
+    s.meshes.push(bw_ir::IrMesh {
+        id: 0,
+        name: "m".into(),
+        positions: vec![[0.0; 3]; 3],
+        indices: vec![0, 1, 2],
+        blend_shapes: vec![bw_ir::IrBlendShape { name: "b".into(), position_deltas: vec![[0.0; 3]; 3], ..Default::default() }],
+        ..Default::default()
+    });
+    s
+}
+
+#[test]
+fn export_reports_every_animation_loss() {
+    let mut s = morph_scene();
+    let bone_ch = |bone_id, path, interpolation, values: Vec<f32>| IrAnimChannel {
+        target: AnimTarget::Bone { skeleton: 0, bone_id },
+        path,
+        interpolation,
+        times: vec![0.0, 1.0],
+        values,
+    };
+    // Clip 0 targets the skeleton: a scale channel, a STEP translation, a morph channel and another skeleton's bone.
+    let clip0 = IrAnimationClip {
+        name: "main".into(),
+        channels: vec![
+            bone_ch(10, AnimPath::Scale, Interpolation::Linear, vec![1.0, 1.0, 1.0, 2.0, 2.0, 2.0]),
+            bone_ch(11, AnimPath::Translation, Interpolation::Step, vec![0.0, 0.5, 0.0, 0.0, 0.9, 0.0]),
+            IrAnimChannel { target: AnimTarget::Morph { mesh: 0 }, path: AnimPath::Weights, interpolation: Interpolation::Linear, times: vec![0.0, 1.0], values: vec![0.0, 1.0] },
+            IrAnimChannel {
+                target: AnimTarget::Bone { skeleton: 1, bone_id: 0 },
+                path: AnimPath::Rotation,
+                interpolation: Interpolation::Linear,
+                times: vec![0.0, 1.0],
+                values: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+            },
+        ],
+    };
+    let extra = IrAnimationClip {
+        name: "extra take".into(),
+        channels: vec![bone_ch(10, AnimPath::Translation, Interpolation::Linear, vec![0.0; 6])],
+    };
+    s.animations = vec![clip0, extra];
+    let (text, out) = export(&s);
+    let r = &out.report;
+    assert_eq!(entry(r, "BVH_SCALE_KEYS_DROPPED").category, Category::Dropped);
+    assert_eq!(entry(r, "BVH_INTERPOLATION_APPROXIMATED").category, Category::Approximated);
+    let dropped: Vec<&bw_core::ReportEntry> = r.entries.iter().filter(|e| e.code == "BVH_ANIMATION_DROPPED").collect();
+    assert!(dropped.iter().all(|e| e.category == Category::Dropped));
+    assert!(dropped.iter().any(|e| e.message.contains("'extra take'")), "{}", r.to_text());
+    assert!(dropped.iter().any(|e| e.message.contains("2 channel(s) of clip 'main'")), "{}", r.to_text());
+    // Keys at 0 and 1 s: uniform, two frames at 1 s.
+    assert!(text.contains("Frames: 2\nFrame Time: 1.0\n"), "{text}");
+    // -1 writes the rest pose and reports both clips as dropped.
+    let (text, out) = export_with(&s, r#"{"clip":-1}"#).unwrap();
+    assert!(text.contains("Frames: 1\n"));
+    let e = out.report.entries.iter().find(|e| e.code == "BVH_ANIMATION_DROPPED" && e.message.contains("2 animation clip(s)")).unwrap();
+    assert!(e.message.contains("'main'") && e.message.contains("'extra take'"));
+    // A clip index past the clips that target the skeleton is an option error.
+    s.animations.truncate(1);
+    assert!(matches!(export_with(&s, r#"{"clip":1}"#), Err(HostError::Plugin { code: RIG_ERR_INVALID, .. })));
+}
+
+#[test]
+fn clips_with_other_targets_only_are_dropped_not_written() {
+    let mut s = morph_scene();
+    s.animations = vec![IrAnimationClip {
+        name: "weights".into(),
+        channels: vec![IrAnimChannel { target: AnimTarget::Morph { mesh: 0 }, path: AnimPath::Weights, interpolation: Interpolation::Linear, times: vec![0.0, 1.0], values: vec![0.0, 1.0] }],
+    }];
+    let (text, out) = export(&s);
+    assert!(text.contains("Frames: 1\n") && has(&out.report, "BVH_REST_FRAME_ONLY"));
+    assert!(entry(&out.report, "BVH_ANIMATION_DROPPED").message.contains("'weights'"));
+}
+
+#[test]
+fn channels_with_different_key_sets_share_a_uniform_timeline() {
+    let mut s = ir_scene();
+    let q = quat_from_axis_angle([0.0, 1.0, 0.0], 0.4);
+    let ch = |bone_id, path, times: Vec<f32>, values: Vec<f32>| IrAnimChannel {
+        target: AnimTarget::Bone { skeleton: 0, bone_id },
+        path,
+        interpolation: Interpolation::Linear,
+        times,
+        values,
+    };
+    let q32 = q.map(|x| x as f32);
+    s.animations = vec![IrAnimationClip {
+        name: "mix".into(),
+        channels: vec![
+            ch(10, AnimPath::Translation, vec![0.0, 0.2, 0.4], vec![0.0, 1.0, 0.0, 0.2, 1.0, 0.0, 0.4, 1.0, 0.0]),
+            ch(11, AnimPath::Rotation, vec![0.0, 0.1, 0.2, 0.3, 0.4], [[0.0, 0.0, 0.0, 1.0], q32, q32, q32, q32].concat()),
+        ],
+    }];
+    let (text, out) = export(&s);
+    // The union of the key times is a uniform 0.1 s grid: nothing is approximated.
+    assert!(text.contains("Frames: 5\nFrame Time: 0.1\n"), "{text}");
+    assert!(!has(&out.report, "BVH_ANIMATION_RESAMPLED"), "{}", out.report.to_text());
+}
+
+#[test]
+fn z_up_motion_round_trips_through_the_typed_clip() {
+    let a = import_with(SAMPLE, r#"{"scale":0.01,"up_axis":"z"}"#).unwrap();
+    let (text, _) = export_with(&a.scene, r#"{"up_axis":"z"}"#).unwrap();
+    let b = import_with(&text, r#"{"up_axis":"z"}"#).unwrap();
+    let (ca, cb) = (&clips(&a.scene)[0], &clips(&b.scene)[0]);
+    assert_eq!(ca.times, cb.times);
+    for (i, bone) in a.scene.skeletons[0].bones.iter().enumerate() {
+        for f in 0..ca.times.len() {
+            let ta = ca.tracks.iter().find(|t| t.bone_id == i as u32);
+            let tb = cb.tracks.iter().find(|t| t.bone_id == i as u32).unwrap();
+            let ra = ta.and_then(|t| t.rotation.as_ref()).map_or(bw_math::QUAT_IDENTITY, |v| v[f]);
+            assert!(qdist(ra, tb.rotation.as_ref().unwrap()[f]) < 1e-5, "{} frame {f}", bone.name);
+            let ga = ta.and_then(|t| t.translation.as_ref()).map_or(bone.rest_local.t, |v| v[f]);
+            let gb = tb.translation.as_ref().map_or(b.scene.skeletons[0].bones[i].rest_local.t, |v| v[f]);
+            assert!(close3(ga, gb, 2e-6), "{} frame {f}: {ga:?} vs {gb:?}", bone.name);
+        }
+    }
+}
+
+#[test]
+fn zero_frame_time_with_one_frame_still_imports_a_clip() {
+    let t = "HIERARCHY\nROOT a\n{\nOFFSET 0 0 0\nCHANNELS 1 Xrotation\nEnd Site\n{\nOFFSET 0 1 0\n}\n}\nMOTION\nFrames: 1\nFrame Time: 0\n5\n";
+    let out = import(t);
+    assert_eq!(out.scene.animations[0].channels[0].times, [0.0]);
+    assert!(has(&out.report, "BVH_MOTION_AS_CLIP"));
 }

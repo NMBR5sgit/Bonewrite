@@ -104,6 +104,29 @@ impl TestMotion {
         self as usize
     }
 
+    /// Stable machine id (CLI, MCP): snake case of the name.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Walk => "walk",
+            Self::Run => "run",
+            Self::JawTest => "jaw_test",
+            Self::WingFlap => "wing_flap",
+            Self::TailSway => "tail_sway",
+            Self::WheelSpin => "wheel_spin",
+            Self::HingeSweep => "hinge_sweep",
+            Self::Twist => "twist",
+            Self::Bend => "bend",
+            Self::RestCheck => "rest_check",
+        }
+    }
+
+    /// Inverse of [`TestMotion::id`] (ASCII case-insensitive; `-` = `_`).
+    pub fn from_id(s: &str) -> Option<Self> {
+        let s = s.trim().to_ascii_lowercase().replace('-', "_");
+        Self::ALL.into_iter().find(|m| m.id() == s)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Idle => "Idle",

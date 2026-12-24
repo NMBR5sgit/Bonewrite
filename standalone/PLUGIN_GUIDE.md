@@ -54,7 +54,7 @@ or `libmyformat.so`.
 id = "com.example.myformat"     # reverse-DNS: lowercase [a-z0-9._-], at least one '.'
 name = "My format"
 version = "0.1.0"
-api_version = "1"               # major must equal RIG_API_VERSION
+api_version = "1"               # "1" or "2"; the host accepts RIG_API_VERSION_MIN..=RIG_API_VERSION
 kinds = ["importer", "exporter"]
 license = "MIT"                 # optional
 description = "..."             # optional
@@ -93,7 +93,7 @@ trusted code (ADR-0011). The WASM tier cannot bypass them.
 ## 5. The C ABI
 
 The header is `crates/plugin-abi/include/bonewrite_plugin.h` (MIT,
-`RIG_API_VERSION 1`). A plugin exports:
+`RIG_API_VERSION 2`; the host also loads version 1 plugins). A plugin exports:
 
 ```c
 RIG_EXPORT const RigPluginInfo *rig_plugin_info(void);    /* api_version, id, kinds bitmask */
@@ -132,6 +132,23 @@ RIG_EXPORT const RigExporterV1 *rig_get_exporter(void);   /* NULL if not an expo
   calls are not shielded by the host.
 - **Cancellation and progress.** Poll `is_cancelled()` in long loops,
   return `RIG_ERR_CANCELLED` when it is set, and call `progress(f, msg)`.
+
+### Version 2: images, textures, material extras and animation
+
+- **Opting in.** Declare `api_version: RIG_API_V2` in `RigPluginInfo` and `api_version = "2"` in `plugin.toml`. The host stamps `RigHost.api_version` with the version you declared. Read the v2 fields only when it is 2 or more. The v1 part of `RigHost` (up to `report_add`) never changes.
+- **v2 functions.** These are appended to `RigHost` (ADR-0049):
+
+| Write | Read |
+|---|---|
+| `scene_add_image(scene, RigImageDesc*)`: encoded bytes (PNG, JPEG, ...) or a uri, never decoded by the host | `scene_image_count`, `scene_get_image` |
+| `scene_set_material_texture(scene, material, slot, RigTextureDesc*)`: base colour, metallic-roughness, normal, occlusion, emissive; sampler, UV set, UV transform | `scene_get_material_texture` (`RIG_ERR_NOT_FOUND` for an empty slot) |
+| `scene_set_material_ext(scene, material, RigMaterialExt*)`: emissive factor, alpha mode and cutoff, double-sided, normal scale, occlusion strength | `scene_get_material_ext` |
+| `scene_add_animation(scene, name)` then `scene_add_anim_channel(scene, clip, RigAnimChannelDesc*)` | `scene_animation_count`, `scene_get_animation`, `scene_get_anim_channel` |
+
+- **Channel targets.** A channel targets a bone (skeleton and bone id), a node, or a mesh's morph weights. It carries translation, rotation (quaternion xyzw), scale or weights. Interpolation is step, linear or cubic spline, with times in seconds, strictly increasing.
+- **Channel values.** Values are **absolute local** transforms in UISG. The host checks every channel and rejects one that is inconsistent.
+- **Reporting losses.** A v1 exporter cannot see images, textures, material extras or clips, so the host reports them as Dropped for it (`EXPORT_*_DROPPED`). A v2 exporter sees everything. It must report whatever it cannot write itself, or the conformance suite flags silent loss.
+- **Templates and examples.** The SDK templates stay on version 1 as the smallest working plugin. `formats/gltf` is a complete v2 example.
 
 Report categories:
 
@@ -174,7 +191,7 @@ structure:
 ```rust
 use bw_plugin_abi::{sdk::*, *};
 
-static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"com.example.bonelist".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_V1, plugin_id: c"com.example.bonelist".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 
 fn read(host: Host<'_>, path: &str, scene: *mut RigScene) -> Result<(), i32> {
     host.checkpoint(0.0, "reading")?;                  // progress + cancellation

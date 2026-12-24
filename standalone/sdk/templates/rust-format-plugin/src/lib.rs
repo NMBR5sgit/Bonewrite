@@ -3,7 +3,10 @@
 //! pose, UISG: Y-up, metres). Copy the crate, change the id / extension here and in `plugin.toml`, replace `parse`/`write`.
 use bw_plugin_abi::{sdk::*, *};
 use std::ffi::c_char;
-static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"com.example.bonelist".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+// ABI v1: the host reports every image, texture and animation clip this
+// exporter cannot write. A v2 plugin (RIG_API_V2) reads them through the v2
+// SDK calls and must report what it drops itself.
+static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_V1, plugin_id: c"com.example.bonelist".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 extern "C" fn info() -> *const RigPluginInfo { &INFO }
 extern "C" fn init(_host: *mut RigHost) -> i32 { RIG_OK }
 extern "C" fn shutdown() {}

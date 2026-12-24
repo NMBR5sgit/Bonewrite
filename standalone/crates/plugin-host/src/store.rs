@@ -254,8 +254,13 @@ fn check_version(v: &str) -> Result<(), StoreError> {
 fn parse_manifest(text: &str, what: &str) -> Result<PluginManifest, StoreError> {
     let m = PluginManifest::parse(text).map_err(|e| StoreError::Invalid(format!("{what}: {e}")))?;
     let major = m.api_version.major().unwrap_or(0);
-    if major != bw_plugin_abi::RIG_API_VERSION {
-        return Err(StoreError::Invalid(format!("{} needs plugin API {major}, this host supports {}", m.id, bw_plugin_abi::RIG_API_VERSION)));
+    if !bw_plugin_abi::api_version_supported(major) {
+        return Err(StoreError::Invalid(format!(
+            "{} needs plugin API {major}, this host supports {} to {}",
+            m.id,
+            bw_plugin_abi::RIG_API_VERSION_MIN,
+            bw_plugin_abi::RIG_API_VERSION
+        )));
     }
     check_version(&m.version)?;
     Ok(m)

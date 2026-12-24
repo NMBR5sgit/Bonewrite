@@ -7,6 +7,7 @@
 //! | `inspect_model` | no | Import, then counts, bounds, skeletons and the import report |
 //! | `analyse_model` | no | Import, optional mesh merge, then every auto-rig proposal |
 //! | `rig_model` | `output` | Import, merge, apply proposals (best one by default), export |
+//! | `animate_model` | `output` | Import a rigged file, bake procedural motions into clips, export |
 //! | `convert_model` | `output` | Import and export, with both fidelity reports |
 //! | `check_round_trip` | temp file | Export to a format, import back, list what changed |
 //!
@@ -89,6 +90,9 @@ fn analysers_schema() -> Value {
     string_array_schema(&format!("Analysers to run (default all): {}", KINDS.join(", ")))
 }
 
+/// Motion ids accepted by `animate_model` (every motion except the rest check).
+pub const MOTION_IDS: [&str; 10] = ["idle", "walk", "run", "jaw_test", "wing_flap", "tail_sway", "wheel_spin", "hinge_sweep", "twist", "bend"];
+
 /// Tool definitions, in a fixed order.
 pub fn definitions() -> Vec<Value> {
     let path = |d: &str| json!({ "type": "string", "description": d });
@@ -166,8 +170,34 @@ pub fn definitions() -> Vec<Value> {
             "annotations": writes,
         }),
         json!({
-            "name": "convert_model",
-            "title": "Convert a model",
+            "name": "animate_model",
+            "title": "Animate a rigged model",
+            "description": "Import a rigged 3D file (for example the output of rig_model), bake procedural motions into real animation clips and write the result. Motions are driven by bone roles, not names, so they work on any rig: walk and run need legs, tail_sway needs spine or tail bones, wing_flap wings, jaw_test a jaw, wheel_spin wheels, hinge_sweep hinges; idle breathes. Without 'motions' the first that applies of walk, tail_sway, wing_flap, wheel_spin, hinge_sweep, idle is used. Keys are absolute local bone transforms at 'fps', covering whole loops, with the last key closing the loop; constraints are applied before baking. A clip with the same name is replaced. .glb/.gltf, .fbx and .bvh (skeleton only) keep the clips; check the export fidelity report for formats that do not. Never overwrites unless overwrite is true.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "input": path("Absolute path of the rigged file to animate"),
+                    "output": path("Absolute path to write (its directory must exist)"),
+                    "motions": { "type": "array", "items": { "type": "string", "enum": MOTION_IDS }, "description": "Motions to bake, one clip each, in order. Default: automatic choice" },
+                    "clip_name": { "type": "string", "description": "Name for the clip (only with a single motion). Default: the motion's name" },
+                    "fps": { "type": "number", "minimum": 1, "maximum": 240, "default": 30, "description": "Keys per second" },
+                    "loops": { "type": "integer", "minimum": 1, "maximum": 100, "default": 1, "description": "Whole loops per clip" },
+                    "speed": { "type": "number", "minimum": 0.05, "maximum": 20, "default": 1, "description": "Playback speed multiplier (2 = twice as fast, so a shorter clip)" },
+                    "amplitude": { "type": "number", "minimum": 0, "maximum": 4, "default": 1, "description": "Scale on every angle and offset" },
+                    "overwrite": flag("Replace the output file if it exists"),
+                    "force": flag("Export even when the pre-flight report has errors"),
+                    "importer": importer,
+                    "import_options": options_schema("Importer options (JSON object)"),
+                    "exporter": exporter,
+                    "export_options": options_schema("Exporter options (JSON object)"),
+                },
+                "required": ["input", "output"],
+                "additionalProperties": false,
+            },
+            "annotations": writes,
+        }),
+        json!({
+            "name": "convert_model",            "title": "Convert a model",
             "description": "Import a 3D file and export it to another format chosen by the output extension, with both fidelity reports. Use it to turn a .bonewrite project into .glb/.fbx, or the reverse. Never overwrites unless overwrite is true.",
             "inputSchema": {
                 "type": "object",
@@ -292,6 +322,17 @@ impl<'a> Args<'a> {
         }
     }
 
+    fn num(&self, k: &str, lo: f64, hi: f64) -> Result<Option<f64>, ToolFailure> {
+        match self.map.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::Number(n)) => match n.as_f64() {
+                Some(v) if (lo..=hi).contains(&v) => Ok(Some(v)),
+                _ => Err(ToolFailure::new(format!("'{k}' must be between {lo} and {hi}"))),
+            },
+            Some(_) => Err(ToolFailure::new(format!("'{k}' must be a number"))),
+        }
+    }
+
     fn analysers(&self) -> Result<Vec<&'static str>, ToolFailure> {
         match self.list("analysers")? {
             None => Ok(KINDS.to_vec()),
@@ -398,6 +439,7 @@ impl Tools {
             "inspect_model" => self.inspect(&a),
             "analyse_model" => self.analyse(&a),
             "rig_model" => self.rig(&a),
+            "animate_model" => self.animate(&a),
             "convert_model" => self.convert(&a),
             "check_round_trip" => self.round_trip(&a),
             other => Err(ToolFailure::new(format!("unknown tool {other}"))),
@@ -636,8 +678,44 @@ impl Tools {
         Ok((text, detailed(json!({ "applied": applied, "merge_notes": notes, "scene": s, "export": export, "runs": runs, "import": import }), full)))
     }
 
-    fn convert(&self, a: &Args) -> Outcome {
+    fn animate(&self, a: &Args) -> Outcome {
+        use bw_rig_engine::motion::{MotionSettings, TestMotion};
         let input = self.input(a, "input")?;
+        let output = self.output(a)?;
+        let motions: Vec<TestMotion> = a
+            .list("motions")?
+            .unwrap_or_default()
+            .iter()
+            .map(|m| TestMotion::from_id(m).filter(|t| *t != TestMotion::RestCheck).ok_or_else(|| ToolFailure::new(format!("unknown motion '{m}' (known: {})", MOTION_IDS.join(", ")))))
+            .collect::<Result<_, _>>()?;
+        let loops = match a.num("loops", 1.0, 100.0)? {
+            Some(l) if l.fract() != 0.0 => return Err(ToolFailure::new("'loops' must be a whole number")),
+            Some(l) => l as u32,
+            None => 1,
+        };
+        let bake = bw_rig_engine::BakeSettings { fps: a.num("fps", 1.0, 240.0)?.unwrap_or(30.0), loops, name: a.str_opt("clip_name")?.unwrap_or_default().to_string() };
+        let settings = MotionSettings { speed: a.num("speed", 0.05, 20.0)?.unwrap_or(1.0), amplitude: a.num("amplitude", 0.0, 4.0)?.unwrap_or(1.0), ..Default::default() };
+        a.options("export_options")?;
+        a.str_opt("exporter")?;
+        a.flag("force")?;
+        let (mut scene, import) = self.import(a, &input)?;
+        let baked = bw_rig_engine::animate_scene(&mut scene, &motions, &settings, &bake).map_err(|e| ToolFailure::new(format!("cannot animate {}: {e}", input.display())))?;
+        let export = self.export(a, &scene, &output)?;
+        let clips: Vec<Value> = baked
+            .iter()
+            .map(|b| json!({ "name": b.clip.name, "channels": b.clip.channels.len(), "keys": b.keys, "duration_seconds": b.duration, "notes": b.notes }))
+            .collect();
+        let dropped: Vec<&str> = export["fidelity"]["report"]["entries"]
+            .as_array()
+            .map(|e| e.iter().filter_map(|x| x["code"].as_str()).filter(|c| c.contains("ANIM")).collect())
+            .unwrap_or_default();
+        let names: Vec<String> = baked.iter().map(|b| format!("{} ({:.2} s, {} channels)", b.clip.name, b.duration, b.clip.channels.len())).collect();
+        let warn = if dropped.is_empty() { String::new() } else { format!(" The export report mentions animation: {}.", dropped.join(", ")) };
+        let text = format!("Animated {} -> {}: {}. Export report ok: {}.{warn}", input.display(), output.display(), names.join(", "), export["fidelity"]["ok"]);
+        Ok((text, json!({ "clips": clips, "scene": summary(&scene), "export": export, "import": import })))
+    }
+
+    fn convert(&self, a: &Args) -> Outcome {        let input = self.input(a, "input")?;
         let output = self.output(a)?;
         let (scene, import) = self.import(a, &input)?;
         let export = self.export(a, &scene, &output)?;

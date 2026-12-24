@@ -796,3 +796,38 @@ fn nearest_selection_matches_full_sort() {
         }
     }
 }
+#[test]
+fn continuous_limit_has_no_jump_where_bones_swap_the_last_slot() {
+    let inf = |b: u32, w: f32| Influence { bone_index: b, weight: w };
+    // Two neighbouring vertices: bones 3 and 4 swap 4th and 5th place.
+    let a = vec![inf(0, 0.4), inf(1, 0.2), inf(2, 0.15), inf(3, 0.1201), inf(4, 0.1199)];
+    let b = vec![inf(0, 0.4), inf(1, 0.2), inf(2, 0.15), inf(3, 0.1199), inf(4, 0.1201)];
+    let jump = |w: &Weights| -> f32 { (0..5u32).map(|k| (ops::weight_of(&w[0], k) - ops::weight_of(&w[1], k)).abs()).sum() };
+    let mut hard = vec![a.clone(), b.clone()];
+    ops::limit(&mut hard, 4, None, &[], 5);
+    let mut soft = vec![a, b];
+    let st = ops::limit_continuous(&mut soft, 4, None, &[], 5);
+    assert!(jump(&hard) > 0.2, "the hard cut swaps a whole bone: {}", jump(&hard));
+    assert!(jump(&soft) < 0.01, "continuous: {}", jump(&soft));
+    assert_eq!(st.changed, vec![0, 1]);
+    for v in &soft {
+        assert!(v.len() <= 4);
+        assert!((v.iter().map(|i| i.weight).sum::<f32>() - 1.0).abs() < 1e-5);
+        assert!(v.windows(2).all(|p| p[0].bone_index < p[1].bone_index), "canonical");
+    }
+    // Locked bones and all-tied lists use the hard limit.
+    let tied = vec![vec![inf(0, 0.2), inf(1, 0.2), inf(2, 0.2), inf(3, 0.2), inf(4, 0.2)]];
+    let (mut x, mut y) = (tied.clone(), tied);
+    ops::limit(&mut x, 4, None, &[], 5);
+    ops::limit_continuous(&mut y, 4, None, &[], 5);
+    assert_eq!(x, y);
+    let lockd = vec![vec![inf(0, 0.4), inf(1, 0.2), inf(2, 0.15), inf(3, 0.13), inf(4, 0.12)]];
+    let (mut x, mut y) = (lockd.clone(), lockd);
+    let locked = [false, false, false, false, true];
+    ops::limit(&mut x, 4, None, &locked, 5);
+    ops::limit_continuous(&mut y, 4, None, &locked, 5);
+    assert_eq!(x, y);
+    // Under the limit: untouched.
+    let mut z = vec![vec![inf(0, 0.5), inf(1, 0.5)]];
+    assert!(ops::limit_continuous(&mut z, 4, None, &[], 2).changed.is_empty());
+}

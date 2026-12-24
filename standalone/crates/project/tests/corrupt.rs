@@ -51,7 +51,7 @@ fn base_scene() -> IrScene {
         }),
     });
     s.nodes.push(IrNode { id: 0, name: "body".into(), parent: None, local: Trs::IDENTITY, mesh: Some(9), skeleton: Some(3), tags: vec![], visible: true });
-    s.materials.push(IrMaterial { name: "steel".into(), base_color: [0.8, 0.8, 0.8, 1.0], metallic: 1.0, roughness: 0.3 });
+    s.materials.push(IrMaterial { name: "steel".into(), base_color: [0.8, 0.8, 0.8, 1.0], metallic: 1.0, roughness: 0.3, ..IrMaterial::default() });
     s.extensions.data.insert("vrm:springBone:0".into(), json!({"stiffness": 0.5}));
     s
 }

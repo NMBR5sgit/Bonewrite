@@ -169,7 +169,7 @@
         "tolerance": 0.001
       }
     },
-    "schema_version": "1.3",
+    "schema_version": "1.4",
     "skeletons": [],
     "source_metadata": {
       "adapter_id": "bonewrite.stl",

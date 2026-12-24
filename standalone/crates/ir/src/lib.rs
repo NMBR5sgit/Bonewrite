@@ -15,8 +15,13 @@ use std::collections::BTreeMap;
 use bw_math::{Mat4, Trs, UpAxis};
 use serde::{Deserialize, Serialize};
 
+mod anim;
+pub mod b64;
+mod material;
 mod rig;
 mod validate;
+pub use anim::*;
+pub use material::*;
 pub use rig::*;
 pub use validate::{validate, Issue, IssueLevel};
 
@@ -25,7 +30,11 @@ pub use validate::{validate, Issue, IssueLevel};
 ///
 /// 1.2: bone envelopes. 1.3 (M5): `rig.expressions` (facial expression sets,
 /// additive: older files load unchanged).
-pub const SCHEMA_VERSION: &str = "1.3";
+///
+/// 1.4: images, textured PBR materials and typed animation channels
+/// (ADR-0049). Additive except clip channels, which were opaque and never
+/// written by any 1.3 producer; the project loader migrates leftovers.
+pub const SCHEMA_VERSION: &str = "1.4";
 
 pub type NodeId = u32;
 pub type MeshId = u32;
@@ -47,6 +56,9 @@ pub struct IrScene {
     pub skeletons: Vec<IrSkeleton>,
     #[serde(default)]
     pub materials: Vec<IrMaterial>,
+    /// Encoded texture images, referenced by `IrTextureRef::image` (1.4).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<IrImage>,
     #[serde(default)]
     pub animations: Vec<IrAnimationClip>,
     #[serde(default)]
@@ -69,6 +81,7 @@ impl Default for IrScene {
             meshes: Vec::new(),
             skeletons: Vec::new(),
             materials: Vec::new(),
+            images: Vec::new(),
             animations: Vec::new(),
             rig: IrRig::default(),
             extensions: IrExtensionBag::default(),
@@ -329,21 +342,6 @@ pub struct IrSkinBinding {
     pub influences_per_vertex: Vec<Vec<Influence>>,
     /// One per bone, in bone order.
     pub inverse_bind_matrices: Vec<Mat4>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct IrMaterial {
-    pub name: String,
-    pub base_color: [f32; 4],
-    pub metallic: f32,
-    pub roughness: f32,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct IrAnimationClip {
-    pub name: String,
-    #[serde(default)]
-    pub channels: Vec<serde_json::Value>, // M0: preserved opaque; typed in a later milestone
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -7,6 +7,7 @@ use crate::binary::{self, Node, Prop};
 use bw_math::{IDENTITY, Mat4, Trs, mat4_inverse, mat4_mul};
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
+use crate::read::{CHANNEL_ORDER_PROP, PRIVATE_MR_TEXTURE, target_token, PRIVATE_OCC_TEXTURE, safe_relative};
 use std::collections::BTreeMap;
 
 pub struct Issue {
@@ -301,23 +302,46 @@ fn build(r: &SceneReader) -> Built {
 
     // ---- materials
     let mut mat_ids: Vec<i64> = Vec::with_capacity(materials.len());
-    let material_node = |id: i64, m: &MaterialInfo, extra: &mut dyn FnMut(&mut Vec<Node>)| {
+    let mut extras_private = false;
+    let mut material_node = |id: i64, m: &MaterialInfo, ext: &RigMaterialExt, extra: &mut dyn FnMut(&mut Vec<Node>)| {
         let [r_, g, b, a] = m.base_color.map(f64::from);
         let mut pr = vec![
             p_vec("DiffuseColor", "Color", "", "A", [r_, g, b]),
             p("DiffuseFactor", "Number", "", "A").p(1.0f64),
             p_double("Opacity", a),
             p("TransparencyFactor", "Number", "", "A").p(1.0 - a),
+            p_vec("EmissiveColor", "Color", "", "A", ext.emissive_factor.map(f64::from)),
+            p("EmissiveFactor", "Number", "", "A").p(1.0f64),
             p_user_number("bonewrite_metallic", f64::from(m.metallic)),
             p_user_number("bonewrite_roughness", f64::from(m.roughness)),
         ];
+        // FBX has no alpha mode, cutoff, sidedness, normal scale or occlusion
+        // strength: Bonewrite's own properties carry them.
+        let before = pr.len();
+        if ext.alpha_mode != RIG_ALPHA_OPAQUE {
+            pr.push(p_user_number("bonewrite_alpha_mode", f64::from(ext.alpha_mode)));
+        }
+        if (ext.alpha_cutoff - 0.5).abs() > 1e-6 {
+            pr.push(p_user_number("bonewrite_alpha_cutoff", f64::from(ext.alpha_cutoff)));
+        }
+        if ext.double_sided != 0 {
+            pr.push(p_user_number("bonewrite_double_sided", 1.0));
+        }
+        if (ext.normal_scale - 1.0).abs() > 1e-6 {
+            pr.push(p_user_number("bonewrite_normal_scale", f64::from(ext.normal_scale)));
+        }
+        if (ext.occlusion_strength - 1.0).abs() > 1e-6 {
+            pr.push(p_user_number("bonewrite_occlusion_strength", f64::from(ext.occlusion_strength)));
+        }
+        extras_private |= pr.len() > before;
         extra(&mut pr);
         Node::new("Material").p(id).p(obj_name(&m.name, "Material")).p("").c(Node::new("Version").p(102i32)).c(Node::new("ShadingModel").p("lambert")).c(Node::new("MultiLayer").p(0i32)).c(props70(pr))
     };
+    let mat_ext: Vec<RigMaterialExt> = (0..materials.len()).map(|i| r.material_ext(i).unwrap_or_default()).collect();
     for (mi, m) in materials.iter().enumerate() {
         let id = ids.next();
         let key = crate::read::props_key("material", mi);
-        objects.push(material_node(id, m, &mut |pr| kept.put(&key, pr)));
+        objects.push(material_node(id, m, &mat_ext[mi], &mut |pr| kept.put(&key, pr)));
         mat_ids.push(id);
     }
     // Triangles outside any material-carrying submesh need a slot of their own.
@@ -328,11 +352,143 @@ fn build(r: &SceneReader) -> Built {
     });
     let default_mat = needs_default.then(|| {
         let id = ids.next();
-        objects.push(material_node(id, &MaterialInfo { name: "bonewrite_default".into(), base_color: [0.8, 0.8, 0.8, 1.0], metallic: 0.0, roughness: 0.5 }, &mut |_| {}));
+        objects.push(material_node(id, &MaterialInfo { name: "bonewrite_default".into(), base_color: [0.8, 0.8, 0.8, 1.0], metallic: 0.0, roughness: 0.5 }, &RigMaterialExt::default(), &mut |_| {}));
         id
     });
     if needs_default {
         issue(RIG_CAT_CONVERTED, RIG_SEV_LOW, "FBX_DEFAULT_MATERIAL", "triangles without a material were given a 'bonewrite_default' material (FBX material layers cover every polygon)".into());
+    }
+    if extras_private {
+        issue(RIG_CAT_CONVERTED, RIG_SEV_INFO, "FBX_MATERIAL_EXTRAS_PRIVATE", "alpha mode, alpha cutoff, double-sided, normal scale and occlusion strength have no FBX field; kept as bonewrite_* user properties (other FBX tools ignore them)".into());
+    }
+
+    // ---- images and textures
+    let images: Vec<Option<ImageInfo>> = (0..r.image_count()).map(|i| r.image(i)).collect();
+    let mut image_video: Vec<Option<(i64, String)>> = vec![None; images.len()];
+    let mut used_files: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let (mut filters_dropped, mut mirrored, mut private_slots, mut invalid_tex, mut uv_dropped, mut no_data) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
+    let mut uv_sheared = 0usize;
+    for (mi, m) in materials.iter().enumerate() {
+        for slot in 0..RIG_TEX_SLOT_COUNT {
+            let Some(d) = r.material_texture(mi, slot) else { continue };
+            let Some(img) = usize::try_from(d.image).ok().and_then(|i| images.get(i)).and_then(Option::as_ref) else {
+                invalid_tex += 1;
+                continue;
+            };
+            let ii = d.image as usize;
+            let conn_prop = match slot {
+                RIG_TEX_BASE_COLOR => "DiffuseColor",
+                RIG_TEX_NORMAL => "NormalMap",
+                RIG_TEX_EMISSIVE => "EmissiveColor",
+                RIG_TEX_METALLIC_ROUGHNESS => {
+                    private_slots += 1;
+                    PRIVATE_MR_TEXTURE
+                }
+                _ => {
+                    private_slots += 1;
+                    PRIVATE_OCC_TEXTURE
+                }
+            };
+            if image_video[ii].is_none() {
+                let vid = ids.next();
+                let file = image_file_name(img, ii, &mut used_files);
+                let mut v = Node::new("Video")
+                    .p(vid)
+                    .p(obj_name(&img.name, "Video"))
+                    .p("Clip")
+                    .c(Node::new("Type").p("Clip"))
+                    .c(props70(vec![p("Path", "KString", "XRefUrl", "").p(file.as_str())]))
+                    .c(Node::new("UseMipMap").p(0i32))
+                    .c(Node::new("Filename").p(file.as_str()))
+                    .c(Node::new("RelativeFilename").p(file.as_str()));
+                if img.data.is_empty() {
+                    no_data += 1;
+                } else {
+                    v.push(Node::new("Content").p(Prop::Raw(img.data.to_vec())));
+                }
+                objects.push(v);
+                image_video[ii] = Some((vid, file));
+            }
+            let Some((vid, file)) = image_video[ii].clone() else { continue };
+            let uvset = if d.uv_set == 0 { "UVMap".to_string() } else { format!("UVMap{}", d.uv_set) };
+            let mut wrap = |w: u32| {
+                if w == RIG_WRAP_CLAMP_TO_EDGE {
+                    1
+                } else {
+                    if w == RIG_WRAP_MIRRORED_REPEAT {
+                        mirrored += 1;
+                    }
+                    0
+                }
+            };
+            let (wu, wv) = (wrap(d.wrap_u), wrap(d.wrap_v));
+            if d.mag_filter != RIG_FILTER_UNSET || d.min_filter != RIG_FILTER_UNSET {
+                filters_dropped += 1;
+            }
+            let mut pr = vec![p("UVSet", "KString", "", "").p(uvset.as_str()), p_enum("WrapModeU", wu), p_enum("WrapModeV", wv)];
+            if d.has_transform != 0 {
+                match uv_transform_fbx(d.offset, d.rotation, d.scale) {
+                    Some((t, rot, s, shear)) => {
+                        uv_sheared += usize::from(shear);
+                        pr.push(p_vec("Translation", "Vector3D", "Vector", "A", t));
+                        pr.push(p_vec("Rotation", "Vector3D", "Vector", "A", rot));
+                        pr.push(p_vec("Scaling", "Vector3D", "Vector", "A", s));
+                    }
+                    None => uv_dropped += 1,
+                }
+            }
+            let tid = ids.next();
+            let tname = format!("{}_{}", m.name, conn_prop);
+            objects.push(
+                Node::new("Texture")
+                    .p(tid)
+                    .p(obj_name(&tname, "Texture"))
+                    .p("")
+                    .c(Node::new("Type").p("TextureVideoClip"))
+                    .c(Node::new("Version").p(202i32))
+                    .c(Node::new("TextureName").p(obj_name(&tname, "Texture")))
+                    .c(props70(pr))
+                    .c(Node::new("Media").p(obj_name(&img.name, "Video")))
+                    .c(Node::new("FileName").p(file.as_str()))
+                    .c(Node::new("RelativeFilename").p(file.as_str()))
+                    .c(Node::new("ModelUVTranslation").p(0.0f64).p(0.0f64))
+                    .c(Node::new("ModelUVScaling").p(1.0f64).p(1.0f64))
+                    .c(Node::new("Texture_Alpha_Source").p("None"))
+                    .c(Node::new("Cropping").p(0i32).p(0i32).p(0i32).p(0i32)),
+            );
+            conns.push((vid, tid, None));
+            conns.push((tid, mat_ids[mi], Some(conn_prop)));
+        }
+    }
+    let unused = image_video.iter().zip(&images).filter(|(v, i)| v.is_none() && i.is_some()).count();
+    if unused > 0 {
+        issue(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "FBX_IMAGE_UNUSED", format!("{unused} image(s) are not used by any material texture slot; FBX only carries images through textures, so they were not written"));
+    }
+    if invalid_tex > 0 {
+        issue(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "FBX_TEXTURE_INVALID", format!("{invalid_tex} texture slot(s) reference a missing image and were not written"));
+    }
+    if no_data > 0 {
+        issue(RIG_CAT_CONVERTED, RIG_SEV_LOW, "FBX_IMAGE_REFERENCE_ONLY", format!("{no_data} image(s) have no pixel data; written as file references only"));
+    }
+    if private_slots > 0 {
+        issue(
+            RIG_CAT_APPROXIMATED,
+            RIG_SEV_MEDIUM,
+            "FBX_TEXTURE_PRIVATE_SLOT",
+            format!("{private_slots} metallic-roughness / occlusion texture(s) have no FBX slot; connected under the private names {PRIVATE_MR_TEXTURE} / {PRIVATE_OCC_TEXTURE} (only Bonewrite reads them back)"),
+        );
+    }
+    if mirrored > 0 {
+        issue(RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "FBX_WRAP_MIRRORED", format!("{mirrored} mirrored-repeat wrap mode(s) written as repeat (FBX has repeat and clamp only)"));
+    }
+    if filters_dropped > 0 {
+        issue(RIG_CAT_DROPPED, RIG_SEV_LOW, "FBX_SAMPLER_FILTER_DROPPED", format!("{filters_dropped} texture(s) carry magnification/minification filters; FBX textures have none"));
+    }
+    if uv_sheared > 0 {
+        issue(RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "FBX_UV_TRANSFORM_SHEAR", format!("{uv_sheared} texture UV transform(s) combine rotation with non-uniform scale; FBX texture placement cannot hold that exactly, so a nearby translate/rotate/scale was written"));
+    }
+    if uv_dropped > 0 {
+        issue(RIG_CAT_DROPPED, RIG_SEV_LOW, "FBX_UV_TRANSFORM_DROPPED", format!("{uv_dropped} degenerate texture UV transform(s) were not written"));
     }
 
     // ---- skeleton placement: the world of the first node that references it.
@@ -415,6 +571,8 @@ fn build(r: &SceneReader) -> Built {
     // ---- meshes
     let mut tangents_dropped = 0usize;
     let mut poses: Vec<(i64, Mat4)> = Vec::new();
+    // Blend-channel object ids per mesh, in morph order (animation targets).
+    let mut morph_ids: Vec<Vec<i64>> = vec![Vec::new(); meshes.len()];
     for (mi, m) in meshes.iter().enumerate() {
         let mut users: Vec<usize> = (0..nodes.len()).filter(|&i| nodes[i].mesh == mi as i32).collect();
         if users.is_empty() {
@@ -538,6 +696,7 @@ fn build(r: &SceneReader) -> Built {
             for mo in &m.morphs {
                 let ch = ids.next();
                 let sh = ids.next();
+                morph_ids[mi].push(ch);
                 let pct = f64::from(mo.default_weight) * 100.0;
                 objects.push(
                     Node::new("Deformer")
@@ -574,6 +733,40 @@ fn build(r: &SceneReader) -> Built {
         issue(RIG_CAT_DROPPED, RIG_SEV_LOW, "FBX_TANGENTS_DROPPED", format!("{tangents_dropped} mesh(es) have tangents but no normals; FBX tangents need normals, so they were not written"));
     }
 
+    // ---- animation
+    let clips: Vec<(String, usize)> = (0..r.animation_count()).filter_map(|i| r.animation(i)).collect();
+    let mut takes: Vec<(String, f32, f32)> = Vec::new();
+    {
+        let place = AnimPlace {
+            node_ids: &node_ids[..nodes.len().min(node_ids.len())],
+            bone_ids: &bone_ids,
+            morph_ids: &morph_ids,
+            nodes: &nodes,
+            skels: &skels,
+            skel_world: &skel_world,
+        };
+        let mut notes = AnimNotes::default();
+        for (ci, (cname, nch)) in clips.iter().enumerate() {
+            let chans: Vec<ChannelInfo> = (0..*nch).filter_map(|k| r.anim_channel(ci, k)).collect();
+            let span = emit_clip(&mut ids, &mut objects, &mut conns, &place, cname, &chans, &mut notes);
+            takes.push((cname.clone(), span.0, span.1));
+        }
+        for (code, cat, sev, n, msg) in [
+            ("FBX_ANIMATION_CUBIC_AS_LINEAR", RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, notes.cubic, "cubic-spline channel(s) written as linear keys through the key values (tangents dropped)"),
+            ("FBX_ANIMATION_STEP_RESAMPLED", RIG_CAT_APPROXIMATED, RIG_SEV_LOW, notes.composed_step, "step channel(s) of root bones were composed with the skeleton placement and written as linear keys"),
+            ("FBX_ANIMATION_STEP_HELD", RIG_CAT_APPROXIMATED, RIG_SEV_LOW, notes.held, "step track(s) written as linear keys with a hold key 1 ms before each change (FBX constant keys are not used)"),
+            ("FBX_ROTATION_SUBDIVIDED", RIG_CAT_CONVERTED, RIG_SEV_INFO, notes.subdivided, "rotation key(s) added so FBX's per-axis Euler interpolation follows the quaternion path"),
+            ("FBX_ANIMATION_CHANNEL_INVALID", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, notes.invalid, "inconsistent animation channel(s) were not written"),
+            ("FBX_ANIMATION_CHANNEL_DUPLICATE", RIG_CAT_DROPPED, RIG_SEV_LOW, notes.duplicate, "channel(s) repeating a target property within one clip were not written (the first is used)"),
+            ("FBX_ANIMATION_TARGET_MISSING", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, notes.target_missing, "channel(s) target a bone, node or mesh with no FBX object and were not written"),
+            ("FBX_ANIMATION_MORPH_MISMATCH", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, notes.morph_mismatch, "weight channel(s) whose width differs from the mesh's morph count were not written"),
+        ] {
+            if n > 0 {
+                issue(cat, sev, code, format!("{n} {msg}"));
+            }
+        }
+    }
+
     if !poses.is_empty() {
         let pid = ids.next();
         // A node appears once even when several skins share it.
@@ -593,7 +786,7 @@ fn build(r: &SceneReader) -> Built {
     if kept.invalid > 0 {
         issue(RIG_CAT_DROPPED, RIG_SEV_LOW, "FBX_PROPERTIES_INVALID", format!("{} kept FBX propert(y/ies) in the extension bag are malformed and were not written", kept.invalid));
     }
-    let top = document(objects, conns);
+    let top = document(objects, conns, &takes);
     match binary::encode(&top) {
         Ok(b) => (Some(b), issues),
         Err(e) => {
@@ -690,7 +883,19 @@ fn geometry(id: i64, m: &MeshData, tri_slot: &[i32]) -> (Node, bool) {
     (g, dropped_t)
 }
 
-fn document(objects: Vec<Node>, conns: Vec<(i64, i64, Option<&'static str>)>) -> Vec<Node> {
+fn document(objects: Vec<Node>, conns: Vec<(i64, i64, Option<&'static str>)>, takes: &[(String, f32, f32)]) -> Vec<Node> {
+    let active = takes.first().map_or("", |t| t.0.as_str()).to_string();
+    let mut takes_node = Node::new("Takes").c(Node::new("Current").p(active.as_str()));
+    for (name, a, b) in takes {
+        let (a, b) = (ktime(*a), ktime(*b));
+        takes_node.push(
+            Node::new("Take")
+                .p(name.as_str())
+                .c(Node::new("FileName").p(format!("{}.tak", name.replace(['/', '\\', ':'], "_")).as_str()))
+                .c(Node::new("LocalTime").p(a).p(b))
+                .c(Node::new("ReferenceTime").p(a).p(b)),
+        );
+    }
     let header = Node::new("FBXHeaderExtension")
         .c(Node::new("FBXHeaderVersion").p(1003i32))
         .c(Node::new("FBXVersion").p(binary::VERSION as i32))
@@ -719,7 +924,7 @@ fn document(objects: Vec<Node>, conns: Vec<(i64, i64, Option<&'static str>)>) ->
     ]));
     let documents = Node::new("Documents").c(Node::new("Count").p(1i32)).c(Node::new("Document").p(FIRST_ID).p("Scene").p("Scene").c(props70(vec![
         p("SourceObject", "object", "", ""),
-        p("ActiveAnimStackName", "KString", "", "").p(""),
+        p("ActiveAnimStackName", "KString", "", "").p(active.as_str()),
     ])).c(Node::new("RootNode").p(0i64)));
 
     let mut counts: BTreeMap<String, i32> = BTreeMap::new();
@@ -751,8 +956,459 @@ fn document(objects: Vec<Node>, conns: Vec<(i64, i64, Option<&'static str>)>) ->
         defs,
         Node { name: "Objects".into(), props: vec![], children: objects },
         cn,
-        Node::new("Takes").c(Node::new("Current").p("")),
+        takes_node,
     ]
+}
+
+// ------------------------------------------------------------------ images
+
+fn mime_ext(m: &str) -> &'static str {
+    match m {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        "image/bmp" => "bmp",
+        "image/tiff" => "tif",
+        "image/x-tga" => "tga",
+        "image/vnd-ms.dds" => "dds",
+        _ => "bin",
+    }
+}
+
+/// A unique, relative file name for an image (its safe relative `uri`, else
+/// a name made from the image name), with an extension from the media type.
+fn image_file_name(img: &ImageInfo<'_>, index: usize, used: &mut std::collections::BTreeSet<String>) -> String {
+    let mut name = img.uri.as_deref().and_then(safe_relative).unwrap_or_else(|| {
+        let s: String = img.name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') { c } else { '_' }).collect();
+        if s.trim_matches('.').is_empty() { format!("image_{index}") } else { s }
+    });
+    if !name.rsplit('/').next().unwrap_or("").contains('.') {
+        name.push('.');
+        name.push_str(mime_ext(&img.mime_type));
+    }
+    if used.contains(&name.to_ascii_lowercase()) {
+        match name.rfind('.') {
+            Some(p) => name.insert_str(p, &format!("_{index}")),
+            None => name.push_str(&format!("_{index}")),
+        }
+    }
+    used.insert(name.to_ascii_lowercase());
+    name
+}
+
+/// FBX texture Translation, Rotation (degrees), Scaling, and whether it is only approximate.
+type UvFbx = ([f64; 3], [f64; 3], [f64; 3], bool);
+
+/// IR UV transform (`uv' = T·R·S·uv`, v down) as FBX texture
+/// Translation / Rotation (degrees about Z) / Scaling, which ufbx composes
+/// into `texture_to_uv` (the inverse of the sampling transform, v up).
+fn uv_transform_fbx(offset: [f32; 2], rotation: f32, scale: [f32; 2]) -> Option<UvFbx> {
+    let (ox, oy, rot, sx, sy) = (f64::from(offset[0]), f64::from(offset[1]), f64::from(rotation), f64::from(scale[0]), f64::from(scale[1]));
+    let (s, c) = rot.sin_cos();
+    let (a, b, tx, cc, d, ty) = (sx * c, -sy * s, ox, sx * s, sy * c, oy);
+    // Conjugate by v → 1 - v: the same sampling transform in FBX's v-up space.
+    let (fa, fb, ftx, fc, fd, fty) = (a, -b, tx + b, -cc, d, 1.0 - d - ty);
+    let det = fa * fd - fb * fc;
+    if !det.is_finite() || det.abs() < 1e-12 {
+        return None;
+    }
+    let (ia, ib, ic, id) = (fd / det, -fb / det, -fc / det, fa / det);
+    let (itx, ity) = (-(ia * ftx + ib * fty), -(ic * ftx + id * fty));
+    let sx2 = ia.hypot(ic);
+    let theta = ic.atan2(ia);
+    let mut sy2 = ib.hypot(id);
+    if det < 0.0 {
+        sy2 = -sy2;
+    }
+    // The inverse of a rotated, non-uniformly scaled transform shears; FBX
+    // texture placement (translate, rotate, scale) cannot hold that exactly.
+    let shear = (ia * ib + ic * id).abs() > 1e-4 * (1.0 + sx2 * sy2.abs());
+    let out = ([itx, ity, 0.0], [0.0, 0.0, theta.to_degrees()], [sx2, sy2, 1.0]);
+    out.0.iter().chain(&out.1).chain(&out.2).all(|v| v.is_finite()).then_some((out.0, out.1, out.2, shear))
+}
+
+// ------------------------------------------------------------------ animation
+
+/// FBX time units per second.
+const KTIME_PER_SEC: f64 = 46_186_158_000.0;
+
+fn ktime(t: f32) -> i64 {
+    (f64::from(t) * KTIME_PER_SEC).round() as i64
+}
+
+fn ktime_secs(k: i64) -> f32 {
+    (k as f64 / KTIME_PER_SEC) as f32
+}
+
+struct AnimPlace<'a> {
+    node_ids: &'a [i64],
+    bone_ids: &'a [Vec<i64>],
+    morph_ids: &'a [Vec<i64>],
+    nodes: &'a [NodeInfo],
+    skels: &'a [(String, Vec<BoneInfo>)],
+    skel_world: &'a [Mat4],
+}
+
+#[derive(Default)]
+struct AnimNotes {
+    cubic: usize,
+    composed_step: usize,
+    held: usize,
+    subdivided: usize,
+    invalid: usize,
+    duplicate: usize,
+    target_missing: usize,
+    morph_mismatch: usize,
+}
+
+/// One animated FBX property: times and one value list per axis.
+struct Track {
+    prop: &'static str,
+    node: &'static str,
+    times: Vec<f32>,
+    comps: Vec<Vec<f32>>,
+    step: bool,
+}
+
+fn groups(c: &ChannelInfo) -> usize {
+    if c.interpolation == RIG_INTERP_CUBIC_SPLINE { 3 } else { 1 }
+}
+
+fn chan_width(c: &ChannelInfo) -> Option<usize> {
+    match c.path {
+        RIG_ANIM_PATH_TRANSLATION | RIG_ANIM_PATH_SCALE => Some(3),
+        RIG_ANIM_PATH_ROTATION => Some(4),
+        RIG_ANIM_PATH_WEIGHTS => {
+            let g = c.times.len() * groups(c);
+            (g > 0 && c.values.len().is_multiple_of(g)).then(|| c.values.len() / g).filter(|w| *w > 0)
+        }
+        _ => None,
+    }
+}
+
+fn chan_valid(c: &ChannelInfo) -> bool {
+    let n = c.times.len();
+    if n == 0 || c.times.iter().any(|t| !t.is_finite()) || c.times.windows(2).any(|w| w[1] <= w[0]) || c.values.iter().any(|v| !v.is_finite()) {
+        return false;
+    }
+    chan_width(c).is_some_and(|w| c.values.len() == n * groups(c) * w)
+}
+
+/// Value of key `i` (cubic splines: the key's value, not its tangents).
+fn chan_key<'a>(c: &'a ChannelInfo, w: usize, i: usize) -> &'a [f32] {
+    let at = (i * groups(c) + usize::from(groups(c) == 3)) * w;
+    &c.values[at..at + w]
+}
+
+/// Value at `t` with the channel's own interpolation (cubic: linear through
+/// the key values), clamped to the key range.
+fn chan_sample(c: &ChannelInfo, w: usize, t: f32) -> Vec<f64> {
+    let n = c.times.len();
+    let key = |i: usize| chan_key(c, w, i).iter().map(|&v| f64::from(v)).collect::<Vec<f64>>();
+    if t <= c.times[0] {
+        return key(0);
+    }
+    if t >= c.times[n - 1] {
+        return key(n - 1);
+    }
+    let i = c.times.partition_point(|&k| k <= t) - 1;
+    if c.interpolation == RIG_INTERP_STEP {
+        return key(i);
+    }
+    let u = f64::from(t - c.times[i]) / f64::from(c.times[i + 1] - c.times[i]);
+    let (a, b) = (key(i), key(i + 1));
+    if c.path == RIG_ANIM_PATH_ROTATION {
+        let mut bq = [b[0], b[1], b[2], b[3]];
+        if a.iter().zip(&bq).map(|(x, y)| x * y).sum::<f64>() < 0.0 {
+            bq = bq.map(|x| -x);
+        }
+        return bw_math::quat_slerp([a[0], a[1], a[2], a[3]], bq, u).to_vec();
+    }
+    a.iter().zip(&b).map(|(x, y)| x + (y - x) * u).collect()
+}
+
+/// Unit quaternion in the hemisphere of `prev`.
+fn continuous(q: [f64; 4], prev: Option<[f64; 4]>) -> [f64; 4] {
+    let q = bw_math::quat_normalize(q).unwrap_or(bw_math::QUAT_IDENTITY);
+    match prev {
+        Some(p) if p.iter().zip(&q).map(|(a, b)| a * b).sum::<f64>() < 0.0 => q.map(|x| -x),
+        _ => q,
+    }
+}
+
+/// Euler angles within 180° of the previous key's (no wrap-around jumps).
+fn unwrap_euler(prev: Option<[f64; 3]>, mut e: [f64; 3]) -> [f64; 3] {
+    if let Some(p) = prev {
+        for c in 0..3 {
+            while e[c] - p[c] > 180.0 {
+                e[c] -= 360.0;
+            }
+            while e[c] - p[c] < -180.0 {
+                e[c] += 360.0;
+            }
+        }
+    }
+    e
+}
+
+fn vec3_track(c: &ChannelInfo, prop: &'static str, node: &'static str) -> Track {
+    let n = c.times.len();
+    Track {
+        prop,
+        node,
+        times: c.times.to_vec(),
+        comps: (0..3).map(|j| (0..n).map(|i| chan_key(c, 3, i)[j]).collect()).collect(),
+        step: c.interpolation == RIG_INTERP_STEP,
+    }
+}
+
+fn rotation_track(c: &ChannelInfo, notes: &mut AnimNotes) -> Track {
+    let step = c.interpolation == RIG_INTERP_STEP;
+    let mut keys: Vec<(f32, [f64; 4])> = Vec::new();
+    for i in 0..c.times.len() {
+        let k = chan_key(c, 4, i);
+        let q = continuous([f64::from(k[0]), f64::from(k[1]), f64::from(k[2]), f64::from(k[3])], keys.last().map(|l| l.1));
+        // Euler channels interpolate per axis; keep them close to the slerp.
+        if let (false, Some(&(t0, q0))) = (step, keys.last()) {
+            let angle = 2.0 * q0.iter().zip(&q).map(|(a, b)| a * b).sum::<f64>().abs().min(1.0).acos();
+            let parts = (angle / 0.5).ceil() as usize;
+            for s in 1..parts.min(64) {
+                let u = s as f64 / parts as f64;
+                let t = t0 + (c.times[i] - t0) * u as f32;
+                if t > keys.last().map_or(f32::MIN, |l| l.0) && t < c.times[i] {
+                    keys.push((t, bw_math::quat_slerp(q0, q, u)));
+                    notes.subdivided += 1;
+                }
+            }
+        }
+        keys.push((c.times[i], q));
+    }
+    euler_track(&keys, step)
+}
+
+fn euler_track(keys: &[(f32, [f64; 4])], step: bool) -> Track {
+    let mut comps: Vec<Vec<f32>> = (0..3).map(|_| Vec::with_capacity(keys.len())).collect();
+    let mut prev = None;
+    for (_, q) in keys {
+        let e = unwrap_euler(prev, euler_xyz_deg(*q));
+        prev = Some(e);
+        for (c, v) in comps.iter_mut().zip(e) {
+            c.push(v as f32);
+        }
+    }
+    Track { prop: "Lcl Rotation", node: "R", times: keys.iter().map(|k| k.0).collect(), comps, step }
+}
+
+/// Tracks for one bone/node target. `k` is a static placement the keys must
+/// be composed with (root bones: the skeleton's world); `rest` fills the
+/// paths that are not animated in that case.
+fn target_tracks(chs: &[Option<&ChannelInfo>; 3], rest: &Trs, k: Option<&Mat4>, notes: &mut AnimNotes) -> Vec<Track> {
+    for c in chs.iter().flatten() {
+        notes.cubic += usize::from(c.interpolation == RIG_INTERP_CUBIC_SPLINE);
+    }
+    let Some(k) = k else {
+        let mut out = Vec::new();
+        if let Some(c) = chs[0] {
+            out.push(vec3_track(c, "Lcl Translation", "T"));
+        }
+        if let Some(c) = chs[1] {
+            out.push(rotation_track(c, notes));
+        }
+        if let Some(c) = chs[2] {
+            out.push(vec3_track(c, "Lcl Scaling", "S"));
+        }
+        return out;
+    };
+    notes.composed_step += chs.iter().flatten().filter(|c| c.interpolation == RIG_INTERP_STEP).count();
+    let mut times: Vec<f32> = chs.iter().flatten().flat_map(|c| c.times.iter().copied()).collect();
+    times.sort_by(f32::total_cmp);
+    times.dedup();
+    let (mut tc, mut sc): (Vec<Vec<f32>>, Vec<Vec<f32>>) = (vec![Vec::new(); 3], vec![Vec::new(); 3]);
+    let mut quats: Vec<(f32, [f64; 4])> = Vec::with_capacity(times.len());
+    for &t in &times {
+        let tv = chs[0].map_or(rest.t.to_vec(), |c| chan_sample(c, 3, t));
+        let rv = chs[1].map_or(rest.r.to_vec(), |c| chan_sample(c, 4, t));
+        let sv = chs[2].map_or(rest.s.to_vec(), |c| chan_sample(c, 3, t));
+        let q = bw_math::quat_normalize([rv[0], rv[1], rv[2], rv[3]]).unwrap_or(bw_math::QUAT_IDENTITY);
+        let local = Trs { t: [tv[0], tv[1], tv[2]], r: q, s: [sv[0], sv[1], sv[2]] }.to_mat4();
+        let (placed, _) = decompose(&mat4_mul(k, &local));
+        for j in 0..3 {
+            tc[j].push(placed.t[j] as f32);
+            sc[j].push(placed.s[j] as f32);
+        }
+        quats.push((t, continuous(placed.r, quats.last().map(|l| l.1))));
+    }
+    let mut rot = euler_track(&quats, false);
+    rot.times = times.clone();
+    vec![
+        Track { prop: "Lcl Translation", node: "T", times: times.clone(), comps: tc, step: false },
+        rot,
+        Track { prop: "Lcl Scaling", node: "S", times, comps: sc, step: false },
+    ]
+}
+
+fn anim_curve(id: i64, times: &[f32], vals: &[f32], step: bool) -> Node {
+    // Strictly increasing FBX times (rounding could merge two f32 keys).
+    let mut kt: Vec<i64> = Vec::with_capacity(times.len());
+    let mut kv: Vec<f32> = Vec::with_capacity(times.len());
+    for (&t, &v) in times.iter().zip(vals) {
+        let k = ktime(t);
+        // A step is a hold: repeat the previous value just before this key
+        // (at most 1 ms, never past the midpoint) so linear keys reproduce it.
+        if let (true, Some(&l), Some(&pv)) = (step, kt.last(), kv.last()) {
+            // Computed on the f32 second grid so the key survives a re-import.
+            let prev_s = ktime_secs(l);
+            let hold = (t - ((t - prev_s) / 2.0).min(0.001)).max(prev_s);
+            let kh = ktime(hold);
+            if kh > l && kh < k {
+                kt.push(kh);
+                kv.push(pv);
+            }
+        }
+        if kt.last().is_none_or(|&l| k > l) {
+            kt.push(k);
+            kv.push(v);
+        }
+    }
+    let n = kt.len() as i32;
+    Node::new("AnimationCurve")
+        .p(id)
+        .p(obj_name("", "AnimCurve"))
+        .p("")
+        .c(Node::new("Default").p(kv.first().map_or(0.0, |v| f64::from(*v))))
+        .c(Node::new("KeyVer").p(4008i32))
+        .c(Node::new("KeyTime").p(kt))
+        .c(Node::new("KeyValueFloat").p(Prop::F32s(kv)))
+        // One attribute group for all keys: linear (0x4).
+        .c(Node::new("KeyAttrFlags").p(vec![0x4i32]))
+        .c(Node::new("KeyAttrDataFloat").p(Prop::F32s(vec![0.0; 4])))
+        .c(Node::new("KeyAttrRefCount").p(vec![n]))
+}
+
+type Conns = Vec<(i64, i64, Option<&'static str>)>;
+
+#[allow(clippy::too_many_arguments)]
+fn emit_track(ids: &mut Ids, objects: &mut Vec<Node>, conns: &mut Conns, layer: i64, model: i64, tr: &Track, axes: &[&'static str], notes: &mut AnimNotes) {
+    notes.held += usize::from(tr.step);
+    let cn = ids.next();
+    let props: Vec<Node> = axes.iter().zip(&tr.comps).map(|(a, c)| p(a, "Number", "", "A").p(c.first().map_or(0.0, |v| f64::from(*v)))).collect();
+    objects.push(Node::new("AnimationCurveNode").p(cn).p(obj_name(tr.node, "AnimCurveNode")).p("").c(props70(props)));
+    conns.push((cn, layer, None));
+    conns.push((cn, model, Some(tr.prop)));
+    for (a, c) in axes.iter().zip(&tr.comps) {
+        let cid = ids.next();
+        objects.push(anim_curve(cid, &tr.times, c, tr.step));
+        conns.push((cid, cn, Some(a)));
+    }
+}
+
+/// One clip as AnimationStack + AnimationLayer + curve nodes + curves.
+/// Returns the clip's (start, end) in seconds.
+fn emit_clip(ids: &mut Ids, objects: &mut Vec<Node>, conns: &mut Conns, place: &AnimPlace<'_>, name: &str, chans: &[ChannelInfo<'_>], notes: &mut AnimNotes) -> (f32, f32) {
+    let valid: Vec<&ChannelInfo> = chans
+        .iter()
+        .filter(|c| {
+            let ok = chan_valid(c);
+            notes.invalid += usize::from(!ok);
+            ok
+        })
+        .collect();
+    let lo = valid.iter().map(|c| c.times[0]).fold(f32::MAX, f32::min);
+    let hi = valid.iter().map(|c| c.times[c.times.len() - 1]).fold(f32::MIN, f32::max);
+    let (lo, hi) = if valid.is_empty() { (0.0, 0.0) } else { (lo, hi) };
+    let mut seen: Vec<String> = Vec::new();
+    for c in chans {
+        let tok = target_token(c.target_kind, c.target, c.bone);
+        if !seen.contains(&tok) {
+            seen.push(tok);
+        }
+    }
+    let order = seen.join(",");
+    let (stack, layer) = (ids.next(), ids.next());
+    let kt = |t: f32| ktime(t);
+    objects.push(Node::new("AnimationStack").p(stack).p(obj_name(name, "AnimStack")).p("").c(props70(vec![
+        p("LocalStart", "KTime", "Time", "").p(kt(lo)),
+        p("LocalStop", "KTime", "Time", "").p(kt(hi)),
+        p("ReferenceStart", "KTime", "Time", "").p(kt(lo)),
+        p("ReferenceStop", "KTime", "Time", "").p(kt(hi)),
+        // Target order of the source clip, so a re-import emits the same order.
+        p(CHANNEL_ORDER_PROP, "KString", "", "U").p(order.as_str()),
+    ])));
+    objects.push(Node::new("AnimationLayer").p(layer).p(obj_name("BaseLayer", "AnimLayer")).p(""));
+    conns.push((layer, stack, None));
+
+    let mut targets: BTreeMap<(u32, i32, i32), [Option<&ChannelInfo>; 3]> = BTreeMap::new();
+    let mut morphs: BTreeMap<i32, &ChannelInfo> = BTreeMap::new();
+    for c in valid {
+        match c.target_kind {
+            RIG_ANIM_TARGET_BONE | RIG_ANIM_TARGET_NODE => {
+                let slot = match c.path {
+                    RIG_ANIM_PATH_TRANSLATION => 0,
+                    RIG_ANIM_PATH_ROTATION => 1,
+                    RIG_ANIM_PATH_SCALE => 2,
+                    _ => {
+                        notes.invalid += 1;
+                        continue;
+                    }
+                };
+                let e = targets.entry((c.target_kind, c.target, c.bone)).or_default();
+                if e[slot].is_some() {
+                    notes.duplicate += 1;
+                } else {
+                    e[slot] = Some(c);
+                }
+            }
+            RIG_ANIM_TARGET_MORPH if c.path == RIG_ANIM_PATH_WEIGHTS => {
+                if morphs.insert(c.target, c).is_some() {
+                    notes.duplicate += 1;
+                }
+            }
+            _ => notes.invalid += 1,
+        }
+    }
+
+    for ((kind, target, bone), chs) in targets {
+        let present = chs.iter().flatten().count();
+        let resolved: Option<(i64, Trs, Option<Mat4>)> = if kind == RIG_ANIM_TARGET_BONE {
+            (|| {
+                let (s, b) = (usize::try_from(target).ok()?, usize::try_from(bone).ok()?);
+                let info = place.skels.get(s)?.1.get(b)?;
+                let model = *place.bone_ids.get(s)?.get(b)?;
+                let is_root = usize::try_from(info.parent_index).ok().filter(|&q| q < b).is_none();
+                let k = is_root.then(|| place.skel_world[s]).filter(|k| max_diff(k, &IDENTITY) > 1e-12);
+                Some((model, trs(&info.rest_local), k))
+            })()
+        } else {
+            (|| {
+                let n = usize::try_from(target).ok()?;
+                Some((*place.node_ids.get(n)?, trs(&place.nodes.get(n)?.local), None))
+            })()
+        };
+        let Some((model, rest, k)) = resolved else {
+            notes.target_missing += present;
+            continue;
+        };
+        for tr in target_tracks(&chs, &rest, k.as_ref(), notes) {
+            emit_track(ids, objects, conns, layer, model, &tr, &["d|X", "d|Y", "d|Z"], notes);
+        }
+    }
+
+    for (mesh, c) in morphs {
+        let chans_of_mesh = usize::try_from(mesh).ok().and_then(|m| place.morph_ids.get(m));
+        let w = chan_width(c).unwrap_or(0);
+        let Some(mids) = chans_of_mesh.filter(|m| m.len() == w) else {
+            notes.morph_mismatch += 1;
+            continue;
+        };
+        notes.cubic += usize::from(c.interpolation == RIG_INTERP_CUBIC_SPLINE);
+        for (j, &model) in mids.iter().enumerate() {
+            let vals: Vec<f32> = (0..c.times.len()).map(|i| chan_key(c, w, i)[j] * 100.0).collect();
+            let tr = Track { prop: "DeformPercent", node: "DeformPercent", times: c.times.to_vec(), comps: vec![vals], step: c.interpolation == RIG_INTERP_STEP };
+            emit_track(ids, objects, conns, layer, model, &tr, &["d|DeformPercent"], notes);
+        }
+    }
+    (lo, hi)
 }
 
 /// Bag entries written back as element properties.

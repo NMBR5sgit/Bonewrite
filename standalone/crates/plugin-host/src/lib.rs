@@ -296,8 +296,8 @@ impl Registry {
             return Err(HostError::Duplicate(manifest.id.clone()));
         }
         let major = manifest.api_version.major().unwrap_or(0);
-        if major != RIG_API_VERSION {
-            return Err(HostError::Abi(format!("{} manifest api_version {major}, host supports {RIG_API_VERSION}", manifest.id)));
+        if !api_version_supported(major) {
+            return Err(HostError::Abi(format!("{} manifest api_version {major}, host supports {RIG_API_VERSION_MIN} to {RIG_API_VERSION}", manifest.id)));
         }
         Ok(())
     }
@@ -501,7 +501,7 @@ impl Registry {
 
         let mut report = FidelityReport::new("export", plugin.adapter());
         preflight_requirements(plugin, scene, &mut report);
-        report_unexposed(scene, &mut report);
+        report_unexposed_for(scene, plugin.manifest.api_version.major().unwrap_or(RIG_API_V1), &mut report);
         let ctx = OpContext { granted: plugin.granted.clone(), read_roots: vec![], write_roots: vec![parent], cancel: op.cancel.clone().unwrap_or_default(), progress: op.progress };
         let call = ExportCall { path: &target, options_json: &opts, force: op.force, report, ctx };
         let Done { report, logs, .. } = adapter.export(scene, call).map_err(|f| failure(plugin.id(), f))?;
@@ -509,17 +509,51 @@ impl Registry {
     }
 }
 
-/// Native rig data the v1 C ABI does not carry to exporters (ADR-0018):
-/// reported as dropped so export never loses data silently. The native
-/// project keeps all of it.
+/// [`report_unexposed_for`] a v1 exporter.
 pub fn report_unexposed(scene: &IrScene, report: &mut FidelityReport) {
+    report_unexposed_for(scene, RIG_API_V1, report);
+}
+
+/// Native data the C ABI of `api_version` does not carry to exporters
+/// (ADR-0018, ADR-0049): reported as dropped so export never loses data
+/// silently. The native project keeps all of it. v2 carries images,
+/// texture slots, material extras and animation clips; a v2 exporter that
+/// cannot write them reports that itself.
+pub fn report_unexposed_for(scene: &IrScene, api_version: u32, report: &mut FidelityReport) {
+    let v1 = api_version < RIG_API_V2;
+    let textured = scene.materials.iter().filter(|m| m.textures().next().is_some()).count();
+    let extras = scene
+        .materials
+        .iter()
+        .filter(|m| {
+            let d = bw_ir::IrMaterial::default();
+            m.emissive_factor != d.emissive_factor
+                || m.normal_scale != d.normal_scale
+                || m.occlusion_strength != d.occlusion_strength
+                || m.alpha_mode != d.alpha_mode
+                || m.alpha_cutoff != d.alpha_cutoff
+                || m.double_sided
+        })
+        .count();
+    let gated: [(&str, usize, &str); 4] = [
+        ("EXPORT_ANIMATIONS_DROPPED", scene.animations.len(), "animation clip(s)"),
+        ("EXPORT_IMAGES_DROPPED", scene.images.len(), "texture image(s)"),
+        ("EXPORT_TEXTURES_DROPPED", textured, "textured material(s) (texture slots)"),
+        ("EXPORT_MATERIAL_EXTRAS_DROPPED", extras, "material(s) with emissive, alpha, double-sided, normal-scale or occlusion settings"),
+    ];
+    if v1 {
+        for (code, n, what) in gated {
+            if n > 0 {
+                report.dropped(code, format!("{n} {what}: not representable through plugin ABI v1 (the exporter is a v1 plugin)"));
+            }
+        }
+    }
     let bones = || scene.skeletons.iter().flat_map(|s| s.bones.iter());
     let count = |f: &dyn Fn(&bw_ir::IrBone) -> bool| bones().filter(|b| f(b)).count();
     let rig = &scene.rig;
     let nodes = |f: &dyn Fn(&bw_ir::IrNode) -> bool| scene.nodes.iter().filter(|n| f(n)).count();
-    let items: [(&str, usize, &str); 18] = [
+    let items: [(&str, usize, &str); 17] = [
         ("EXPORT_EXPRESSIONS_DROPPED", rig.expressions.len(), "expression(s) (blend-shape and bone-pose sets; keep the native project or bake them in the target tool)"),
-        ("EXPORT_ANIMATIONS_DROPPED", scene.animations.len(), "animation clip(s)"),
         ("EXPORT_NODE_TAGS_DROPPED", nodes(&|n| !n.tags.is_empty()), "node(s) with tags"),
         ("EXPORT_NODE_VISIBILITY_DROPPED", nodes(&|n| !n.visible), "hidden node(s) (they export visible)"),
         ("EXPORT_BONE_ENVELOPES_DROPPED", count(&|b| b.envelope.is_some()), "bone envelope(s)"),
@@ -539,7 +573,7 @@ pub fn report_unexposed(scene: &IrScene, report: &mut FidelityReport) {
     ];
     for (code, n, what) in items {
         if n > 0 {
-            report.dropped(code, format!("{n} {what}: not representable through plugin ABI v1"));
+            report.dropped(code, format!("{n} {what}: not representable through the plugin ABI (v{api_version})"));
         }
     }
 }
@@ -563,3 +597,5 @@ fn preflight_requirements(plugin: &LoadedPlugin, scene: &IrScene, report: &mut F
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_v2;

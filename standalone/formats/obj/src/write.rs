@@ -12,7 +12,7 @@ use bw_math::{
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 pub(crate) struct Issue {
@@ -56,9 +56,105 @@ impl Opts {
     }
 }
 
-pub(crate) struct Output {
+pub(crate) struct Output<'a> {
     pub obj: Vec<u8>,
     pub mtl: Option<Vec<u8>>,
+    /// Texture files next to the OBJ: (file name, encoded bytes).
+    pub files: Vec<(String, &'a [u8])>,
+}
+
+/// What the exporter could not express about textures and material extras.
+#[derive(Default)]
+struct TexStats {
+    occlusion: usize,
+    other_uv_set: usize,
+    no_pixels: usize,
+    /// Textures on a pixel-less image written by their relative path only.
+    kept_refs: usize,
+    rotation: usize,
+    sampler: usize,
+    packed_mr: usize,
+    mask: usize,
+    /// Materials with settings only the glTF-style IR carries, by field.
+    extras: BTreeSet<&'static str>,
+    extras_materials: usize,
+}
+
+/// Texture statements of one export: image file names are assigned on first
+/// use (`<stem>_<index>_<name>.<ext>`), so equal scenes give equal files.
+struct Tex<'r, 'a> {
+    r: &'r SceneReader<'a>,
+    stem: &'r str,
+    names: BTreeMap<usize, String>,
+    st: TexStats,
+}
+
+impl<'a> Tex<'_, 'a> {
+    /// `[options] file` of one map statement, or `None` when the texture
+    /// cannot be written (counted in `st`).
+    fn tail(&mut self, t: &RigTextureDesc, bump_scale: Option<f32>, bad: &mut usize) -> Option<String> {
+        if t.uv_set != 0 {
+            self.st.other_uv_set += 1;
+            return None;
+        }
+        let idx = usize::try_from(t.image).ok()?;
+        let img: ImageInfo<'a> = self.r.image(idx)?;
+        let name = if img.data.is_empty() {
+            // No pixels (the file was missing on import): keep the reference by its relative path.
+            match img.uri.as_deref().and_then(|u| crate::tex::safe_rel(u).ok()) {
+                Some(rel) => {
+                    self.st.kept_refs += 1;
+                    rel
+                }
+                None => {
+                    self.st.no_pixels += 1;
+                    return None;
+                }
+            }
+        } else {
+            self.names
+                .entry(idx)
+                .or_insert_with(|| format!("{}_{idx}_{}.{}", self.stem, crate::tex::sanitize_stem(&img.name), crate::tex::ext_for(&img.mime_type, img.data)))
+                .clone()
+        };
+        let mut s = String::new();
+        if let Some(b) = bump_scale.filter(|b| *b != 1.0) {
+            s.push_str("-bm ");
+            num(&mut s, b, bad);
+            s.push(' ');
+        }
+        if t.has_transform != 0 {
+            if t.rotation != 0.0 {
+                self.st.rotation += 1;
+            }
+            // IR transforms act on top-left coordinates, OBJ's -o/-s on bottom-left ones.
+            let (o, sc) = ([t.offset[0], 1.0 - t.scale[1] - t.offset[1]], t.scale);
+            if o != [0.0, 0.0] {
+                s.push_str("-o ");
+                for v in o {
+                    num(&mut s, v, bad);
+                    s.push(' ');
+                }
+            }
+            if sc != [1.0, 1.0] {
+                s.push_str("-s ");
+                for v in sc {
+                    num(&mut s, v, bad);
+                    s.push(' ');
+                }
+            }
+        }
+        match (t.wrap_u, t.wrap_v) {
+            (RIG_WRAP_REPEAT, RIG_WRAP_REPEAT) => {}
+            (RIG_WRAP_CLAMP_TO_EDGE, RIG_WRAP_CLAMP_TO_EDGE) => s.push_str("-clamp on "),
+            _ => self.st.sampler += 1,
+        }
+        if t.mag_filter != RIG_FILTER_UNSET || t.min_filter != RIG_FILTER_UNSET {
+            self.st.sampler += 1;
+        }
+        s.push_str(&name);
+        Some(s)
+    }
 }
 
 #[derive(Default)]
@@ -88,7 +184,7 @@ impl Issues {
 const GENERATOR: &str = concat!("Bonewrite OBJ exporter ", env!("CARGO_PKG_VERSION"));
 
 pub(crate) fn plan_issues(r: &SceneReader) -> Vec<Issue> {
-    build(r, Opts::default(), "x.mtl")
+    build(r, Opts::default(), "x.mtl", "x")
         .1
         .into_iter()
         .filter(|i| !i.by_option)
@@ -115,7 +211,12 @@ pub fn export(host: Host<'_>, scene: *const RigScene, path: &str, opts: Opts) ->
     let r = SceneReader::new(host, scene);
     host.progress(0.1, "building OBJ");
     let mtl = mtl_path(path);
-    let (out, issues) = build(&r, opts, file_name(&mtl));
+    let name = file_name(path);
+    let stem = match name.rfind('.') {
+        Some(i) if i > 0 => &name[..i],
+        _ => name,
+    };
+    let (out, issues) = build(&r, opts, file_name(&mtl), stem);
     for i in issues
         .iter()
         .filter(|i| i.by_option || i.category == RIG_CAT_ERROR)
@@ -133,7 +234,11 @@ pub fn export(host: Host<'_>, scene: *const RigScene, path: &str, opts: Opts) ->
         return Err(RIG_ERR_FORMAT);
     };
     host.checkpoint(0.8, "writing")?;
-    // The library first, so a failure never leaves an OBJ naming a missing file.
+    // Images and the library first, so a failure never leaves an OBJ naming a missing file.
+    let dir = &path[..path.rfind(['/', '\\']).map_or(0, |i| i + 1)];
+    for (file, data) in &out.files {
+        host.write_file(&format!("{dir}{file}"), data)?;
+    }
     if let Some(m) = &out.mtl {
         host.write_file(&mtl, m)?;
     }
@@ -255,8 +360,18 @@ struct Prep<'a> {
 
 // ------------------------------------------------------------------ build
 
-pub(crate) fn build(r: &SceneReader, opts: Opts, mtl_name: &str) -> (Option<Output>, Vec<Issue>) {
+pub(crate) fn build<'a>(r: &SceneReader<'a>, opts: Opts, mtl_name: &str, stem: &str) -> (Option<Output<'a>>, Vec<Issue>) {
     let mut is = Issues::default();
+    let mut tex = Tex { r, stem, names: BTreeMap::new(), st: TexStats::default() };
+    if r.animation_count() > 0 {
+        let channels: usize = (0..r.animation_count()).filter_map(|i| r.animation(i)).map(|(_, c)| c).sum();
+        is.add(
+            RIG_CAT_DROPPED,
+            RIG_SEV_HIGH,
+            "OBJ_ANIMATIONS_DROPPED",
+            format!("{} animation clip(s) with {channels} channel(s) not written: OBJ has no animation", r.animation_count()),
+        );
+    }
     let nodes: Vec<NodeInfo> = (0..r.node_count()).filter_map(|i| r.node(i)).collect();
     let mesh_count = r.mesh_count();
     let mat_count = r.material_count();
@@ -305,18 +420,83 @@ pub(crate) fn build(r: &SceneReader, opts: Opts, mtl_name: &str) -> (Option<Outp
         let (n, dup) = unique(&mut used_mat, n);
         renamed += dup as usize;
         let _ = writeln!(mtl, "\nnewmtl {n}");
-        for (key, vals) in [
-            ("Kd", &m.base_color[..3]),
-            ("d", &m.base_color[3..]),
-            ("Pm", &[m.metallic][..]),
-            ("Pr", &[m.roughness][..]),
-        ] {
+        let ext = r.material_ext(k).unwrap_or_default();
+        let slot = |s| r.material_texture(k, s);
+        let (t_kd, t_n, t_ke, t_mr, t_ao) = (
+            slot(RIG_TEX_BASE_COLOR),
+            slot(RIG_TEX_NORMAL),
+            slot(RIG_TEX_EMISSIVE),
+            slot(RIG_TEX_METALLIC_ROUGHNESS),
+            slot(RIG_TEX_OCCLUSION),
+        );
+        let mut lines: Vec<(&str, Vec<f32>)> = vec![
+            ("Kd", m.base_color[..3].to_vec()),
+            ("d", m.base_color[3..].to_vec()),
+            ("Pm", vec![m.metallic]),
+            ("Pr", vec![m.roughness]),
+        ];
+        if ext.emissive_factor != [0.0; 3] || t_ke.is_some() {
+            lines.push(("Ke", ext.emissive_factor.to_vec()));
+        }
+        for (key, vals) in &lines {
             mtl.push_str(key);
             for v in vals {
                 mtl.push(' ');
                 num(&mut mtl, *v, &mut bad);
             }
             mtl.push('\n');
+        }
+        let mut extras = BTreeSet::new();
+        let mut alpha_by_map = false;
+        if let Some(t) = &t_kd
+            && let Some(tail) = tex.tail(t, None, &mut bad)
+        {
+            let _ = writeln!(mtl, "map_Kd {tail}");
+            if ext.alpha_mode != RIG_ALPHA_OPAQUE {
+                let _ = writeln!(mtl, "map_d {tail}");
+                alpha_by_map = true;
+                if ext.alpha_mode == RIG_ALPHA_MASK {
+                    tex.st.mask += 1;
+                }
+            }
+        }
+        let mut normal_written = false;
+        if let Some(t) = &t_n
+            && let Some(tail) = tex.tail(t, Some(ext.normal_scale), &mut bad)
+        {
+            let _ = writeln!(mtl, "map_Bump {tail}");
+            normal_written = true;
+        }
+        if let Some(t) = &t_ke
+            && let Some(tail) = tex.tail(t, None, &mut bad)
+        {
+            let _ = writeln!(mtl, "map_Ke {tail}");
+        }
+        if let Some(t) = &t_mr
+            && let Some(tail) = tex.tail(t, None, &mut bad)
+        {
+            let _ = writeln!(mtl, "map_Pr {tail}\nmap_Pm {tail}");
+            tex.st.packed_mr += 1;
+        }
+        tex.st.occlusion += usize::from(t_ao.is_some());
+        if ext.occlusion_strength != 1.0 {
+            extras.insert("occlusion_strength");
+        }
+        if ext.normal_scale != 1.0 && !normal_written {
+            extras.insert("normal_scale");
+        }
+        if ext.double_sided != 0 {
+            extras.insert("double_sided");
+        }
+        if ext.alpha_mode != RIG_ALPHA_OPAQUE && !alpha_by_map {
+            extras.insert("alpha_mode (only the d factor is written)");
+        }
+        if ext.alpha_mode == RIG_ALPHA_MASK && ext.alpha_cutoff != 0.5 {
+            extras.insert("alpha_cutoff");
+        }
+        if !extras.is_empty() {
+            tex.st.extras_materials += 1;
+            tex.st.extras.extend(extras);
         }
         mat_names.push(n);
     }
@@ -325,7 +505,70 @@ pub(crate) fn build(r: &SceneReader, opts: Opts, mtl_name: &str) -> (Option<Outp
             RIG_CAT_CONVERTED,
             RIG_SEV_INFO,
             "OBJ_MATERIALS_WRITTEN",
-            format!("{mat_count} material(s) written to {mtl_name} (Kd, d, Pm, Pr); OBJ/MTL here carries no textures, other viewers may ignore Pm/Pr"),
+            format!("{mat_count} material(s) written to {mtl_name} (Kd, d, Ke, Pm, Pr and texture maps); other viewers may ignore Pm/Pr"),
+        );
+    }
+    let st = &tex.st;
+    if !tex.names.is_empty() {
+        is.add(
+            RIG_CAT_CONVERTED,
+            RIG_SEV_INFO,
+            "OBJ_IMAGES_WRITTEN",
+            format!("{} texture image file(s) written next to the OBJ as <name>_<index>_<image>.<ext>", tex.names.len()),
+        );
+    }
+    let image_total = r.image_count();
+    if image_total > tex.names.len() {
+        is.add(
+            RIG_CAT_DROPPED,
+            RIG_SEV_MEDIUM,
+            "OBJ_IMAGES_DROPPED",
+            format!("{} of {image_total} image(s) not written: not used by a texture OBJ can express, or without pixels", image_total - tex.names.len()),
+        );
+    }
+    if st.occlusion > 0 || st.other_uv_set > 0 {
+        is.add(
+            RIG_CAT_DROPPED,
+            RIG_SEV_MEDIUM,
+            "OBJ_TEXTURES_DROPPED",
+            format!("{} occlusion texture(s) (MTL has no occlusion map) and {} texture(s) on a UV set other than the first (OBJ carries one UV set) not written", st.occlusion, st.other_uv_set),
+        );
+    }
+    if st.no_pixels > 0 {
+        is.add(
+            RIG_CAT_DROPPED,
+            RIG_SEV_MEDIUM,
+            "OBJ_IMAGE_DATA_MISSING",
+            format!("{} texture(s) reference an image without pixels and without a usable relative path (its file was missing on import); their map statements are not written", st.no_pixels),
+        );
+    }
+    if st.kept_refs > 0 {
+        is.add(
+            RIG_CAT_WARNING,
+            RIG_SEV_MEDIUM,
+            "OBJ_IMAGE_REFERENCE_KEPT",
+            format!("{} texture(s) reference an image without pixels; the map statement names its original relative path and no file is written", st.kept_refs),
+        );
+    }
+    if st.rotation > 0 {
+        is.add(RIG_CAT_DROPPED, RIG_SEV_LOW, "OBJ_UV_ROTATION_DROPPED", format!("{} texture transform(s) with a rotation: MTL has -o/-s only, the rotation is not written", st.rotation));
+    }
+    if st.sampler > 0 {
+        is.add(RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "OBJ_SAMPLER_APPROXIMATED", format!("{} texture(s) with filters or mirrored/mixed wrapping: MTL has only -clamp, so they are written as repeat (or clamp when both axes clamp)", st.sampler));
+    }
+    if st.packed_mr > 0 {
+        is.add(RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "OBJ_MR_TEXTURE_APPROXIMATED", format!("{} packed metallic-roughness texture(s) written as map_Pr and map_Pm naming one image (G = roughness, B = metallic; other tools may read them as plain maps)", st.packed_mr));
+    }
+    if st.mask > 0 {
+        is.add(RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "OBJ_ALPHA_MODE_APPROXIMATED", format!("{} Mask material(s) written with map_d (re-imported as Blend): MTL has no alpha cutoff", st.mask));
+    }
+    if st.extras_materials > 0 {
+        let list: Vec<&str> = st.extras.iter().copied().collect();
+        is.add(
+            RIG_CAT_DROPPED,
+            RIG_SEV_MEDIUM,
+            "OBJ_MATERIAL_EXTRAS_DROPPED",
+            format!("{} material(s) with settings MTL cannot carry not written: {}", st.extras_materials, list.join(", ")),
         );
     }
     if renamed > 0 {
@@ -808,10 +1051,16 @@ pub(crate) fn build(r: &SceneReader, opts: Opts, mtl_name: &str) -> (Option<Outp
         return (None, is.0);
     }
     let mtl_bytes = (mat_count > 0).then(|| mtl.into_bytes());
+    let files: Vec<(String, &'a [u8])> = tex
+        .names
+        .iter()
+        .filter_map(|(&i, n)| r.image(i).map(|img| (n.clone(), img.data)))
+        .collect();
     (
         Some(Output {
             obj: obj.into_bytes(),
             mtl: mtl_bytes,
+            files,
         }),
         is.0,
     )

@@ -6,7 +6,7 @@
 //! (`RestoreSkeleton`) because they renumber bone indices in every skin.
 
 use bw_ir::{
-    BoneDisplay, BoneRole, BoneSide, Influence, IrAttribute, IrBone, IrConstraint, IrExpression, IrMesh, IrNode, IrScene, IrSkeleton, IrSkinBinding, JointLimits, MeshId, NodeId, SelectionSet,
+    BoneDisplay, BoneRole, BoneSide, Influence, IrAnimationClip, IrAttribute, IrBone, IrConstraint, IrExpression, IrMesh, IrNode, IrScene, IrSkeleton, IrSkinBinding, JointLimits, MeshId, NodeId, SelectionSet,
     SkeletonId, SymmetrySettings,
 };
 use bw_math::{mat4_inverse, mat4_mul, Trs};
@@ -101,6 +101,12 @@ pub enum Cmd {
     /// (as `SetAttribute`; replacing keeps the list position). Morph and
     /// bone references must exist when the expression is written.
     SetExpression { id: u32, expression: Option<IrExpression>, index: Option<usize> },
+    /// Create, replace (`Some`) or remove (`None`) the animation clip
+    /// `name` (as `SetAttribute`; replacing keeps the list position, a
+    /// removal remembers it). The clip's own name must equal `name` and
+    /// be non-empty; channel contents are not judged here (imported clips
+    /// may carry channels the sampler skips).
+    SetClip { name: String, clip: Option<IrAnimationClip>, index: Option<usize> },
     Batch { label: String, cmds: Vec<Cmd> },
 }
 
@@ -575,6 +581,18 @@ impl Cmd {
                 }
                 let (old, at) = upsert(&mut scene.rig.expressions, |x| x.id == id, expression, index).map_err(|_| e("EXPRESSION_MISSING", format!("expression {id}")))?;
                 Ok(Cmd::SetExpression { id, expression: old, index: at })
+            }
+            Cmd::SetClip { name, clip, index } => {
+                if let Some(c) = &clip {
+                    if c.name != name {
+                        return Err(e("CLIP_NAME_MISMATCH", format!("clip '{}' stored under '{name}'", c.name)));
+                    }
+                    if name.trim().is_empty() {
+                        return Err(e("CLIP_NAME_INVALID", "a clip needs a name"));
+                    }
+                }
+                let (old, at) = upsert(&mut scene.animations, |c| c.name == name, clip, index).map_err(|_| e("CLIP_MISSING", format!("clip '{name}'")))?;
+                Ok(Cmd::SetClip { name, clip: old, index: at })
             }
             Cmd::Batch { label, cmds } => {
                 let mut inverses = Vec::with_capacity(cmds.len());
@@ -1168,6 +1186,63 @@ mod tests {
         let back: Cmd = serde_json::from_str(&j).unwrap();
         assert_eq!(back, c);
         assert_eq!(Cmd::RemoveMesh { id: 1 }.label(), "remove_mesh");
+    }
+
+    fn clip(name: &str, v: f32) -> bw_ir::IrAnimationClip {
+        bw_ir::IrAnimationClip {
+            name: name.into(),
+            channels: vec![bw_ir::IrAnimChannel {
+                target: bw_ir::AnimTarget::Bone { skeleton: 7, bone_id: 12 },
+                path: bw_ir::AnimPath::Translation,
+                interpolation: bw_ir::Interpolation::Linear,
+                times: vec![0.0, 1.0],
+                values: vec![0.0, 0.0, 0.0, v, 0.0, 0.0],
+            }],
+        }
+    }
+
+    #[test]
+    fn set_clip_upserts_removes_and_undoes_exactly() {
+        let mut s = face_scene();
+        let s0 = s.clone();
+        let (a, b) = (clip("a", 1.0), clip("b", 2.0));
+        let inv_a = Cmd::SetClip { name: "a".into(), clip: Some(a.clone()), index: None }.apply(&mut s).unwrap();
+        assert_eq!(inv_a, Cmd::SetClip { name: "a".into(), clip: None, index: None });
+        Cmd::SetClip { name: "b".into(), clip: Some(b.clone()), index: Some(0) }.apply(&mut s).unwrap();
+        assert_eq!(s.animations, [b.clone(), a.clone()]);
+        // Replace keeps the position and is exactly undoable.
+        let before = s.clone();
+        let inv = Cmd::SetClip { name: "a".into(), clip: Some(clip("a", 9.0)), index: None }.apply(&mut s).unwrap();
+        assert_eq!(s.animations[1], clip("a", 9.0));
+        inv.apply(&mut s).unwrap();
+        assert_eq!(s, before);
+        // Remove remembers the position.
+        let inv_rm = Cmd::SetClip { name: "b".into(), clip: None, index: None }.apply(&mut s).unwrap();
+        assert_eq!(inv_rm, Cmd::SetClip { name: "b".into(), clip: Some(b), index: Some(0) });
+        inv_rm.apply(&mut s).unwrap();
+        assert_eq!(s, before);
+        Cmd::SetClip { name: "b".into(), clip: None, index: None }.apply(&mut s).unwrap();
+        inv_a.apply(&mut s).unwrap();
+        assert_eq!(s, s0);
+    }
+
+    #[test]
+    fn set_clip_validates_before_mutating() {
+        let mut s = face_scene();
+        Cmd::SetClip { name: "a".into(), clip: Some(clip("a", 1.0)), index: None }.apply(&mut s).unwrap();
+        let before = s.clone();
+        let code = |c: Cmd, s: &mut IrScene| c.apply(s).unwrap_err().code;
+        assert_eq!(code(Cmd::SetClip { name: "x".into(), clip: Some(clip("y", 1.0)), index: None }, &mut s), "CLIP_NAME_MISMATCH");
+        assert_eq!(code(Cmd::SetClip { name: " ".into(), clip: Some(clip(" ", 1.0)), index: None }, &mut s), "CLIP_NAME_INVALID");
+        assert_eq!(code(Cmd::SetClip { name: "nope".into(), clip: None, index: None }, &mut s), "CLIP_MISSING");
+        assert_eq!(s, before);
+        let c = Cmd::SetClip { name: "a".into(), clip: Some(clip("a", 1.0)), index: None };
+        let j = serde_json::to_string(&c).unwrap();
+        assert!(j.contains(r#""op":"set_clip""#));
+        assert_eq!(serde_json::from_str::<Cmd>(&j).unwrap(), c);
+        let batch = Cmd::Batch { label: "clips".into(), cmds: vec![Cmd::SetClip { name: "b".into(), clip: Some(clip("b", 1.0)), index: None }, Cmd::SetClip { name: "zz".into(), clip: None, index: None }] };
+        assert_eq!(batch.apply(&mut s).unwrap_err().code, "CLIP_MISSING");
+        assert_eq!(s, before, "a failing batch rolls back");
     }
 
     #[test]

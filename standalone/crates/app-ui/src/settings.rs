@@ -72,11 +72,14 @@ pub struct Settings {
     pub ui_scale: f32,
     /// No UI animations (egui `animation_time` 0).
     pub reduce_motion: bool,
+    /// Viewport display option "Textures" (ADR-0050): sample material
+    /// textures. Off shows the material colours alone.
+    pub show_textures: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { theme: Theme::Dark, palette: HeatPalette::Classic, ui_scale: 1.0, reduce_motion: false }
+        Self { theme: Theme::Dark, palette: HeatPalette::Classic, ui_scale: 1.0, reduce_motion: false, show_textures: true }
     }
 }
 
@@ -93,7 +96,7 @@ pub fn clamp_scale(s: f32) -> f32 {
     if s.is_finite() { s.clamp(MIN_UI_SCALE, MAX_UI_SCALE) } else { 1.0 }
 }
 
-const KNOWN: [&str; 5] = ["version", "theme", "palette", "ui_scale", "reduce_motion"];
+const KNOWN: [&str; 6] = ["version", "theme", "palette", "ui_scale", "reduce_motion", "show_textures"];
 
 impl Settings {
     /// Parse the file text. Each field is read on its own so one bad value
@@ -141,6 +144,12 @@ impl Settings {
             match v.as_bool() {
                 Some(b) => s.reduce_motion = b,
                 None => notes.push(format!("settings: invalid reduce_motion {v}; using false")),
+            }
+        }
+        if let Some(v) = obj.get("show_textures") {
+            match v.as_bool() {
+                Some(b) => s.show_textures = b,
+                None => notes.push(format!("settings: invalid show_textures {v}; using true")),
             }
         }
         let unknown: Vec<&str> = obj.keys().map(String::as_str).filter(|k| !KNOWN.contains(k)).collect();

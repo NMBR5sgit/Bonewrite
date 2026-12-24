@@ -64,7 +64,7 @@ fn legacy_handshake_then_tools() {
     assert!(s.handle_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
     let t = send(&mut s, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
     let names: Vec<&str> = t["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["list_formats", "inspect_model", "analyse_model", "rig_model", "convert_model", "check_round_trip"]);
+    assert_eq!(names, ["list_formats", "inspect_model", "analyse_model", "rig_model", "animate_model", "convert_model", "check_round_trip"]);
     assert!(t["result"].get("resultType").is_none(), "legacy results have no resultType");
     // Unknown legacy version: the newest legacy one is offered.
     let r = send(&mut s, json!({ "jsonrpc": "2.0", "id": 3, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }));
@@ -299,4 +299,42 @@ fn args_and_paths() {
     assert!(resolve_path(&c, &d.display().to_string(), true).unwrap_err().contains("is a directory"));
     #[cfg(windows)]
     assert_eq!(plain_path(PathBuf::from(r"\\?\C:\a\b")), PathBuf::from(r"C:\a\b"));
+}
+
+#[test]
+fn rig_then_animate_the_humanoid_corpus() {
+    let mut s = server();
+    let dir = temp_dir("animate");
+    let input = dir.join("human.bonewrite");
+    bw_project::save(&item("humanoid_a", &CorpusSettings::default()).unwrap().scene, &input).unwrap();
+    let rigged = dir.join("human.glb");
+    let r = call(&mut s, "rig_model", json!({ "input": input, "output": rigged }));
+    assert_eq!(r["isError"], false, "{r}");
+
+    let out = dir.join("walk.glb");
+    let a = call(&mut s, "animate_model", json!({ "input": rigged, "output": out, "fps": 24, "loops": 2 }));
+    assert_eq!(a["isError"], false, "{a}");
+    let sc = &a["structuredContent"];
+    assert_eq!(sc["clips"][0]["name"], "Walk", "auto picks walk for a biped: {sc}");
+    assert!(sc["clips"][0]["channels"].as_u64().unwrap() > 4);
+    assert_eq!(sc["export"]["fidelity"]["ok"], true);
+    assert!(!a["content"][0]["text"].as_str().unwrap().contains("mentions animation"), "{a}");
+    // The written GLB carries the clip back.
+    let i = call(&mut s, "inspect_model", json!({ "path": out }));
+    assert_eq!(i["structuredContent"]["scene"]["animations"].as_array().map(Vec::len).unwrap_or(0), 1, "{i}");
+
+    // Several motions, a bad id, and a clip name with two motions.
+    let two = call(&mut s, "animate_model", json!({ "input": out, "output": dir.join("two.glb"), "motions": ["walk", "idle"] }));
+    assert_eq!(two["isError"], false, "{two}");
+    assert!(two["structuredContent"]["clips"][0]["notes"].to_string().contains("replaced"), "walk replaced in place");
+    let bad = call(&mut s, "animate_model", json!({ "input": rigged, "output": dir.join("x.glb"), "motions": ["moonwalk"] }));
+    assert!(bad["structuredContent"]["error"].as_str().unwrap().contains("unknown motion"), "{bad}");
+    let named = call(&mut s, "animate_model", json!({ "input": rigged, "output": dir.join("x.glb"), "motions": ["walk", "idle"], "clip_name": "a" }));
+    assert_eq!(named["isError"], true);
+    let fps = call(&mut s, "animate_model", json!({ "input": rigged, "output": dir.join("x.glb"), "fps": 1000 }));
+    assert!(fps["structuredContent"]["error"].as_str().unwrap().contains("between"), "{fps}");
+    assert!(!dir.join("x.glb").exists());
+    // An unrigged model is refused with the next step to take.
+    let raw = call(&mut s, "animate_model", json!({ "input": input, "output": dir.join("x.glb") }));
+    assert!(raw["structuredContent"]["error"].as_str().unwrap().contains("rig it first"), "{raw}");
 }

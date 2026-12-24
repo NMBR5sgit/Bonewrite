@@ -1,12 +1,12 @@
 id = "bonewrite.3mf"
 name = "3MF (3D Manufacturing Format)"
 version = "0.1.0"
-api_version = "1"
+api_version = "2"
 kinds = ["importer"]
 license = "MIT OR Apache-2.0"
 capabilities = ["read_files"]
 library = "fmt_3mf_plugin"
-description = "Imports .3mf packages (3MF Core: meshes, components, build items; production-extension parts): one mesh per object, shared by every instance; Z-up model units converted to Y-up metres. Geometry only: never a skeleton, material or UV."
+description = "Imports .3mf packages (3MF Core: meshes, components, build items; production-extension parts): one mesh per object, shared by every instance; Z-up model units converted to Y-up metres. Materials extension texture2d / texture2dgroup become UV set 0 and base-colour textures (images read from the package). Never a skeleton."
 
 [importer]
 extensions = ["3mf"]
@@ -21,7 +21,7 @@ influences_per_vertex = "0"
 inverse_bind_matrices = "none"
 bind_vs_rest = "none"
 morph_targets = "none"
-materials = "none"
-textures = "none"
+materials = "texture-base-color"
+textures = "png-jpeg+texture2dgroup-uv0+tilestyle+filter"
 animations = "none"
 extension_bag = "model-metadata"

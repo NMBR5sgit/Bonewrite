@@ -368,7 +368,8 @@ fn kept_properties_are_written_back_and_reread() {
     let bone = scene.skeletons[0].bones[1].id;
     scene.extensions.data.insert("fbx:node:0:props".into(), props.clone());
     scene.extensions.data.insert(format!("fbx:bone:0:{bone}:props"), props.clone());
-    let emissive = json!({ "EmissiveColor": { "type": "color", "value": [1.0, 0.5, 0.0], "user": false } });
+    // EmissiveColor is a mapped material field now (the emissive factor); use an unmapped property.
+    let emissive = json!({ "SpecularColor": { "type": "color", "value": [1.0, 0.5, 0.0], "user": false } });
     let has_material = !scene.materials.is_empty();
     if has_material {
         scene.extensions.data.insert("fbx:material:0:props".into(), emissive.clone());
@@ -745,7 +746,10 @@ fn blender_fbx_fixtures_match_goldens() {
         let demo = stem.ends_with("_demo");
         if demo {
             demos += 1;
-            assert!(codes(&out.report).contains(&"FBX_ANIMATION_DROPPED"), "baked actions must be reported: {ctx}");
+            // Animation is imported now (baked clips), no longer dropped.
+            assert!(codes(&out.report).contains(&"FBX_ANIMATION_RESAMPLED"), "baked actions must be reported as resampled: {ctx}");
+            assert!(!codes(&out.report).contains(&"FBX_ANIMATION_DROPPED"), "{ctx}");
+            assert!(!s.animations.is_empty(), "{ctx}");
         }
         let Ok(text) = std::fs::read_to_string(fixtures().join(format!("{}.expected.json", stem.trim_end_matches("_demo")))) else { continue };
         let exp: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -777,4 +781,391 @@ fn blender_fbx_fixtures_match_goldens() {
         checked += 1;
     }
     assert!(checked >= 14 && demos >= 6, "checked {checked}, demos {demos}");
+}
+// ------------------------------------------------------------------ textures and animation (ABI v2)
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n-test-png-bytes-";
+const JPG: &[u8] = b"\xFF\xD8\xFF\xE0-test-jpeg-bytes-";
+
+/// The chain fixture with its material fully textured: embedded PNG and
+/// JPEG, one pixel-less image, a UV transform, clamp wrap and the extras.
+fn textured_scene() -> IrScene {
+    use bw_ir::{AlphaMode, IrImage, IrSampler, IrTextureRef, IrUvTransform, WrapMode};
+    let mut s = import(&fixtures().join("chain_3bone.glb")).scene;
+    s.images = vec![
+        IrImage { name: "albedo".into(), mime_type: "image/png".into(), data: PNG.to_vec(), uri: Some("tex/albedo.png".into()) },
+        IrImage { name: "rm".into(), mime_type: "image/jpeg".into(), data: JPG.to_vec(), uri: None },
+        IrImage { name: "gone".into(), mime_type: "image/png".into(), data: vec![], uri: Some("tex/gone.png".into()) },
+    ];
+    // Two UV sets so the textures have something to read.
+    s.meshes[0].uvs = vec![vec![[0.0, 0.0]; s.meshes[0].positions.len()]; 2];
+    let m = &mut s.materials[0];
+    m.base_color_texture = Some(IrTextureRef {
+        image: 0,
+        uv_set: 0,
+        sampler: IrSampler { wrap_u: WrapMode::ClampToEdge, wrap_v: WrapMode::Repeat, mag_filter: None, min_filter: None },
+        transform: Some(IrUvTransform { offset: [0.25, 0.5], rotation: 0.4, scale: [2.0, 2.0] }),
+    });
+    m.metallic_roughness_texture = Some(IrTextureRef::new(1));
+    m.normal_texture = Some(IrTextureRef::new(1));
+    m.occlusion_texture = Some(IrTextureRef::new(2));
+    m.emissive_texture = Some(IrTextureRef { transform: Some(IrUvTransform { offset: [0.1, 0.2], rotation: 0.0, scale: [2.0, 3.0] }), ..IrTextureRef::new(0) });
+    m.emissive_factor = [1.0, 0.5, 0.25];
+    m.alpha_mode = AlphaMode::Mask;
+    m.alpha_cutoff = 0.3;
+    m.double_sided = true;
+    m.normal_scale = 0.5;
+    m.occlusion_strength = 0.25;
+    s
+}
+
+#[test]
+fn textured_round_trip_keeps_slots_images_and_extras() {
+    use bw_ir::TextureSlot;
+    let tmp = Tmp::new("tex");
+    let a = textured_scene();
+    let out = tmp.path("tex.fbx");
+    let r = export_fbx(&a, &out);
+    let c = codes(&r);
+    for want in ["FBX_TEXTURE_PRIVATE_SLOT", "FBX_IMAGE_REFERENCE_ONLY", "FBX_MATERIAL_EXTRAS_PRIVATE"] {
+        assert!(c.contains(&want), "{want}: {}", r.to_text());
+    }
+    assert!(!c.contains(&"EXPORT_IMAGES_DROPPED"), "a v2 exporter reports for itself: {}", r.to_text());
+
+    let back = import(&out);
+    let b = &back.scene;
+    let bt = back.report.to_text();
+    assert!(codes(&back.report).contains(&"FBX_IMAGE_MISSING"), "{bt}");
+    let (ma, mb) = (&a.materials[0], &b.materials[0]);
+    assert_eq!((ma.alpha_mode, ma.double_sided), (mb.alpha_mode, mb.double_sided), "{bt}");
+    for (x, y) in [(ma.alpha_cutoff, mb.alpha_cutoff), (ma.normal_scale, mb.normal_scale), (ma.occlusion_strength, mb.occlusion_strength)] {
+        assert!((x - y).abs() < 1e-6, "{bt}");
+    }
+    assert!(close_n(&[ma.emissive_factor], &[mb.emissive_factor], 1e-6), "{:?} vs {:?}", ma.emissive_factor, mb.emissive_factor);
+    assert!(close_n(&[ma.base_color], &[mb.base_color], 1e-6));
+    for slot in TextureSlot::ALL {
+        let (ta, tb) = (slot_ref(ma, slot), slot_ref(mb, slot));
+        let (ta, tb) = (ta.unwrap_or_else(|| panic!("source {slot:?}")), tb.unwrap_or_else(|| panic!("{slot:?} lost: {bt}")));
+        let (ia, ib) = (&a.images[ta.image as usize], &b.images[tb.image as usize]);
+        assert_eq!(ia.data, ib.data, "{slot:?} image bytes");
+        assert_eq!(ia.mime_type, ib.mime_type, "{slot:?}");
+        assert_eq!((ta.uv_set, ta.sampler.wrap_u, ta.sampler.wrap_v), (tb.uv_set, tb.sampler.wrap_u, tb.sampler.wrap_v), "{slot:?}");
+        match (ta.transform, tb.transform) {
+            (None, None) => {}
+            (Some(x), Some(y)) => {
+                let d = x.offset.iter().zip(y.offset).map(|(p, q)| (p - q).abs()).chain(x.scale.iter().zip(y.scale).map(|(p, q)| (p - q).abs())).chain([(x.rotation - y.rotation).abs()]);
+                assert!(d.fold(0.0, f32::max) < 1e-4, "{slot:?}: {x:?} vs {y:?}");
+            }
+            other => panic!("{slot:?}: transform {other:?}"),
+        }
+    }
+    // The pixel-less image keeps its uri.
+    let gone = &b.images[slot_ref(mb, TextureSlot::Occlusion).unwrap().image as usize];
+    assert!(gone.data.is_empty() && gone.uri.as_deref() == Some("tex/gone.png"), "{:?}", gone.uri);
+}
+
+fn slot_ref(m: &bw_ir::IrMaterial, s: bw_ir::TextureSlot) -> Option<bw_ir::IrTextureRef> {
+    use bw_ir::TextureSlot as S;
+    match s {
+        S::BaseColor => m.base_color_texture,
+        S::MetallicRoughness => m.metallic_roughness_texture,
+        S::Normal => m.normal_texture,
+        S::Occlusion => m.occlusion_texture,
+        S::Emissive => m.emissive_texture,
+    }
+}
+
+#[test]
+fn textured_export_is_deterministic_and_reimport_is_stable() {
+    let tmp = Tmp::new("texdet");
+    let a = textured_scene();
+    let (o1, o2) = (tmp.path("1.fbx"), tmp.path("2.fbx"));
+    export_fbx(&a, &o1);
+    export_fbx(&a, &o2);
+    assert_eq!(std::fs::read(&o1).unwrap(), std::fs::read(&o2).unwrap(), "identical bytes");
+    let b = import(&o1).scene;
+    let o3 = tmp.path("3.fbx");
+    export_fbx(&b, &o3);
+    let c = import(&o3).scene;
+    assert_eq!(b.materials, c.materials, "second trip changed the materials");
+    assert_eq!(b.images, c.images);
+}
+
+#[test]
+fn missing_sibling_image_is_reported_and_kept_as_reference() {
+    let tmp = Tmp::new("missing");
+    let mut a = textured_scene();
+    a.images[0].uri = Some("tex/albedo.png".into());
+    let out = tmp.path("m.fbx");
+    export_fbx(&a, &out);
+    let back = import(&out);
+    let i = back.scene.images.iter().find(|i| i.data.is_empty()).expect("pixel-less image");
+    assert!(i.uri.is_some());
+    assert!(codes(&back.report).contains(&"FBX_IMAGE_MISSING"), "{}", back.report.to_text());
+    // A sibling file next to the .fbx is found.
+    let mut a = textured_scene();
+    a.images[2].data = vec![];
+    let out = tmp.path("sib.fbx");
+    export_fbx(&a, &out);
+    tmp.write("gone.png", PNG);
+    let back = import(&out);
+    let found = back.scene.images.iter().any(|i| i.uri.as_deref() == Some("tex/gone.png") && i.data == PNG);
+    assert!(found, "{}", back.report.to_text());
+}
+
+fn bone_channel(s: &IrScene, path: bw_ir::AnimPath, bone: usize) -> Option<&bw_ir::IrAnimChannel> {
+    let id = s.skeletons[0].bones[bone].id;
+    s.animations.iter().flat_map(|c| &c.channels).find(|c| c.path == path && c.target == bw_ir::AnimTarget::Bone { skeleton: 0, bone_id: id })
+}
+
+fn animated_scene() -> IrScene {
+    use bw_ir::{AnimPath, AnimTarget, Interpolation, IrAnimChannel, IrAnimationClip};
+    let mut s = import(&fixtures().join("chain_3bone.glb")).scene;
+    let (r0, r1) = (s.skeletons[0].bones[1].rest_local, s.skeletons[0].bones[0].rest_local);
+    let q = |a: f64| -> [f32; 4] { [0.0, (a / 2.0).sin() as f32, 0.0, (a / 2.0).cos() as f32] };
+    let tgt = |b: usize| AnimTarget::Bone { skeleton: 0, bone_id: s.skeletons[0].bones[b].id };
+    let tr = |t: [f64; 3], d: f32| [t[0] as f32 + d, t[1] as f32, t[2] as f32];
+    let mut ch = Vec::new();
+    for (b, rest) in [(1usize, r0), (0usize, r1)] {
+        let (t0, t1) = (tr(rest.t, 0.0), tr(rest.t, 0.1));
+        ch.push(IrAnimChannel { target: tgt(b), path: AnimPath::Translation, interpolation: Interpolation::Linear, times: vec![0.0, 0.5, 1.0], values: [t0, t1, t0].concat() });
+        ch.push(IrAnimChannel { target: tgt(b), path: AnimPath::Rotation, interpolation: Interpolation::Linear, times: vec![0.0, 0.5, 1.0], values: [q(0.0), q(0.8), q(0.0)].concat() });
+        ch.push(IrAnimChannel { target: tgt(b), path: AnimPath::Scale, interpolation: Interpolation::Linear, times: vec![0.0, 1.0], values: vec![1.0, 1.0, 1.0, 1.5, 1.5, 1.5] });
+    }
+    s.animations = vec![IrAnimationClip { name: "wave".into(), channels: ch }, IrAnimationClip { name: "idle".into(), channels: vec![] }];
+    s
+}
+
+fn quat_close(a: &[f32], b: &[f32], tol: f32) -> bool {
+    a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>().abs() > 1.0 - tol
+}
+
+#[test]
+fn animation_round_trip_keeps_clip_values() {
+    let tmp = Tmp::new("anim");
+    let a = animated_scene();
+    let out = tmp.path("a.fbx");
+    let r = export_fbx(&a, &out);
+    assert!(!codes(&r).iter().any(|c| c.contains("DROPPED") && c.starts_with("FBX_ANIMATION")), "{}", r.to_text());
+    let back = import(&out);
+    let b = &back.scene;
+    let bt = back.report.to_text();
+    assert!(codes(&back.report).contains(&"FBX_ANIMATION_RESAMPLED"), "{bt}");
+    let wave = b.animations.iter().find(|c| c.name == "wave").unwrap_or_else(|| panic!("{bt}"));
+    assert!(b.animations.iter().any(|c| c.name == "idle"), "empty stacks stay as clips");
+    assert!(wave.channels.iter().all(|c| c.problem().is_none()));
+    assert!((wave.end_time() - 1.0).abs() < 1e-3, "{}", wave.end_time());
+    let src = a.animations.iter().find(|c| c.name == "wave").unwrap();
+    for bone in [1usize, 0] {
+        for path in [bw_ir::AnimPath::Translation, bw_ir::AnimPath::Rotation, bw_ir::AnimPath::Scale] {
+            let id = a.skeletons[0].bones[bone].id;
+            let x = src.channels.iter().find(|c| c.path == path && c.target == bw_ir::AnimTarget::Bone { skeleton: 0, bone_id: id }).unwrap();
+            let y = bone_channel(b, path, bone).unwrap_or_else(|| panic!("bone {bone} {path:?} missing: {bt}"));
+            for t in [0.0f32, 0.2, 0.5, 0.75, 1.0] {
+                let (p, q) = (x.sample(t), y.sample(t));
+                if path == bw_ir::AnimPath::Rotation {
+                    assert!(quat_close(&p, &q, 1e-4), "bone {bone} rot @{t}: {p:?} vs {q:?}");
+                } else {
+                    assert!(p.iter().zip(&q).all(|(m, n)| (m - n).abs() < 2e-3), "bone {bone} {path:?} @{t}: {p:?} vs {q:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn animation_export_is_deterministic_and_reimport_is_stable() {
+    let tmp = Tmp::new("animdet");
+    let a = animated_scene();
+    let (o1, o2) = (tmp.path("1.fbx"), tmp.path("2.fbx"));
+    export_fbx(&a, &o1);
+    export_fbx(&a, &o2);
+    assert_eq!(std::fs::read(&o1).unwrap(), std::fs::read(&o2).unwrap());
+    let b = import(&o1).scene;
+    let o3 = tmp.path("3.fbx");
+    export_fbx(&b, &o3);
+    let c = import(&o3).scene;
+    assert_eq!(b.animations, c.animations, "second trip changed the clips");
+}
+
+#[test]
+fn unwritable_animation_is_reported() {
+    use bw_ir::{AnimPath, AnimTarget, Interpolation, IrAnimChannel, IrAnimationClip};
+    let tmp = Tmp::new("animdrop");
+    let mut a = import(&fixtures().join("chain_3bone.glb")).scene;
+    let id = a.skeletons[0].bones[1].id;
+    // Cubic spline: written as linear through the key values (approximated).
+    let v = [[0.0f32; 3], [0.0, 1.0, 0.0], [0.0; 3], [0.0; 3], [0.0, 2.0, 0.0], [0.0; 3]].concat();
+    a.animations = vec![IrAnimationClip {
+        name: "c".into(),
+        channels: vec![
+            IrAnimChannel { target: AnimTarget::Bone { skeleton: 0, bone_id: id }, path: AnimPath::Translation, interpolation: Interpolation::CubicSpline, times: vec![0.0, 1.0], values: v },
+            IrAnimChannel { target: AnimTarget::Bone { skeleton: 0, bone_id: 9999 }, path: AnimPath::Scale, interpolation: Interpolation::Linear, times: vec![0.0], values: vec![1.0; 3] },
+        ],
+    }];
+    let r = export_fbx(&a, &tmp.path("c.fbx"));
+    let c = codes(&r);
+    assert!(c.contains(&"FBX_ANIMATION_CUBIC_AS_LINEAR"), "{}", r.to_text());
+}
+
+#[test]
+fn morph_weights_round_trip() {
+    use bw_ir::{AnimPath, AnimTarget, Interpolation, IrAnimChannel, IrAnimationClip};
+    let tmp = Tmp::new("morph");
+    let mut a = import(&fixtures().join("morph_cube.glb")).scene;
+    let mi = a.meshes.iter().position(|m| m.blend_shapes.len() >= 2).expect("morph mesh");
+    let n = a.meshes[mi].blend_shapes.len();
+    let vals: Vec<f32> = (0..3).flat_map(|k| (0..n).map(move |j| (k as f32 + j as f32) * 0.25)).collect();
+    a.animations = vec![IrAnimationClip {
+        name: "mouth".into(),
+        channels: vec![IrAnimChannel { target: AnimTarget::Morph { mesh: mi as u32 }, path: AnimPath::Weights, interpolation: Interpolation::Linear, times: vec![0.0, 0.5, 1.0], values: vals }],
+    }];
+    let out = tmp.path("m.fbx");
+    export_fbx(&a, &out);
+    let back = import(&out);
+    let bt = back.report.to_text();
+    let y = back.scene.animations.iter().flat_map(|c| &c.channels).find(|c| c.path == AnimPath::Weights).unwrap_or_else(|| panic!("{bt}"));
+    let x = &a.animations[0].channels[0];
+    for t in [0.0f32, 0.25, 0.5, 1.0] {
+        let (p, q) = (x.sample(t), y.sample(t));
+        assert!(p.len() == q.len() && p.iter().zip(&q).all(|(m, k)| (m - k).abs() < 2e-3), "@{t}: {p:?} vs {q:?}\n{bt}");
+    }
+}
+
+fn ascii_curve(id: i32, vals: &str) -> String {
+    format!(
+        "\tAnimationCurve: {id}, \"AnimCurve::\", \"\" {{\n\t\tDefault: 0\n\t\tKeyVer: 4008\n\t\tKeyTime: *2 {{\n\t\t\ta: 0,46186158000\n\t\t}}\n\t\tKeyValueFloat: *2 {{\n\t\t\ta: {vals}\n\t\t}}\n\t\tKeyAttrFlags: *1 {{\n\t\t\ta: 4\n\t\t}}\n\t\tKeyAttrDataFloat: *4 {{\n\t\t\ta: 0,0,0,0\n\t\t}}\n\t\tKeyAttrRefCount: *1 {{\n\t\t\ta: 2\n\t\t}}\n\t}}\n"
+    )
+}
+
+/// A Z-up centimetre file with an animated bone: the keys get the same
+/// conversion as the rest transforms. Root turns 90 degrees about the source
+/// X axis, Tip slides from 100 cm to 200 cm along the source Z axis.
+#[test]
+fn animation_follows_the_space_conversion() {
+    let tmp = Tmp::new("zanim");
+    let node = |id: i32, name: &str| {
+        format!("\tAnimationCurveNode: {id}, \"AnimCurveNode::{name}\", \"\" {{\n\t\tProperties70:  {{\n\t\t\tP: \"d|X\", \"Number\", \"\", \"A\",0\n\t\t\tP: \"d|Y\", \"Number\", \"\", \"A\",0\n\t\t\tP: \"d|Z\", \"Number\", \"\", \"A\",0\n\t\t}}\n\t}}\n")
+    };
+    let mut anim = String::from("\tAnimationStack: 700, \"AnimStack::Take 001\", \"\" {\n\t\tProperties70:  {\n\t\t\tP: \"LocalStart\", \"KTime\", \"Time\", \"\",0\n\t\t\tP: \"LocalStop\", \"KTime\", \"Time\", \"\",46186158000\n\t\t}\n\t}\n\tAnimationLayer: 701, \"AnimLayer::BaseLayer\", \"\" {\n\t}\n");
+    anim += &node(710, "T");
+    anim += &ascii_curve(711, "100,200");
+    anim += &node(720, "R");
+    anim += &ascii_curve(721, "0,90");
+    let conns = "\tC: \"OO\",701,700\n\tC: \"OO\",710,701\n\tC: \"OP\",710,401,\"Lcl Translation\"\n\tC: \"OP\",711,710,\"d|Z\"\n\tC: \"OO\",720,701\n\tC: \"OP\",720,400,\"Lcl Rotation\"\n\tC: \"OP\",721,720,\"d|X\"\n";
+    let text = ZUP_CM_SKINNED.replace("\tDeformer: 300,", &format!("{anim}\tDeformer: 300,")).replace("\tC: \"OO\",100,200\n", &format!("\tC: \"OO\",100,200\n{conns}"));
+    let p = tmp.write("z.fbx", text);
+    let out = import(&p);
+    let ctx = out.report.to_text();
+    assert!(!out.report.has_errors(), "{ctx}");
+    assert!(codes(&out.report).contains(&"FBX_ANIMATION_RESAMPLED"), "{ctx}");
+    let s = &out.scene;
+    assert_eq!(s.animations.len(), 1, "{ctx}");
+    assert_eq!(s.animations[0].name, "Take 001");
+    assert!((s.animations[0].end_time() - 1.0).abs() < 1e-3, "{}", s.animations[0].end_time());
+    // Tip slides 1 m → 2 m along its own z axis (ufbx folds the axis change
+    // into the root, so the tip's local frame stays the source one).
+    let tip = bone_channel(s, bw_ir::AnimPath::Translation, 1).unwrap_or_else(|| panic!("{ctx}"));
+    for (t, want) in [(0.0, [0.0, 0.0, 1.0]), (0.5, [0.0, 0.0, 1.5]), (1.0, [0.0, 0.0, 2.0])] {
+        let v = tip.sample(t);
+        assert!(v.iter().zip(want).all(|(a, b)| (a - b).abs() < 2e-3), "tip @{t}: {v:?}");
+    }
+    // Root turns about the X axis, so the tip lies flat (y = 0) afterwards and
+    // keeps its distance from the root; in canonical space that is a rotation
+    // of the root's folded local, not a naive axis copy.
+    let root = bone_channel(s, bw_ir::AnimPath::Rotation, 0).unwrap_or_else(|| panic!("{ctx}"));
+    let rq = root.sample(1.0);
+    let local = Trs { t: [0.0; 3], r: [f64::from(rq[0]), f64::from(rq[1]), f64::from(rq[2]), f64::from(rq[3])], s: [1.0; 3] }.to_mat4();
+    let tip_world = mat4_transform_point(&local, [0.0, 0.0, 1.0]);
+    assert!(tip_world[1].abs() < 1e-3 && (bw_math::length(tip_world) - 1.0).abs() < 1e-3, "{tip_world:?}");
+}
+#[test]
+fn damaged_texture_and_animation_records_never_panic() {
+    let tmp = Tmp::new("dmg");
+    let a = {
+        let mut s = textured_scene();
+        s.animations = animated_scene().animations;
+        s
+    };
+    let out = tmp.path("d.fbx");
+    export_fbx(&a, &out);
+    let bytes = std::fs::read(&out).unwrap();
+    // Flip bytes through the middle (where textures and curves live) and cut
+    // the file at many points; every outcome is an Ok or a clean error.
+    let mut state = 0x2545_f491u32;
+    for k in 0..60 {
+        let mut d = bytes.clone();
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let at = 27 + (state as usize) % (d.len() - 27);
+        d[at] ^= 1 << (k % 8);
+        if k % 4 == 3 {
+            d.truncate(at);
+        }
+        let p = tmp.write(&format!("d{k}.fbx"), &d);
+        let _ = reg().import(&p, OpOptions::default());
+    }
+}
+/// (skeleton name, bone name) of a bone-targeted channel.
+fn bone_key(s: &IrScene, c: &bw_ir::IrAnimChannel) -> Option<(String, String)> {
+    let bw_ir::AnimTarget::Bone { skeleton, bone_id } = c.target else { return None };
+    let sk = s.skeletons.iter().find(|k| k.id == skeleton)?;
+    Some((sk.name.clone(), sk.bones.iter().find(|b| b.id == bone_id)?.name.clone()))
+}
+
+/// Channels compared by (skeleton, bone name, path), sampled at the union of
+/// key times: the clip content must survive regardless of channel order or
+/// bone-id renumbering. Returns a description of every difference.
+fn compare_clips(a: &IrScene, b: &IrScene, tol: f32) -> Vec<String> {
+    let mut diffs = Vec::new();
+    if a.animations.len() != b.animations.len() {
+        diffs.push(format!("clip count {} vs {}", a.animations.len(), b.animations.len()));
+    }
+    for (ca, cb) in a.animations.iter().zip(&b.animations) {
+        if ca.name != cb.name {
+            diffs.push(format!("clip name {} vs {}", ca.name, cb.name));
+        }
+        for x in &ca.channels {
+            let Some(key) = bone_key(a, x) else { continue };
+            let Some(y) = cb.channels.iter().find(|y| y.path == x.path && bone_key(b, y).as_ref() == Some(&key)) else {
+                diffs.push(format!("{}: {key:?} {:?} missing", ca.name, x.path));
+                continue;
+            };
+            let mut times: Vec<f32> = x.times.iter().chain(&y.times).copied().collect();
+            times.sort_by(f32::total_cmp);
+            times.dedup();
+            for t in times {
+                let (p, q) = (x.sample(t), y.sample(t));
+                let ok = if x.path == bw_ir::AnimPath::Rotation { {
+                    let s = if p.iter().zip(&q).map(|(m, n)| m * n).sum::<f32>() < 0.0 { -1.0 } else { 1.0 };
+                    p.iter().zip(&q).all(|(m, n)| (m - s * n).abs() <= tol)
+                } } else { p.iter().zip(&q).all(|(m, n)| (m - n).abs() <= tol) };
+                if !ok {
+                    diffs.push(format!("{}: {key:?} {:?} @{t}: {p:?} vs {q:?}", ca.name, x.path));
+                    break;
+                }
+            }
+        }
+        let n = |c: &bw_ir::IrAnimationClip, s: &IrScene| c.channels.iter().filter(|c| bone_key(s, c).is_some()).count();
+        if n(ca, a) != n(cb, b) {
+            diffs.push(format!("{}: bone channels {} vs {}", ca.name, n(ca, a), n(cb, b)));
+        }
+    }
+    diffs
+}
+
+#[test]
+fn gltf_animation_round_trips_by_bone_name() {
+    let tmp = Tmp::new("clips");
+    for name in ["multiroot_skeleton.glb", "chain_3bone.glb"] {
+        let a = import(&fixtures().join(name)).scene;
+        let out = tmp.path(&format!("{name}.fbx"));
+        let r = export_fbx(&a, &out);
+        let back = import(&out);
+        let diffs = compare_clips(&a, &back.scene, 1e-4);
+        // Same channel order and the same bone ids at every position, so a
+        // positional diff (the round-trip matrix) sees only real changes.
+        let order = |s: &IrScene| s.animations.iter().map(|c| c.channels.iter().map(|c| (c.target, c.path)).collect::<Vec<_>>()).collect::<Vec<_>>();
+        assert_eq!(order(&a), order(&back.scene), "{name}: channel order / bone ids");
+        assert!(diffs.is_empty(), "{name}: {diffs:#?}\n{}\n{}", r.to_text(), back.report.to_text());
+    }
 }

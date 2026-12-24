@@ -3,6 +3,7 @@
 
 use crate::header::{self, PlyError, clip};
 use crate::parse::{self, Parsed};
+use crate::tex;
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
 use std::path::Path;
@@ -26,6 +27,74 @@ fn quote(w: &mut SceneWriter<'_>, code: &str, what: &str, lines: &[String]) {
     let shown: Vec<String> = lines.iter().take(MAX_QUOTED).map(|l| format!("\"{}\"", clip(l, 240))).collect();
     let more = if lines.len() > MAX_QUOTED { format!("; {} more not listed", lines.len() - MAX_QUOTED) } else { String::new() };
     w.report(RIG_CAT_READ, RIG_SEV_INFO, code, &format!("{} {what} line(s) (source metadata, not stored in the scene): {}{more}", lines.len(), shown.join(" | ")));
+}
+
+/// The `comment TextureFile <name>` convention: the image next to the PLY
+/// becomes a base-colour texture on UV set 0 of a new material. Returns the
+/// material handle (-1 when the file names no usable texture). The path is
+/// untrusted: absolute paths, URLs, drive paths and `..` are never read. An
+/// unreadable file keeps a pixel-less image so the reference survives.
+fn texture_material(host: Host<'_>, w: &mut SceneWriter<'_>, path: &str, comments: &[String], has_uvs: bool) -> R<i32> {
+    let files: Vec<&str> = comments
+        .iter()
+        .filter_map(|c| {
+            let (k, rest) = c.split_once(char::is_whitespace)?;
+            k.eq_ignore_ascii_case("TextureFile").then_some(rest.trim()).filter(|r| !r.is_empty())
+        })
+        .collect();
+    let Some(&file) = files.first() else { return Ok(-1) };
+    if files.len() > 1 {
+        w.report(
+            RIG_CAT_DROPPED,
+            RIG_SEV_LOW,
+            "PLY_TEXTUREFILE_EXTRA",
+            &format!("{} further TextureFile comment(s) ignored: one base-colour texture per mesh ({})", files.len() - 1, files[1..].iter().take(MAX_QUOTED).map(|f| format!("\"{}\"", clip(f, 120))).collect::<Vec<_>>().join(" | ")),
+        );
+    }
+    let rel = match tex::safe_rel(file) {
+        Ok(r) => r,
+        Err(why) => {
+            w.report(
+                RIG_CAT_DROPPED,
+                RIG_SEV_MEDIUM,
+                "PLY_IMAGE_PATH_REJECTED",
+                &format!("TextureFile \"{}\" not read ({why}): texture paths are resolved relative to the PLY file only; the texture is dropped", clip(file, 120)),
+            );
+            return Ok(-1);
+        }
+    };
+    let dir = Path::new(path).parent().map(Path::to_path_buf).unwrap_or_default();
+    let full = dir.join(&rel).to_string_lossy().into_owned();
+    let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
+    let image = match host.read_file(&full) {
+        Ok(bytes) => {
+            let mime = tex::mime_for(&name, &bytes).to_string();
+            let h = w.add_image(&ImageInfo { name, mime_type: mime, data: &bytes, uri: Some(rel.clone()) })?;
+            w.report(RIG_CAT_READ, RIG_SEV_INFO, "PLY_IMAGE_READ", &format!("texture image \"{rel}\" read ({} bytes, kept encoded, never decoded)", bytes.len()));
+            h
+        }
+        Err(_) => {
+            w.report(
+                RIG_CAT_DROPPED,
+                RIG_SEV_MEDIUM,
+                "PLY_IMAGE_MISSING",
+                &format!("texture image \"{rel}\" could not be read; the image is kept without pixels"),
+            );
+            let mime = tex::mime_for(&name, &[]).to_string();
+            w.add_image(&ImageInfo { name, mime_type: mime, data: &[], uri: Some(rel.clone()) })?
+        }
+    };
+    let m = w.add_material("ply_texture", [1.0, 1.0, 1.0, 1.0], 0.0, 1.0)?;
+    match w.set_material_texture(m, RIG_TEX_BASE_COLOR, &RigTextureDesc::new(image)) {
+        Ok(()) => {}
+        Err(RIG_ERR_INVALID) => return Ok(m),
+        Err(e) => return Err(e),
+    }
+    w.report(RIG_CAT_READ, RIG_SEV_INFO, "PLY_TEXTURE_READ", "TextureFile comment mapped to the base-colour texture of a new material (UV set 0)");
+    if !has_uvs {
+        w.report(RIG_CAT_WARNING, RIG_SEV_MEDIUM, "PLY_TEXTURE_WITHOUT_UVS", "a TextureFile is named but the vertices carry no texture coordinates (s t / u v / texture_u texture_v); the texture is kept but cannot map");
+    }
+    Ok(m)
 }
 
 pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> R<()> {
@@ -53,9 +122,10 @@ pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> R<()> {
     w.report(RIG_CAT_WARNING, RIG_SEV_LOW, "PLY_UNITS_ASSUMED", "units unspecified, assumed metres (PLY carries no unit)");
     w.report(RIG_CAT_WARNING, RIG_SEV_LOW, "PLY_AXES_ASSUMED", "PLY has no axis convention; coordinates imported unchanged and read as Y-up");
 
+    let material = texture_material(host, &mut w, path, &hdr.comments, p.uvs.is_some())?;
     let mesh = w.add_mesh(&name, &p.positions, &p.indices)?;
     if !p.indices.is_empty() {
-        w.add_submesh(mesh, 0, p.indices.len() as u32, -1)?;
+        w.add_submesh(mesh, 0, p.indices.len() as u32, material)?;
     }
     if let Some(n) = &p.normals {
         w.set_vertex_attr(mesh, RIG_ATTR_NORMAL, 0, n.as_flattened())?;
@@ -125,7 +195,7 @@ pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> R<()> {
         RIG_SEV_INFO,
         "PLY_READ",
         &format!(
-            "{} PLY, {size} bytes: {} vertices, {} face(s) -> {} triangles (indices from '{face_src}'){}{}{}; no skeleton, skin, morph or material",
+            "{} PLY, {size} bytes: {} vertices, {} face(s) -> {} triangles (indices from '{face_src}'){}{}{}; no skeleton, skin or morph{}",
             hdr.encoding.keyword(),
             p.positions.len(),
             st.faces,
@@ -133,6 +203,7 @@ pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> R<()> {
             if p.normals.is_some() { ", normals" } else { "" },
             if p.uvs.is_some() { ", UVs" } else { "" },
             if p.colors.is_some() { ", vertex colours" } else { "" },
+            if material >= 0 { ", a base-colour texture" } else { "; no material" },
         ),
     );
     host.progress(1.0, "PLY imported");

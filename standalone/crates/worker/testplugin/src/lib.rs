@@ -26,7 +26,7 @@ use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
 
 static INFO: RigPluginInfo =
-    RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"bonewrite.test.crashy".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+    RigPluginInfo { api_version: RIG_API_V1, plugin_id: c"bonewrite.test.crashy".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 
 extern "C" fn info() -> *const RigPluginInfo {
     &INFO

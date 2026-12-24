@@ -1,10 +1,17 @@
-//! Bonewrite plugin C ABI — `RIG_API_VERSION 1` (spec §9.7, plugin-abi
-//! contract, ADR-0010). Mirrors `include/bonewrite_plugin.h`.
+//! Bonewrite plugin C ABI — `RIG_API_VERSION 2` (spec §9.7, plugin-abi
+//! contract, ADR-0010, ADR-0049). Mirrors `include/bonewrite_plugin.h`.
 //!
 //! Only C types cross the boundary. The host owns `RigScene` and `RigReport`
 //! memory; plugins mutate/read them only through `RigHost` functions.
 //! Pointers returned by host read functions stay valid until the plugin
 //! call that obtained them returns.
+//!
+//! # Versions
+//! v2 appends image, texture, material-extra and animation functions to
+//! the end of [`RigHost`]; every v1 field keeps its offset. The host
+//! supports v1 and v2 (N and N-1) and stamps `RigHost::api_version` with the
+//! version the plugin declared, so a v1 plugin sees exactly a v1 host. The
+//! v2 fields may be read only when `api_version >= 2`.
 
 #![allow(non_camel_case_types)]
 
@@ -12,7 +19,17 @@ use std::ffi::{c_char, c_void};
 
 pub mod sdk;
 
-pub const RIG_API_VERSION: u32 = 1;
+/// The version this crate defines (newest).
+pub const RIG_API_VERSION: u32 = 2;
+/// Oldest version the host still loads.
+pub const RIG_API_VERSION_MIN: u32 = 1;
+pub const RIG_API_V1: u32 = 1;
+pub const RIG_API_V2: u32 = 2;
+
+/// Whether a plugin declaring `v` can be loaded.
+pub fn api_version_supported(v: u32) -> bool {
+    (RIG_API_VERSION_MIN..=RIG_API_VERSION).contains(&v)
+}
 
 // Plugin kinds (bitmask) — spec §9.4.
 pub const RIG_KIND_IMPORTER: u32 = 1 << 0;
@@ -73,6 +90,45 @@ pub fn attr_components(kind: u32) -> usize {
         _ => 0,
     }
 }
+
+// ---- v2: material texture slots (index = IR TextureSlot order).
+pub const RIG_TEX_BASE_COLOR: u32 = 0; // sRGB RGBA
+pub const RIG_TEX_METALLIC_ROUGHNESS: u32 = 1; // linear, G = roughness, B = metallic
+pub const RIG_TEX_NORMAL: u32 = 2; // tangent space
+pub const RIG_TEX_OCCLUSION: u32 = 3; // linear, R
+pub const RIG_TEX_EMISSIVE: u32 = 4; // sRGB RGB
+pub const RIG_TEX_SLOT_COUNT: u32 = 5;
+
+// ---- v2: sampler codes.
+pub const RIG_WRAP_REPEAT: u32 = 0;
+pub const RIG_WRAP_CLAMP_TO_EDGE: u32 = 1;
+pub const RIG_WRAP_MIRRORED_REPEAT: u32 = 2;
+/// Filter not specified by the source (renderers use linear).
+pub const RIG_FILTER_UNSET: u32 = 0;
+pub const RIG_FILTER_NEAREST: u32 = 1;
+pub const RIG_FILTER_LINEAR: u32 = 2;
+// Minification only:
+pub const RIG_FILTER_NEAREST_MIPMAP_NEAREST: u32 = 3;
+pub const RIG_FILTER_LINEAR_MIPMAP_NEAREST: u32 = 4;
+pub const RIG_FILTER_NEAREST_MIPMAP_LINEAR: u32 = 5;
+pub const RIG_FILTER_LINEAR_MIPMAP_LINEAR: u32 = 6;
+
+// ---- v2: alpha modes.
+pub const RIG_ALPHA_OPAQUE: u32 = 0;
+pub const RIG_ALPHA_MASK: u32 = 1;
+pub const RIG_ALPHA_BLEND: u32 = 2;
+
+// ---- v2: animation channels.
+pub const RIG_ANIM_TARGET_BONE: u32 = 0; // target = skeleton handle, bone = bone index
+pub const RIG_ANIM_TARGET_NODE: u32 = 1; // target = node handle
+pub const RIG_ANIM_TARGET_MORPH: u32 = 2; // target = mesh handle (path must be weights)
+pub const RIG_ANIM_PATH_TRANSLATION: u32 = 0; // 3 floats
+pub const RIG_ANIM_PATH_ROTATION: u32 = 1; // quaternion x y z w
+pub const RIG_ANIM_PATH_SCALE: u32 = 2; // 3 floats
+pub const RIG_ANIM_PATH_WEIGHTS: u32 = 3; // one per morph target
+pub const RIG_INTERP_STEP: u32 = 0;
+pub const RIG_INTERP_LINEAR: u32 = 1;
+pub const RIG_INTERP_CUBIC_SPLINE: u32 = 2; // in-tangent, value, out-tangent per key
 
 /// Opaque host scene.
 #[repr(C)]
@@ -217,6 +273,105 @@ pub struct RigMaterialDesc {
     pub roughness: f32,
 }
 
+/// v2: an encoded image (PNG, JPEG, ...), never decoded by the host.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RigImageDesc {
+    pub name: *const c_char,
+    /// IANA media type, e.g. "image/png"; null or "" when unknown.
+    pub mime_type: *const c_char,
+    /// Encoded bytes; may be empty only when the source image was missing.
+    pub data: *const u8,
+    pub data_len: usize,
+    /// Source path or URI (informational), may be null.
+    pub uri: *const c_char,
+}
+
+/// v2: a material's use of an image.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RigTextureDesc {
+    /// Image handle.
+    pub image: i32,
+    /// Mesh UV set the texture reads.
+    pub uv_set: u32,
+    pub wrap_u: u32,
+    pub wrap_v: u32,
+    /// `RIG_FILTER_UNSET`, `_NEAREST` or `_LINEAR`.
+    pub mag_filter: u32,
+    /// `RIG_FILTER_*`.
+    pub min_filter: u32,
+    /// Non-zero when the UV transform below applies (KHR_texture_transform).
+    pub has_transform: u32,
+    pub offset: [f32; 2],
+    /// Radians, counter-clockwise.
+    pub rotation: f32,
+    pub scale: [f32; 2],
+}
+
+impl RigTextureDesc {
+    pub const fn new(image: i32) -> Self {
+        Self {
+            image,
+            uv_set: 0,
+            wrap_u: RIG_WRAP_REPEAT,
+            wrap_v: RIG_WRAP_REPEAT,
+            mag_filter: RIG_FILTER_UNSET,
+            min_filter: RIG_FILTER_UNSET,
+            has_transform: 0,
+            offset: [0.0; 2],
+            rotation: 0.0,
+            scale: [1.0; 2],
+        }
+    }
+}
+
+/// v2: material fields beyond [`RigMaterialDesc`] (glTF defaults:
+/// emissive 0, normal scale 1, occlusion strength 1, opaque, cutoff 0.5).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RigMaterialExt {
+    /// Linear RGB.
+    pub emissive_factor: [f32; 3],
+    pub normal_scale: f32,
+    pub occlusion_strength: f32,
+    /// `RIG_ALPHA_*`.
+    pub alpha_mode: u32,
+    pub alpha_cutoff: f32,
+    pub double_sided: u32,
+}
+
+impl Default for RigMaterialExt {
+    fn default() -> Self {
+        Self { emissive_factor: [0.0; 3], normal_scale: 1.0, occlusion_strength: 1.0, alpha_mode: RIG_ALPHA_OPAQUE, alpha_cutoff: 0.5, double_sided: 0 }
+    }
+}
+
+/// v2: one keyed property of one bone, node or mesh. Values are absolute
+/// local transforms in UISG (metres, Y-up).
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RigAnimChannelDesc {
+    /// `RIG_ANIM_TARGET_*`.
+    pub target_kind: u32,
+    /// Skeleton, node or mesh handle.
+    pub target: i32,
+    /// Bone index within the skeleton (bone targets), else -1.
+    pub bone: i32,
+    /// `RIG_ANIM_PATH_*`.
+    pub path: u32,
+    /// `RIG_INTERP_*`.
+    pub interpolation: u32,
+    /// Reserved, must be 0.
+    pub reserved: u32,
+    /// Seconds, strictly increasing.
+    pub times: *const f32,
+    pub key_count: usize,
+    /// `key_count * (3 if cubic spline else 1) * width` floats, key-major.
+    pub values: *const f32,
+    pub value_count: usize,
+}
+
 pub type RigProgressFn = extern "C" fn(fraction: f32, message: *const c_char);
 
 /// Host services + scene API (passed to `rig_plugin_init` and every call).
@@ -285,7 +440,29 @@ pub struct RigHost {
     // ---- export pre-flight report
     pub report_add:
         extern "C" fn(report: *mut RigReport, category: u32, severity: u32, code: *const c_char, message: *const c_char),
+
+    // ---- v2 (read only when api_version >= 2): images, textures, animation
+    pub scene_add_image: extern "C" fn(scene: *mut RigScene, image: *const RigImageDesc) -> i32,
+    pub scene_set_material_texture:
+        extern "C" fn(scene: *mut RigScene, material: i32, slot: u32, texture: *const RigTextureDesc) -> i32,
+    pub scene_set_material_ext: extern "C" fn(scene: *mut RigScene, material: i32, ext: *const RigMaterialExt) -> i32,
+    pub scene_add_animation: extern "C" fn(scene: *mut RigScene, name: *const c_char) -> i32,
+    pub scene_add_anim_channel: extern "C" fn(scene: *mut RigScene, clip: i32, channel: *const RigAnimChannelDesc) -> i32,
+    pub scene_image_count: extern "C" fn(scene: *const RigScene) -> usize,
+    pub scene_get_image: extern "C" fn(scene: *const RigScene, index: usize, out: *mut RigImageDesc) -> i32,
+    /// `RIG_ERR_NOT_FOUND` when the slot is empty.
+    pub scene_get_material_texture:
+        extern "C" fn(scene: *const RigScene, material: usize, slot: u32, out: *mut RigTextureDesc) -> i32,
+    pub scene_get_material_ext: extern "C" fn(scene: *const RigScene, material: usize, out: *mut RigMaterialExt) -> i32,
+    pub scene_animation_count: extern "C" fn(scene: *const RigScene) -> usize,
+    pub scene_get_animation:
+        extern "C" fn(scene: *const RigScene, index: usize, out_name: *mut *const c_char, out_channel_count: *mut usize) -> i32,
+    pub scene_get_anim_channel:
+        extern "C" fn(scene: *const RigScene, clip: usize, index: usize, out: *mut RigAnimChannelDesc) -> i32,
 }
+
+/// Size of the v1 prefix of [`RigHost`] (fields up to `report_add`).
+pub const RIG_HOST_V1_SIZE: usize = std::mem::offset_of!(RigHost, scene_add_image);
 
 #[repr(C)]
 pub struct RigImporterV1 {
@@ -385,10 +562,25 @@ mod layout_tests {
         assert_eq!(size_of::<RigMaterialDesc>(), 32);
         assert_eq!(size_of::<RigImporterV1>(), 32);
         assert_eq!(size_of::<RigExporterV1>(), 24);
-        // RigHost: u32 + pad, then 36 function pointers
-        // (7 services + 12 scene-write + 16 scene-read + 1 report).
-        assert_eq!(size_of::<RigHost>(), 8 + 36 * 8);
+        // RigHost v1 prefix: u32 + pad, then 36 function pointers
+        // (7 services + 12 scene-write + 16 scene-read + 1 report); v2
+        // appends 12 (5 write + 7 read) without moving any v1 field.
+        assert_eq!(RIG_HOST_V1_SIZE, 8 + 36 * 8);
+        assert_eq!(std::mem::offset_of!(RigHost, report_add), 8 + 35 * 8);
+        assert_eq!(size_of::<RigHost>(), 8 + 48 * 8);
         assert_eq!(align_of::<RigHost>(), 8);
+        // v2 structs.
+        assert_eq!(size_of::<RigImageDesc>(), 40);
+        assert_eq!(size_of::<RigTextureDesc>(), 48);
+        assert_eq!(size_of::<RigMaterialExt>(), 32);
+        assert_eq!(size_of::<RigAnimChannelDesc>(), 56);
+    }
+
+    #[test]
+    fn versions() {
+        assert!(api_version_supported(RIG_API_V1) && api_version_supported(RIG_API_V2));
+        assert!(!api_version_supported(0) && !api_version_supported(3));
+        assert_eq!(RIG_TEX_SLOT_COUNT, RIG_TEX_EMISSIVE + 1);
     }
 
     #[test]

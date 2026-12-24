@@ -54,7 +54,7 @@ fn hundred_k_vertex_frames_fit_the_budget() {
     }
     let mut vp = Viewport::new(&d);
     let h = vp.upload_mesh(&d, &v, &idx);
-    let inst = [MeshInstance { mesh: h, model: Mat4::IDENTITY, color: [0.8; 4] }];
+    let inst = [MeshInstance::new(h, Mat4::IDENTITY, [0.8; 4])];
     let grid = ground_grid(20, 0.1);
     let size = [1280, 720];
     let f = Frame { view_proj: camera().view_proj(16.0 / 9.0), light_dir: Vec3::NEG_Z, clear: CLEAR, meshes: &inst, lines: &grid, overlay: &[] };
@@ -136,7 +136,7 @@ fn lit_mesh_covers_the_centre_and_clear_elsewhere() {
     let mut vp = Viewport::new(&d);
     let (v, i) = quad();
     let h = vp.upload_mesh(&d, &v, &i);
-    let inst = [MeshInstance { mesh: h, model: Mat4::IDENTITY, color: [1.0, 0.0, 0.0, 1.0] }];
+    let inst = [MeshInstance::new(h, Mat4::IDENTITY, [1.0, 0.0, 0.0, 1.0])];
     let img = render(&mut vp, &d, &q, &frame(&inst, &[], &[]));
     assert_eq!(img.len(), (W * H * 4) as usize);
     let c = px(&img, W / 2, H / 2);
@@ -155,7 +155,7 @@ fn overlay_draws_through_meshes_but_grid_lines_do_not() {
     let mut vp = Viewport::new(&d);
     let (v, i) = quad();
     let h = vp.upload_mesh(&d, &v, &i);
-    let inst = [MeshInstance { mesh: h, model: Mat4::IDENTITY, color: [1.0, 0.0, 0.0, 1.0] }];
+    let inst = [MeshInstance::new(h, Mat4::IDENTITY, [1.0, 0.0, 0.0, 1.0])];
     let (green, blue) = ([0.0, 1.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]);
     let hidden = line([-2.0, 0.2, -1.0], [2.0, 0.2, -1.0], blue);
     let shown = line([-2.0, -0.2, -1.0], [2.0, -0.2, -1.0], green);
@@ -174,7 +174,7 @@ fn vertex_colours_tint_the_instance_colour() {
     let (mut v, i) = quad();
     v.iter_mut().for_each(|x| x.color = [0.0, 1.0, 0.0, 1.0]);
     let h = vp.upload_mesh(&d, &v, &i);
-    let inst = [MeshInstance { mesh: h, model: Mat4::IDENTITY, color: [1.0; 4] }];
+    let inst = [MeshInstance::new(h, Mat4::IDENTITY, [1.0; 4])];
     let c = px(&render(&mut vp, &d, &q, &frame(&inst, &[], &[])), W / 2, H / 2);
     assert!(c[1] > 240 && c[0] < 10 && c[2] < 10, "vertex colour shows: {c:?}");
     // Instance colour multiplies: red × green = black.
@@ -190,7 +190,7 @@ fn missing_normals_still_shade() {
     let (mut v, i) = quad();
     v.iter_mut().for_each(|x| x.normal = [0.0; 3]);
     let h = vp.upload_mesh(&d, &v, &i);
-    let inst = [MeshInstance { mesh: h, model: Mat4::IDENTITY, color: [1.0, 1.0, 1.0, 1.0] }];
+    let inst = [MeshInstance::new(h, Mat4::IDENTITY, [1.0, 1.0, 1.0, 1.0])];
     let c = px(&render(&mut vp, &d, &q, &frame(&inst, &[], &[])), W / 2, H / 2);
     assert!(c[0] > 240 && c[0] == c[1] && c[1] == c[2], "flat-shaded, facing the light: {c:?}");
 }
@@ -212,7 +212,7 @@ fn vertex_updates_resizes_and_handles() {
     assert_eq!(vp.mesh_count(), 2);
 
     // Shrink the quad to nothing via an update: the centre becomes clear.
-    let inst = [MeshInstance { mesh: b, model: Mat4::IDENTITY, color: [1.0; 4] }, MeshInstance { mesh: e, model: Mat4::IDENTITY, color: [1.0; 4] }];
+    let inst = [MeshInstance::new(b, Mat4::IDENTITY, [1.0; 4]), MeshInstance::new(e, Mat4::IDENTITY, [1.0; 4])];
     let flat: Vec<MeshVertex> = v.iter().map(|x| MeshVertex { position: [0.0; 3], ..*x }).collect();
     assert!(vp.update_vertices(&q, b, &flat));
     assert_eq!(px(&render(&mut vp, &d, &q, &frame(&inst, &[], &[])), W / 2, H / 2), [0, 0, 0, 255]);

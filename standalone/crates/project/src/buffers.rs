@@ -9,6 +9,8 @@ use crate::BufferRef;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Dtype {
+    /// Raw bytes (encoded images, schema 1.4).
+    U8,
     U32,
     F32,
     F32x2,
@@ -20,14 +22,19 @@ impl Dtype {
     /// Bytes per element (an element of f32x3 is 3 floats).
     pub fn byte_size(self) -> u64 {
         match self {
+            Dtype::U8 => 1,
             Dtype::U32 | Dtype::F32 => 4,
             Dtype::F32x2 => 8,
             Dtype::F32x3 => 12,
             Dtype::F32x4 => 16,
         }
     }
+    /// Scalars per element.
     fn lanes(self) -> u64 {
-        self.byte_size() / 4
+        match self {
+            Dtype::U8 => 1,
+            _ => self.byte_size() / 4,
+        }
     }
 }
 
@@ -51,6 +58,10 @@ impl BufferStore {
         let n = v.len() as u64;
         let bytes = v.iter().flat_map(|f| f.to_le_bytes()).collect();
         self.put(Dtype::U32, bytes, n)
+    }
+    pub fn put_bytes(&mut self, v: Vec<u8>) -> BufferRef {
+        let n = v.len() as u64;
+        self.put(Dtype::U8, v, n)
     }
     /// Sorted by hash (deterministic entry order).
     pub fn blobs(&self) -> impl Iterator<Item = (&String, &Vec<u8>)> {

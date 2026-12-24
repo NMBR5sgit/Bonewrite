@@ -132,6 +132,12 @@ layout cannot be read, it is renamed to `layout.json.invalid` and the default is
 | Workflows | Templates, test motions, mechanical tools, rigid parts, expressions. |
 | Skin | Binding, automatic weights, weight painting, cleanup, validation. |
 | Assist | Automatic suggestions that you review. |
+| Timeline | Animation clips: bake a motion into a clip, preview it, play, scrub, rename and delete. |
+
+The viewport draws materials with their textures (PNG and JPEG). The textures are decoded in
+the background, so a large model can show plain colours for a moment first. To see material
+colours only, untick **View → Textures** (also in Settings). If an image cannot be decoded,
+that material keeps its plain colour and the viewport and status line say which image failed.
 
 ### Viewport navigation
 
@@ -285,6 +291,32 @@ Tick **Pose mode** in the Rig panel. You can then pose bones to test the rig.
 - **Workflows → Test motion** plays a motion on bones that have a role, and **Expressions**
   has sliders for facial expressions.
 
+### Animation clips (Timeline panel)
+
+A clip is a saved animation: keys over time for bones, nodes and morph weights. Clips are
+part of the scene, so they are kept in a `.bonewrite` project and exported to glTF/GLB, FBX
+and BVH. OBJ, STL and PLY drop them, and the export report says so.
+
+- **Bake a motion.** In **Bake motion**, choose a motion, the keys per second, the number of
+  loops and, if you like, a name, then press **Bake**.
+  - The motions are the same as **Test motion**: walk, run, idle, tail sway, wing flap, jaw
+    test, wheel spin, hinge sweep, twist and bend.
+  - A motion needs bones with the matching role: walk needs legs, wing flap needs wings, and
+    so on. A motion that does not fit the rig is greyed out, and hovering over it says why.
+  - The clip loops seamlessly. Baking again with the same name replaces the clip.
+- **Play a clip.**
+  1. Pick it in the clip list, which shows each clip's length and channel count.
+  2. Tick **Preview clip**, or press **Play**. Pose mode turns on.
+  3. Use **Play/Pause**, **Stop**, the step buttons (one frame at 30 fps), **Loop**, **Speed**
+     (0.1× to 4×) and the **Time** slider.
+  - `Space` plays and pauses while the Timeline is open and no control has the focus.
+  - Turning pose mode off, or starting a test motion, ends the clip preview.
+- **Rename and Delete** act on the selected clip. Baking, renaming and deleting are undo steps.
+- **Clips from other files.** An imported clip plays the same way. If some of its channels
+  aim at bones that are not in the scene, the panel says how many were skipped.
+
+The command line (`bonewrite --animate`) and the MCP tool `animate_model` bake the same motions.
+
 ### Rigid and mechanical binding
 
 For machines and models made of separate parts:
@@ -301,8 +333,9 @@ For machines and models made of separate parts:
 
 **File → Export…** writes the scene. The format follows the file extension you choose. The
 list holds the formats of the exporter plugins that are loaded: glTF and GLB, FBX, BVH,
-OBJ, STL and PLY. OBJ, STL and PLY keep the mesh only, and BVH keeps the skeleton only; the
-report lists what each one dropped. COLLADA and 3MF are import only.
+OBJ, STL and PLY. glTF/GLB and FBX keep skeletons, skins, materials, textures and animation
+clips. OBJ and PLY keep the mesh and its base-colour textures, STL keeps the mesh only, and BVH
+keeps the skeleton and one clip. The report lists what each one dropped. COLLADA and 3MF are import only.
 
 Every import and export produces a **fidelity report**. Open it with **View → Fidelity
 report**. Each entry has:
@@ -415,6 +448,7 @@ These are all the shortcuts in the Studio. `Ctrl` is the Control key.
 | `+` or `=`, `-` | Zoom in, zoom out |
 | `Ctrl+click` (bone) | Add or remove a bone from the selection |
 | `Alt+drag` (weight paint mode) | Orbit instead of paint |
+| `Space` (Timeline open, scene has clips) | Play or pause the selected clip |
 
 `Delete` and `F` do not act while you type in a text field. The arrow and zoom keys act
 only when no widget has the keyboard focus. `Tab` and `Space`/`Enter` move between and
@@ -522,10 +556,12 @@ See [Crash reports](#6-crash-reports).
 - The graphical Studio has not been tested on real Linux hardware.
 - Windows installers and Linux packages are not signed.
 - Rigs can be exported to glTF/GLB, FBX and (skeleton only) BVH. OBJ, STL and PLY export the mesh only.
-  COLLADA and 3MF are import only. 3MF materials and colours are dropped and reported. COLLADA animations and textures are dropped and reported.
-- Animation clips are not read or written, except BVH motion, which is kept as one clip in an
-  extension entry and written back to BVH. Rig data that a format cannot hold is kept
-  in a `.bonewrite` project.
+  COLLADA and 3MF are import only. 3MF colour groups and base materials are dropped and reported. COLLADA animations are dropped and reported.
+- Clips can be baked from motions, played, renamed and deleted, but keys cannot be edited by
+  hand yet. Rig data that a format cannot hold is kept in a `.bonewrite` project.
+- The viewport uses the base colour and emissive textures. Normal, occlusion and
+  metallic-roughness maps are kept and exported but not drawn. Transparent parts are not
+  depth-sorted.
 - No bone gizmo in the viewport. Bones are placed with tools and number fields.
 - Pose mode edits are not saved.
 - No opt-in crash upload. Reports stay local.

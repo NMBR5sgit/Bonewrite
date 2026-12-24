@@ -89,6 +89,10 @@ faer = { version = "0.24.4", default-features = false, features = ["std", "spars
 # component model, threads, async or parallel compilation.
 wasmtime = { version = "52.0.0", default-features = false, features = ["cranelift", "runtime", "std"] }
 
+# Texture decoding for the viewport (ADR-0050): PNG and JPEG only, so no
+# WebP/TIFF/GIF/EXR/AVIF decoders and no rayon. Used by bw_render.
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 

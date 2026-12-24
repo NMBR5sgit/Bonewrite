@@ -38,7 +38,7 @@ fn sample() -> IrScene {
         ..Default::default()
     });
     s.nodes.push(IrNode { id: 0, name: "body".into(), parent: None, local: Trs::IDENTITY, mesh: Some(9), skeleton: Some(3), tags: vec![], visible: true });
-    s.materials.push(IrMaterial { name: "steel".into(), base_color: [0.8, 0.8, 0.8, 1.0], metallic: 1.0, roughness: 0.3 });
+    s.materials.push(IrMaterial { name: "steel".into(), base_color: [0.8, 0.8, 0.8, 1.0], metallic: 1.0, roughness: 0.3, ..IrMaterial::default() });
     s.extensions.data.insert("vrm:springBone:0".into(), serde_json::json!({"stiffness": 0.5}));
     s.extensions.data.insert("unknownplugin:blob".into(), serde_json::json!([1, 2, {"x": null}]));
     s
@@ -372,7 +372,7 @@ fn expressions_roundtrip_in_projects() {
 }
 
 #[test]
-fn schema_1_2_project_migrates_to_1_3() {
+fn schema_1_2_project_migrates_to_current() {
     let bytes = save_to_bytes(&rigged_sample()).unwrap();
     let mut man: serde_json::Value = serde_json::from_slice(&entry(&bytes, "manifest.json")).unwrap();
     man["schema_version"] = "1.2".into();
@@ -380,7 +380,7 @@ fn schema_1_2_project_migrates_to_1_3() {
     scene["schema_version"] = "1.2".into();
     let b = patched(&patched(&bytes, "manifest.json", &serde_json::to_vec(&man).unwrap()), "scene.json", &serde_json::to_vec(&scene).unwrap());
     let (s, report) = load_from_bytes(&b).unwrap();
-    assert_eq!(s.schema_version, "1.3");
+    assert_eq!(s.schema_version, SCHEMA_VERSION);
     assert_eq!(s, rigged_sample(), "additive: nothing else changes");
     assert!(s.rig.expressions.is_empty());
     assert_eq!(report.count(Category::Dropped), 0, "{}", report.to_text());
@@ -440,4 +440,88 @@ fn skeleton_files_carry_bone_parts_of_expressions() {
     old["version"] = "1.0".into();
     assert!(old.get("expressions").is_none());
     load_skeleton(&empty, &serde_json::to_vec(&old).unwrap()).unwrap();
+}
+
+fn textured_animated() -> IrScene {
+    let mut s = sample();
+    let png = b"\x89PNG\r\n\x1a\nfake-image-bytes".to_vec();
+    s.images.push(IrImage { name: "albedo".into(), mime_type: "image/png".into(), data: png, uri: Some("tex/albedo.png".into()) });
+    s.images.push(IrImage { name: "missing".into(), mime_type: String::new(), data: vec![], uri: Some("gone.jpg".into()) });
+    let m = &mut s.materials[0];
+    m.base_color_texture = Some(IrTextureRef { uv_set: 1, transform: Some(IrUvTransform { offset: [0.5, 0.0], rotation: 0.25, scale: [2.0, 2.0] }), ..IrTextureRef::new(0) });
+    m.normal_texture = Some(IrTextureRef { sampler: IrSampler { wrap_u: WrapMode::ClampToEdge, mag_filter: Some(MagFilter::Nearest), ..IrSampler::default() }, ..IrTextureRef::new(0) });
+    m.normal_scale = 0.5;
+    m.alpha_mode = AlphaMode::Mask;
+    m.double_sided = true;
+    s.animations.push(IrAnimationClip {
+        name: "wave".into(),
+        channels: vec![
+            IrAnimChannel {
+                target: AnimTarget::Bone { skeleton: 3, bone_id: 1 },
+                path: AnimPath::Rotation,
+                interpolation: Interpolation::Linear,
+                times: vec![0.0, 0.5, 1.0],
+                values: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.38268343, 0.9238795, 0.0, 0.0, 0.0, 1.0],
+            },
+            IrAnimChannel { target: AnimTarget::Morph { mesh: 9 }, path: AnimPath::Weights, interpolation: Interpolation::Step, times: vec![0.0, 1.0], values: vec![0.0, 1.0] },
+        ],
+    });
+    s
+}
+
+#[test]
+fn images_materials_and_clips_roundtrip_in_projects() {
+    let s = textured_animated();
+    let bytes = save_to_bytes(&s).unwrap();
+    let (back, report) = load_from_bytes(&bytes).unwrap();
+    assert_eq!(back, s);
+    assert_eq!(report.count(Category::Dropped), 0, "{}", report.to_text());
+    assert_eq!(save_to_bytes(&back).unwrap(), bytes, "deterministic");
+    // Image bytes and keys are buffers, not base64 inside scene.json.
+    let man: Manifest = serde_json::from_slice(&entry(&bytes, "manifest.json")).unwrap();
+    assert_eq!(man.buffers["image/0"].dtype, Dtype::U8);
+    assert!(!man.buffers.contains_key("image/1"), "an image without bytes stores no buffer");
+    assert_eq!(man.buffers["anim/0/0/values"].count, 12);
+    let json: serde_json::Value = serde_json::from_slice(&entry(&bytes, "scene.json")).unwrap();
+    assert!(json["images"][0].get("data").is_none());
+    assert_eq!(json["animations"][0]["channels"][0]["times"], serde_json::json!([]));
+    assert_eq!(json["materials"][0]["base_color_texture"]["uv_set"], 1);
+    // Scenes without images keep the old shape.
+    let plain: serde_json::Value = serde_json::from_slice(&entry(&save_to_bytes(&sample()).unwrap(), "scene.json")).unwrap();
+    assert!(plain.get("images").is_none());
+    assert_eq!(plain["materials"][0].as_object().unwrap().len(), 4);
+}
+
+#[test]
+fn damaged_image_and_key_buffers_are_reported_not_fatal() {
+    let s = textured_animated();
+    let bytes = save_to_bytes(&s).unwrap();
+    let man: Manifest = serde_json::from_slice(&entry(&bytes, "manifest.json")).unwrap();
+    let img = format!("buffers/{}.bin", man.buffers["image/0"].hash);
+    let (back, report) = load_from_bytes(&patched(&bytes, &img, b"tampered")).unwrap();
+    assert!(back.images[0].data.is_empty(), "image kept, bytes dropped");
+    assert_eq!(back.materials, s.materials, "texture slots survive");
+    assert!(report.entries.iter().any(|e| e.code == "PROJECT_BUFFER_DAMAGED" && e.message.contains("albedo")), "{}", report.to_text());
+
+    let keys = format!("buffers/{}.bin", man.buffers["anim/0/1/times"].hash);
+    let (back, report) = load_from_bytes(&patched(&bytes, &keys, b"xx")).unwrap();
+    assert_eq!(back.animations[0].channels.len(), 1, "only the damaged channel is lost");
+    assert!(report.entries.iter().any(|e| e.code == "PROJECT_BUFFER_DAMAGED" && e.message.contains("channel 1")), "{}", report.to_text());
+}
+
+#[test]
+fn schema_1_3_opaque_channels_migrate_to_an_extension() {
+    let bytes = save_to_bytes(&sample()).unwrap();
+    let mut man: serde_json::Value = serde_json::from_slice(&entry(&bytes, "manifest.json")).unwrap();
+    man["schema_version"] = "1.3".into();
+    let mut scene: serde_json::Value = serde_json::from_slice(&entry(&bytes, "scene.json")).unwrap();
+    scene["schema_version"] = "1.3".into();
+    scene["animations"] = serde_json::json!([{"name": "old", "channels": [{"anything": 1}]}, {"name": "empty", "channels": []}]);
+    let b = patched(&patched(&bytes, "manifest.json", &serde_json::to_vec(&man).unwrap()), "scene.json", &serde_json::to_vec(&scene).unwrap());
+    let (s, report) = load_from_bytes(&b).unwrap();
+    assert_eq!(s.animations.len(), 2);
+    assert!(s.animations.iter().all(|a| a.channels.is_empty()));
+    assert_eq!(s.extensions.data["bonewrite:legacy_animation_channels"]["0:old"], serde_json::json!([{"anything": 1}]));
+    assert!(report.entries.iter().any(|e| e.code == "PROJECT_ANIMATION_OPAQUE"));
+    assert_eq!(report.count(Category::Dropped), 0, "{}", report.to_text());
 }

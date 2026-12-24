@@ -61,7 +61,7 @@ pub const MANIFEST: &str = include_str!("../plugin.toml");
 pub const PLUGIN_ID: &str = "bonewrite.stl";
 
 static INFO: RigPluginInfo = RigPluginInfo {
-    api_version: RIG_API_VERSION,
+    api_version: RIG_API_V1,
     plugin_id: c"bonewrite.stl".as_ptr(),
     kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER,
 };

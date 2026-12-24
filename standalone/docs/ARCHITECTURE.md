@@ -24,7 +24,7 @@ flowchart TB
     WASM[WASM tier (wasmtime) — M6]
     WRK[Worker process isolation — M4]
   end
-  subgraph PLUG["Format & feature plugins (C ABI RIG_API_VERSION 1)"]
+  subgraph PLUG["Format & feature plugins (C ABI RIG_API_VERSION 2, accepts 1)"]
     GLTF[fmt_gltf] FBX[fmt_fbx (ufbx read + in-house write)] OBJ[fmt_obj] STL[fmt_stl] TPL[templates] THIRD[third-party .rigplugin]
   end
   WS --> CMD

@@ -472,6 +472,39 @@ mod tests {
     }
 
     #[test]
+    fn clip_commands_survive_the_undo_journal() {
+        let path = journal_path("clips");
+        let mut s = scene();
+        let clip = |n: &str| bw_ir::IrAnimationClip {
+            name: n.into(),
+            channels: vec![bw_ir::IrAnimChannel {
+                target: bw_ir::AnimTarget::Bone { skeleton: 0, bone_id: 1 },
+                path: bw_ir::AnimPath::Translation,
+                interpolation: bw_ir::Interpolation::Linear,
+                times: vec![0.0, 0.5],
+                values: vec![0.0, 0.0, 0.0, 1.0, 2.0, 3.0],
+            }],
+        };
+        let mut h = History::with_journal(&path, 1).unwrap();
+        let mut states = vec![s.clone()];
+        for n in ["a", "b", "c"] {
+            h.execute(&mut s, Cmd::SetClip { name: n.into(), clip: Some(clip(n)), index: None }).unwrap();
+            states.push(s.clone());
+        }
+        h.execute(&mut s, Cmd::SetClip { name: "b".into(), clip: None, index: None }).unwrap();
+        states.push(s.clone());
+        assert!(h.journal_status().unwrap().0 >= 1, "older steps spilled to disk");
+        for want in states.iter().rev().skip(1) {
+            assert!(h.undo(&mut s).unwrap());
+            assert_eq!(&s, want);
+        }
+        while h.redo(&mut s).unwrap() {}
+        assert_eq!(&s, states.last().unwrap());
+        drop(h);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
     fn journal_budget_keeps_recent_steps_in_memory() {
         let path = journal_path("budget");
         let mut s = scene();

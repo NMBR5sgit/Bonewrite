@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Bonewrite PLY (ASCII + binary, both endians) importer and exporter, in-house parser and writer, as a RIG_API_VERSION 1 plugin."
+description = "Bonewrite PLY (ASCII + binary, both endians) importer and exporter, in-house parser and writer, with a base-colour texture, as a plugin ABI v2 plugin."
 
 [dependencies]
 bw_plugin_abi = { path = "../../crates/plugin-abi" }

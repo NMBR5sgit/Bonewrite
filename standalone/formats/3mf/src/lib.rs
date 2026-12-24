@@ -1,4 +1,4 @@
-//! 3MF importer for Bonewrite (RIG_API_VERSION 1), ADR-0043.
+//! 3MF importer for Bonewrite (plugin ABI v2), ADR-0043.
 //!
 //! The package is read through `RigHost.read_file` (capability gate), opened
 //! as a ZIP in memory (`zip`, deflate only) and every XML part is parsed as
@@ -21,7 +21,19 @@
 //! * Names: `object@name`, else the PrusaSlicer / Bambu vendor config name
 //!   (Converted), else `object N`. Names are display only.
 //! * Model `<metadata>` → extension bag key `3mf:metadata` (a JSON object).
-//! * Everything else (materials, colours, textures, thumbnails, beam
+//! * Textures (materials extension, ABI v2): `m:texture2d` (`path` = part in
+//!   the package, `contenttype`, `tilestyleu/v` -> wrap: wrap = Repeat,
+//!   mirror = MirroredRepeat, clamp/none = ClampToEdge, `filter` -> linear /
+//!   nearest sampler) plus `m:texture2dgroup` / `m:tex2coord` referenced by
+//!   `triangle@pid/p1/p2/p3` (or the object's `pid`/`pindex`) become one
+//!   base-colour-textured material per texture2d, UV set 0 (v flipped: 3MF's
+//!   origin is bottom-left) and one submesh per run of triangles with the
+//!   same texture. IR UVs are per vertex, so a vertex with several
+//!   coordinates is duplicated (`3MF_VERTICES_SPLIT`). Image parts are read
+//!   from the package (kept encoded); an absent part keeps a pixel-less image
+//!   (`3MF_IMAGE_MISSING`), a part name that is a URL, drive path, network
+//!   path or contains `..` is never looked up (`3MF_IMAGE_PATH_REJECTED`).
+//! * Everything else (colour groups, base materials, thumbnails, beam
 //!   lattices, slices, vendor files, unknown namespaces / attributes) is
 //!   reported Dropped by name; never silently discarded.
 //! * Hostile input: archive, per-entry and total decompressed sizes are
@@ -33,11 +45,14 @@ mod limits;
 mod model;
 mod read;
 mod tally;
+mod tex;
 mod vendor;
 mod xml;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tex_tests;
 
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
@@ -49,7 +64,7 @@ pub const MANIFEST: &str = include_str!("../plugin.toml");
 /// Plugin id as declared in the manifest.
 pub const PLUGIN_ID: &str = "bonewrite.3mf";
 
-static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"bonewrite.3mf".as_ptr(), kinds: RIG_KIND_IMPORTER };
+static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_V2, plugin_id: c"bonewrite.3mf".as_ptr(), kinds: RIG_KIND_IMPORTER };
 
 extern "C" fn info() -> *const RigPluginInfo {
     &INFO

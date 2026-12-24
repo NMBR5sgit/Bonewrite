@@ -20,11 +20,13 @@ bw_builtins = { path = "../builtins" }
 bw_roundtrip = { path = "../roundtrip" }
 bw_conformance = { path = "../conformance" }
 bw_autorig = { path = "../autorig" }
+bw_rig_engine = { path = "../rig-engine" }
 bw_platform = { path = "../../platform" }
 bw_crash = { path = "../crash" }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+bw_math = { path = "../math" }
 fmt_gltf = { path = "../../formats/gltf" }
 
 [lints]

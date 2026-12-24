@@ -117,6 +117,8 @@ pub(crate) struct Plan {
     pub merged: Merged,
     pub issues: Vec<Issue>,
     pub fatal: bool,
+    /// Index of the image written as the mesh's base-colour texture.
+    pub texture: Option<usize>,
 }
 
 fn quantise(c: f32) -> u8 {
@@ -264,7 +266,7 @@ pub(crate) fn build(r: &SceneReader) -> Plan {
         ("PLY_BONES_DROPPED", bones, "bone(s)", RIG_SEV_MEDIUM),
         ("PLY_SKIN_DROPPED", skinned, "skinned mesh(es): skin weights are not stored; positions are the bind pose", RIG_SEV_HIGH),
         ("PLY_MORPHS_DROPPED", morphs, "morph target(s)", RIG_SEV_MEDIUM),
-        ("PLY_MATERIALS_DROPPED", r.material_count().max(submesh_mats), "material(s) / material assignment(s); only vertex colour is stored", RIG_SEV_MEDIUM),
+        ("PLY_MATERIALS_DROPPED", r.material_count().max(submesh_mats), "material(s) / material assignment(s); only vertex colour and one base-colour texture are stored", RIG_SEV_MEDIUM),
         ("PLY_UV_SETS_DROPPED", extra_uv, "additional UV set(s); only set 0 is written", RIG_SEV_LOW),
         ("PLY_COLOR_SETS_DROPPED", extra_color, "additional colour set(s); only set 0 is written", RIG_SEV_LOW),
         ("PLY_TANGENTS_DROPPED", tangents, "mesh(es) with tangents", RIG_SEV_LOW),
@@ -274,6 +276,55 @@ pub(crate) fn build(r: &SceneReader) -> Plan {
             issue(RIG_CAT_DROPPED, sev, code, format!("{n} {what}"));
         }
     }
+
+    // Textures: PLY (by the `comment TextureFile` convention) names one image
+    // for the whole mesh, mapped through UV set 0 as base colour. The first
+    // usable base-colour texture of an assigned material is written.
+    let mut texture: Option<usize> = None;
+    let mut settings_lost = 0usize;
+    if has_uvs {
+        'pick: for (i, mi) in &infos {
+            for s in 0..mi.submesh_count {
+                let Some((_, _, mat)) = r.submesh(i.mesh, s) else { continue };
+                let Some(t) = usize::try_from(mat).ok().and_then(|k| r.material_texture(k, RIG_TEX_BASE_COLOR)) else { continue };
+                let Some(idx) = usize::try_from(t.image).ok().filter(|&x| t.uv_set == 0 && r.image(x).is_some_and(|im| !im.data.is_empty())) else { continue };
+                settings_lost += usize::from(t.has_transform != 0 || t.wrap_u != RIG_WRAP_REPEAT || t.wrap_v != RIG_WRAP_REPEAT || t.mag_filter != RIG_FILTER_UNSET || t.min_filter != RIG_FILTER_UNSET);
+                texture = Some(idx);
+                break 'pick;
+            }
+        }
+    }
+    let slots = [RIG_TEX_BASE_COLOR, RIG_TEX_NORMAL, RIG_TEX_EMISSIVE, RIG_TEX_METALLIC_ROUGHNESS, RIG_TEX_OCCLUSION];
+    let total_textures: usize = (0..r.material_count()).map(|k| slots.iter().filter(|&&s| r.material_texture(k, s).is_some()).count()).sum();
+    let unwritten = total_textures - usize::from(texture.is_some()).min(total_textures);
+    if unwritten > 0 {
+        issue(
+            RIG_CAT_DROPPED,
+            RIG_SEV_MEDIUM,
+            "PLY_TEXTURES_DROPPED",
+            format!("{unwritten} texture slot(s) not written: PLY stores one base-colour texture file for the whole mesh on UV set 0 (normal, emissive, metallic-roughness and occlusion maps, further images, textures on other UV sets and images without pixels are lost)"),
+        );
+    }
+    if settings_lost > 0 {
+        issue(RIG_CAT_DROPPED, RIG_SEV_LOW, "PLY_TEXTURE_SETTINGS_DROPPED", "the written texture's UV transform, wrapping and filters are not stored (PLY has no sampler)".into());
+    }
+    if texture.is_some() {
+        issue(RIG_CAT_CONVERTED, RIG_SEV_INFO, "PLY_TEXTURE_WRITTEN", "base-colour texture written as `comment TextureFile` plus an image file next to the PLY".into());
+    }
+    let image_total = r.image_count();
+    if image_total > usize::from(texture.is_some()) {
+        issue(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "PLY_IMAGES_DROPPED", format!("{} of {image_total} image(s) not written", image_total - usize::from(texture.is_some())));
+    }
+    let extras = (0..r.material_count())
+        .filter_map(|k| r.material_ext(k))
+        .filter(|e| e.emissive_factor != [0.0; 3] || e.alpha_mode != RIG_ALPHA_OPAQUE || e.double_sided != 0 || e.normal_scale != 1.0 || e.occlusion_strength != 1.0)
+        .count();
+    if extras > 0 {
+        issue(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "PLY_MATERIAL_EXTRAS_DROPPED", format!("{extras} material(s) with emissive, alpha mode, double-sided, normal scale or occlusion strength settings; PLY stores none of them"));
+    }
+    if r.animation_count() > 0 {
+        issue(RIG_CAT_DROPPED, RIG_SEV_HIGH, "PLY_ANIMATIONS_DROPPED", format!("{} animation clip(s) not written: PLY has no animation", r.animation_count()));
+    }
     if r.extension_count() > 0 {
         issue(RIG_CAT_DROPPED, RIG_SEV_LOW, "PLY_EXTENSIONS_DROPPED", format!("{} extension-bag entr(ies) (PLY has no extension mechanism)", r.extension_count()));
     }
@@ -281,7 +332,7 @@ pub(crate) fn build(r: &SceneReader) -> Plan {
     if skin_nodes > 0 {
         issue(RIG_CAT_DROPPED, RIG_SEV_LOW, "PLY_SKELETON_NODES_DROPPED", format!("{skin_nodes} node(s) with a skeleton attached were written as plain transforms"));
     }
-    Plan { merged: m, issues, fatal }
+    Plan { merged: m, issues, fatal, texture }
 }
 
 // ------------------------------------------------------------------ encoding
@@ -329,12 +380,15 @@ impl Sink {
     }
 }
 
-pub(crate) fn encode(m: &Merged, format: Format) -> Vec<u8> {
+pub(crate) fn encode(m: &Merged, format: Format, texture_file: Option<&str>) -> Vec<u8> {
     let mut head = String::new();
     head.push_str("ply\n");
     head.push_str(&format!("format {} 1.0\n", format.keyword()));
     head.push_str(&format!("comment {GENERATOR}\n"));
     head.push_str("comment Y-up, metres; v origin bottom-left\n");
+    if let Some(f) = texture_file {
+        head.push_str(&format!("comment TextureFile {f}\n"));
+    }
     head.push_str(&format!("element vertex {}\n", m.positions.len()));
     for n in ["x", "y", "z"] {
         head.push_str(&format!("property float {n}\n"));
@@ -398,7 +452,19 @@ pub fn export(host: Host<'_>, scene: *const RigScene, path: &str, options_json: 
         return Err(RIG_ERR_FORMAT);
     }
     host.checkpoint(0.6, "encoding")?;
-    let bytes = encode(&plan.merged, parse_format(options_json));
+    // The texture image goes next to the PLY as `<stem>_<index>_<name>.<ext>`.
+    let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let stem = match file.rfind('.') {
+        Some(i) if i > 0 => &file[..i],
+        _ => file,
+    };
+    let image = plan.texture.and_then(|i| r.image(i).map(|im| (i, im)));
+    let tex_name = image.as_ref().map(|(i, im)| format!("{stem}_{i}_{}.{}", crate::tex::sanitize_stem(&im.name), crate::tex::ext_for(&im.mime_type, im.data)));
+    let bytes = encode(&plan.merged, parse_format(options_json), tex_name.as_deref());
+    if let (Some(name), Some((_, im))) = (&tex_name, &image) {
+        let dir = &path[..path.rfind(['/', '\\']).map_or(0, |i| i + 1)];
+        host.write_file(&format!("{dir}{name}"), im.data)?;
+    }
     host.write_file(path, &bytes)?;
     host.progress(1.0, "PLY written");
     Ok(())

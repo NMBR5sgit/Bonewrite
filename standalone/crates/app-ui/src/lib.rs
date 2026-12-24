@@ -15,10 +15,12 @@ pub mod document_workflow;
 pub mod paint_mode;
 pub mod pose_mode;
 pub mod recovery;
+pub mod scene_materials;
 pub mod scene_view;
 pub mod settings;
 pub mod studio;
 pub mod theme;
+pub mod timeline;
 
 pub use document::{BoneRef, Document, Selection};
 pub use scene_view::SceneView;
@@ -82,3 +84,5 @@ mod tests_m10_analyse;
 mod tests_m10_recovery;
 #[cfg(test)]
 mod tests_m10_paint_cancel;
+#[cfg(test)]
+mod tests_timeline;

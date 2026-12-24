@@ -94,6 +94,9 @@ struct Gpu {
     generation: u64,
     uploaded: Option<u64>,
     vertices_revision: Option<u64>,
+    /// (epoch, history revision) the images, materials and mesh parts were
+    /// last synced for.
+    content_key: Option<(u64, u64)>,
 }
 
 pub struct Studio {
@@ -114,6 +117,8 @@ pub struct Studio {
     pub(crate) rig: rig_panel::RigUi,
     pub(crate) skin: skin_panel::SkinUi,
     pub(crate) workflow: workflow_panel::WorkflowUi,
+    /// Timeline panel state (clip selection, bake settings).
+    pub timeline: crate::timeline::TimelineUi,
     /// Notes from the last test-motion evaluation.
     pub motion_notes: Vec<String>,
     /// Weight-paint mode, when on (spec §6.3.3).
@@ -122,6 +127,9 @@ pub struct Studio {
     heat_key: Option<(bw_ir::MeshId, u64, crate::settings::HeatPalette)>,
     gpu: Option<Gpu>,
     pub status: String,
+    /// Texture problems of the current scene (undecodable or oversize
+    /// images, unsupported UV sets); the viewport lists them.
+    pub texture_warnings: Vec<String>,
     pub show_report: bool,
     frame_ms: f32,
     pending_frame_all: bool,
@@ -192,11 +200,13 @@ impl Studio {
             rig: rig_panel::RigUi::default(),
             skin: skin_panel::SkinUi::default(),
             workflow,
+            timeline: crate::timeline::TimelineUi::default(),
             motion_notes: Vec::new(),
             paint: None,
             heat_key: None,
             gpu: None,
             status: "Ready".into(),
+            texture_warnings: Vec::new(),
             show_report: false,
             frame_ms: 0.0,
             pending_frame_all: false,
@@ -298,6 +308,8 @@ impl Studio {
         self.doc = d;
         self.epoch += 1;
         self.pose = None;
+        self.timeline.selected = None;
+        self.timeline.error = None;
         self.rig.json = None;
         self.paint = None;
         self.skin.check = None;
@@ -382,7 +394,7 @@ impl Studio {
         match &self.pose {
             Some(p) => {
                 let pv = p.preview(&self.doc.scene);
-                self.view.evaluate_pose_with(&self.doc.scene, &pv.pose, pv.morph_weights.as_deref());
+                self.view.evaluate_pose_nodes(&self.doc.scene, &pv.pose, pv.morph_weights.as_deref(), pv.node_locals.as_deref());
                 self.constraint_stats = Some(pv.stats);
                 self.motion_notes = pv.notes;
             }
@@ -508,6 +520,12 @@ impl Studio {
         {
             ui.ctx().request_repaint();
         }
+        if let Some(p) = &mut self.pose {
+            let moved = p.advance_clip(f64::from(step), &self.doc.scene);
+            if moved || p.clip.as_ref().is_some_and(|c| c.clock.playing) {
+                ui.ctx().request_repaint();
+            }
+        }
         self.evaluate();
         self.update_heatmap();
         self.shortcuts(ui);
@@ -575,6 +593,11 @@ impl Studio {
         }
         if frame && !typing {
             self.frame_all();
+        }
+        // Space plays or pauses the timeline clip, unless a widget holds focus
+        // (Space then belongs to it) or the timeline is not in use.
+        if !typing && ui.ctx().memory(|m| m.focused().is_none()) && self.tab_open(Tab::Timeline) && !self.doc.scene.animations.is_empty() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Space)) {
+            self.timeline_action(crate::timeline::TimelineAction::PlayPause);
         }
         // Keyboard alternatives for the viewport's mouse operations (spec
         // §6.6.6). Only while no widget holds keyboard focus, so arrows
@@ -745,6 +768,10 @@ impl Studio {
                 if ui.button("Frame all (F)").clicked() {
                     ui.close();
                     self.frame_all();
+                }
+                let mut textures = self.settings.show_textures;
+                if ui.checkbox(&mut textures, "Textures").on_hover_text("Show material textures in the viewport (off: material colours only)").changed() {
+                    self.set_settings(crate::settings::Settings { show_textures: textures, ..self.settings });
                 }
                 self.panels_menu(ui);
                 ui.separator();
@@ -1332,8 +1359,25 @@ impl Studio {
             let px = [((size.x * ppp).round() as u32).max(1), ((size.y * ppp).round() as u32).max(1)];
             self.render_viewport(rs, px)
         });
+        // Images decode on a worker thread: keep painting until they are in.
+        if self.gpu.as_ref().is_some_and(|g| g.viewport.textures_pending() > 0) {
+            ui.ctx().request_repaint_after(Duration::from_millis(50));
+        }
         let resp = match tex {
-            Some(tex) => ui.add(egui::Image::from_texture(egui::load::SizedTexture::new(tex, size)).sense(egui::Sense::click_and_drag())),
+            Some(tex) => {
+                let resp = ui.add(egui::Image::from_texture(egui::load::SizedTexture::new(tex, size)).sense(egui::Sense::click_and_drag()));
+                if let Some(first) = self.texture_warnings.first() {
+                    let more = if self.texture_warnings.len() > 1 { format!(" (+{} more)", self.texture_warnings.len() - 1) } else { String::new() };
+                    ui.painter().text(
+                        resp.rect.left_bottom() + egui::vec2(8.0, -8.0),
+                        egui::Align2::LEFT_BOTTOM,
+                        format!("Texture warning: {first}{more}"),
+                        egui::FontId::proportional(12.0),
+                        ui.visuals().warn_fg_color,
+                    );
+                }
+                resp
+            }
             None => {
                 let resp = ui.allocate_response(size, egui::Sense::click_and_drag());
                 ui.painter().text(
@@ -1429,28 +1473,50 @@ impl Studio {
             generation: 0,
             uploaded: None,
             vertices_revision: None,
+            content_key: None,
         });
         let revision = self.view_revision;
+        let scene = &self.doc.scene;
+        let textured_vertices = |view: &SceneView, i: usize| {
+            let mut v = view.vertices(i);
+            crate::scene_materials::fill_uvs(&mut v, &scene.meshes[i]);
+            v
+        };
         if gpu.uploaded != Some(self.epoch) {
             gpu.viewport.clear_meshes();
-            gpu.handles = (0..self.doc.scene.meshes.len())
+            gpu.handles = (0..scene.meshes.len())
                 .map(|i| {
-                    let m = &self.doc.scene.meshes[i];
-                    (!m.positions.is_empty()).then(|| gpu.viewport.upload_mesh(device, &self.view.vertices(i), &m.indices))
+                    let m = &scene.meshes[i];
+                    (!m.positions.is_empty()).then(|| gpu.viewport.upload_mesh(device, &textured_vertices(&self.view, i), &m.indices))
                 })
                 .collect();
             gpu.uploaded = Some(self.epoch);
             gpu.vertices_revision = Some(revision);
+            gpu.content_key = None; // the parts belong to the handles just made
         } else if gpu.vertices_revision != Some(revision) {
             for (i, h) in gpu.handles.iter().enumerate() {
                 if let Some(h) = h {
-                    gpu.viewport.update_vertices(queue, *h, &self.view.vertices(i));
+                    gpu.viewport.update_vertices(queue, *h, &textured_vertices(&self.view, i));
                 }
             }
             gpu.vertices_revision = Some(revision);
         }
+        // Images, materials and the per-material runs of each mesh follow
+        // the document; unchanged images are neither re-hashed into new
+        // textures nor decoded again (the renderer keys them by content).
+        let content_key = (self.epoch, self.doc.history.revision());
+        if gpu.content_key != Some(content_key) {
+            gpu.viewport.set_images(device, &crate::scene_materials::image_inputs(scene));
+            gpu.viewport.set_materials(&crate::scene_materials::material_descs(scene));
+            for (m, h) in scene.meshes.iter().zip(&gpu.handles) {
+                if let Some(h) = h {
+                    gpu.viewport.set_mesh_parts(*h, &crate::scene_materials::mesh_parts(m, scene.materials.len()));
+                }
+            }
+            gpu.content_key = Some(content_key);
+        }
+        gpu.viewport.set_textures_enabled(self.settings.show_textures);
 
-        let scene = &self.doc.scene;
         let selected = self.doc.selected_node();
         let paint_mi = self.paint.as_ref().and_then(|p| self.doc.mesh_index(p.mesh));
         let instances: Vec<MeshInstance> = self
@@ -1459,19 +1525,18 @@ impl Studio {
             .iter()
             .filter_map(|it| {
                 let h = (*gpu.handles.get(it.mesh_index)?)?;
-                let m = &scene.meshes[it.mesh_index];
-                let mut color = m.submeshes.first().and_then(|s| s.material).and_then(|k| scene.materials.get(k as usize)).map_or([0.7, 0.7, 0.72, 1.0], |mat| {
-                    let [r, g, b, _] = mat.base_color;
-                    [r, g, b, 1.0]
-                });
+                let mut inst = MeshInstance::new(h, it.model, crate::scene_materials::NO_MATERIAL_COLOR);
                 if paint_mi == Some(it.mesh_index) {
-                    // The heatmap carries the colour.
-                    color = [1.0; 4];
-                } else if selected == Some(it.node) {
-                    // Selection tint: halfway to the bone highlight orange.
-                    color = [(color[0] + 1.0) * 0.5, (color[1] + 0.6) * 0.5, color[2] * 0.5, 1.0];
+                    // The heatmap carries the colour: one plain white draw.
+                    inst.color = [1.0; 4];
+                } else {
+                    inst.materials = true;
+                    if selected == Some(it.node) {
+                        // Selection tint: halfway to the bone highlight orange.
+                        inst.highlight = [1.0, 0.6, 0.0, 0.5];
+                    }
                 }
-                Some(MeshInstance { mesh: h, model: it.model, color })
+                Some(inst)
             })
             .collect();
         let extent = self.view.bounds().map_or(1.0, |(lo, hi)| (hi - lo).max_element().max(1e-3));
@@ -1511,6 +1576,15 @@ impl Studio {
             overlay: &overlay,
         };
         gpu.viewport.render(device, queue, px, &frame);
+
+        let warnings = gpu.viewport.texture_warnings();
+        if warnings != self.texture_warnings {
+            if let Some(first) = warnings.first() {
+                let more = if warnings.len() > 1 { format!(" (+{} more)", warnings.len() - 1) } else { String::new() };
+                self.status = format!("Textures: {first}{more}");
+            }
+            self.texture_warnings = warnings;
+        }
 
         let view = gpu.viewport.color_view()?;
         if gpu.texture.is_none() || gpu.generation != gpu.viewport.generation() {

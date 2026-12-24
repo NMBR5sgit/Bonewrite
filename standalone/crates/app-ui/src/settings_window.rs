@@ -53,6 +53,10 @@ impl Studio {
                 ui.label("Motion");
                 ui.checkbox(&mut s.reduce_motion, "Reduce motion (no animations)");
                 ui.end_row();
+
+                ui.label("Viewport");
+                ui.checkbox(&mut s.show_textures, "Textures (off: material colours only)");
+                ui.end_row();
             });
             ui.separator();
             ui.horizontal(|ui| {

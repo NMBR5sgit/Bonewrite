@@ -15,13 +15,22 @@
 //!   during the clip (so translation keys are never lost).
 //! * Leaves get an `End Site`: the offset recorded in `bvh:joints` at
 //!   import, else the bone tail (`length` along the bone's +Y).
-//! * MOTION: the clip `clip` (default 0) of `bvh:animation`, sampled at
-//!   its keys when they are evenly spaced, else (or with `frame_rate` > 0)
-//!   resampled; no clip gives one rest-pose frame.
-//! * Numbers: fixed 6 decimals, trailing zeros trimmed, `-0` → `0`
-//!   (deterministic on every platform); `Frame Time` uses the shortest
-//!   round-trip representation so frame timing does not drift.
+//! * MOTION: the typed animation clip number `clip` (default 0) among those
+//!   that target the skeleton (translation/rotation channels of its bones,
+//!   sampled with their own interpolation; scale, node, morph channels and
+//!   other clips are reported as lost). Scenes without such a clip but with
+//!   the legacy `bvh:animation` extension write that extension's clip. The
+//!   frames sit at the key times when they are evenly spaced, else (or with
+//!   `frame_rate` > 0) the clip is resampled; no clip gives one rest-pose
+//!   frame.
+//! * Numbers: OFFSETs fixed 6 decimals, trailing zeros trimmed, `-0` → `0`
+//!   (deterministic on every platform). MOTION values use 4 decimals
+//!   (positions fewer for very large values) because keys are f32: that
+//!   grid absorbs the f32 noise so export → import → export is
+//!   byte-identical. `Frame Time` is the shortest decimal within the key
+//!   times' f32 noise, so frame timing does not drift.
 
+use crate::anim::{Chan, snap_frame_time};
 use crate::clip::{self, ANIMATION_KEY, Clip, JOINTS_KEY};
 use crate::parse::{MAX_DEPTH, MAX_JOINTS, MAX_VALUES};
 use crate::read::Space;
@@ -74,9 +83,30 @@ impl ExportOptions {
 
 /// Fixed 6 decimals, trailing zeros trimmed, no negative zero.
 pub fn num(x: f64) -> String {
-    let s = format!("{x:.6}");
+    num_d(x, 6)
+}
+
+/// [`num`] with `d` decimals.
+fn num_d(x: f64, d: usize) -> String {
+    let s = format!("{x:.d$}");
     let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.') } else { &s };
     if s == "-0" { "0".to_string() } else { s.to_string() }
+}
+
+/// Decimals of MOTION angles (degrees). Keys travel as f32 quaternions, so a
+/// re-imported angle is off by up to ~1e-5 degrees; a 1e-4 grid absorbs that
+/// and makes export -> import -> export byte-identical.
+const ANGLE_DECIMALS: usize = 4;
+
+/// Decimals of MOTION positions (file units) for a largest magnitude `max`:
+/// the f32 noise grows with the value, so big values get a coarser grid.
+fn position_decimals(max: f64) -> usize {
+    let (mut d, mut limit) = (4, 250.0);
+    while max >= limit && d > 1 {
+        d -= 1;
+        limit *= 10.0;
+    }
+    d
 }
 
 pub(crate) fn plan_issues(r: &SceneReader, o: &ExportOptions) -> Vec<Issue> {
@@ -153,51 +183,89 @@ impl Out {
     }
 }
 
-/// Times to sample, the frame time, and notes about the choice.
-fn timeline(c: Option<&Clip>, o: &ExportOptions, note: &mut dyn FnMut(u32, u32, &'static str, String)) -> (Vec<f64>, f64) {
+/// One typed clip, sorted for the exported skeleton.
+struct TClip {
+    name: String,
+    /// (bone index, `RIG_ANIM_PATH_*` translation or rotation, channel).
+    chans: Vec<(usize, u32, Chan)>,
+    /// Scale channels of this skeleton's bones (BVH written here has none).
+    scale: usize,
+    /// Channels of other skeletons, nodes or morph weights.
+    foreign: usize,
+    /// Unreadable or malformed channels.
+    invalid: usize,
+}
+
+/// The animation the exporter samples: per bone index at most one
+/// translation and one rotation channel (typed clip or legacy extension).
+struct Source {
+    name: String,
+    /// Union of all channel key times (the legacy clip's own `times`).
+    key_times: Vec<f64>,
+    /// Frame time recorded by the legacy extension.
+    hint: Option<f64>,
+    tr: Vec<Option<Chan>>,
+    ro: Vec<Option<Chan>>,
+}
+
+/// Times to sample, the frame time, and notes about the choice. Resampled
+/// timelines never exceed `cap` frames.
+fn timeline(src: Option<&Source>, o: &ExportOptions, cap: u64, note: &mut dyn FnMut(u32, u32, &'static str, String)) -> (Vec<f64>, f64) {
     let rate_ft = (o.frame_rate > 0.0).then(|| 1.0 / o.frame_rate);
-    let Some(c) = c.filter(|c| !c.times.is_empty()) else {
+    let Some(c) = src.filter(|c| !c.key_times.is_empty()) else {
         let ft = rate_ft.unwrap_or(crate::DEFAULT_FRAME_TIME);
         note(RIG_CAT_READ, RIG_SEV_INFO, "BVH_REST_FRAME_ONLY", "no animation clip selected: one MOTION frame with the rest pose".into());
         return (vec![0.0], ft);
     };
-    let (t0, t1) = (c.times[0], c.times[c.times.len() - 1]);
+    let times = &c.key_times;
+    let (t0, t1) = (times[0], times[times.len() - 1]);
     if t0 != 0.0 {
-        note(RIG_CAT_CONVERTED, RIG_SEV_LOW, "BVH_CLIP_TIME_SHIFTED", format!("clip '{}' starts at {} s; BVH frames start at 0", c.name, t0));
+        note(RIG_CAT_CONVERTED, RIG_SEV_LOW, "BVH_CLIP_TIME_SHIFTED", format!("clip '{}' starts at {} s; BVH frames start at 0", c.name, num(t0)));
     }
-    let n = c.times.len();
+    let n = times.len();
     let dt = if n > 1 { (t1 - t0) / (n - 1) as f64 } else { 0.0 };
-    let uniform = n == 1 || (dt > 0.0 && c.times.iter().enumerate().all(|(i, t)| (t - (t0 + i as f64 * dt)).abs() <= 1e-6 * dt));
-    let resample = |ft: f64| -> Vec<f64> {
-        let frames = (((t1 - t0) / ft + 1e-9).floor() as u64).saturating_add(1).min(crate::parse::MAX_FRAMES + 1);
-        (0..frames).map(|f| t0 + f as f64 * ft).collect()
+    // Keys may come from f32 seconds: allow their rounding noise.
+    let uniform = n == 1 || (dt > 0.0 && times.iter().enumerate().all(|(i, t)| (t - (t0 + i as f64 * dt)).abs() <= 1e-5 * dt + 2.4e-7 * t.abs()));
+    // Resample every `ft`; never more than `cap` frames (then `ft` grows).
+    let resample = |ft: f64| -> (Vec<f64>, f64, bool) {
+        let span = t1 - t0;
+        let wanted = ((span / ft + 1e-9).floor() as u64).saturating_add(1);
+        let (frames, ft) = if wanted > cap { (cap.max(1), if cap >= 2 { span / (cap - 1) as f64 } else { ft }) } else { (wanted, ft) };
+        ((0..frames).map(|f| t0 + f as f64 * ft).collect(), ft, wanted > cap)
     };
+    let capped = |was: bool| if was { format!("; limited to {cap} frames") } else { String::new() };
     if let Some(ft) = rate_ft {
-        let same = uniform && n > 1 && (ft - dt).abs() <= 1e-9 * dt.max(1e-9);
+        let same = uniform && n > 1 && (ft - dt).abs() <= 1e-6 * dt;
         if same || n == 1 {
-            return (c.times.clone(), ft);
+            return (times.clone(), ft);
         }
-        note(RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "BVH_RESAMPLED", format!("clip '{}' ({n} keys) resampled at {} frame(s)/s (option 'frame_rate')", c.name, o.frame_rate));
-        return (resample(ft), ft);
+        let (grid, ft, was) = resample(ft);
+        note(
+            RIG_CAT_APPROXIMATED,
+            RIG_SEV_LOW,
+            "BVH_ANIMATION_RESAMPLED",
+            format!("clip '{}' ({n} key time(s)) resampled at {} frame(s)/s (option 'frame_rate'){}", c.name, o.frame_rate, capped(was)),
+        );
+        return (grid, ft);
     }
     if n == 1 {
-        return (c.times.clone(), c.frame_time.unwrap_or(crate::DEFAULT_FRAME_TIME));
+        return (times.clone(), c.hint.unwrap_or(crate::DEFAULT_FRAME_TIME));
     }
     if uniform {
-        let ft = c.frame_time.filter(|f| (f - dt).abs() <= 1e-6 * dt).unwrap_or(dt);
-        return (c.times.clone(), ft);
+        let ft = c.hint.filter(|f| (f - dt).abs() <= 1e-6 * dt).unwrap_or_else(|| snap_frame_time(dt));
+        return (times.clone(), ft);
     }
-    let min_dt = c.times.windows(2).map(|w| w[1] - w[0]).filter(|d| *d > 1e-9).fold(f64::INFINITY, f64::min);
-    let ft = if min_dt.is_finite() { min_dt.max(1.0 / 1000.0) } else { crate::DEFAULT_FRAME_TIME };
+    let min_dt = times.windows(2).map(|w| w[1] - w[0]).filter(|d| *d > 1e-9).fold(f64::INFINITY, f64::min);
+    let ft = if min_dt.is_finite() { snap_frame_time(min_dt.max(1.0 / 1000.0)) } else { crate::DEFAULT_FRAME_TIME };
+    let (grid, ft, was) = resample(ft);
     note(
         RIG_CAT_APPROXIMATED,
         RIG_SEV_LOW,
-        "BVH_RESAMPLED",
-        format!("clip '{}' keys are not evenly spaced: resampled every {} s (BVH frames are uniform)", c.name, num(ft)),
+        "BVH_ANIMATION_RESAMPLED",
+        format!("clip '{}' key times are not evenly spaced: resampled every {} s (BVH frames are uniform){}", c.name, num(ft), capped(was)),
     );
-    (resample(ft), ft)
+    (grid, ft)
 }
-
 // ------------------------------------------------------------------ build
 
 type Built = (Option<String>, Vec<Issue>);
@@ -273,7 +341,7 @@ fn plan(r: &SceneReader, o: &ExportOptions, note: &mut dyn FnMut(u32, u32, &'sta
 
     // Extensions.
     let mut joints_rec: Option<Value> = None;
-    let mut clips: Vec<Clip> = Vec::new();
+    let mut legacy: Vec<Clip> = Vec::new();
     let mut other_ext: Vec<String> = Vec::new();
     for i in 0..r.extension_count() {
         let Some((k, v)) = r.extension(i) else { continue };
@@ -282,7 +350,7 @@ fn plan(r: &SceneReader, o: &ExportOptions, note: &mut dyn FnMut(u32, u32, &'sta
             ANIMATION_KEY => {
                 let parsed = serde_json::from_str::<Value>(&v).ok();
                 let (c, rej) = parsed.as_ref().map(clip::from_json).unwrap_or_else(|| (Vec::new(), clip::Rejected { clips: 1, ..Default::default() }));
-                clips = c;
+                legacy = c;
                 if rej.clips + rej.tracks > 0 {
                     note(
                         RIG_CAT_DROPPED,
@@ -307,68 +375,213 @@ fn plan(r: &SceneReader, o: &ExportOptions, note: &mut dyn FnMut(u32, u32, &'sta
         note(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "BVH_EXTENSIONS_DROPPED", format!("scene extension(s) {}: BVH has no place for them", other_ext.join(", ")));
     }
 
-    // Clip selection.
-    let chosen: Option<&Clip> = if o.clip < 0 || clips.is_empty() {
-        None
-    } else {
-        match usize::try_from(o.clip).ok().and_then(|c| clips.get(c)) {
-            Some(c) => Some(c),
-            None => {
-                note(RIG_CAT_ERROR, RIG_SEV_HIGH, "BVH_CLIP_OPTION", format!("option 'clip' = {} but '{ANIMATION_KEY}' has {} clip(s)", o.clip, clips.len()));
-                return None;
-            }
-        }
-    };
-    let dropped_clips = clips.len() - usize::from(chosen.is_some());
-    if dropped_clips > 0 {
-        let names: Vec<String> = clips.iter().filter(|c| chosen.is_none_or(|x| !std::ptr::eq(*c, x))).map(|c| format!("'{}'", c.name)).collect();
-        note(
-            RIG_CAT_DROPPED,
-            RIG_SEV_HIGH,
-            "BVH_EXTRA_CLIPS_DROPPED",
-            format!("{dropped_clips} animation clip(s) not written ({}): one MOTION per file (option 'clip' selects)", names.join(", ")),
-        );
-    }
-
-    // Tracks → bone index.
-    let by_id: BTreeMap<u32, usize> = bones.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
-    let mut tr_track: Vec<Option<&[[f64; 3]]>> = vec![None; nb];
-    let mut ro_track: Vec<Option<&[[f64; 4]]>> = vec![None; nb];
-    let (mut unmatched, mut dup) = (0usize, 0usize);
-    if let Some(c) = chosen {
-        for t in &c.tracks {
-            let Some(&i) = by_id.get(&t.bone_id) else {
-                unmatched += 1;
+    // Typed clips (plugin ABI v2): sort each clip's channels into those of
+    // this skeleton (translation/rotation, scale) and everything else.
+    let mut typed: Vec<TClip> = Vec::new();
+    for ci in 0..r.animation_count() {
+        let Some((name, count)) = r.animation(ci) else { continue };
+        let mut tc = TClip { name, chans: Vec::new(), scale: 0, foreign: 0, invalid: 0 };
+        for k in 0..count {
+            let Some(ch) = r.anim_channel(ci, k) else {
+                tc.invalid += 1;
                 continue;
             };
-            if tr_track[i].is_some() || ro_track[i].is_some() {
+            let on_skeleton = ch.target_kind == RIG_ANIM_TARGET_BONE && usize::try_from(ch.target).is_ok_and(|s| s == o.skeleton);
+            if !on_skeleton {
+                tc.foreign += 1;
+                continue;
+            }
+            let Some(bone) = usize::try_from(ch.bone).ok().filter(|&b| b < nb) else {
+                tc.invalid += 1;
+                continue;
+            };
+            let width = match ch.path {
+                RIG_ANIM_PATH_TRANSLATION => 3,
+                RIG_ANIM_PATH_ROTATION => 4,
+                RIG_ANIM_PATH_SCALE => {
+                    tc.scale += 1;
+                    continue;
+                }
+                _ => {
+                    tc.invalid += 1;
+                    continue;
+                }
+            };
+            let chan = Chan {
+                interp: ch.interpolation,
+                times: ch.times.iter().map(|t| f64::from(*t)).collect(),
+                values: ch.values.iter().map(|v| f64::from(*v)).collect(),
+                width,
+            };
+            if chan.valid() {
+                tc.chans.push((bone, ch.path, chan));
+            } else {
+                tc.invalid += 1;
+            }
+        }
+        typed.push(tc);
+    }
+    let targeting: Vec<usize> = (0..typed.len()).filter(|&i| !typed[i].chans.is_empty() || typed[i].scale > 0).collect();
+
+    // Source selection: the first typed clip that targets the skeleton, else
+    // (scenes from ABI v1 builds) the legacy extension's clips.
+    let mut tr_ch: Vec<Option<Chan>> = vec![None; nb];
+    let mut ro_ch: Vec<Option<Chan>> = vec![None; nb];
+    let (mut unmatched, mut dup) = (0usize, 0usize);
+    let mut src_name: Option<String> = None;
+    let mut src_hint: Option<f64> = None;
+    let mut src_times: Option<Vec<f64>> = None;
+    let mut chosen_typed: Option<usize> = None;
+    if !targeting.is_empty() {
+        if o.clip >= 0 {
+            match usize::try_from(o.clip).ok().and_then(|c| targeting.get(c)) {
+                Some(&ti) => chosen_typed = Some(ti),
+                None => {
+                    note(
+                        RIG_CAT_ERROR,
+                        RIG_SEV_HIGH,
+                        "BVH_CLIP_OPTION",
+                        format!("option 'clip' = {} but the scene has {} animation clip(s) targeting skeleton '{sk_name}'", o.clip, targeting.len()),
+                    );
+                    return None;
+                }
+            }
+        }
+        if !legacy.is_empty() {
+            note(
+                RIG_CAT_DROPPED,
+                RIG_SEV_MEDIUM,
+                "BVH_ANIMATION_DROPPED",
+                format!("{} legacy clip(s) in '{ANIMATION_KEY}' ignored: the scene has typed animation clips", legacy.len()),
+            );
+        }
+    }
+    if let Some(ti) = chosen_typed {
+        let tc = &typed[ti];
+        let mut nonlinear = 0usize;
+        for (b, path, ch) in &tc.chans {
+            let slot = if *path == RIG_ANIM_PATH_TRANSLATION { &mut tr_ch[*b] } else { &mut ro_ch[*b] };
+            if slot.is_some() {
                 dup += 1;
                 continue;
             }
-            tr_track[i] = t.translation.as_deref();
-            ro_track[i] = t.rotation.as_deref();
+            nonlinear += usize::from(ch.interp != RIG_INTERP_LINEAR);
+            *slot = Some(ch.clone());
+        }
+        if tc.scale > 0 {
+            note(
+                RIG_CAT_DROPPED,
+                RIG_SEV_HIGH,
+                "BVH_SCALE_KEYS_DROPPED",
+                format!("{} scale channel(s) of clip '{}': BVH files written here carry no scale channels", tc.scale, tc.name),
+            );
+        }
+        if tc.foreign > 0 {
+            note(
+                RIG_CAT_DROPPED,
+                RIG_SEV_HIGH,
+                "BVH_ANIMATION_DROPPED",
+                format!("{} channel(s) of clip '{}' target other skeletons, scene nodes or morph weights: BVH animates this skeleton's joints only", tc.foreign, tc.name),
+            );
+        }
+        if tc.invalid > 0 {
+            note(RIG_CAT_DROPPED, RIG_SEV_HIGH, "BVH_TRACKS_INVALID", format!("{} unreadable or malformed channel(s) of clip '{}' not written", tc.invalid, tc.name));
+        }
+        if nonlinear > 0 {
+            note(
+                RIG_CAT_APPROXIMATED,
+                RIG_SEV_LOW,
+                "BVH_INTERPOLATION_APPROXIMATED",
+                format!("{nonlinear} channel(s) of clip '{}' use STEP or CUBICSPLINE interpolation: sampled at the BVH frame times, which readers play back linearly", tc.name),
+            );
+        }
+        src_name = Some(tc.name.clone());
+        let mut v: Vec<f64> = tr_ch.iter().chain(&ro_ch).flatten().flat_map(|c| c.times.iter().copied()).collect();
+        v.sort_by(f64::total_cmp);
+        v.dedup();
+        src_times = Some(v);
+    }
+    if !typed.is_empty() {
+        let names: Vec<String> = (0..typed.len()).filter(|&i| Some(i) != chosen_typed).map(|i| format!("'{}'", typed[i].name)).collect();
+        if !names.is_empty() {
+            note(
+                RIG_CAT_DROPPED,
+                RIG_SEV_HIGH,
+                "BVH_ANIMATION_DROPPED",
+                format!("{} animation clip(s) not written ({}): one MOTION per file, joints of the selected skeleton only (option 'clip' selects)", names.len(), names.join(", ")),
+            );
+        }
+    }
+
+    // Legacy extension clips.
+    if targeting.is_empty() && !legacy.is_empty() {
+        let chosen: Option<&Clip> = if o.clip < 0 {
+            None
+        } else {
+            match usize::try_from(o.clip).ok().and_then(|c| legacy.get(c)) {
+                Some(c) => Some(c),
+                None => {
+                    note(RIG_CAT_ERROR, RIG_SEV_HIGH, "BVH_CLIP_OPTION", format!("option 'clip' = {} but '{ANIMATION_KEY}' has {} clip(s)", o.clip, legacy.len()));
+                    return None;
+                }
+            }
+        };
+        let dropped_clips = legacy.len() - usize::from(chosen.is_some());
+        if dropped_clips > 0 {
+            let names: Vec<String> = legacy.iter().filter(|c| chosen.is_none_or(|x| !std::ptr::eq(*c, x))).map(|c| format!("'{}'", c.name)).collect();
+            note(
+                RIG_CAT_DROPPED,
+                RIG_SEV_HIGH,
+                "BVH_EXTRA_CLIPS_DROPPED",
+                format!("{dropped_clips} animation clip(s) not written ({}): one MOTION per file (option 'clip' selects)", names.join(", ")),
+            );
+        }
+        if let Some(c) = chosen {
+            let by_id: BTreeMap<u32, usize> = bones.iter().enumerate().map(|(i, b)| (b.id, i)).collect();
+            for t in &c.tracks {
+                let Some(&i) = by_id.get(&t.bone_id) else {
+                    unmatched += 1;
+                    continue;
+                };
+                if tr_ch[i].is_some() || ro_ch[i].is_some() {
+                    dup += 1;
+                    continue;
+                }
+                let flat3 = |v: &[[f64; 3]]| v.iter().flatten().copied().collect::<Vec<f64>>();
+                let flat4 = |v: &[[f64; 4]]| v.iter().flatten().copied().collect::<Vec<f64>>();
+                tr_ch[i] = t.translation.as_deref().map(|v| Chan::linear(c.times.clone(), flat3(v), 3)).filter(Chan::valid);
+                ro_ch[i] = t.rotation.as_deref().map(|v| Chan::linear(c.times.clone(), flat4(v), 4)).filter(Chan::valid);
+            }
+            src_name = Some(c.name.clone());
+            src_hint = c.frame_time;
+            src_times = Some(c.times.clone());
         }
     }
     if unmatched > 0 {
         note(RIG_CAT_DROPPED, RIG_SEV_HIGH, "BVH_TRACKS_UNMATCHED", format!("{unmatched} track(s) reference bone ids not in skeleton '{sk_name}'"));
     }
     if dup > 0 {
-        note(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "BVH_TRACKS_DUPLICATE", format!("{dup} additional track(s) for bones that already have one"));
+        note(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "BVH_TRACKS_DUPLICATE", format!("{dup} additional channel(s) for bones/paths that already have one"));
     }
+    let source = src_name.zip(src_times).map(|(name, key_times)| Source { name, key_times, hint: src_hint, tr: tr_ch, ro: ro_ch });
 
-    let (times, frame_time) = timeline(chosen, o, note);
-    let out = Out { space: Space::new(o.z_up, o.scale) };
+    let cap = crate::parse::MAX_FRAMES.min((MAX_VALUES / (3 * nb as u64)).max(1));
+    let (times, frame_time) = timeline(source.as_ref(), o, cap, note);    let out = Out { space: Space::new(o.z_up, o.scale) };
 
     // Per-frame BVH-space local offsets and rotations.
     let nf = times.len();
     let mut offs: Vec<[f64; 3]> = Vec::with_capacity(nf * nb);
     let mut rots: Vec<Quat> = Vec::with_capacity(nf * nb);
-    let key_times = chosen.map_or(&[][..], |c| c.times.as_slice());
+    let no_chan: Vec<Option<Chan>> = Vec::new();
+    let (tr_src, ro_src) = source.as_ref().map_or((&no_chan, &no_chan), |s| (&s.tr, &s.ro));
     for &t in &times {
         let local: Vec<Trs> = (0..nb)
             .map(|i| {
-                let tt = tr_track[i].and_then(|v| clip::sample_vec(key_times, v, t)).unwrap_or(rest[i].t);
-                let rr = ro_track[i].and_then(|v| clip::sample_quat(key_times, v, t)).and_then(quat_normalize).unwrap_or(rest[i].r);
+                let tt = tr_src.get(i).and_then(Option::as_ref).map_or(rest[i].t, |c| {
+                    let v = c.sample(t, false);
+                    [v[0], v[1], v[2]]
+                });
+                let rr = ro_src.get(i).and_then(Option::as_ref).and_then(|c| quat_normalize(c.sample(t, true))).unwrap_or(rest[i].r);
                 Trs { t: tt, r: rr, s: rest[i].s }
             })
             .collect();
@@ -388,9 +601,12 @@ fn plan(r: &SceneReader, o: &ExportOptions, note: &mut dyn FnMut(u32, u32, &'sta
 
     // Hierarchy offsets (rest, world-aligned) in file units.
     let offset: Vec<[f64; 3]> = (0..nb).map(|i| out.point(parent[i].map_or(rest_pose[i].0, |q| sub(rest_pose[i].0, rest_pose[q].0)))).collect();
-    let tol = 1e-6 / o.scale;
+    // Keys may be f32: allow their relative rounding noise on top of 1e-6 m.
     let pos_ch: Vec<bool> = (0..nb)
-        .map(|i| parent[i].is_none() || (0..nf).any(|f| (0..3).any(|k| (offs[f * nb + i][k] - offset[i][k]).abs() > tol)))
+        .map(|i| {
+            parent[i].is_none()
+                || (0..nf).any(|f| (0..3).any(|k| (offs[f * nb + i][k] - offset[i][k]).abs() > (1e-6 + 2e-7 * offset[i][k].abs() * o.scale) / o.scale))
+        })
         .collect();
     let joint_pos = (0..nb).filter(|&i| parent[i].is_some() && pos_ch[i]).count();
     if joint_pos > 0 {
@@ -600,20 +816,27 @@ fn plan(r: &SceneReader, o: &ExportOptions, note: &mut dyn FnMut(u32, u32, &'sta
     s.push_str("MOTION\n");
     let _ = writeln!(s, "Frames: {nf}");
     let _ = writeln!(s, "Frame Time: {}", Value::from(frame_time));
+    let mut max_pos = 0.0f64;
+    for f in 0..nf {
+        for i in (0..nb).filter(|&i| pos_ch[i]) {
+            max_pos = offs[f * nb + i].iter().fold(max_pos, |m, x| m.max(x.abs()));
+        }
+    }
+    let pos_decimals = position_decimals(max_pos);
     let mut prev: Vec<[f64; 3]> = vec![[0.0; 3]; nb];
     for f in 0..nf {
         let mut first = true;
-        let mut put = |s: &mut String, x: f64| {
+        let mut put = |s: &mut String, x: f64, decimals: usize| {
             if !first {
                 s.push(' ');
             }
             first = false;
-            s.push_str(&num(x));
+            s.push_str(&num_d(x, decimals));
         };
         for &i in &order {
             if pos_ch[i] {
                 for x in offs[f * nb + i] {
-                    put(&mut s, x);
+                    put(&mut s, x, pos_decimals);
                 }
             }
             let mut e = rot::euler_zxy_deg(rots[f * nb + i]);
@@ -624,10 +847,50 @@ fn plan(r: &SceneReader, o: &ExportOptions, note: &mut dyn FnMut(u32, u32, &'sta
             }
             prev[i] = e;
             for x in e {
-                put(&mut s, x);
+                put(&mut s, x, ANGLE_DECIMALS);
             }
         }
         s.push('\n');
     }
     Some(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn source(key_times: Vec<f64>) -> Source {
+        Source { name: "c".into(), key_times, hint: None, tr: Vec::new(), ro: Vec::new() }
+    }
+
+    #[test]
+    fn resampled_timelines_never_exceed_the_frame_cap() {
+        let notes: std::cell::RefCell<Vec<(u32, &'static str, String)>> = Default::default();
+        let mut note = |c: u32, _s: u32, code: &'static str, m: String| notes.borrow_mut().push((c, code, m));
+        let s = source(vec![0.0, 0.001, 50.0]);
+        let (times, ft) = timeline(Some(&s), &ExportOptions::default(), 10, &mut note);
+        assert_eq!(times.len(), 10);
+        assert!((ft - 50.0 / 9.0).abs() < 1e-12 && (times[9] - 50.0).abs() < 1e-9);
+        assert_eq!(notes.borrow().len(), 1);
+        assert_eq!((notes.borrow()[0].0, notes.borrow()[0].1), (RIG_CAT_APPROXIMATED, "BVH_ANIMATION_RESAMPLED"));
+        assert!(notes.borrow()[0].2.contains("limited to 10 frames"));
+        // Uniform keys are not resampled and not reported.
+        notes.borrow_mut().clear();
+        let (times, ft) = timeline(Some(&source(vec![0.0, 0.1, 0.2, 0.3])), &ExportOptions::default(), 10, &mut note);
+        assert_eq!((times.len(), ft), (4, 0.1));
+        assert!(notes.borrow().is_empty());
+    }
+
+    #[test]
+    fn f32_key_noise_does_not_leak_into_the_frame_time() {
+        let keys: Vec<f64> = (0..24).map(|f| f64::from((f as f64 * 0.0416667) as f32)).collect();
+        let (times, ft) = timeline(Some(&source(keys.clone())), &ExportOptions::default(), 100, &mut |_, _, _, _| panic!("uniform keys are not approximated"));
+        assert_eq!((times, ft), (keys, 0.0416667));
+    }
+
+    #[test]
+    fn motion_decimals_follow_the_magnitude() {
+        assert_eq!((position_decimals(0.0), position_decimals(249.0), position_decimals(250.0), position_decimals(5000.0), position_decimals(1e9)), (4, 4, 3, 2, 1));
+        assert_eq!((num_d(1.234_56, 4), num_d(-0.00001, 4), num_d(2.0, 4)), ("1.2346".to_string(), "0".to_string(), "2".to_string()));
+    }
 }

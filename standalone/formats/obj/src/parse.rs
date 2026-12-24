@@ -584,7 +584,7 @@ impl Parser {
                 "OBJ_TEXTURES_DROPPED",
                 RIG_CAT_DROPPED,
                 RIG_SEV_MEDIUM,
-                "texture maps not imported (ABI v1 materials have no texture slots)",
+                "texture map library statements (maplib/usemap) have no IR representation and were dropped",
                 kw,
             ),
             k if FREEFORM.contains(&k) => self.o.tally.keyword(

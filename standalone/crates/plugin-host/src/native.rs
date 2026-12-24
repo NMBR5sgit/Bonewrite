@@ -92,8 +92,14 @@ impl NativeAdapter {
         let info_ptr = services::shield(std::ptr::null(), || (fns.info)());
         // SAFETY: plugin returns a pointer to static info or null.
         let info = unsafe { info_ptr.as_ref() }.ok_or_else(|| HostError::Abi(format!("{}: rig_plugin_info returned null", manifest.id)))?;
-        if info.api_version != RIG_API_VERSION {
-            return Err(HostError::Abi(format!("{}: binary api_version {} != {RIG_API_VERSION}", manifest.id, info.api_version)));
+        if !api_version_supported(info.api_version) {
+            return Err(HostError::Abi(format!(
+                "{}: binary api_version {} is not supported (host supports {RIG_API_VERSION_MIN} to {RIG_API_VERSION})",
+                manifest.id, info.api_version
+            )));
+        }
+        if manifest.api_version.major() != Some(info.api_version) {
+            return Err(HostError::Abi(format!("{}: binary api_version {} != manifest api_version {:?}", manifest.id, info.api_version, manifest.api_version)));
         }
         // SAFETY: static C string.
         let bin_id = unsafe { cstr_owned(info.plugin_id) };
@@ -103,7 +109,7 @@ impl NativeAdapter {
         if info.kinds != manifest.kind_mask() {
             return Err(HostError::Abi(format!("{}: binary kinds {:#x} != manifest kinds {:#x}", manifest.id, info.kinds, manifest.kind_mask())));
         }
-        let host = Box::new(RigHostCell(scene_api::host_table()));
+        let host = Box::new(RigHostCell(scene_api::host_table(info.api_version)));
         let host_ptr = &host.0 as *const RigHost as *mut RigHost;
         let rc = (fns.init)(host_ptr);
         if rc != RIG_OK {

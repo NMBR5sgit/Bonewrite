@@ -30,12 +30,15 @@
 #define PLUGIN_ID "com.example.bonelist-c"
 #define MAGIC "bonelist 1"
 
-static const RigPluginInfo INFO = {RIG_API_VERSION, PLUGIN_ID, RIG_KIND_IMPORTER | RIG_KIND_EXPORTER};
+/* Declares ABI v1: the host then reports every image, texture and animation
+ * clip this exporter cannot write. A v2 plugin (RIG_API_V2) gets those through
+ * the v2 RigHost functions and must report what it drops itself. */
+static const RigPluginInfo INFO = {RIG_API_V1, PLUGIN_ID, RIG_KIND_IMPORTER | RIG_KIND_EXPORTER};
 static const char NO_OPTIONS[] = "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{}}";
 
 RIG_EXPORT const RigPluginInfo *rig_plugin_info(void) { return &INFO; }
 RIG_EXPORT int32_t rig_plugin_init(RigHost *host) {
-    return host != NULL && host->api_version == RIG_API_VERSION ? RIG_OK : RIG_ERR_UNSUPPORTED;
+    return host != NULL && host->api_version == RIG_API_V1 ? RIG_OK : RIG_ERR_UNSUPPORTED;
 }
 RIG_EXPORT void rig_plugin_shutdown(void) {}
 

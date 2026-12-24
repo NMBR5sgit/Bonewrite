@@ -750,3 +750,247 @@ fn scene_option_selects_and_validates() {
     assert_eq!(code, RIG_ERR_FORMAT);
     assert!(matches!(reg().import(&p, o(r#"{"scene":-1}"#)), Err(HostError::Options(_))));
 }
+
+
+// ------------------------------------------------------------------ textures (ABI v2)
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n-test-png-";
+const JPG: &[u8] = b"\xFF\xD8\xFF\xE0-test-jpeg-";
+
+/// One textured triangle: an embedded PNG, a sibling JPEG and a missing file.
+fn textured_doc(t: &Tmp) -> PathBuf {
+    let mut d = Doc::default();
+    let pos = d.f32s(&TRI, 3, "VEC3");
+    let uv = d.f32s(&[0.0, 0.0, 1.0, 0.0, 0.0, 1.0], 2, "VEC2");
+    let uv1 = d.f32s(&[0.5; 6], 2, "VEC2");
+    d.bin.resize(d.bin.len().next_multiple_of(4), 0);
+    d.views.push(json!({ "buffer": 0, "byteOffset": d.bin.len(), "byteLength": PNG.len() }));
+    d.bin.extend_from_slice(PNG);
+    let png_view = d.views.len() - 1;
+    t.write("tex/rm.jpg", JPG);
+    let root = json!({
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [{ "mesh": 0, "name": "n" }],
+        "meshes": [{ "primitives": [{ "attributes": { "POSITION": pos, "TEXCOORD_0": uv, "TEXCOORD_1": uv1 }, "material": 0 }] }],
+        "images": [
+            { "name": "albedo", "bufferView": png_view, "mimeType": "image/png" },
+            { "name": "rm", "uri": "tex/rm.jpg" },
+            { "name": "gone", "uri": "tex/missing.png" },
+        ],
+        "samplers": [{ "magFilter": 9728, "minFilter": 9987, "wrapS": 33071, "wrapT": 33648 }],
+        "textures": [{ "source": 0, "sampler": 0 }, { "source": 1 }, { "source": 2 }],
+        "materials": [{
+            "name": "skin",
+            "pbrMetallicRoughness": {
+                "baseColorTexture": { "index": 0, "extensions": { "KHR_texture_transform": { "offset": [0.5, 0.25], "rotation": 0.5, "scale": [2.0, 2.0] } } },
+                "metallicRoughnessTexture": { "index": 1, "texCoord": 1 },
+            },
+            "normalTexture": { "index": 0, "scale": 0.5 },
+            "occlusionTexture": { "index": 2, "strength": 0.25 },
+            "emissiveTexture": { "index": 1 },
+            "emissiveFactor": [1.0, 0.5, 0.0],
+            "alphaMode": "MASK",
+            "alphaCutoff": 0.3,
+            "doubleSided": true,
+            "extensions": { "KHR_materials_unlit": {} },
+        }],
+        "extensionsUsed": ["KHR_texture_transform", "KHR_materials_unlit"],
+    });
+    let (text, _) = d.finish(root, None);
+    t.write("m.gltf", text)
+}
+
+#[test]
+fn textures_samplers_and_material_extras_import() {
+    use bw_ir::{AlphaMode, IrTextureRef, IrUvTransform, MagFilter, MinFilter, WrapMode};
+    let t = Tmp::new("tex");
+    let out = import(&textured_doc(&t));
+    let s = &out.scene;
+    let r = out.report.to_text();
+    assert_eq!(s.images.len(), 3, "{r}");
+    assert_eq!((s.images[0].name.as_str(), s.images[0].mime_type.as_str(), &s.images[0].data[..]), ("albedo", "image/png", PNG));
+    assert_eq!((s.images[1].mime_type.as_str(), &s.images[1].data[..], s.images[1].uri.as_deref()), ("image/jpeg", JPG, Some("tex/rm.jpg")), "sniffed");
+    assert!(s.images[2].data.is_empty() && s.images[2].uri.as_deref() == Some("tex/missing.png"), "missing kept as a reference");
+    assert!(codes(&out.report).contains(&"GLTF_IMAGE_MISSING"), "{r}");
+    assert!(!codes(&out.report).iter().any(|c| c.starts_with("GLTF_TEXTURES") || *c == "GLTF_IMAGES"), "{r}");
+
+    let m = &s.materials[0];
+    let bc = m.base_color_texture.unwrap();
+    assert_eq!(bc.image, 0);
+    assert_eq!((bc.sampler.wrap_u, bc.sampler.wrap_v), (WrapMode::ClampToEdge, WrapMode::MirroredRepeat));
+    assert_eq!((bc.sampler.mag_filter, bc.sampler.min_filter), (Some(MagFilter::Nearest), Some(MinFilter::LinearMipmapLinear)));
+    assert_eq!(bc.transform, Some(IrUvTransform { offset: [0.5, 0.25], rotation: 0.5, scale: [2.0, 2.0] }));
+    assert_eq!(m.metallic_roughness_texture, Some(IrTextureRef { uv_set: 1, ..IrTextureRef::new(1) }));
+    assert_eq!(m.normal_texture.map(|t| t.image), Some(0));
+    assert_eq!(m.occlusion_texture.map(|t| t.image), Some(2));
+    assert_eq!(m.emissive_texture.map(|t| t.image), Some(1));
+    assert_eq!((m.normal_scale, m.occlusion_strength, m.emissive_factor), (0.5, 0.25, [1.0, 0.5, 0.0]));
+    assert_eq!((m.alpha_mode, m.alpha_cutoff, m.double_sided), (AlphaMode::Mask, 0.3, true));
+    let bag = &s.extensions.data["gltf:material:0"];
+    assert_eq!(bag, &json!({ "extensions": { "KHR_materials_unlit": {} } }), "only foreign data stays in the bag");
+}
+
+#[test]
+fn textured_round_trip_is_lossless_and_deterministic() {
+    let t = Tmp::new("texrt");
+    let a = import(&textured_doc(&t)).scene;
+    let o = t.0.join("o.glb");
+    let out = reg().export(&a, &o, OpOptions::default()).unwrap();
+    let r = out.report.to_text();
+    // The pixel-less image is written as a file reference (reported).
+    assert!(codes(&out.report).contains(&"GLTF_IMAGE_EXTERNAL"), "{r}");
+    assert!(!codes(&out.report).iter().any(|c| c.contains("DROPPED")), "{r}");
+    let b = import(&o).scene;
+    assert_eq!(a.materials, b.materials);
+    assert_eq!(a.images[..2], b.images[..2]);
+    assert_eq!((b.images[2].uri.as_deref(), b.images[2].data.len()), (Some("tex/missing.png"), 0));
+    let o2 = t.0.join("o2.glb");
+    reg().export(&b, &o2, OpOptions::default()).unwrap();
+    assert_eq!(std::fs::read(&o).unwrap(), std::fs::read(&o2).unwrap(), "deterministic");
+    // Samplers and textures are shared, not duplicated per use.
+    let json_text = {
+        let g = std::fs::read(&o).unwrap();
+        let n = u32::from_le_bytes(g[12..16].try_into().unwrap()) as usize;
+        String::from_utf8(g[20..20 + n].to_vec()).unwrap()
+    };
+    let root: Value = serde_json::from_str(&json_text).unwrap();
+    assert_eq!(root["textures"].as_array().unwrap().len(), 3, "{json_text}");
+    assert_eq!(root["samplers"].as_array().unwrap().len(), 2, "{json_text}");
+    assert!(root["extensionsUsed"].as_array().unwrap().contains(&json!("KHR_texture_transform")));
+    assert_eq!(root["materials"][0]["alphaCutoff"], json!(0.3f32));
+}
+
+#[test]
+fn unwritable_images_are_reported_with_their_texture_uses() {
+    use bw_ir::{IrImage, IrMaterial, IrTextureRef};
+    let t = Tmp::new("texdrop");
+    let mut a = import(&fixtures().join("chain_3bone.glb")).scene;
+    a.images.push(IrImage { name: "webp".into(), mime_type: "image/webp".into(), data: b"RIFF....WEBP".to_vec(), uri: None });
+    let mut m = IrMaterial::basic("w", [1.0; 4], 0.0, 1.0);
+    m.base_color_texture = Some(IrTextureRef::new(0));
+    a.materials.push(m);
+    a.animations.push(bw_ir::IrAnimationClip { name: "c".into(), channels: vec![] });
+    let o = t.0.join("o.glb");
+    let out = reg().export(&a, &o, OpOptions::default()).unwrap();
+    let c = codes(&out.report);
+    for want in ["GLTF_IMAGE_TYPE", "GLTF_TEXTURES_DROPPED", "GLTF_ANIMATION_EMPTY"] {
+        assert!(c.contains(&want), "{want}: {}", out.report.to_text());
+    }
+    assert!(!c.contains(&"EXPORT_IMAGES_DROPPED"), "a v2 exporter reports for itself: {}", out.report.to_text());
+}
+// ------------------------------------------------------------------ animation
+
+fn anim_doc() -> String {
+    let mut d = Doc::default();
+    let pos = d.f32s(&TRI, 3, "VEC3");
+    let j0 = d.u16s(&[0, 1, 2, 0, 1, 0, 0, 0, 2, 0, 0, 0], 4, "VEC4");
+    let w0 = d.f32s(&[0.5, 0.25, 0.25, 0.0, 0.5, 0.5, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0], 4, "VEC4");
+    let m1 = d.f32s(&[0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 3, "VEC3");
+    let m2 = d.f32s(&[0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0], 3, "VEC3");
+    let t2 = d.f32s(&[0.0, 1.0], 1, "SCALAR");
+    let bad = d.f32s(&[1.0, 0.5], 1, "SCALAR");
+    let s = std::f32::consts::FRAC_1_SQRT_2;
+    let rot = d.f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, s, 0.0, s], 4, "VEC4");
+    let step = d.f32s(&[0.0, 0.0, 1.0, 0.0, 0.0, 2.0], 3, "VEC3");
+    let cubic: Vec<f32> = [[0.0; 3], [1.0; 3], [0.5; 3], [0.0; 3], [2.0; 3], [0.0; 3]].concat();
+    let cubic = d.f32s(&cubic, 3, "VEC3");
+    let wts = d.f32s(&[0.0, 1.0, 1.0, 0.25], 1, "SCALAR");
+    let lift = d.f32s(&[0.0, 0.0, 0.0, 0.0, 2.0, 0.0], 3, "VEC3");
+    let root = json!({
+        "scenes": [{ "nodes": [0, 1, 3] }],
+        "nodes": [
+            { "name": "body", "mesh": 0, "skin": 0 },
+            { "name": "j0", "children": [2], "translation": [0.0, 0.0, 1.0] },
+            { "name": "j1", "children": [4], "translation": [0.0, 1.0, 0.0] },
+            { "name": "face", "mesh": 1 },
+            { "name": "wrapper", "children": [5], "translation": [1.0, 0.0, 0.0] },
+            { "name": "j2" },
+            { "name": "loner" },
+        ],
+        "skins": [{ "joints": [1, 2, 5] }],
+        "meshes": [
+            { "primitives": [{ "attributes": { "POSITION": pos, "JOINTS_0": j0, "WEIGHTS_0": w0 } }] },
+            { "primitives": [{ "attributes": { "POSITION": pos }, "targets": [{ "POSITION": m1 }, { "POSITION": m2 }] }], "weights": [0.0, 0.0] },
+        ],
+        "animations": [{
+            "name": "walk",
+            "extras": { "take": 3 },
+            "samplers": [
+                { "input": t2, "output": rot },
+                { "input": t2, "output": step, "interpolation": "STEP" },
+                { "input": t2, "output": cubic, "interpolation": "CUBICSPLINE" },
+                { "input": t2, "output": wts },
+                { "input": t2, "output": lift },
+                { "input": bad, "output": step },
+                { "input": t2, "output": step },
+                { "input": t2, "output": step },
+            ],
+            "channels": [
+                { "sampler": 0, "target": { "node": 2, "path": "rotation" } },
+                { "sampler": 1, "target": { "node": 1, "path": "translation" } },
+                { "sampler": 2, "target": { "node": 2, "path": "scale" } },
+                { "sampler": 3, "target": { "node": 3, "path": "weights" } },
+                { "sampler": 4, "target": { "node": 5, "path": "translation" } },
+                { "sampler": 5, "target": { "node": 1, "path": "scale" } },
+                { "sampler": 6, "target": { "node": 6, "path": "translation" } },
+                { "sampler": 7, "target": { "node": 1, "path": "rotation" } },
+            ],
+        }],
+    });
+    d.finish(root, None).0
+}
+
+#[test]
+fn animations_import_exactly_and_bake_where_the_parent_differs() {
+    use bw_ir::{AnimPath, AnimTarget, Interpolation};
+    let t = Tmp::new("anim");
+    let out = import(&t.write("a.gltf", anim_doc()));
+    let (s, rep) = (&out.scene, out.report.to_text());
+    assert_eq!(s.animations.len(), 1, "{rep}");
+    let clip = &s.animations[0];
+    assert_eq!(clip.name, "walk");
+    let sk = s.skeletons[0].id;
+    let find = |target: AnimTarget, path: AnimPath| clip.channels.iter().find(|c| c.target == target && c.path == path).unwrap_or_else(|| panic!("{target:?} {path:?}: {rep}"));
+    let bone = |bone_id: u32| AnimTarget::Bone { skeleton: sk, bone_id };
+    let r = find(bone(2), AnimPath::Rotation);
+    assert_eq!((r.interpolation, &r.times[..]), (Interpolation::Linear, &[0.0, 1.0][..]));
+    assert!((r.values[5] - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6);
+    let st = find(bone(1), AnimPath::Translation);
+    assert_eq!((st.interpolation, &st.values[..]), (Interpolation::Step, &[0.0, 0.0, 1.0, 0.0, 0.0, 2.0][..]));
+    let c = find(bone(2), AnimPath::Scale);
+    assert_eq!((c.interpolation, c.values.len()), (Interpolation::CubicSpline, 18));
+    let face = s.meshes.iter().find(|m| m.blend_shapes.len() == 2).unwrap().id;
+    assert_eq!(find(AnimTarget::Morph { mesh: face }, AnimPath::Weights).values, vec![0.0, 1.0, 1.0, 0.25]);
+    // j2's glTF parent is `wrapper` (1, 0, 0), its IR parent is j1: baked.
+    let b = find(bone(5), AnimPath::Translation);
+    assert_eq!(b.interpolation, Interpolation::Linear);
+    let want = [1.0, 0.0, 0.0, 1.0, 2.0, 0.0];
+    assert!(b.values.iter().zip(want).all(|(x, y)| (x - y).abs() < 1e-6), "{:?}", b.values);
+    assert_eq!(clip.channels.len(), 7, "3 exact + 1 morph + 3 baked; nothing from the bad, loner or mistyped channels: {:?}", clip.channels.iter().map(|c| (&c.target, c.path)).collect::<Vec<_>>());
+    let codes = codes(&out.report);
+    for want in ["GLTF_ANIMATION_BAKED", "GLTF_ANIMATION_INVALID", "GLTF_ANIMATION_TARGET_SKIPPED"] {
+        assert!(codes.contains(&want), "{want}: {rep}");
+    }
+    assert_eq!(codes.iter().filter(|c| **c == "GLTF_ANIMATION_INVALID").count(), 2, "non-increasing times and a VEC3 rotation: {rep}");
+    assert!(!codes.contains(&"GLTF_ANIMATIONS"), "{rep}");
+    assert!(s.extensions.data.iter().any(|(k, _)| k.starts_with("gltf:animation:") && k.ends_with(":extras")), "clip extras kept");
+}
+
+#[test]
+fn animated_round_trip_is_lossless_and_deterministic() {
+    let t = Tmp::new("animrt");
+    let a = import(&t.write("a.gltf", anim_doc())).scene;
+    let o = t.0.join("o.glb");
+    let out = reg().export(&a, &o, OpOptions::default()).unwrap();
+    let rep = out.report.to_text();
+    assert!(!codes(&out.report).iter().any(|c| c.contains("ANIMATION")), "{rep}");
+    let b = import(&o).scene;
+    assert_eq!(a.animations, b.animations);
+    assert!(b.extensions.data.iter().any(|(k, _)| k.starts_with("gltf:animation:")), "clip extras survive");
+    let o2 = t.0.join("o2.glb");
+    reg().export(&b, &o2, OpOptions::default()).unwrap();
+    assert_eq!(std::fs::read(&o).unwrap(), std::fs::read(&o2).unwrap(), "deterministic");
+    // The baked joint now sits under its parent joint: no baking on re-import.
+    let again = import(&o);
+    assert!(!codes(&again.report).contains(&"GLTF_ANIMATION_BAKED"), "{}", again.report.to_text());
+}

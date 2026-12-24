@@ -9,10 +9,10 @@
 //!    closed, and the function that draws it (any `Studio` method taking
 //!    `&mut egui::Ui`, e.g. `|s, ui, _| s.assist_panel(ui)`).
 //!
-//! The panel then appears in View → Panels and in the dock's "+" menu, can
+//! The panel then appears in View â†’ Panels and in the dock's "+" menu, can
 //! be dragged anywhere, and is saved with the layout. To open it by default
 //! also list it in [`default_layout`]. A layout saved by an older version
-//! that lacks the new tab simply shows it closed (View → Panels opens it).
+//! that lacks the new tab simply shows it closed (View â†’ Panels opens it).
 
 use super::Studio;
 use eframe::egui;
@@ -34,6 +34,7 @@ pub enum Tab {
     Workflows,
     Skin,
     Assist,
+    Timeline,
 }
 
 /// Draws one tab; the render state is only used by the viewport.
@@ -57,6 +58,7 @@ pub const TABS: &[TabSpec] = &[
     TabSpec { tab: Tab::Workflows, title: "Workflows", closeable: true, ui: |s, ui, _| s.workflow_panel(ui) },
     TabSpec { tab: Tab::Skin, title: "Skin", closeable: true, ui: |s, ui, _| s.skin_panel(ui) },
     TabSpec { tab: Tab::Assist, title: "Assist", closeable: true, ui: |s, ui, _| s.assist_panel(ui) },
+    TabSpec { tab: Tab::Timeline, title: "Timeline", closeable: true, ui: |s, ui, _| s.timeline_panel(ui) },
 ];
 
 impl Tab {
@@ -78,7 +80,7 @@ impl Tab {
 pub fn default_layout() -> DockState<Tab> {
     let mut dock = DockState::new(vec![Tab::Viewport]);
     let tree = dock.main_surface_mut();
-    let [viewport, _right] = tree.split_right(NodeIndex::root(), 0.78, vec![Tab::Inspector, Tab::Rig, Tab::Workflows, Tab::Skin, Tab::Assist]);
+    let [viewport, _right] = tree.split_right(NodeIndex::root(), 0.78, vec![Tab::Inspector, Tab::Rig, Tab::Workflows, Tab::Skin, Tab::Assist, Tab::Timeline]);
     tree.split_left(viewport, 0.2, vec![Tab::Outliner]);
     dock
 }
@@ -98,16 +100,26 @@ pub fn layout_is_valid(dock: &DockState<Tab>) -> bool {
 
 const LAYOUT_VERSION: u32 = 1;
 
+/// Panels that existed before layouts recorded `known` (Bonewrite 1.0.0).
+/// A layout without `known` was saved by that version, so every panel
+/// outside this list is new to it.
+const LEGACY_KNOWN: [Tab; 7] = [Tab::Viewport, Tab::Outliner, Tab::Inspector, Tab::Rig, Tab::Workflows, Tab::Skin, Tab::Assist];
+
 #[derive(Serialize)]
 struct LayoutOut<'a> {
     version: u32,
     dock: &'a DockState<Tab>,
+    /// Every panel this build has, so a later build can tell a panel the
+    /// user closed from one that did not exist yet.
+    known: Vec<Tab>,
 }
 
 #[derive(Deserialize)]
 struct LayoutIn {
     version: u32,
     dock: DockState<Tab>,
+    #[serde(default)]
+    known: Option<Vec<serde_json::Value>>,
 }
 
 /// The layout as JSON. Screen rectangles are dropped (set to zero): they
@@ -122,10 +134,18 @@ pub fn layout_to_json(dock: &DockState<Tab>) -> String {
             leaf.viewport = egui::Rect::ZERO;
         }
     }
-    serde_json::to_string(&LayoutOut { version: LAYOUT_VERSION, dock: &dock }).expect("a dock layout always serialises")
+    let known = TABS.iter().map(|s| s.tab).collect();
+    serde_json::to_string(&LayoutOut { version: LAYOUT_VERSION, dock: &dock, known }).expect("a dock layout always serialises")
 }
 
 pub fn layout_from_json(json: &str) -> Result<DockState<Tab>, String> {
+    layout_from_json_with_new(json).map(|(dock, _)| dock)
+}
+
+/// [`layout_from_json`], plus the panels the layout's build did not have
+/// (in [`TABS`] order). Those should be opened: the user never closed them.
+/// Names in `known` that this build does not have are ignored.
+pub fn layout_from_json_with_new(json: &str) -> Result<(DockState<Tab>, Vec<Tab>), String> {
     let l: LayoutIn = serde_json::from_str(json).map_err(|e| format!("unreadable layout: {e}"))?;
     if l.version != LAYOUT_VERSION {
         return Err(format!("layout version {} is not supported (expected {LAYOUT_VERSION})", l.version));
@@ -133,7 +153,12 @@ pub fn layout_from_json(json: &str) -> Result<DockState<Tab>, String> {
     if !layout_is_valid(&l.dock) {
         return Err("layout is missing the viewport or repeats a panel".into());
     }
-    Ok(l.dock)
+    let known: HashSet<Tab> = match l.known {
+        Some(v) => v.into_iter().filter_map(|t| serde_json::from_value(t).ok()).collect(),
+        None => LEGACY_KNOWN.into_iter().collect(),
+    };
+    let fresh = TABS.iter().map(|s| s.tab).filter(|t| !known.contains(t) && l.dock.find_tab(t).is_none()).collect();
+    Ok((l.dock, fresh))
 }
 
 /// Minimum time between automatic layout writes (window resizing changes
@@ -300,10 +325,19 @@ impl Studio {
     pub fn enable_layout_file(&mut self, path: &Path) {
         let mut file = LayoutFile::new(path);
         match std::fs::read_to_string(path) {
-            Ok(text) => match layout_from_json(&text) {
-                Ok(dock) => {
+            Ok(text) => match layout_from_json_with_new(&text) {
+                Ok((dock, fresh)) => {
                     self.dock = dock;
+                    // Recorded before the new panels open, so the layout
+                    // with them is written back on the next save.
                     file.saved = Some(layout_to_json(&self.dock));
+                    if !fresh.is_empty() {
+                        for t in &fresh {
+                            self.open_tab(*t);
+                        }
+                        let names: Vec<&str> = fresh.iter().map(|t| t.title()).collect();
+                        self.status = format!("New panel(s) added to your layout: {}", names.join(", "));
+                    }
                 }
                 Err(e) => {
                     let kept = path.with_extension("json.invalid");
@@ -355,7 +389,7 @@ impl Studio {
         }
     }
 
-    /// View → Panels: one check item per registered panel, plus the reset.
+    /// View â†’ Panels: one check item per registered panel, plus the reset.
     pub(super) fn panels_menu(&mut self, ui: &mut egui::Ui) {
         ui.menu_button("Panels", |ui| {
             for spec in TABS {

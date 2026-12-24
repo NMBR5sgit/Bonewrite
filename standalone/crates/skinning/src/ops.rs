@@ -157,6 +157,54 @@ pub fn limit(w: &mut Weights, max: usize, verts: Option<&[u32]>, locked: &[bool]
     st
 }
 
+/// Continuous influence limit for generated weights: keep the `max`
+/// strongest and subtract the strongest dropped weight from each kept one
+/// before renormalising. A hard top-`max` cut is discontinuous over the
+/// surface: where two bones swap places for the last slot, neighbouring
+/// vertices keep different bones at full weight and the skin creases along
+/// that line when either bone moves. With the subtraction a kept weight that
+/// ties with the first dropped one is 0, so weights stay continuous.
+/// Lists with locked bones, and lists where the subtraction would leave
+/// nothing (all candidates tied), fall back to [`limit`].
+pub fn limit_continuous(w: &mut Weights, max: usize, verts: Option<&[u32]>, locked: &[bool], bone_count: usize) -> OpStats {
+    let mut st = OpStats::default();
+    let mut hard = Vec::new();
+    for v in targets(w.len(), verts) {
+        let c = canonical(&w[v as usize], bone_count);
+        if c.len() <= max {
+            continue;
+        }
+        if c.iter().any(|i| is_locked(locked, i.bone_index)) {
+            hard.push(v);
+            continue;
+        }
+        let mut order = c.clone();
+        order.sort_by(|a, b| b.weight.total_cmp(&a.weight).then(a.bone_index.cmp(&b.bone_index)));
+        let cut = order[max].weight;
+        order.truncate(max);
+        let mut kept: Vec<Influence> = order.iter().map(|i| Influence { bone_index: i.bone_index, weight: i.weight - cut }).filter(|i| i.weight > 0.0).collect();
+        if kept.is_empty() {
+            hard.push(v);
+            continue;
+        }
+        kept.sort_by_key(|i| i.bone_index);
+        st.removed += c.len() - kept.len();
+        if !normalize_one(&mut kept, locked) {
+            st.failed.push(v);
+        }
+        w[v as usize] = kept;
+        st.changed.push(v);
+    }
+    if !hard.is_empty() {
+        let h = limit(w, max, Some(&hard), locked, bone_count);
+        st.removed += h.removed;
+        st.failed.extend(h.failed);
+        st.changed.extend(h.changed);
+        st.changed.sort_unstable();
+    }
+    st
+}
+
 /// Remove influences below `threshold` (never the last one of a vertex,
 /// never locked ones), then renormalise.
 pub fn prune(w: &mut Weights, threshold: f32, verts: Option<&[u32]>, locked: &[bool], bone_count: usize) -> OpStats {

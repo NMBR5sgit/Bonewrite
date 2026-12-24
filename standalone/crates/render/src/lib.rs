@@ -3,6 +3,9 @@
 //! * [`camera`]: orbit camera, projection and picking helpers (pure math).
 //! * [`viewport`]: offscreen wgpu renderer for lit meshes, a depth-tested
 //!   grid and an always-on-top bone overlay.
+//! * [`material`] and [`texture`]: textured materials (PNG/JPEG decoded off
+//!   the UI thread, sRGB textures, mipmaps, KHR_texture_transform, alpha
+//!   modes; ADR-0050).
 //!
 //! wgpu comes through `egui_wgpu::wgpu`, so this crate always uses the same
 //! wgpu version as the UI shell. The renderer knows nothing about the IR or
@@ -11,9 +14,13 @@
 pub use egui_wgpu::wgpu;
 
 pub mod camera;
+pub mod material;
+pub mod texture;
 pub mod viewport;
 
 pub use camera::{OrbitCamera, point_segment_distance};
+pub use material::{AlphaMode, MaterialDesc, MaterialUniform, MeshPart, TextureBinding, effective_uv_set};
+pub use texture::{DecodedImage, ImageInput, MAX_PIXELS, MAX_SIDE, SamplerDesc, TextureCache, TextureError, UvTransform};
 pub use viewport::{COLOR_FORMAT, DEPTH_FORMAT, Frame, LineVertex, MeshHandle, MeshInstance, MeshVertex, Viewport, read_rgba8};
 
 /// Regular grid on the XZ plane (Y-up ground) with `half` lines on each side
@@ -36,3 +43,5 @@ pub fn ground_grid(half: i32, step: f32) -> Vec<LineVertex> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_texture;

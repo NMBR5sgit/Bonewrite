@@ -172,8 +172,76 @@ pub fn validate(scene: &IrScene) -> Vec<Issue> {
             err(&mut out, "EXT_KEY_INVALID", format!("extension key '{k}' is not 'namespace:key'"));
         }
     }
+    validate_materials(scene, &mut out);
+    validate_animations(scene, &mut out);
     validate_rig(scene, &mut out);
     out
+}
+
+/// Materials and images (schema 1.4).
+fn validate_materials(scene: &IrScene, out: &mut Vec<Issue>) {
+    for (i, img) in scene.images.iter().enumerate() {
+        if img.data.is_empty() {
+            warn(out, "IMAGE_DATA_MISSING", format!("image {i} '{}' has no data (source {:?})", img.name, img.uri));
+        }
+    }
+    for (mi, m) in scene.materials.iter().enumerate() {
+        let factors = m.base_color.iter().chain(&m.emissive_factor).chain([&m.metallic, &m.roughness, &m.normal_scale, &m.occlusion_strength, &m.alpha_cutoff]);
+        if factors.copied().any(|v| !v.is_finite()) {
+            err(out, "MATERIAL_NON_FINITE", format!("material {mi} '{}' has a non-finite factor", m.name));
+        }
+        for (slot, t) in m.textures() {
+            if t.image as usize >= scene.images.len() {
+                err(out, "MATERIAL_IMAGE_MISSING", format!("material {mi} '{}' {} texture references image {} (scene has {})", m.name, slot.name(), t.image, scene.images.len()));
+            }
+            if let Some(tr) = &t.transform
+                && tr.offset.iter().chain(&tr.scale).chain([&tr.rotation]).any(|v| !v.is_finite())
+            {
+                err(out, "MATERIAL_NON_FINITE", format!("material {mi} '{}' {} texture transform is non-finite", m.name, slot.name()));
+            }
+            for mesh in &scene.meshes {
+                let uses = mesh.submeshes.iter().any(|s| s.material == Some(mi as u32));
+                if uses && t.uv_set as usize >= mesh.uvs.len() {
+                    warn(out, "MATERIAL_UV_SET_MISSING",
+                        format!("mesh {} uses material {mi} whose {} texture reads UV set {}, but the mesh has {}", mesh.id, slot.name(), t.uv_set, mesh.uvs.len()));
+                }
+            }
+        }
+    }
+}
+
+/// Animation clips (schema 1.4).
+fn validate_animations(scene: &IrScene, out: &mut Vec<Issue>) {
+    for clip in &scene.animations {
+        for (ci, c) in clip.channels.iter().enumerate() {
+            if let Some(p) = c.problem() {
+                err(out, "ANIM_CHANNEL_INVALID", format!("clip '{}' channel {ci} {p}", clip.name));
+            }
+            match c.target {
+                crate::AnimTarget::Bone { skeleton, bone_id } => {
+                    if scene.skeleton(skeleton).and_then(|s| s.index_of(bone_id)).is_none() {
+                        err(out, "ANIM_TARGET_MISSING", format!("clip '{}' channel {ci} targets missing bone {bone_id} of skeleton {skeleton}", clip.name));
+                    }
+                }
+                crate::AnimTarget::Node { node } => {
+                    if !scene.nodes.iter().any(|n| n.id == node) {
+                        err(out, "ANIM_TARGET_MISSING", format!("clip '{}' channel {ci} targets missing node {node}", clip.name));
+                    }
+                }
+                crate::AnimTarget::Morph { mesh } => match scene.mesh(mesh) {
+                    None => err(out, "ANIM_TARGET_MISSING", format!("clip '{}' channel {ci} targets missing mesh {mesh}", clip.name)),
+                    Some(m) => {
+                        if let Some(w) = c.width()
+                            && c.path == crate::AnimPath::Weights
+                            && w != m.blend_shapes.len()
+                        {
+                            err(out, "ANIM_MORPH_WIDTH", format!("clip '{}' channel {ci} keys {w} weights, mesh {mesh} has {} morphs", clip.name, m.blend_shapes.len()));
+                        }
+                    }
+                },
+            }
+        }
+    }
 }
 
 fn bone_index(scene: &IrScene, k: BoneKey) -> Option<(&crate::IrSkeleton, usize)> {
@@ -541,6 +609,80 @@ mod tests {
             assert_eq!(level(&s, c), Some(IssueLevel::Warning), "{c}");
         }
         assert!(validate(&s).iter().all(|i| i.level != IssueLevel::Error));
+    }
+
+    fn textured() -> IrScene {
+        let mut s = two_bone();
+        s.images.push(IrImage { name: "albedo".into(), mime_type: "image/png".into(), data: vec![0x89, b'P'], uri: None });
+        let mut m = IrMaterial::basic("skin", [1.0; 4], 0.0, 0.5);
+        m.base_color_texture = Some(IrTextureRef::new(0));
+        s.materials.push(m);
+        s.meshes.push(IrMesh {
+            id: 0,
+            name: "quad".into(),
+            positions: vec![[0.0; 3]; 3],
+            uvs: vec![vec![[0.0; 2]; 3]],
+            indices: vec![0, 1, 2],
+            submeshes: vec![Submesh { start: 0, count: 3, material: Some(0) }],
+            ..IrMesh::default()
+        });
+        s
+    }
+
+    #[test]
+    fn materials_and_images_validate() {
+        let s = textured();
+        assert!(validate(&s).is_empty(), "{:?}", validate(&s));
+        let mut b = s.clone();
+        b.materials[0].base_color_texture.as_mut().unwrap().image = 3;
+        b.materials[0].normal_texture = Some(IrTextureRef { uv_set: 1, ..IrTextureRef::new(0) });
+        b.materials[0].roughness = f32::NAN;
+        b.images[0].data.clear();
+        let c = codes(&b);
+        for code in ["MATERIAL_IMAGE_MISSING", "MATERIAL_UV_SET_MISSING", "MATERIAL_NON_FINITE", "IMAGE_DATA_MISSING"] {
+            assert!(c.contains(&code), "{code} in {c:?}");
+        }
+        // JSON round trip keeps image bytes (base64) and texture slots.
+        let back: IrScene = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back, s);
+    }
+
+    #[test]
+    fn materials_from_schema_1_3_load_with_defaults() {
+        let m: IrMaterial = serde_json::from_str(r#"{"name":"a","base_color":[1,0,0,1],"metallic":0,"roughness":0.5}"#).unwrap();
+        assert_eq!(m, IrMaterial::basic("a", [1.0, 0.0, 0.0, 1.0], 0.0, 0.5));
+        assert_eq!(serde_json::to_value(&m).unwrap().as_object().unwrap().len(), 4, "defaults are not written");
+    }
+
+    #[test]
+    fn animations_validate() {
+        let mut s = textured();
+        s.meshes[0].blend_shapes.push(IrBlendShape { name: "a".into(), position_deltas: vec![[0.0; 3]; 3], ..IrBlendShape::default() });
+        let bone = |bone_id| AnimTarget::Bone { skeleton: 0, bone_id };
+        let ch = |target, path, values: Vec<f32>| IrAnimChannel { target, path, interpolation: Interpolation::Linear, times: vec![0.0, 1.0], values };
+        s.animations.push(IrAnimationClip {
+            name: "ok".into(),
+            channels: vec![
+                ch(bone(1), AnimPath::Rotation, vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]),
+                ch(AnimTarget::Morph { mesh: 0 }, AnimPath::Weights, vec![0.0, 1.0]),
+            ],
+        });
+        assert!(validate(&s).is_empty(), "{:?}", validate(&s));
+        s.animations.push(IrAnimationClip {
+            name: "bad".into(),
+            channels: vec![
+                ch(bone(9), AnimPath::Scale, vec![1.0; 6]),
+                ch(AnimTarget::Node { node: 4 }, AnimPath::Scale, vec![1.0; 6]),
+                ch(AnimTarget::Morph { mesh: 0 }, AnimPath::Weights, vec![0.0; 4]),
+                ch(bone(0), AnimPath::Scale, vec![1.0; 5]),
+            ],
+        });
+        let c = codes(&s);
+        assert_eq!(c.iter().filter(|x| **x == "ANIM_TARGET_MISSING").count(), 2, "{c:?}");
+        assert!(c.contains(&"ANIM_MORPH_WIDTH"), "{c:?}");
+        assert!(c.contains(&"ANIM_CHANNEL_INVALID"), "{c:?}");
+        let back: IrScene = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back, s);
     }
 
     #[test]

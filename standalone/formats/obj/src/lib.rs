@@ -1,9 +1,20 @@
-//! Wavefront OBJ (+MTL) importer and exporter for Bonewrite (RIG_API_VERSION 1).
+//! Wavefront OBJ (+MTL) importer and exporter for Bonewrite (plugin ABI v2).
 //!
-//! An in-house, geometry-only parser and writer (no third-party crates). The
-//! `.obj` file and every `mtllib` it names are read through
-//! `RigHost.read_file`, so the capability gate and the host's read roots (the
-//! OBJ's directory) apply. `formats/obj/plugin` is the cdylib twin.
+//! An in-house parser and writer (no third-party crates). The `.obj` file,
+//! every `mtllib` it names and every texture image an MTL names are read
+//! through `RigHost.read_file`, so the capability gate and the host's read
+//! roots (the OBJ's directory) apply. `formats/obj/plugin` is the cdylib twin.
+//!
+//! Textures (ABI v2): MTL `map_Kd` -> base colour, `map_Bump`/`bump`/`norm`
+//! (`-bm` -> normal scale) -> normal, `map_Ke` (+ `Ke`) -> emissive, `map_d`
+//! naming the `map_Kd` image -> alpha mode Blend, `map_Pr` + `map_Pm` naming
+//! one image -> packed metallic-roughness; `-o`/`-s` -> UV transform,
+//! `-clamp on` -> ClampToEdge. Images are resolved relative to the MTL file
+//! (absolute paths, URLs and `..` are rejected), kept encoded, and a missing
+//! file keeps a pixel-less image (`OBJ_IMAGE_MISSING`). Export writes the
+//! same statements and each image as `<obj stem>_<index>_<name>.<ext>` next
+//! to the OBJ; whatever OBJ cannot express is reported by the exporter itself
+//! (the host does not report for v2 exporters).
 //!
 //! Export (`write.rs`): each mesh becomes an `o` group (name = mesh name,
 //! de-duplicated), by default with its node's world transform applied
@@ -41,13 +52,14 @@
 //!   no normals. Corners lacking a normal in a mesh that has some get the
 //!   face's geometric normal.
 //! * Everything ignored (lines, points, smoothing groups, free-form
-//!   geometry, texture maps, unsupported material properties, unknown
+//!   geometry, unmapped texture maps, unsupported material properties, unknown
 //!   statements) is reported once per kind with counts.
 
 mod mtl;
 mod parse;
 mod read;
 mod tally;
+mod tex;
 pub mod tri;
 mod write;
 
@@ -55,6 +67,8 @@ mod write;
 mod export_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tex_tests;
 
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
@@ -67,7 +81,7 @@ pub const MANIFEST: &str = include_str!("../plugin.toml");
 pub const PLUGIN_ID: &str = "bonewrite.obj";
 
 static INFO: RigPluginInfo = RigPluginInfo {
-    api_version: RIG_API_VERSION,
+    api_version: RIG_API_V2,
     plugin_id: c"bonewrite.obj".as_ptr(),
     kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER,
 };

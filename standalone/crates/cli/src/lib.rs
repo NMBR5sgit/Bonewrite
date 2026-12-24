@@ -77,6 +77,13 @@ pub struct Args {
     pub propose: Option<Vec<&'static str>>,
     /// Proposal ids to apply, in order, before exporting.
     pub apply: Vec<String>,
+    /// Motions to bake into clips after automation; `Some(empty)` = the
+    /// automatic choice, `None` = no animation.
+    pub animate: Option<Vec<bw_rig_engine::motion::TestMotion>>,
+    /// Keys per second for `--animate` (default 30).
+    pub fps: Option<f64>,
+    /// Whole loops per baked clip (default 1).
+    pub loops: Option<u32>,
     pub help: bool,
     pub version: bool,
 }
@@ -103,6 +110,11 @@ OPTIONS:
                                  symmetry,skeleton,humanoid,rigid,weights) and print the proposals
     --apply <proposal-id>        Apply this proposal before exporting; repeatable, in order.
                                  Analysers run again after each one (implies --propose all)
+    --animate <list>             Bake procedural motions into animation clips after --apply:
+                                 auto, or a comma list of idle,walk,run,jaw_test,wing_flap,
+                                 tail_sway,wheel_spin,hinge_sweep,twist,bend (needs a skeleton)
+    --fps <n>                    Keys per second for --animate (1..240, default 30)
+    --loops <n>                  Whole loops per clip for --animate (1..100, default 1)
     --force                      Export even when the pre-flight report has errors
     --plugin-dir <dir>           Load plugin packages from <dir>; repeatable
     --plugins-root <dir>         Plugin store whose enabled packages load (default: <user data>/plugins)
@@ -120,7 +132,7 @@ EXIT CODES:
     7 a round trip changed data that no report entry mentions,
     8 a `plugin` store command was refused or failed,
     9 `plugin test` found failing conformance checks,
-    10 --propose/--apply failed
+    10 --propose/--apply/--animate failed
 "
     )
 }
@@ -180,6 +192,21 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
             "--report-file" => a.report_file = Some(value(&mut it, &arg)?.into()),
             "--propose" => a.propose = Some(bw_autorig::suite::parse_kinds(&value(&mut it, &arg)?).map_err(|e| format!("--propose: {e}"))?),
             "--apply" => a.apply.push(value(&mut it, &arg)?),
+            "--animate" => a.animate = Some(parse_motions(&value(&mut it, &arg)?)?),
+            "--fps" => {
+                let v = value(&mut it, &arg)?;
+                match v.parse::<f64>() {
+                    Ok(f) if f.is_finite() && (1.0..=240.0).contains(&f) => a.fps = Some(f),
+                    _ => return Err(format!("--fps: '{v}' is not a number in 1..240")),
+                }
+            }
+            "--loops" => {
+                let v = value(&mut it, &arg)?;
+                match v.parse::<u32>() {
+                    Ok(n) if (1..=100).contains(&n) => a.loops = Some(n),
+                    _ => return Err(format!("--loops: '{v}' is not a whole number in 1..100")),
+                }
+            }
             other => return Err(format!("unknown argument '{other}' (see --help)")),
         }
     }
@@ -198,7 +225,59 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     if a.import.is_none() && !a.round_trips.is_empty() {
         return Err("--round-trip needs an --import".into());
     }
+    if a.import.is_none() && a.animate.is_some() {
+        return Err("--animate needs an --import".into());
+    }
+    if a.animate.is_none() && (a.fps.is_some() || a.loops.is_some()) {
+        return Err("--fps and --loops need --animate".into());
+    }
     Ok(a)
+}
+
+/// `auto` (empty list) or a comma list of motion ids, no duplicates.
+fn parse_motions(s: &str) -> Result<Vec<bw_rig_engine::motion::TestMotion>, String> {
+    use bw_rig_engine::motion::TestMotion;
+    if s.trim().eq_ignore_ascii_case("auto") {
+        return Ok(Vec::new());
+    }
+    let mut list = Vec::new();
+    for part in s.split(',') {
+        let m = TestMotion::from_id(part).filter(|m| *m != TestMotion::RestCheck).ok_or_else(|| {
+            let known: Vec<&str> = TestMotion::ALL.into_iter().filter(|m| *m != TestMotion::RestCheck).map(TestMotion::id).collect();
+            format!("--animate: unknown motion '{}' (auto, or {})", part.trim(), known.join(","))
+        })?;
+        if list.contains(&m) {
+            return Err(format!("--animate: '{}' is listed twice", m.id()));
+        }
+        list.push(m);
+    }
+    Ok(list)
+}
+
+/// Bake `motions` into clips on `scene`; returns the JSON record and success.
+fn run_animate(scene: &mut IrScene, motions: &[bw_rig_engine::motion::TestMotion], a: &Args, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+    let bake = bw_rig_engine::BakeSettings { fps: a.fps.unwrap_or(30.0), loops: a.loops.unwrap_or(1), name: String::new() };
+    match bw_rig_engine::animate_scene(scene, motions, &bw_rig_engine::motion::MotionSettings::default(), &bake) {
+        Ok(baked) => {
+            let clips: Vec<Value> = baked
+                .iter()
+                .map(|b| {
+                    if text {
+                        let _ = writeln!(out, "animated: clip '{}' {} channel(s), {} key(s), {:.3} s", b.clip.name, b.clip.channels.len(), b.keys, b.duration);
+                        for n in &b.notes {
+                            let _ = writeln!(out, "    {n}");
+                        }
+                    }
+                    json!({ "name": b.clip.name, "channels": b.clip.channels.len(), "keys": b.keys, "duration_seconds": b.duration, "notes": b.notes })
+                })
+                .collect();
+            (json!({ "ok": true, "clips": clips }), true)
+        }
+        Err(e) => {
+            let _ = writeln!(err, "error: --animate: {e}");
+            (json!({ "ok": false, "error": e }), false)
+        }
+    }
 }
 
 fn is_project(p: &Path) -> bool {
@@ -407,6 +486,13 @@ pub fn run<I: IntoIterator<Item = String>>(args: I, out: &mut dyn Write, err: &m
         if let Some(kinds) = &a.propose {
             let (v, ok) = propose_cmd::run_propose(&mut scene, kinds, &a.apply, out, err, text);
             run.doc["automation"] = v;
+            if !ok {
+                run.fail(EXIT_AUTOMATION);
+            }
+        }
+        if let Some(motions) = &a.animate {
+            let (v, ok) = run_animate(&mut scene, motions, &a, out, err, text);
+            run.doc["animation"] = v;
             if !ok {
                 run.fail(EXIT_AUTOMATION);
             }

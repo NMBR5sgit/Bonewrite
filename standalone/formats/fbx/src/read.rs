@@ -23,7 +23,25 @@ const MAX_COLOR_SETS: usize = 8;
 /// Extension-bag key holding the source file's provenance (ADR-0016).
 pub(crate) const SOURCE_KEY: &str = "fbx:source";
 /// Material properties the importer maps into the IR material itself.
-const MATERIAL_MAPPED: [&str; 6] = ["DiffuseColor", "DiffuseFactor", "Opacity", "TransparencyFactor", "bonewrite_metallic", "bonewrite_roughness"];
+const MATERIAL_MAPPED: [&str; 13] = [
+    "DiffuseColor",
+    "DiffuseFactor",
+    "Opacity",
+    "TransparencyFactor",
+    "EmissiveColor",
+    "EmissiveFactor",
+    "bonewrite_metallic",
+    "bonewrite_roughness",
+    "bonewrite_alpha_mode",
+    "bonewrite_alpha_cutoff",
+    "bonewrite_double_sided",
+    "bonewrite_normal_scale",
+    "bonewrite_occlusion_strength",
+];
+/// Private texture connections Bonewrite writes for the slots FBX has no
+/// native name for (mirrored by the writer).
+pub(crate) const PRIVATE_MR_TEXTURE: &str = "bonewrite_MetallicRoughnessTexture";
+pub(crate) const PRIVATE_OCC_TEXTURE: &str = "bonewrite_OcclusionTexture";
 
 /// Bag key of the FBX properties kept for an element (`fbx:node:<i>:props`,
 /// `fbx:material:<i>:props`, `fbx:bone:<skeleton>:<id>:props`); the writer
@@ -161,6 +179,16 @@ struct Note {
 struct Imp<'a> {
     w: SceneWriter<'a>,
     notes: BTreeMap<&'static str, Note>,
+    /// ufbx texture-file index → IR image handle (None: unusable).
+    images: Vec<Option<i32>>,
+    /// Embedded images of textures without a file entry, by texture element id.
+    loose_images: HashMap<u32, Option<i32>>,
+    /// Material element id → UV set names of the first mesh using it.
+    uv_names: HashMap<u32, Vec<String>>,
+    /// Blend-channel element id → (mesh handle, morph index).
+    morph_chan: HashMap<u32, (i32, usize)>,
+    /// Mesh handle → default weight of each of its morphs.
+    morph_defaults: HashMap<i32, Vec<f32>>,
 }
 
 impl Imp<'_> {
@@ -210,7 +238,15 @@ fn error_text(e: &ufbx::Error) -> String {
 // ------------------------------------------------------------------ entry
 
 pub fn import(host: Host<'_>, path: &str, _opts: &Value, scene: *mut RigScene) -> R<()> {
-    let mut im = Imp { w: SceneWriter::new(host, scene), notes: BTreeMap::new() };
+    let mut im = Imp {
+        w: SceneWriter::new(host, scene),
+        notes: BTreeMap::new(),
+        images: Vec::new(),
+        loose_images: HashMap::new(),
+        uv_names: HashMap::new(),
+        morph_chan: HashMap::new(),
+        morph_defaults: HashMap::new(),
+    };
     let bytes = host.read_file(path)?;
     host.checkpoint(0.1, "parsing FBX")?;
     let root = match ufbx::load_memory(&bytes, load_opts()) {
@@ -219,7 +255,7 @@ pub fn import(host: Host<'_>, path: &str, _opts: &Value, scene: *mut RigScene) -
     };
     let sc: &ufbx::Scene = &root;
     host.checkpoint(0.3, "building scene")?;
-    let r = build(&mut im, sc);
+    let r = build(&mut im, sc, path);
     im.flush();
     r?;
     host.progress(1.0, "FBX imported");
@@ -324,10 +360,20 @@ struct Skel {
 
 // ------------------------------------------------------------------ build
 
-fn build(im: &mut Imp<'_>, sc: &ufbx::Scene) -> R<()> {
+fn build(im: &mut Imp<'_>, sc: &ufbx::Scene, path: &str) -> R<()> {
     let g = Graph::new(sc);
     metadata(im, sc)?;
     dropped(im, sc);
+    images(im, sc, path)?;
+
+    // UV set names per material (the first mesh using it), to resolve a
+    // texture's `UVSet` to an IR UV set index.
+    for m in sc.meshes.iter() {
+        let names: Vec<String> = m.uv_sets.iter().filter(|s| s.vertex_uv.exists).take(MAX_UV_SETS).map(|s| s.name.to_string()).collect();
+        for mm in m.materials.iter() {
+            im.uv_names.entry(mm.element.element_id).or_insert_with(|| names.clone());
+        }
+    }
 
     // Materials, in scene order.
     let mut mat_index: HashMap<u32, i32> = HashMap::new();
@@ -351,7 +397,8 @@ fn build(im: &mut Imp<'_>, sc: &ufbx::Scene) -> R<()> {
         mesh_handle.insert(m.element.element_id, (h, skel));
     }
 
-    nodes(im, &g, &mesh_handle, &skels)?;
+    let (ir_index, skinned) = nodes(im, &g, &mesh_handle, &skels)?;
+    animations(im, sc, &g, &Placed { ir_index: &ir_index, skinned: &skinned, skels: &skels, node_skel: &node_skel })?;
     Ok(())
 }
 
@@ -398,14 +445,11 @@ fn metadata(im: &mut Imp<'_>, sc: &ufbx::Scene) -> R<()> {
     Ok(())
 }
 
-/// Content the IR (ABI v1) cannot carry, reported per kind.
+/// Content the IR cannot carry, reported per kind.
 fn dropped(im: &mut Imp<'_>, sc: &ufbx::Scene) {
-    let anim = sc.anim_stacks.iter().filter(|s| !s.layers.is_empty()).count();
-    let kinds: [(&'static str, u32, &'static str, usize); 9] = [
-        ("FBX_ANIMATION_DROPPED", RIG_SEV_MEDIUM, "animation stacks are not imported (ABI v1 has no animation)", anim),
+    let kinds: [(&'static str, u32, &'static str, usize); 7] = [
         ("FBX_CAMERAS_DROPPED", RIG_SEV_LOW, "cameras are not imported", sc.cameras.len()),
         ("FBX_LIGHTS_DROPPED", RIG_SEV_LOW, "lights are not imported", sc.lights.len()),
-        ("FBX_TEXTURES_DROPPED", RIG_SEV_MEDIUM, "textures are not imported (ABI v1 materials have no texture slots)", sc.textures.len()),
         ("FBX_CONSTRAINTS_DROPPED", RIG_SEV_MEDIUM, "constraints are not imported", sc.constraints.len()),
         ("FBX_CURVES_DROPPED", RIG_SEV_LOW, "line/NURBS curves and surfaces are not imported", sc.line_curves.len() + sc.nurbs_curves.len() + sc.nurbs_surfaces.len()),
         ("FBX_CACHE_DROPPED", RIG_SEV_MEDIUM, "vertex cache deformers are not imported", sc.cache_deformers.len()),
@@ -439,10 +483,297 @@ fn material(im: &mut Imp<'_>, m: &ufbx::Material) -> R<i32> {
     let color = [clamp(rgb[0]), clamp(rgb[1]), clamp(rgb[2]), clamp(alpha)];
     let name = if e.name.is_empty() { format!("material_{}", e.typed_id) } else { e.name.to_string() };
     let h = im.w.add_material(&name, color, clamp(metallic), clamp(roughness))?;
-    // Every other channel (emissive, specular, ambient, user properties…) is kept.
+
+    // Emissive factor (linear RGB); the colour times the factor.
+    let emis_c = if m.pbr.emission_color.has_value { v4(&m.pbr.emission_color) } else { [0.0; 4] };
+    let emis_f = factor(&m.pbr.emission_factor);
+    let mut ext = RigMaterialExt::default();
+    let ef = |v: f64| if v.is_finite() { v.max(0.0) as f32 } else { 0.0 };
+    ext.emissive_factor = [ef(emis_c[0] * emis_f), ef(emis_c[1] * emis_f), ef(emis_c[2] * emis_f)];
+    if let Some(v) = prop_real(e, "bonewrite_alpha_mode") {
+        ext.alpha_mode = (v.round().clamp(0.0, 2.0)) as u32;
+    }
+    if let Some(v) = prop_real(e, "bonewrite_alpha_cutoff") {
+        ext.alpha_cutoff = clamp(v);
+    }
+    if let Some(v) = prop_real(e, "bonewrite_normal_scale") {
+        ext.normal_scale = ef(v);
+    }
+    if let Some(v) = prop_real(e, "bonewrite_occlusion_strength") {
+        ext.occlusion_strength = clamp(v);
+    }
+    ext.double_sided = u32::from(prop_real(e, "bonewrite_double_sided").is_some_and(|v| v != 0.0));
+    textures(im, m, h, &mut ext)?;
+    if ext != RigMaterialExt::default() {
+        im.w.set_material_ext(h, &ext)?;
+    }
+
+    // Every other channel (specular, ambient, user properties…) is kept.
     let (kept, skipped) = kept_props(e, |p| !MATERIAL_MAPPED.contains(&&*p.name));
     keep_props(im, props_key("material", h), kept, skipped)?;
     Ok(h)
+}
+
+// ------------------------------------------------------------------ images
+
+/// A relative file name that stays inside the FBX's directory: `/`
+/// separated, no `.` / `..` / empty components, no drive or absolute prefix.
+pub(crate) fn safe_relative(s: &str) -> Option<String> {
+    let s = s.replace('\\', "/");
+    if s.starts_with('/') || s.contains(':') || s.contains('\0') {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for c in s.split('/') {
+        match c {
+            "." => {}
+            "" | ".." => return None,
+            c => parts.push(c),
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// Last path component (either separator).
+fn basename(s: &str) -> &str {
+    s.rsplit(['/', '\\']).next().unwrap_or(s)
+}
+
+fn image_mime(data: &[u8], name: &str) -> String {
+    let m = if data.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "image/png"
+    } else if data.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "image/jpeg"
+    } else if data.starts_with(b"GIF8") {
+        "image/gif"
+    } else if data.len() > 12 && &data[..4] == b"RIFF" && &data[8..12] == b"WEBP" {
+        "image/webp"
+    } else if data.starts_with(b"DDS ") {
+        "image/vnd-ms.dds"
+    } else {
+        match name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).as_deref() {
+            Some("png") => "image/png",
+            Some("jpg" | "jpeg") => "image/jpeg",
+            Some("bmp") => "image/bmp",
+            Some("tga") => "image/x-tga",
+            Some("tif" | "tiff") => "image/tiff",
+            Some("gif") => "image/gif",
+            Some("webp") => "image/webp",
+            Some("dds") => "image/vnd-ms.dds",
+            _ => "",
+        }
+    };
+    m.to_string()
+}
+
+/// Add one image: embedded bytes first, then the file next to the FBX.
+fn add_image(im: &mut Imp<'_>, base: &std::path::Path, label: &str, filename: &str, absolute: &str, relative: &str, content: &[u8]) -> Option<i32> {
+    let rel = safe_relative(relative);
+    let plain = [absolute, relative, filename].iter().map(|s| basename(s)).find(|s| !s.is_empty()).map(str::to_string);
+    let uri = rel.clone().or_else(|| plain.clone());
+    let name = plain.clone().unwrap_or_else(|| label.to_string());
+    let mut data: Option<Vec<u8>> = (!content.is_empty()).then(|| content.to_vec());
+    if data.is_none() {
+        // Only paths inside the FBX's own directory are tried.
+        let mut tried: Vec<String> = Vec::new();
+        for cand in [rel.clone(), plain.as_deref().and_then(safe_relative)].into_iter().flatten() {
+            if tried.contains(&cand) {
+                continue;
+            }
+            if let Some(p) = base.join(&cand).to_str()
+                && let Ok(bytes) = im.w.host().read_file(p)
+                && !bytes.is_empty()
+            {
+                data = Some(bytes);
+                break;
+            }
+            tried.push(cand);
+        }
+    }
+    let missing = data.is_none();
+    let bytes = data.unwrap_or_default();
+    let info = ImageInfo { name: name.clone(), mime_type: image_mime(&bytes, &name), data: &bytes, uri };
+    match im.w.add_image(&info) {
+        Ok(h) => {
+            if missing {
+                im.w.report(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "FBX_IMAGE_MISSING", &format!("image '{name}' has no embedded data and the file was not found next to the FBX; kept without pixels (uri only)"));
+            }
+            Some(h)
+        }
+        Err(_) => {
+            im.w.report(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "FBX_IMAGE_REJECTED", &format!("image '{name}' was rejected by the host (too large or invalid) and is dropped"));
+            None
+        }
+    }
+}
+
+fn images(im: &mut Imp<'_>, sc: &ufbx::Scene, path: &str) -> R<()> {
+    let base = std::path::Path::new(path).parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+    let mut out = Vec::with_capacity(sc.texture_files.len());
+    for (i, f) in sc.texture_files.iter().enumerate() {
+        im.w.host().checkpoint(0.3, "reading images")?;
+        let h = add_image(im, &base, &format!("image_{i}"), &f.filename, &f.absolute_filename, &f.relative_filename, &f.content);
+        out.push(h);
+    }
+    im.images = out;
+    Ok(())
+}
+
+/// The IR image of a texture (None when it has no usable file or bytes).
+fn image_of(im: &mut Imp<'_>, t: &ufbx::Texture) -> Option<i32> {
+    if t.has_file {
+        return im.images.get(t.file_index as usize).copied().flatten();
+    }
+    if t.content.is_empty() {
+        return None;
+    }
+    if let Some(h) = im.loose_images.get(&t.element.element_id) {
+        return *h;
+    }
+    let label = if t.element.name.is_empty() { format!("texture_{}", t.element.typed_id) } else { t.element.name.to_string() };
+    let h = add_image(im, std::path::Path::new(""), &label, "", "", "", &t.content);
+    im.loose_images.insert(t.element.element_id, h);
+    h
+}
+
+/// Identity of the image a texture reads (same file ⇒ same key).
+fn image_key(t: &ufbx::Texture) -> i64 {
+    if t.has_file { i64::from(t.file_index) } else { -1 - i64::from(t.element.element_id) }
+}
+
+/// ufbx matrix → 2D affine `[[a, b, tx], [c, d, ty]]`.
+fn affine2(m: &ufbx::Matrix) -> [[f64; 3]; 2] {
+    [[m.m00, m.m01, m.m03], [m.m10, m.m11, m.m13]]
+}
+
+/// Decompose the sampling transform (`uv' = T·R·S·uv`, IR UV space, v down)
+/// from the FBX one (v up): conjugation by `v → 1 - v`. The flag is set
+/// when the matrix has shear and cannot be represented exactly.
+fn uv_transform_ir(a: &[[f64; 3]; 2]) -> ([f32; 2], f32, [f32; 2], bool) {
+    let (m00, m01, tx, m10, m11, ty) = (a[0][0], a[0][1], a[0][2], a[1][0], a[1][1], a[1][2]);
+    // F·M·F
+    let (ia, ib, itx) = (m00, -m01, tx + m01);
+    let (ic, id, ity) = (-m10, m11, 1.0 - m11 - ty);
+    let sx = ia.hypot(ic);
+    let theta = ic.atan2(ia);
+    let mut sy = ib.hypot(id);
+    if ia * id - ib * ic < 0.0 {
+        sy = -sy;
+    }
+    let (s, c) = theta.sin_cos();
+    let shear = (ib + sy * s).abs().max((id - sy * c).abs()) > 1e-4 * (1.0 + sx.max(sy.abs()));
+    ([itx as f32, ity as f32], theta as f32, [sx as f32, sy as f32], shear)
+}
+
+fn textures(im: &mut Imp<'_>, m: &ufbx::Material, h: i32, ext: &mut RigMaterialExt) -> R<()> {
+    fn tex(mm: &ufbx::MaterialMap) -> Option<&ufbx::Texture> {
+        if mm.texture_enabled { mm.texture.as_deref() } else { None }
+    }
+    let base = tex(&m.pbr.base_color).or_else(|| tex(&m.fbx.diffuse_color));
+    let normal = tex(&m.pbr.normal_map).or_else(|| tex(&m.fbx.normal_map));
+    let bump = if normal.is_none() { tex(&m.fbx.bump) } else { None };
+    let emissive = tex(&m.pbr.emission_color).or_else(|| tex(&m.fbx.emission_color));
+    let private = |name: &str| m.textures.iter().find(|t| &*t.material_prop == name).map(|t| &*t.texture);
+    let occlusion = tex(&m.pbr.ambient_occlusion).or_else(|| private(PRIVATE_OCC_TEXTURE));
+    let (rough, metal) = (tex(&m.pbr.roughness), tex(&m.pbr.metalness));
+    let opacity = tex(&m.pbr.opacity).or_else(|| tex(&m.pbr.transmission_factor));
+
+    let mut used: Vec<u32> = Vec::new();
+    let mut slots: Vec<(u32, &ufbx::Texture)> = Vec::new();
+    if let Some(t) = base {
+        slots.push((RIG_TEX_BASE_COLOR, t));
+    }
+    if let Some(t) = normal {
+        slots.push((RIG_TEX_NORMAL, t));
+    } else if let Some(t) = bump {
+        slots.push((RIG_TEX_NORMAL, t));
+        im.tally("FBX_BUMP_AS_NORMAL", RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, "a bump map is carried in the normal-map slot (it is a height map, not a tangent-space normal map)");
+    }
+    if let Some(t) = emissive {
+        slots.push((RIG_TEX_EMISSIVE, t));
+        if ext.emissive_factor == [0.0; 3] {
+            // FBX textures replace the colour; the IR multiplies by the factor.
+            ext.emissive_factor = [1.0; 3];
+            im.tally("FBX_EMISSIVE_FACTOR_SET", RIG_CAT_CONVERTED, RIG_SEV_INFO, "emissive texture on a black emissive colour: emissive factor set to 1 (IR multiplies texture by factor)");
+        }
+    }
+    if let Some(t) = occlusion {
+        slots.push((RIG_TEX_OCCLUSION, t));
+    }
+    match (private(PRIVATE_MR_TEXTURE), rough, metal) {
+        (Some(t), _, _) => slots.push((RIG_TEX_METALLIC_ROUGHNESS, t)),
+        (None, Some(r), Some(mt)) if image_key(r) == image_key(mt) => {
+            slots.push((RIG_TEX_METALLIC_ROUGHNESS, r));
+            im.tally("FBX_ROUGHNESS_METAL_MERGED", RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, "roughness and metalness textures sharing one image are carried as a metallic-roughness texture (channel layout assumed glTF-like)");
+        }
+        (None, None, None) => {}
+        (None, r, mt) => {
+            for t in [r, mt].into_iter().flatten() {
+                im.w.report(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "FBX_TEXTURE_UNMAPPED", &format!("material '{}': roughness/metalness texture '{}' cannot be mapped (needs one shared image)", &*m.element.name, &*t.element.name));
+                used.push(t.element.element_id);
+            }
+        }
+    }
+    if let Some(o) = opacity {
+        if base.is_some_and(|b| image_key(b) == image_key(o)) {
+            ext.alpha_mode = ext.alpha_mode.max(RIG_ALPHA_BLEND);
+            im.tally("FBX_OPACITY_AS_BLEND", RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "opacity texture sharing the base-colour image: alpha mode set to Blend (the image's alpha channel is used)");
+        } else {
+            im.w.report(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "FBX_TEXTURE_UNMAPPED", &format!("material '{}': opacity texture '{}' has no IR slot unless it shares the base-colour image", &*m.element.name, &*o.element.name));
+        }
+        used.push(o.element.element_id);
+    }
+
+    let names = im.uv_names.get(&m.element.element_id).cloned().unwrap_or_default();
+    for (slot, t) in slots {
+        used.push(t.element.element_id);
+        let Some(image) = image_of(im, t) else {
+            im.w.report(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "FBX_TEXTURE_NO_IMAGE", &format!("material '{}': texture '{}' has no usable image (procedural, layered or without file) and is dropped", &*m.element.name, &*t.element.name));
+            continue;
+        };
+        let mut d = RigTextureDesc::new(image);
+        if !t.uv_set.is_empty() {
+            match names.iter().position(|n| n.as_str() == &*t.uv_set) {
+                Some(i) => d.uv_set = i as u32,
+                None => im.tally("FBX_UV_SET_UNRESOLVED", RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "a texture's UV set name matches no UV set of the mesh using the material; UV set 0 is used"),
+            }
+        }
+        let wrap = |w: ufbx::WrapMode| if w == ufbx::WrapMode::Repeat { RIG_WRAP_REPEAT } else { RIG_WRAP_CLAMP_TO_EDGE };
+        d.wrap_u = wrap(t.wrap_u);
+        d.wrap_v = wrap(t.wrap_v);
+        if t.has_uv_transform {
+            let (offset, rotation, scale, shear) = uv_transform_ir(&affine2(&t.uv_to_texture));
+            if [offset[0], offset[1], rotation, scale[0], scale[1]].iter().all(|v| v.is_finite()) {
+                d.has_transform = 1;
+                d.offset = offset;
+                d.rotation = rotation;
+                d.scale = scale;
+                if shear {
+                    im.tally("FBX_UV_TRANSFORM_SHEAR", RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "a texture's UV transform has shear; carried as translation, rotation and scale only");
+                }
+            } else {
+                im.tally("FBX_UV_TRANSFORM_DROPPED", RIG_CAT_DROPPED, RIG_SEV_LOW, "a texture's non-finite UV transform is dropped");
+            }
+        }
+        if im.w.set_material_texture(h, slot, &d).is_err() {
+            im.tally("FBX_TEXTURE_REJECTED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "a texture slot was rejected by the host and is dropped");
+        }
+    }
+
+    // Anything connected that no slot carries.
+    for mt in m.textures.iter() {
+        let t = &*mt.texture;
+        if !used.contains(&t.element.element_id) {
+            im.w.report(
+                RIG_CAT_DROPPED,
+                RIG_SEV_LOW,
+                "FBX_TEXTURE_UNMAPPED",
+                &format!("material '{}': texture '{}' on property '{}' has no IR slot and is dropped", &*m.element.name, &*t.element.name, &*mt.material_prop),
+            );
+            used.push(t.element.element_id);
+        }
+    }
+    Ok(())
 }
 
 fn keep_props(im: &mut Imp<'_>, key: String, kept: Option<Value>, skipped: usize) -> R<()> {
@@ -902,6 +1233,9 @@ fn morphs(im: &mut Imp<'_>, m: &ufbx::Mesh, h: i32, g_mat: &Mat4, corner_cp: &[u
             let name = if ch.element.name.is_empty() { shape.element.name.to_string() } else { ch.element.name.to_string() };
             let weight = if ch.weight.is_finite() { ch.weight as f32 } else { 0.0 };
             im.w.add_morph(h, &name, &pd, nd.as_deref(), weight)?;
+            let defaults = im.morph_defaults.entry(h).or_default();
+            im.morph_chan.insert(ch.element.element_id, (h, defaults.len()));
+            defaults.push(weight);
         }
     }
     Ok(())
@@ -909,7 +1243,10 @@ fn morphs(im: &mut Imp<'_>, m: &ufbx::Mesh, h: i32, g_mat: &Mat4, corner_cp: &[u
 
 // ------------------------------------------------------------------ nodes
 
-fn nodes(im: &mut Imp<'_>, g: &Graph<'_>, mesh_handle: &HashMap<u32, (i32, Option<usize>)>, skels: &[Skel]) -> R<()> {
+/// (IR node handle per ufbx node, whether the node is a skinned-mesh root).
+type Placement = (Vec<Option<i32>>, Vec<bool>);
+
+fn nodes(im: &mut Imp<'_>, g: &Graph<'_>, mesh_handle: &HashMap<u32, (i32, Option<usize>)>, skels: &[Skel]) -> R<Placement> {
     let n = g.nodes.len();
     let candidates: Vec<usize> = (0..n).filter(|&i| !g.nodes[i].is_root && (!g.is_bone[i] || g.nodes[i].mesh.is_some())).collect();
     let order = g.parents_first(candidates, |i| g.parent[i]);
@@ -957,5 +1294,314 @@ fn nodes(im: &mut Imp<'_>, g: &Graph<'_>, mesh_handle: &HashMap<u32, (i32, Optio
         ir_world[i] = if is_skinned { IDENTITY } else { g.world[i] };
         skinned[i] = is_skinned;
     }
+    Ok((ir_index, skinned))
+}
+
+// ------------------------------------------------------------------ animation
+
+/// Where each ufbx node ended up in the IR.
+struct Placed<'a> {
+    ir_index: &'a [Option<i32>],
+    skinned: &'a [bool],
+    skels: &'a [Skel],
+    node_skel: &'a HashMap<usize, usize>,
+}
+
+/// A key: time (seconds, f32 as stored) and up to four components.
+type Key = (f32, [f64; 4]);
+
+fn keys_v3(k: &[ufbx::BakedVec3]) -> Vec<Key> {
+    strictly_increasing(k.iter().map(|k| (k.time, [k.value.x, k.value.y, k.value.z, 0.0])))
+}
+fn keys_q(k: &[ufbx::BakedQuat]) -> Vec<Key> {
+    strictly_increasing(k.iter().map(|k| (k.time, [k.value.x, k.value.y, k.value.z, k.value.w])))
+}
+
+/// f32 times, finite values, strictly increasing (later duplicates dropped).
+fn strictly_increasing(it: impl Iterator<Item = (f64, [f64; 4])>) -> Vec<Key> {
+    let mut out: Vec<Key> = Vec::new();
+    for (t, v) in it {
+        let t = t as f32;
+        if t.is_finite() && v.iter().all(|x| x.is_finite()) && out.last().is_none_or(|l| t > l.0) {
+            out.push((t, v));
+        }
+    }
+    out
+}
+
+/// Linear (or spherical) sample, clamped to the key range.
+fn sample_keys(k: &[Key], t: f32, quat: bool) -> Option<[f64; 4]> {
+    let (first, last) = (k.first()?, k.last()?);
+    if t <= first.0 {
+        return Some(first.1);
+    }
+    if t >= last.0 {
+        return Some(last.1);
+    }
+    let i = k.partition_point(|x| x.0 <= t) - 1;
+    let (a, b) = (&k[i], &k[i + 1]);
+    let u = f64::from(t - a.0) / f64::from(b.0 - a.0);
+    if quat {
+        let mut bq = b.1;
+        if a.1.iter().zip(&bq).map(|(x, y)| x * y).sum::<f64>() < 0.0 {
+            bq = bq.map(|x| -x);
+        }
+        Some(bw_math::quat_slerp(a.1, bq, u))
+    } else {
+        Some([0, 1, 2, 3].map(|c| a.1[c] + (b.1[c] - a.1[c]) * u))
+    }
+}
+
+fn union_times(lists: &[&[Key]]) -> Vec<f32> {
+    let mut t: Vec<f32> = lists.iter().flat_map(|l| l.iter().map(|k| k.0)).collect();
+    t.sort_by(f32::total_cmp);
+    t.dedup();
+    t
+}
+
+/// Unit quaternion, keeping the hemisphere of `prev` (no flips between keys).
+fn continuous(q: [f64; 4], prev: Option<[f64; 4]>) -> [f64; 4] {
+    let q = bw_math::quat_normalize(q).unwrap_or(bw_math::QUAT_IDENTITY);
+    match prev {
+        Some(p) if p.iter().zip(&q).map(|(a, b)| a * b).sum::<f64>() < 0.0 => q.map(|x| -x),
+        _ => q,
+    }
+}
+
+struct Chan {
+    kind: u32,
+    target: i32,
+    bone: i32,
+}
+
+/// A channel waiting for the deterministic emission order.
+struct Pending {
+    kind: u32,
+    target: i32,
+    bone: i32,
+    path: u32,
+    times: Vec<f32>,
+    values: Vec<f32>,
+}
+
+/// Stack property naming the targets in the order the exporter received them.
+pub(crate) const CHANNEL_ORDER_PROP: &str = "bonewrite_channel_order";
+
+/// Target token used in `CHANNEL_ORDER_PROP` (`b<skeleton>.<bone>`, `n<node>`, `m<mesh>`).
+pub(crate) fn target_token(kind: u32, target: i32, bone: i32) -> String {
+    match kind {
+        RIG_ANIM_TARGET_BONE => format!("b{target}.{bone}"),
+        RIG_ANIM_TARGET_NODE => format!("n{target}"),
+        _ => format!("m{target}"),
+    }
+}
+
+impl Pending {
+    fn token(&self) -> String {
+        target_token(self.kind, self.target, self.bone)
+    }
+    fn new(c: &Chan, path: u32, times: &[f32], values: &[f32]) -> Self {
+        Self { kind: c.kind, target: c.target, bone: c.bone, path, times: times.to_vec(), values: values.to_vec() }
+    }
+}
+
+fn add_channel(im: &mut Imp<'_>, clip: i32, c: &Chan, path: u32, times: &[f32], values: &[f32]) -> R<bool> {
+    if times.is_empty() {
+        return Ok(false);
+    }
+    let info = ChannelInfo { target_kind: c.kind, target: c.target, bone: c.bone, path, interpolation: RIG_INTERP_LINEAR, times, values };
+    match im.w.add_anim_channel(clip, &info) {
+        Ok(_) => Ok(true),
+        Err(RIG_ERR_INVALID) => {
+            im.tally("FBX_ANIMATION_CHANNEL_REJECTED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "an animation channel was rejected by the host as inconsistent and is dropped");
+            Ok(false)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+fn animations(im: &mut Imp<'_>, sc: &ufbx::Scene, g: &Graph<'_>, p: &Placed<'_>) -> R<()> {
+    let mut resampled = false;
+    for (si, stack) in sc.anim_stacks.iter().enumerate() {
+        if stack.layers.is_empty() {
+            continue;
+        }
+        im.w.host().checkpoint(0.95, "baking animation")?;
+        let baked = match ufbx::bake_anim(sc, &stack.anim, ufbx::BakeOpts::default()) {
+            Ok(b) => b,
+            Err(e) => {
+                let msg = format!("animation stack '{}' could not be baked: {}", &*stack.element.name, error_text(&e));
+                im.w.report(RIG_CAT_DROPPED, RIG_SEV_HIGH, "FBX_ANIMATION_BAKE_FAILED", &msg);
+                continue;
+            }
+        };
+        let name = if stack.element.name.is_empty() { format!("animation_{si}") } else { stack.element.name.to_string() };
+        let clip = im.w.add_animation(&name)?;
+        let animated: std::collections::HashSet<usize> = baked.nodes.iter().filter_map(|b| g.index.get(&b.element_id).copied()).collect();
+        let mut emitted = 0usize;
+        let mut pending: Vec<Pending> = Vec::new();
+
+        for bn in baked.nodes.iter() {
+            let Some(&i) = g.index.get(&bn.element_id) else { continue };
+            if g.nodes[i].is_root {
+                continue;
+            }
+            // Target and the IR parent's ufbx node.
+            let (chan, stop, irp_world): (Chan, Option<usize>, Mat4) = if g.is_bone[i] {
+                let Some(&s) = p.node_skel.get(&i) else {
+                    im.tally("FBX_ANIMATION_TARGET_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "animation of a node that was not imported is dropped");
+                    continue;
+                };
+                let parent = g.bone_parent[i];
+                let Some(&b) = p.skels[s].by_element.get(&g.nodes[i].element.element_id) else { continue };
+                (Chan { kind: RIG_ANIM_TARGET_BONE, target: p.skels[s].handle, bone: b as i32 }, parent, parent.map_or(IDENTITY, |q| g.world[q]))
+            } else if let Some(idx) = p.ir_index[i].filter(|_| !p.skinned[i]) {
+                let parent = g.parent[i].filter(|&q| !g.nodes[q].is_root);
+                let attached = parent.filter(|&q| p.ir_index[q].is_some() && !p.skinned[q] && mat4_inverse(&g.world[q]).is_some());
+                (Chan { kind: RIG_ANIM_TARGET_NODE, target: idx, bone: -1 }, attached, attached.map_or(IDENTITY, |q| g.world[q]))
+            } else {
+                im.tally("FBX_ANIMATION_TARGET_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "animation of skinned-mesh nodes and nodes without an IR counterpart is dropped (the IR skins in scene space)");
+                continue;
+            };
+
+            // Animated nodes between the IR parent and this node are lost.
+            let mut q = g.parent[i];
+            let mut indirect = false;
+            while let Some(x) = q {
+                if Some(x) == stop {
+                    break;
+                }
+                indirect |= animated.contains(&x);
+                q = g.parent[x];
+            }
+            if indirect {
+                im.tally("FBX_ANIMATION_INDIRECT_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "animation of a node whose IR parent differs from its FBX parent and whose FBX ancestors are animated is dropped (the IR cannot follow animated ancestors it does not contain)");
+                continue;
+            }
+
+            // Static offset between the IR parent and the FBX parent.
+            let fbx_parent_world = g.parent[i].map_or(IDENTITY, |q| g.world[q]);
+            let offset = if stop.is_some() && stop == g.parent[i] {
+                None
+            } else {
+                mat4_inverse(&irp_world).map(|inv| mat4_mul(&inv, &fbx_parent_world)).filter(|k| max_diff(k, &IDENTITY) > 1e-9)
+            };
+
+            let local = &g.nodes[i].local_transform;
+            let (t_keys, r_keys, s_keys) = (keys_v3(&bn.translation_keys), keys_q(&bn.rotation_keys), keys_v3(&bn.scale_keys));
+            let rest_t = [local.translation.x, local.translation.y, local.translation.z, 0.0];
+            let rest_r = [local.rotation.x, local.rotation.y, local.rotation.z, local.rotation.w];
+            let rest_s = [local.scale.x, local.scale.y, local.scale.z, 0.0];
+            let dropped_keys = bn.translation_keys.len() + bn.rotation_keys.len() + bn.scale_keys.len() - (t_keys.len() + r_keys.len() + s_keys.len());
+            im.tally_n("FBX_ANIMATION_KEYS_DROPPED", RIG_CAT_DROPPED, RIG_SEV_LOW, "baked keys with non-finite values or non-increasing f32 times dropped", dropped_keys);
+
+            match offset {
+                None => {
+                    if !t_keys.is_empty() {
+                        let v: Vec<f32> = t_keys.iter().flat_map(|k| [k.1[0] as f32, k.1[1] as f32, k.1[2] as f32]).collect();
+                        let t: Vec<f32> = t_keys.iter().map(|k| k.0).collect();
+                        pending.push(Pending::new(&chan, RIG_ANIM_PATH_TRANSLATION, &t, &v));
+                    }
+                    if !r_keys.is_empty() {
+                        let mut prev = None;
+                        let mut v: Vec<f32> = Vec::with_capacity(r_keys.len() * 4);
+                        for k in &r_keys {
+                            let q = continuous(k.1, prev);
+                            prev = Some(q);
+                            v.extend(q.map(|x| x as f32));
+                        }
+                        let t: Vec<f32> = r_keys.iter().map(|k| k.0).collect();
+                        pending.push(Pending::new(&chan, RIG_ANIM_PATH_ROTATION, &t, &v));
+                    }
+                    if !s_keys.is_empty() {
+                        let v: Vec<f32> = s_keys.iter().flat_map(|k| [k.1[0] as f32, k.1[1] as f32, k.1[2] as f32]).collect();
+                        let t: Vec<f32> = s_keys.iter().map(|k| k.0).collect();
+                        pending.push(Pending::new(&chan, RIG_ANIM_PATH_SCALE, &t, &v));
+                    }
+                }
+                Some(k) => {
+                    im.tally("FBX_ANIMATION_REPARENTED", RIG_CAT_CONVERTED, RIG_SEV_INFO, "animation keys of re-parented nodes were composed with the static offset to their IR parent");
+                    let times = union_times(&[&t_keys, &r_keys, &s_keys]);
+                    let mut tv: Vec<f32> = Vec::new();
+                    let mut rv: Vec<f32> = Vec::new();
+                    let mut sv: Vec<f32> = Vec::new();
+                    let mut prev = None;
+                    let mut sheared = false;
+                    for &t in &times {
+                        let tt = sample_keys(&t_keys, t, false).unwrap_or(rest_t);
+                        let rr = bw_math::quat_normalize(sample_keys(&r_keys, t, true).unwrap_or(rest_r)).unwrap_or(bw_math::QUAT_IDENTITY);
+                        let ss = sample_keys(&s_keys, t, false).unwrap_or(rest_s);
+                        let l = Trs { t: [tt[0], tt[1], tt[2]], r: rr, s: [ss[0], ss[1], ss[2]] }.to_mat4();
+                        let (trs, sh) = decompose(&mat4_mul(&k, &l));
+                        sheared |= sh;
+                        let q = continuous(trs.r, prev);
+                        prev = Some(q);
+                        tv.extend(trs.t.map(|x| x as f32));
+                        rv.extend(q.map(|x| x as f32));
+                        sv.extend(trs.s.map(|x| x as f32));
+                    }
+                    if sheared {
+                        im.tally("FBX_SHEAR", RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, "sheared animated transform decomposed to TRS");
+                    }
+                    // Composition mixes the paths, so all three are written.
+                    for (path, v) in [(RIG_ANIM_PATH_TRANSLATION, &tv), (RIG_ANIM_PATH_ROTATION, &rv), (RIG_ANIM_PATH_SCALE, &sv)] {
+                        emitted += usize::from(add_channel(im, clip, &chan, path, &times, v)?);
+                    }
+                }
+            }
+        }
+
+        // Blend-shape weights, one channel per mesh over all its morphs.
+        let mut per_mesh: BTreeMap<i32, Vec<(usize, Vec<Key>)>> = BTreeMap::new();
+        let mut other_props = 0usize;
+        for be in baked.elements.iter() {
+            let morph = p_morph(im, be.element_id);
+            for prop in be.props.iter() {
+                match (morph, &*prop.name) {
+                    (Some((mesh, mi)), "DeformPercent") => {
+                        let keys = strictly_increasing(prop.keys.iter().map(|k| (k.time, [k.value.x * 0.01, 0.0, 0.0, 0.0])));
+                        per_mesh.entry(mesh).or_default().push((mi, keys));
+                    }
+                    _ => other_props += 1,
+                }
+            }
+        }
+        im.tally_n("FBX_ANIMATION_PROPS_DROPPED", RIG_CAT_DROPPED, RIG_SEV_LOW, "animated properties of non-node elements (materials, cameras, lights, custom properties) are not imported", other_props);
+        for (mesh, chans) in per_mesh {
+            let Some(defaults) = im.morph_defaults.get(&mesh).cloned() else { continue };
+            let lists: Vec<&[Key]> = chans.iter().map(|c| c.1.as_slice()).collect();
+            let times = union_times(&lists);
+            let mut values: Vec<f32> = Vec::with_capacity(times.len() * defaults.len());
+            for &t in &times {
+                let mut row = defaults.clone();
+                for (mi, keys) in &chans {
+                    if let (Some(slot), Some(v)) = (row.get_mut(*mi), sample_keys(keys, t, false)) {
+                        *slot = v[0] as f32;
+                    }
+                }
+                values.extend(row);
+            }
+            let chan = Chan { kind: RIG_ANIM_TARGET_MORPH, target: mesh, bone: -1 };
+            pending.push(Pending::new(&chan, RIG_ANIM_PATH_WEIGHTS, &times, &values));
+        }
+        // Emission order: the exporter's own channel order when the file
+        // records it (`bonewrite_channel_order`), then, for everything else,
+        // bones by skeleton and bone index, nodes by IR index, morphs by mesh,
+        // each translation, rotation, scale. Never the file's object order.
+        let hint: HashMap<&str, usize> = prop(&stack.element, CHANNEL_ORDER_PROP).map(|p| p.value_str.split(',').enumerate().map(|(i, s)| (s, i)).collect()).unwrap_or_default();
+        pending.sort_by_cached_key(|c| (hint.get(c.token().as_str()).copied().unwrap_or(usize::MAX), c.kind != RIG_ANIM_TARGET_BONE, c.kind, c.target, c.bone, c.path));
+        for c in &pending {
+            let chan = Chan { kind: c.kind, target: c.target, bone: c.bone };
+            emitted += usize::from(add_channel(im, clip, &chan, c.path, &c.times, &c.values)?);
+        }
+        resampled |= emitted > 0;
+    }
+    if resampled {
+        im.tally("FBX_ANIMATION_RESAMPLED", RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, "animation baked to linear TRS / weight keys (resampled at 30 Hz or more; FBX curves, rotation orders, pivots and interpolation are not kept)");
+    }
     Ok(())
+}
+
+fn p_morph(im: &Imp<'_>, element_id: u32) -> Option<(i32, usize)> {
+    im.morph_chan.get(&element_id).copied()
 }

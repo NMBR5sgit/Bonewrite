@@ -28,7 +28,7 @@ use std::ffi::c_char;
 
 pub const PLUGIN_ID: &str = "com.example.bvh";
 
-static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"com.example.bvh".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_V1, plugin_id: c"com.example.bvh".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 
 extern "C" fn info() -> *const RigPluginInfo {
     &INFO

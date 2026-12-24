@@ -1,7 +1,17 @@
 //! PLY (Stanford polygon format 1.0) importer and exporter for Bonewrite
-//! (RIG_API_VERSION 1). In-house parser and writer, no third-party format
+//! (plugin ABI v2). In-house parser and writer, no third-party format
 //! crates; files go through `RigHost.read_file` / `write_file`, so the
 //! capability gate applies. `formats/ply/plugin` is the cdylib twin.
+//!
+//! Textures (ABI v2): the common `comment TextureFile <name>` header line
+//! plus vertex `s t` / `u v` / `texture_u texture_v` coordinates become UV
+//! set 0 and a base-colour texture on a new material. The image is read
+//! relative to the PLY (absolute paths, URLs and `..` are rejected; a
+//! missing file keeps a pixel-less image, `PLY_IMAGE_MISSING`). Export
+//! writes the comment, the UVs and the image as `<stem>_<index>_<name>.<ext>`
+//! next to the PLY; everything else PLY cannot hold (other texture slots,
+//! sampler settings, material extras, animations, unused images) is
+//! reported by the exporter itself, since the host does not do it for v2.
 //!
 //! Import
 //! * Encodings: `ascii`, `binary_little_endian`, `binary_big_endian`, format
@@ -30,10 +40,13 @@
 mod header;
 mod parse;
 mod read;
+mod tex;
 mod write;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tex_tests;
 
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
@@ -46,7 +59,7 @@ pub const MANIFEST: &str = include_str!("../plugin.toml");
 pub const PLUGIN_ID: &str = "bonewrite.ply";
 
 static INFO: RigPluginInfo =
-    RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"bonewrite.ply".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+    RigPluginInfo { api_version: RIG_API_V2, plugin_id: c"bonewrite.ply".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 
 extern "C" fn info() -> *const RigPluginInfo {
     &INFO

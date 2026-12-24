@@ -118,6 +118,18 @@ pub fn save_to_bytes(scene: &IrScene) -> Result<Vec<u8>, ProjectError> {
             index.insert(format!("{p}/skin/weights"), store.put_f32(Dtype::F32, weights));
         }
     }
+    // Schema 1.4: encoded image bytes and animation keys live in buffers too.
+    for (i, img) in stripped.images.iter_mut().enumerate() {
+        if !img.data.is_empty() {
+            index.insert(format!("image/{i}"), store.put_bytes(std::mem::take(&mut img.data)));
+        }
+    }
+    for (c, clip) in stripped.animations.iter_mut().enumerate() {
+        for (k, ch) in clip.channels.iter_mut().enumerate() {
+            index.insert(format!("anim/{c}/{k}/times"), store.put_f32(Dtype::F32, std::mem::take(&mut ch.times)));
+            index.insert(format!("anim/{c}/{k}/values"), store.put_f32(Dtype::F32, std::mem::take(&mut ch.values)));
+        }
+    }
 
     let manifest = Manifest {
         format: PROJECT_FORMAT_ID.to_string(),
@@ -454,6 +466,32 @@ fn load_from_reader<R: Read + Seek>(r: R) -> Result<(IrScene, FidelityReport), P
                 .collect();
         }
     }
+    for (i, img) in scene.images.iter_mut().enumerate() {
+        let what = format!("image {i} '{}'", img.name);
+        if let Some(b) = damaged_optional(get(&format!("image/{i}"), Dtype::U8, false), &what, &mut report) {
+            img.data = b;
+        }
+    }
+    for (c, clip) in scene.animations.iter_mut().enumerate() {
+        let mut kept = Vec::with_capacity(clip.channels.len());
+        for (k, mut ch) in std::mem::take(&mut clip.channels).into_iter().enumerate() {
+            let what = format!("animation '{}' channel {k}", clip.name);
+            let times = damaged_optional(get(&format!("anim/{c}/{k}/times"), Dtype::F32, true), &what, &mut report);
+            let values = damaged_optional(get(&format!("anim/{c}/{k}/values"), Dtype::F32, true), &what, &mut report);
+            let (Some(t), Some(v)) = (times, values) else {
+                report.dropped("PROJECT_BUFFER_DAMAGED", format!("{what} keys could not be read; the channel was not loaded"));
+                continue;
+            };
+            ch.times = buffers::to_f32(&t);
+            ch.values = buffers::to_f32(&v);
+            if let Some(p) = ch.problem() {
+                report.dropped("PROJECT_BUFFER_DAMAGED", format!("{what} {p}; the channel was not loaded"));
+                continue;
+            }
+            kept.push(ch);
+        }
+        clip.channels = kept;
+    }
     for key in manifest.buffers.keys().filter(|k| !used.contains(*k)) {
         report.dropped("PROJECT_BUFFER_UNUSED", format!("manifest buffer '{key}' belongs to no mesh feature of this scene and was not loaded"));
     }
@@ -477,6 +515,9 @@ fn migrate(version: &str, scene: &mut serde_json::Value, report: &mut FidelityRe
     }
     if minor < 1 {
         migrate_1_0_to_1_1(scene, report);
+    }
+    if minor < 4 {
+        migrate_1_3_to_1_4(scene, report);
     }
     if minor < cur_minor
         && let Some(o) = scene.as_object_mut()
@@ -506,6 +547,44 @@ fn migrate_1_0_to_1_1(scene: &mut serde_json::Value, report: &mut FidelityReport
             format!("{} schema-1.0 constraint/mechanical-joint record(s) kept as opaque data; recreate them as typed constraints to evaluate them", opaque.len()),
         );
         rig.insert("opaque_constraints".into(), Value::Array(opaque));
+    }
+}
+
+/// 1.3 → 1.4: animation channels become typed (ADR-0049). 1.3 stored them
+/// as opaque JSON (no 1.3 producer wrote any); leftovers move verbatim to
+/// the `bonewrite:legacy_animation_channels` extension, keyed by clip name,
+/// kept and reported, never reinterpreted.
+fn migrate_1_3_to_1_4(scene: &mut serde_json::Value, report: &mut FidelityReport) {
+    use serde_json::Value;
+    let Some(o) = scene.as_object_mut() else { return };
+    let mut legacy = serde_json::Map::new();
+    if let Some(Value::Array(clips)) = o.get_mut("animations") {
+        for (i, clip) in clips.iter_mut().enumerate() {
+            let Some(c) = clip.as_object_mut() else { continue };
+            let name = c.get("name").and_then(Value::as_str).map_or_else(|| format!("clip{i}"), str::to_string);
+            if let Some(Value::Array(ch)) = c.get_mut("channels")
+                && !ch.is_empty()
+            {
+                legacy.insert(format!("{i}:{name}"), Value::Array(std::mem::take(ch)));
+            }
+        }
+    }
+    if legacy.is_empty() {
+        return;
+    }
+    report.warning(
+        "PROJECT_ANIMATION_OPAQUE",
+        format!("{} schema-1.3 animation clip(s) had opaque channels; kept as extension 'bonewrite:legacy_animation_channels'", legacy.len()),
+    );
+    let ext = o.entry("extensions").or_insert_with(|| serde_json::json!({ "data": {} }));
+    if let Some(e) = ext.as_object_mut() {
+        e.entry("data").or_insert_with(|| serde_json::json!({}));
+    }
+    match ext.get_mut("data").and_then(Value::as_object_mut) {
+        Some(data) => {
+            data.insert("bonewrite:legacy_animation_channels".into(), Value::Object(legacy));
+        }
+        None => report.dropped("PROJECT_ANIMATION_OPAQUE", "the extension section is damaged, so the opaque schema-1.3 animation channels could not be kept"),
     }
 }
 

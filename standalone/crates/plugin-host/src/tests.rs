@@ -26,7 +26,7 @@ extensions = ["tri"]
 requires = ["skeleton"]
 "#;
     static INFO: RigPluginInfo =
-        RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"test.tri".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+        RigPluginInfo { api_version: RIG_API_V1, plugin_id: c"test.tri".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 
     extern "C" fn info() -> *const RigPluginInfo {
         &INFO
@@ -450,11 +450,15 @@ fn export_failures_keep_reports() {
 // ------------------------------------------------------------ registration
 
 extern "C" fn other_info() -> *const RigPluginInfo {
-    static I: RigPluginInfo = RigPluginInfo { api_version: RIG_API_VERSION, plugin_id: c"test.other".as_ptr(), kinds: RIG_KIND_IMPORTER };
+    static I: RigPluginInfo = RigPluginInfo { api_version: RIG_API_V1, plugin_id: c"test.other".as_ptr(), kinds: RIG_KIND_IMPORTER };
     &I
 }
 extern "C" fn v2_info() -> *const RigPluginInfo {
     static I: RigPluginInfo = RigPluginInfo { api_version: 2, plugin_id: c"test.tri".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+    &I
+}
+extern "C" fn v3_info() -> *const RigPluginInfo {
+    static I: RigPluginInfo = RigPluginInfo { api_version: 3, plugin_id: c"test.tri".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
     &I
 }
 extern "C" fn null_info() -> *const RigPluginInfo {
@@ -474,7 +478,8 @@ fn registration_validates_binary_against_manifest() {
 
     let cases = [
         PluginEntry { info: other_info, ..tri::ENTRY },
-        PluginEntry { info: v2_info, ..tri::ENTRY },
+        PluginEntry { info: v2_info, ..tri::ENTRY }, // binary v2, manifest v1
+        PluginEntry { info: v3_info, ..tri::ENTRY }, // newer than the host
         PluginEntry { info: null_info, ..tri::ENTRY },
         PluginEntry { init: failing_init, ..tri::ENTRY },
         PluginEntry { get_exporter: Some(null_exporter), ..tri::ENTRY },
@@ -695,7 +700,7 @@ fn added_loaders_run_other_backends_through_the_same_pipeline() {
 
 #[test]
 fn host_api_rejects_bad_input_without_mutation() {
-    let host = scene_api::host_table();
+    let host = scene_api::host_table(RIG_API_V2);
     let mut hs = HostScene::new(IrScene::default(), true, FidelityReport::default());
     let s = hs.as_raw();
     let pos = [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];

@@ -11,6 +11,7 @@ use crate::doc::{
 use crate::geom::{self, Built};
 use crate::scene::{self, XNode};
 use crate::tally::Tally;
+use crate::tex;
 use crate::xml::{self, ROOT};
 use bw_math::{
     IDENTITY, Mat4, Trs, mat4_inverse, mat4_max_abs_diff, mat4_mul, quat_from_axis_angle,
@@ -20,6 +21,7 @@ use bw_plugin_abi::*;
 use serde_json::{Map, Value, json};
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
 
 type R<T> = Result<T, i32>;
 
@@ -100,6 +102,12 @@ struct Imp<'a> {
     /// File space → canonical space (axis rotation × unit scale).
     c: Mat4,
     ci: Mat4,
+    /// Directory of the `.dae`: image files are resolved relative to it.
+    dir: PathBuf,
+    /// Material element → what is needed to copy it with other UV sets.
+    mat_info: HashMap<usize, MatInfo>,
+    /// (material element, IR UV sets of its textures) → copied handle.
+    mat_variants: HashMap<(usize, Vec<u32>), i32>,
 }
 
 impl Imp<'_> {
@@ -128,6 +136,9 @@ pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> R<()> {
         t: Tally::default(),
         c: IDENTITY,
         ci: IDENTITY,
+        dir: Path::new(path).parent().unwrap_or(Path::new("")).to_path_buf(),
+        mat_info: HashMap::new(),
+        mat_variants: HashMap::new(),
     };
     let bytes = host.read_file(path)?;
     if bytes.len() > MAX_FILE_BYTES {
@@ -179,7 +190,7 @@ pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> R<()> {
 fn run(im: &mut Imp<'_>, doc: &Doc) -> R<()> {
     let d = &doc.dom;
     asset(im, doc)?;
-    let mats = materials(im, doc)?;
+    let (mats, used_images) = materials(im, doc)?;
 
     // The instanced visual scene.
     let scenes: Vec<usize> = d
@@ -266,7 +277,8 @@ fn run(im: &mut Imp<'_>, doc: &Doc) -> R<()> {
             continue;
         }
         if let Some(b) = cache.geometry(im, doc, ge)? {
-            let mats_v = prim_materials(im, doc, &mats, b, &[]);
+            let b = b.clone();
+            let mats_v = prim_materials(im, doc, &mats, &b, &[])?;
             let name = doc.label(ge, || "geometry".into());
             emit_mesh(im, doc, &mut cache, &name, ge, &mats_v, None, None)?;
             im.t.name(
@@ -296,7 +308,7 @@ fn run(im: &mut Imp<'_>, doc: &Doc) -> R<()> {
 
     im.host.checkpoint(0.85, "nodes")?;
     nodes(im, doc, &g, &insts, &inst_mesh, &skels)?;
-    dropped(im, doc);
+    dropped(im, doc, &used_images);
     let summary = format!(
         "COLLADA {}: {} expanded node(s), {} mesh(es), {} skeleton(s), {} material(s)",
         d.attr(ROOT, "version").unwrap_or("?"),
@@ -506,8 +518,9 @@ fn color_of(v: &Value) -> Option<[f64; 4]> {
 
 /// The image a `<texture texture="…">` reaches: sampler → surface → image
 /// (1.4.1), sampler → instance_image (1.5), or an image id directly.
-fn texture_image(doc: &Doc, effect: usize, sampler: &str) -> String {
+fn texture_ref(doc: &Doc, effect: usize, sampler: &str) -> TexRef {
     let d = &doc.dom;
+    let mut sampler_el = None;
     let newparam = |sid: &str| {
         d.descendants(effect)
             .into_iter()
@@ -517,6 +530,7 @@ fn texture_image(doc: &Doc, effect: usize, sampler: &str) -> String {
     if let Some(np) = newparam(sampler) {
         let s2d = d.children(np).find(|&c| d.name(c).starts_with("sampler"));
         if let Some(s) = s2d {
+            sampler_el = Some(s);
             if let Some(url) = d.child(s, "instance_image").and_then(|i| d.attr(i, "url")) {
                 name = url.trim_start_matches('#').to_string();
             } else if let Some(src) = d.child(s, "source").map(|e| d.text(e).trim().to_string())
@@ -527,16 +541,277 @@ fn texture_image(doc: &Doc, effect: usize, sampler: &str) -> String {
             }
         }
     }
-    match doc.by_id(&name) {
-        Some(img) if d.name(img) == "image" => doc.label(img, || name.clone()),
-        _ => name,
+    let image = doc.by_id(&name).filter(|&i| d.name(i) == "image");
+    TexRef {
+        name: image.map_or_else(|| name.clone(), |i| doc.label(i, || name.clone())),
+        image,
+        sampler: sampler_el,
     }
 }
 
-fn materials(im: &mut Imp<'_>, doc: &Doc) -> R<Mats> {
+/// What a `<texture>` reaches.
+struct TexRef {
+    /// Image label (or the unresolved name).
+    name: String,
+    image: Option<usize>,
+    /// The `<sampler2D>` element, for wrap and filter modes.
+    sampler: Option<usize>,
+}
+
+/// Imported images and the `<image>` elements that were used.
+#[derive(Default)]
+struct Images {
+    handles: HashMap<usize, Option<i32>>,
+    used: BTreeSet<usize>,
+}
+
+/// Import one `<image>`: a hex payload (`<init_from><hex>` or 1.4 `<data>`)
+/// or a file read relative to the `.dae`. Paths are untrusted (URLs, drive
+/// paths, absolute paths and `..` are rejected, `DAE_IMAGE_PATH_REJECTED`);
+/// an unreadable file keeps a pixel-less image (`DAE_IMAGE_MISSING`).
+fn image_handle(im: &mut Imp<'_>, doc: &Doc, st: &mut Images, img: usize) -> R<Option<i32>> {
+    if let Some(&h) = st.handles.get(&img) {
+        return Ok(h);
+    }
+    let d = &doc.dom;
+    let label = doc.label(img, || "image".into());
+    let init = d.child(img, "init_from");
+    let hex = init.and_then(|i| d.child(i, "hex")).or_else(|| d.child(img, "data"));
+    let h = if let Some(hx) = hex {
+        match tex::hex_decode(d.text(hx)) {
+            Some(bytes) if !bytes.is_empty() => {
+                let fmt = d.attr(hx, "format").unwrap_or("");
+                let mime = tex::mime_for(&format!("x.{fmt}"), &bytes).to_string();
+                im.t.add("DAE_IMAGES_READ", RIG_CAT_READ, RIG_SEV_INFO, "image(s) read (kept encoded, never decoded)", 1);
+                Some(im.w.add_image(&ImageInfo { name: label, mime_type: mime, data: &bytes, uri: None })?)
+            }
+            _ => {
+                im.t.name("DAE_IMAGE_INVALID", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "images with an empty or invalid hex payload or no <init_from> dropped", &label);
+                None
+            }
+        }
+    } else {
+        let path = init.map(|i| d.child(i, "ref").map_or_else(|| d.text(i), |r| d.text(r)).trim().to_string());
+        match path.as_deref().map(tex::safe_rel) {
+            None | Some(Err("empty path")) => {
+                im.t.name("DAE_IMAGE_INVALID", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "images with an empty or invalid hex payload or no <init_from> dropped", &label);
+                None
+            }
+            Some(Err(why)) => {
+                im.t.name(
+                    "DAE_IMAGE_PATH_REJECTED",
+                    RIG_CAT_DROPPED,
+                    RIG_SEV_MEDIUM,
+                    "image paths that are absolute, URLs, drive paths or escape the model directory are never read; the images are dropped",
+                    &format!("{label}: {} ({why})", path.as_deref().unwrap_or("").chars().take(200).collect::<String>()),
+                );
+                None
+            }
+            Some(Ok(rel)) => {
+                let full = im.dir.join(&rel).to_string_lossy().into_owned();
+                let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
+                Some(match im.host.read_file(&full) {
+                    Ok(bytes) => {
+                        im.t.add("DAE_IMAGES_READ", RIG_CAT_READ, RIG_SEV_INFO, "image(s) read (kept encoded, never decoded)", 1);
+                        let mime = tex::mime_for(&name, &bytes).to_string();
+                        im.w.add_image(&ImageInfo { name, mime_type: mime, data: &bytes, uri: Some(rel) })?
+                    }
+                    Err(_) => {
+                        im.t.name("DAE_IMAGE_MISSING", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "image files that could not be read; the images are kept without pixels", &rel);
+                        let mime = tex::mime_for(&name, &[]).to_string();
+                        im.w.add_image(&ImageInfo { name, mime_type: mime, data: &[], uri: Some(rel) })?
+                    }
+                })
+            }
+        }
+    };
+    if h.is_some() {
+        st.used.insert(img);
+    }
+    st.handles.insert(img, h);
+    Ok(h)
+}
+
+fn wrap_code(im: &mut Imp<'_>, v: Option<&str>) -> u32 {
+    match v.map(str::trim) {
+        Some("MIRROR") => RIG_WRAP_MIRRORED_REPEAT,
+        Some("CLAMP") => RIG_WRAP_CLAMP_TO_EDGE,
+        Some("BORDER") => {
+            im.t.add("DAE_WRAP_BORDER_APPROXIMATED", RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "BORDER wrapping approximated by ClampToEdge (the IR has no border colour)", 1);
+            RIG_WRAP_CLAMP_TO_EDGE
+        }
+        _ => RIG_WRAP_REPEAT,
+    }
+}
+
+/// COLLADA `minfilter` / `magfilter` → ABI code; `mag` collapses mipmap modes.
+fn filter_code(v: Option<&str>, mag: bool) -> u32 {
+    let Some(v) = v.map(str::trim) else { return RIG_FILTER_UNSET };
+    match (v, mag) {
+        ("NEAREST", _) => RIG_FILTER_NEAREST,
+        ("LINEAR", _) => RIG_FILTER_LINEAR,
+        (v, true) if v.starts_with("NEAREST") => RIG_FILTER_NEAREST,
+        (v, true) if v.starts_with("LINEAR") => RIG_FILTER_LINEAR,
+        ("NEAREST_MIPMAP_NEAREST", _) => RIG_FILTER_NEAREST_MIPMAP_NEAREST,
+        ("LINEAR_MIPMAP_NEAREST", _) => RIG_FILTER_LINEAR_MIPMAP_NEAREST,
+        ("NEAREST_MIPMAP_LINEAR", _) => RIG_FILTER_NEAREST_MIPMAP_LINEAR,
+        ("LINEAR_MIPMAP_LINEAR", _) => RIG_FILTER_LINEAR_MIPMAP_LINEAR,
+        _ => RIG_FILTER_UNSET,
+    }
+}
+
+/// The COLLADA `set` a `texcoord` semantic reads through one
+/// `<instance_material>`'s `<bind_vertex_input>`; `None` without a binding.
+fn bound_set(doc: &Doc, inst_material: Option<usize>, texcoord: Option<&str>) -> Option<u32> {
+    let d = &doc.dom;
+    let tc = texcoord.filter(|s| !s.is_empty())?;
+    let b = d
+        .children_named(inst_material?, "bind_vertex_input")
+        .find(|&b| d.attr(b, "semantic") == Some(tc) && d.attr(b, "input_semantic").is_none_or(|s| s == "TEXCOORD"))?;
+    Some(d.attr(b, "input_set").and_then(|s| s.trim().parse().ok()).unwrap_or(0))
+}
+
+/// Where one effect texture goes.
+struct Pending {
+    slot: u32,
+    /// `<texture texture>` name and `texcoord` semantic.
+    tex: String,
+    texcoord: Option<String>,
+    /// Effect slot name, for messages.
+    from: &'static str,
+}
+
+/// An imported texture of a material; `desc.uv_set` is set per use.
+#[derive(Clone)]
+struct MatTex {
+    slot: u32,
+    desc: RigTextureDesc,
+    texcoord: Option<String>,
+    who: String,
+}
+
+/// What a material needs to be rebuilt with other UV sets.
+#[derive(Clone)]
+struct MatInfo {
+    name: String,
+    base: [f32; 4],
+    ext: Option<RigMaterialExt>,
+    bag: Option<Value>,
+    textures: Vec<MatTex>,
+    /// IR UV sets the handle's textures currently read (`None`: not used yet).
+    applied: Option<Vec<u32>>,
+}
+
+fn apply_texture(
+    im: &mut Imp<'_>,
+    doc: &Doc,
+    st: &mut Images,
+    effect: usize,
+    h: i32,
+    mname: &str,
+    p: &Pending,
+) -> R<Option<MatTex>> {
+    let d = &doc.dom;
+    let r = texture_ref(doc, effect, &p.tex);
+    let who = format!("{mname}.{} -> {}", p.from, r.name);
+    let Some(img_el) = r.image else {
+        im.t.name("DAE_TEXTURES_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "texture references that reach no <image> dropped", &who);
+        return Ok(None);
+    };
+    let Some(img) = image_handle(im, doc, st, img_el)? else {
+        im.t.name("DAE_TEXTURES_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "texture references whose image could not be imported dropped", &who);
+        return Ok(None);
+    };
+    // The UV set is chosen per mesh primitive (`material_for_prim`).
+    let mut t = RigTextureDesc::new(img);
+    if let Some(s) = r.sampler {
+        let text = |n: &str| d.child(s, n).map(|e| d.text(e).trim().to_string());
+        t.wrap_u = wrap_code(im, text("wrap_s").as_deref());
+        t.wrap_v = wrap_code(im, text("wrap_t").as_deref());
+        t.mag_filter = filter_code(text("magfilter").as_deref(), true);
+        t.min_filter = filter_code(text("minfilter").as_deref(), false);
+    }
+    match im.w.set_material_texture(h, p.slot, &t) {
+        Ok(()) => {
+            im.t.add("DAE_TEXTURES_READ", RIG_CAT_READ, RIG_SEV_INFO, "texture reference(s) mapped to material slots", 1);
+            if p.slot == RIG_TEX_NORMAL {
+                im.t.name("DAE_BUMP_AS_NORMAL", RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "bump textures imported as tangent-space normal maps (COLLADA does not say whether they hold heights or normals)", &who);
+            }
+            Ok(Some(MatTex { slot: p.slot, desc: t, texcoord: p.texcoord.clone(), who }))
+        }
+        Err(RIG_ERR_INVALID) => {
+            im.t.name("DAE_TEXTURE_INVALID", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "texture references the IR rejects dropped", &who);
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// The material handle a primitive uses. A texture's UV set is the IR set
+/// index of the COLLADA `set` its texcoord is bound to: the position of that
+/// set among the primitive's TEXCOORD inputs. The material is re-pointed in
+/// place on first use; a later primitive that needs other IR sets gets a
+/// copy of the material. A set the primitive does not have reads set 0
+/// (`DAE_TEXTURE_UV_SET`).
+fn material_for_prim(im: &mut Imp<'_>, doc: &Doc, el: usize, h: i32, inst_material: Option<usize>, p: &geom::Prim) -> R<i32> {
+    let Some(info) = im.mat_info.get(&el) else { return Ok(h) };
+    if info.textures.is_empty() {
+        return Ok(h);
+    }
+    let keys: Vec<(Option<String>, String)> = info.textures.iter().map(|t| (t.texcoord.clone(), t.who.clone())).collect();
+    let mut sets = Vec::with_capacity(keys.len());
+    for (tc, who) in &keys {
+        sets.push(match bound_set(doc, inst_material, tc.as_deref()) {
+            None => 0,
+            Some(s) => match p.uv_sets.iter().position(|&x| x == s) {
+                Some(i) => i as u32,
+                None => {
+                    im.t.name("DAE_TEXTURE_UV_SET", RIG_CAT_APPROXIMATED, RIG_SEV_LOW, "textures bound to a TEXCOORD set the mesh does not have read UV set 0", &format!("{who} (set {s})"));
+                    0
+                }
+            },
+        });
+    }
+    let Some(info) = im.mat_info.get(&el).cloned() else { return Ok(h) };
+    let set_all = |im: &mut Imp<'_>, m: i32| -> R<()> {
+        for (t, &s) in info.textures.iter().zip(&sets) {
+            im.w.set_material_texture(m, t.slot, &RigTextureDesc { uv_set: s, ..t.desc })?;
+        }
+        Ok(())
+    };
+    match &info.applied {
+        None => {
+            set_all(im, h)?;
+            if let Some(i) = im.mat_info.get_mut(&el) {
+                i.applied = Some(sets);
+            }
+            Ok(h)
+        }
+        Some(a) if *a == sets => Ok(h),
+        Some(_) => {
+            if let Some(&v) = im.mat_variants.get(&(el, sets.clone())) {
+                return Ok(v);
+            }
+            let v = im.w.add_material(&info.name, info.base, 0.0, 1.0)?;
+            if let Some(e) = &info.ext {
+                im.w.set_material_ext(v, e)?;
+            }
+            set_all(im, v)?;
+            if let Some(b) = &info.bag {
+                im.bag(format!("dae:material:{v}"), b)?;
+            }
+            im.t.name("DAE_MATERIAL_UV_VARIANT", RIG_CAT_CONVERTED, RIG_SEV_INFO, "materials copied because meshes bind their textures to different IR UV sets", &info.name);
+            im.mat_variants.insert((el, sets), v);
+            Ok(v)
+        }
+    }
+}
+
+fn materials(im: &mut Imp<'_>, doc: &Doc) -> R<(Mats, BTreeSet<usize>)> {
     let d = &doc.dom;
     let mut out = Mats::new();
     let mut used_effects = BTreeSet::new();
+    let mut images = Images::default();
     let list: Vec<usize> = d
         .children_named(ROOT, "library_materials")
         .flat_map(|l| d.children_named(l, "material").collect::<Vec<_>>())
@@ -550,6 +825,9 @@ fn materials(im: &mut Imp<'_>, doc: &Doc) -> R<Mats> {
             .filter(|&e| d.name(e) == "effect");
         let mut base = [1.0f32; 4];
         let mut props = Map::new();
+        let mut pending: Vec<Pending> = Vec::new();
+        let mut ext = RigMaterialExt::default();
+        let mut ext_set = false;
         match effect {
             None => im.t.name(
                 "DAE_MATERIAL_NO_EFFECT",
@@ -573,6 +851,26 @@ fn materials(im: &mut Imp<'_>, doc: &Doc) -> R<Mats> {
                         d.name(p),
                     );
                 }
+                // `<bump>` (extra technique) and `<double_sided>` (vendor extras).
+                for x in d.descendants(e) {
+                    match d.name(x) {
+                        "bump" => {
+                            if let Some(t) = d.child(x, "texture") {
+                                pending.push(Pending {
+                                    slot: RIG_TEX_NORMAL,
+                                    tex: d.attr(t, "texture").unwrap_or("").to_string(),
+                                    texcoord: d.attr(t, "texcoord").map(str::to_string),
+                                    from: "bump",
+                                });
+                            }
+                        }
+                        "double_sided" if matches!(d.text(x).trim(), "1" | "true") => {
+                            ext.double_sided = 1;
+                            ext_set = true;
+                        }
+                        _ => {}
+                    }
+                }
                 let shade = d.path(e, &["profile_COMMON", "technique"]).and_then(|tq| {
                     d.children(tq)
                         .find(|&c| matches!(d.name(c), "constant" | "lambert" | "phong" | "blinn"))
@@ -588,21 +886,42 @@ fn materials(im: &mut Imp<'_>, doc: &Doc) -> R<Mats> {
                     Some(s) => {
                         let model = d.name(s).to_string();
                         let mut params = Map::new();
-                        for c in d.children(s) {
-                            let v = slot_value(doc, c).map_err(|msg| {
-                                im.fail("DAE_EFFECT", format!("material '{name}': {msg}"))
-                            })?;
-                            if let Some(tex) = v.get("texture").and_then(Value::as_str) {
-                                let img = texture_image(doc, e, tex);
-                                im.t.name("DAE_TEXTURES_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "texture references dropped (ABI v1 materials have no texture slots)", &format!("{name}.{} -> {img}", d.name(c)));
-                            }
-                            params.insert(d.name(c).to_string(), v);
-                        }
                         let color_slot = if model == "constant" {
                             "emission"
                         } else {
                             "diffuse"
                         };
+                        for c in d.children(s) {
+                            let v = slot_value(doc, c).map_err(|msg| {
+                                im.fail("DAE_EFFECT", format!("material '{name}': {msg}"))
+                            })?;
+                            if let Some(tex) = v.get("texture").and_then(Value::as_str) {
+                                let slot = match d.name(c) {
+                                    n if n == color_slot => Some((RIG_TEX_BASE_COLOR, color_slot)),
+                                    "emission" => Some((RIG_TEX_EMISSIVE, "emission")),
+                                    _ => None,
+                                };
+                                match slot {
+                                    Some((slot, from)) => {
+                                        if slot == RIG_TEX_EMISSIVE {
+                                            ext.emissive_factor = [1.0; 3];
+                                            ext_set = true;
+                                        }
+                                        pending.push(Pending {
+                                            slot,
+                                            tex: tex.to_string(),
+                                            texcoord: v.get("texcoord").and_then(Value::as_str).map(str::to_string),
+                                            from,
+                                        });
+                                    }
+                                    None => {
+                                        let img = texture_ref(doc, e, tex).name;
+                                        im.t.name("DAE_TEXTURES_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "texture references in slots the IR has no texture for (specular, ambient, reflective, transparent, ...) dropped", &format!("{name}.{} -> {img}", d.name(c)));
+                                    }
+                                }
+                            }
+                            params.insert(d.name(c).to_string(), v);
+                        }
                         match params.get(color_slot).and_then(color_of) {
                             Some(c) => base = [c[0] as f32, c[1] as f32, c[2] as f32, 1.0],
                             None if params
@@ -639,6 +958,8 @@ fn materials(im: &mut Imp<'_>, doc: &Doc) -> R<Mats> {
                         }
                         .clamp(0.0, 1.0);
                         if opacity < 1.0 {
+                            ext.alpha_mode = RIG_ALPHA_BLEND;
+                            ext_set = true;
                             im.t.name(
                                 "DAE_TRANSPARENCY_TO_ALPHA",
                                 RIG_CAT_CONVERTED,
@@ -656,9 +977,20 @@ fn materials(im: &mut Imp<'_>, doc: &Doc) -> R<Mats> {
             }
         }
         let h = im.w.add_material(&name, base, 0.0, 1.0)?;
-        if !props.is_empty() {
-            im.bag(format!("dae:material:{h}"), &Value::Object(props))?;
+        let mut textures = Vec::new();
+        if let Some(e) = effect {
+            for p in &pending {
+                textures.extend(apply_texture(im, doc, &mut images, e, h, &name, p)?);
+            }
         }
+        if ext_set {
+            im.w.set_material_ext(h, &ext)?;
+        }
+        let bag = (!props.is_empty()).then_some(Value::Object(props));
+        if let Some(b) = &bag {
+            im.bag(format!("dae:material:{h}"), b)?;
+        }
+        im.mat_info.insert(m, MatInfo { name: name.clone(), base, ext: ext_set.then_some(ext), bag, textures, applied: None });
         out.insert(m, h);
     }
     for e in d
@@ -675,7 +1007,7 @@ fn materials(im: &mut Imp<'_>, doc: &Doc) -> R<Mats> {
             );
         }
     }
-    Ok(out)
+    Ok((out, images.used))
 }
 
 // ------------------------------------------------------------------ scene graph
@@ -1077,11 +1409,14 @@ enum BoneRef {
 #[derive(Debug, Clone)]
 struct Inst {
     kind: Kind,
-    /// symbol → material element
-    bind: Vec<(String, Option<usize>)>,
+    /// symbol → material element, and the `<instance_material>` element
+    /// (its `<bind_vertex_input>` children bind texcoord semantics).
+    bind: Vec<Bind>,
 }
 
-fn bindings(doc: &Doc, inst: usize) -> Vec<(String, Option<usize>)> {
+type Bind = (String, Option<usize>, usize);
+
+fn bindings(doc: &Doc, inst: usize) -> Vec<Bind> {
     let d = &doc.dom;
     let Some(tc) = d.path(inst, &["bind_material", "technique_common"]) else {
         return Vec::new();
@@ -1093,7 +1428,7 @@ fn bindings(doc: &Doc, inst: usize) -> Vec<(String, Option<usize>)> {
                 .attr(im, "target")
                 .and_then(|u| doc.url(u).ok())
                 .filter(|&m| d.name(m) == "material");
-            (sym, target)
+            (sym, target, im)
         })
         .collect()
 }
@@ -1585,44 +1920,35 @@ fn prim_materials(
     doc: &Doc,
     mats: &Mats,
     b: &Built,
-    bind: &[(String, Option<usize>)],
-) -> Vec<i32> {
+    bind: &[Bind],
+) -> R<Vec<i32>> {
     let d = &doc.dom;
-    b.prims
-        .iter()
-        .map(|p| {
-            let Some(sym) = &p.material else { return -1 };
-            if let Some((_, t)) = bind.iter().find(|(s, _)| s == sym) {
-                return t.and_then(|m| mats.get(&m).copied()).unwrap_or_else(|| {
-                    im.t.name(
-                        "DAE_MATERIAL_UNBOUND",
-                        RIG_CAT_WARNING,
-                        RIG_SEV_LOW,
-                        "material symbol bound to a missing material; submesh has no material",
-                        sym,
-                    );
-                    -1
-                });
+    let mut out = Vec::with_capacity(b.prims.len());
+    for p in &b.prims {
+        let Some(sym) = &p.material else {
+            out.push(-1);
+            continue;
+        };
+        // (material element, instance_material element) the symbol reaches.
+        let (el, inst) = match bind.iter().find(|(s, _, _)| s == sym) {
+            Some((_, t, i)) => (*t, Some(*i)),
+            None => (doc.by_id(sym).filter(|&m| d.name(m) == "material"), None),
+        };
+        match el.and_then(|m| mats.get(&m).map(|&h| (m, h))) {
+            Some((m, h)) => out.push(material_for_prim(im, doc, m, h, inst, p)?),
+            None => {
+                im.t.name(
+                    "DAE_MATERIAL_UNBOUND",
+                    RIG_CAT_WARNING,
+                    RIG_SEV_LOW,
+                    "material symbol bound to a missing material; submesh has no material",
+                    sym,
+                );
+                out.push(-1);
             }
-            match doc
-                .by_id(sym)
-                .filter(|&m| d.name(m) == "material")
-                .and_then(|m| mats.get(&m).copied())
-            {
-                Some(h) => h,
-                None => {
-                    im.t.name(
-                        "DAE_MATERIAL_UNBOUND",
-                        RIG_CAT_WARNING,
-                        RIG_SEV_LOW,
-                        "material symbol bound to a missing material; submesh has no material",
-                        sym,
-                    );
-                    -1
-                }
-            }
-        })
-        .collect()
+        }
+    }
+    Ok(out)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1654,7 +1980,7 @@ fn variant(
         return Ok(None);
     };
     let b = b.clone();
-    let m = prim_materials(im, doc, mats, &b, &inst.bind);
+    let m = prim_materials(im, doc, mats, &b, &inst.bind)?;
     let key = VKey {
         geom,
         ctrl,
@@ -2084,7 +2410,7 @@ fn add_node(
 
 // ------------------------------------------------------------------ dropped content
 
-fn dropped(im: &mut Imp<'_>, doc: &Doc) {
+fn dropped(im: &mut Imp<'_>, doc: &Doc, used_images: &BTreeSet<usize>) {
     let d = &doc.dom;
     let t = &mut im.t;
     let label = |e: usize| doc.label(e, || d.name(e).to_string());
@@ -2131,7 +2457,7 @@ fn dropped(im: &mut Imp<'_>, doc: &Doc) {
                         "DAE_ANIMATIONS_DROPPED",
                         RIG_CAT_DROPPED,
                         RIG_SEV_HIGH,
-                        "animation channels dropped (ABI v1 has no animation API)",
+                        "animation channels dropped (this importer does not read animations)",
                         &label(a),
                         channels.max(1),
                     );
@@ -2143,7 +2469,7 @@ fn dropped(im: &mut Imp<'_>, doc: &Doc) {
                         "DAE_ANIMATION_CLIPS_DROPPED",
                         RIG_CAT_DROPPED,
                         RIG_SEV_MEDIUM,
-                        "animation clips dropped (ABI v1 has no animation API)",
+                        "animation clips dropped (this importer does not read animations)",
                         &label(a),
                     );
                 }
@@ -2154,7 +2480,7 @@ fn dropped(im: &mut Imp<'_>, doc: &Doc) {
                     "library_lights" => ("DAE_LIGHTS_DROPPED", "lights dropped"),
                     _ => (
                         "DAE_IMAGES_DROPPED",
-                        "images dropped (ABI v1 materials have no texture slots)",
+                        "images no imported texture slot uses dropped",
                     ),
                 };
                 let sev = if kind == "library_images" {
@@ -2165,6 +2491,7 @@ fn dropped(im: &mut Imp<'_>, doc: &Doc) {
                 for c in d
                     .children(lib)
                     .filter(|&c| !matches!(d.name(c), "asset" | "extra"))
+                    .filter(|c| !used_images.contains(c))
                 {
                     t.name(code, RIG_CAT_DROPPED, sev, msg, &label(c));
                 }

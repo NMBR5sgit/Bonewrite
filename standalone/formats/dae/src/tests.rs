@@ -791,8 +791,8 @@ fn unsupported_content_is_reported_dropped_with_names() {
         ("DAE_ANIMATION_CLIPS_DROPPED", "clip1"),
         ("DAE_CAMERAS_DROPPED", "cam"),
         ("DAE_LIGHTS_DROPPED", "sun"),
-        ("DAE_IMAGES_DROPPED", "tex"),
-        ("DAE_TEXTURES_DROPPED", "Mat.diffuse -> tex"),
+        // The diffuse texture is imported now; its file is absent.
+        ("DAE_IMAGE_MISSING", "tex.png"),
         ("DAE_EFFECT_PROFILES_DROPPED", "profile_GLSL"),
         ("DAE_PHYSICS_DROPPED", "ps"),
         ("DAE_KINEMATICS_DROPPED", "km"),

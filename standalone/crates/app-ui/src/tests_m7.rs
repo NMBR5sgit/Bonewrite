@@ -461,3 +461,39 @@ fn clicks_outside_the_viewport_tab_do_not_pick() {
     click_at(&mut s, &ctx, egui::pos2(vp.max.x + 20.0, vp.max.y - 20.0));
     assert_eq!(s.doc.selection, before);
 }
+
+/// A layout saved before a panel existed gets that panel; a panel the user
+/// closed stays closed.
+#[test]
+fn panels_new_since_the_saved_layout_are_opened_once() {
+    let dir = tmp("new_panels");
+    let path = dir.join("layout.json");
+    // A 1.0.0 layout: no `known`, no Timeline, and the user closed Assist.
+    let mut old = default_layout();
+    for t in [Tab::Timeline, Tab::Assist] {
+        let p = old.find_tab(&t).unwrap();
+        old.remove_tab(p);
+    }
+    let mut v: serde_json::Value = serde_json::from_str(&layout_to_json(&old)).unwrap();
+    v.as_object_mut().unwrap().remove("known");
+    std::fs::write(&path, v.to_string()).unwrap();
+    let mut s = Studio::new(registry());
+    s.enable_layout_file(&path);
+    assert!(s.tab_open(Tab::Timeline), "new panel opened: {}", s.status);
+    assert!(!s.tab_open(Tab::Assist), "closed panel stays closed");
+    assert!(s.status.contains("Timeline"), "{}", s.status);
+    s.flush_layout();
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(saved.contains("\"known\""), "{saved}");
+
+    // Closed after that: it stays closed on the next start.
+    assert!(s.close_tab(Tab::Timeline));
+    s.flush_layout();
+    let mut s2 = Studio::new(registry());
+    s2.enable_layout_file(&path);
+    assert!(!s2.tab_open(Tab::Timeline) && !s2.tab_open(Tab::Assist), "{}", s2.status);
+    // Unknown names in `known` (from a newer build) are ignored.
+    let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    v["known"].as_array_mut().unwrap().push("FuturePanel".into());
+    assert!(dock::layout_from_json_with_new(&v.to_string()).unwrap().1.is_empty());
+}

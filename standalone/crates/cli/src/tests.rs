@@ -129,3 +129,48 @@ fn panic_hook_writes_a_local_crash_report() {
     assert_eq!(reports[0].message, "cli boom");
     let _ = std::fs::remove_dir_all(&dir);
 }
+#[test]
+fn animate_bakes_clips_and_refuses_bad_input() {
+    use bw_ir::{BoneRole, IrBone, IrSkeleton};
+    use bw_math::Trs;
+    assert_eq!(p(&["--import", "a.glb", "--animate", "auto"]).unwrap().animate, Some(vec![]));
+    let a = p(&["--import", "a.glb", "--animate", "walk, Tail-Sway", "--fps", "12", "--loops", "2"]).unwrap();
+    assert_eq!(a.animate.unwrap().len(), 2);
+    assert_eq!((a.fps, a.loops), (Some(12.0), Some(2)));
+    assert!(p(&["--import", "a.glb", "--animate", "moonwalk"]).unwrap_err().contains("unknown motion"));
+    assert!(p(&["--import", "a.glb", "--animate", "walk,walk"]).unwrap_err().contains("twice"));
+    assert!(p(&["--import", "a.glb", "--animate", "rest_check"]).is_err());
+    assert!(p(&["--import", "a.glb", "--animate", "idle", "--fps", "0"]).is_err());
+    assert!(p(&["--import", "a.glb", "--fps", "24"]).unwrap_err().contains("need --animate"));
+    assert!(p(&["--list-plugins", "--animate", "idle"]).unwrap_err().contains("needs an --import"));
+
+    let dir = std::env::temp_dir().join(format!("bw_cli_anim_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let t = |y: f64| Trs { t: [0.0, y, 0.0], ..Trs::IDENTITY };
+    let mut bones = vec![IrBone::new(1, -1, "root", t(1.0), 0.2), IrBone::new(2, 0, "spine", t(0.2), 0.3), IrBone::new(3, 1, "tail", t(0.3), 0.3)];
+    bones[0].role = BoneRole::Root;
+    bones[1].role = BoneRole::Spine;
+    bones[2].role = BoneRole::Spine;
+    let mut sk = IrSkeleton { id: 4, name: "rig".into(), bones, root_count: 0 };
+    sk.recount_roots();
+    let input = dir.join(format!("in.{PROJECT_EXTENSION}"));
+    bw_project::save(&IrScene { skeletons: vec![sk], ..Default::default() }, &input).unwrap();
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+    let out_file = dir.join("out.glb");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run([s(&input), s(&out_file)].iter().enumerate().flat_map(|(i, v)| [if i == 0 { "--import" } else { "--export" }.to_string(), v.clone()]).chain(["--animate".into(), "idle".into(), "--report".into(), "json".into()]), &mut out, &mut err);
+    assert_eq!(code, EXIT_OK, "{}", String::from_utf8_lossy(&err));
+    let doc: Value = serde_json::from_slice(&out).unwrap();
+    assert_eq!(doc["animation"]["clips"][0]["name"], "Idle", "{doc}");
+    let back = bw_ir::IrScene::default();
+    let _ = back;
+    // Unrigged input: exit 10 and nothing animated.
+    let raw = dir.join(format!("raw.{PROJECT_EXTENSION}"));
+    bw_project::save(&IrScene::default(), &raw).unwrap();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(["--import".to_string(), s(&raw), "--animate".into(), "auto".into()], &mut out, &mut err);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(code, EXIT_AUTOMATION);
+    assert!(String::from_utf8_lossy(&err).contains("rig it first"));
+}

@@ -2,8 +2,9 @@
 
 use crate::archive::{Fail, Package, fail, norm, resolve_target};
 use crate::limits::{self, Limits};
-use crate::model::{self, Errors, Geom, Model, Stop};
+use crate::model::{self, Errors, Geom, Model, Stop, TriProp};
 use crate::tally::Tally;
+use crate::tex;
 use crate::vendor::{self, VendorConfig};
 use bw_math::{Mat4, Trs};
 use bw_plugin_abi::sdk::*;
@@ -11,6 +12,7 @@ use bw_plugin_abi::*;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use std::collections::{BTreeSet, HashMap};
+use std::io::Read as _;
 
 type R<T> = Result<T, i32>;
 
@@ -33,8 +35,27 @@ pub(crate) struct Part {
     pub model: Model,
 }
 
+/// A texture image part read from the package (kept encoded).
+pub(crate) struct ImageSlot {
+    /// File name of the part.
+    pub name: String,
+    /// Part name inside the package, without the leading `/`.
+    pub uri: String,
+    /// `None`: the part is missing or unreadable.
+    pub data: Option<Vec<u8>>,
+}
+
+/// Outcome of resolving one `texture2d@path`.
+pub(crate) enum Img {
+    /// The path is not a safe part name; never looked up.
+    Rejected,
+    Slot(ImageSlot),
+}
+
 /// Everything read from the package.
 pub(crate) struct Doc {
+    /// Texture images by normalised part name.
+    pub images: HashMap<String, Img>,
     pub parts: Vec<Part>,
     pub vendor: Option<(&'static str, &'static str, VendorConfig)>,
     pub entries: usize,
@@ -199,6 +220,60 @@ fn load(host: Host<'_>, bytes: &[u8], limits: Limits, tally: &mut Tally, errors:
         parts.push(Part { name, model });
     }
 
+    // Texture images named by a texture2dgroup, read once per part name.
+    host.checkpoint(0.88, "texture images").map_err(Stop::Code)?;
+    let mut images: HashMap<String, Img> = HashMap::new();
+    for p in &parts {
+        for g in &p.model.groups {
+            let Some(t) = p.model.textures.iter().find(|t| t.id == g.texid) else { continue };
+            let key = norm(&t.path);
+            if images.contains_key(&key) {
+                continue;
+            }
+            let shown: String = t.path.chars().take(200).collect();
+            let img = match tex::safe_part(&t.path) {
+                Err(why) => {
+                    tally.keyword(
+                        "3MF_IMAGE_PATH_REJECTED",
+                        D,
+                        RIG_SEV_MEDIUM,
+                        "texture paths that are URLs, drive or network paths or escape the package are never looked up; those textures are dropped",
+                        &format!("{shown} ({why})"),
+                    );
+                    Img::Rejected
+                }
+                Ok(rel) => {
+                    let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
+                    let data = match pkg.find(&rel) {
+                        None => {
+                            tally.keyword("3MF_IMAGE_MISSING", D, RIG_SEV_MEDIUM, "texture parts named by texture2d@path that are not in the package; the images are kept without pixels", &rel);
+                            None
+                        }
+                        Some(i) => {
+                            let read = pkg.stream(i, limits.entry, |r, declared| -> Result<Vec<u8>, Fail> {
+                                let mut v = Vec::with_capacity(usize::try_from(declared).unwrap_or(0));
+                                r.read_to_end(&mut v).map_err(|e| fail("3MF_ZIP", format!("cannot read texture '{rel}': {e}")))?;
+                                Ok(v)
+                            });
+                            match read {
+                                Ok(v) => {
+                                    tally.add("3MF_IMAGES_READ", RIG_CAT_READ, RIG_SEV_INFO, "texture image parts read (kept encoded, never decoded)", 1);
+                                    Some(v)
+                                }
+                                Err(f) => {
+                                    tally.keyword("3MF_IMAGE_UNREADABLE", D, RIG_SEV_MEDIUM, "texture parts that could not be read (damaged or over the size limit); the images are kept without pixels", &format!("{rel}: {}", f.message));
+                                    None
+                                }
+                            }
+                        }
+                    };
+                    Img::Slot(ImageSlot { name, uri: rel, data })
+                }
+            };
+            images.insert(key, img);
+        }
+    }
+
     host.checkpoint(0.9, "vendor configs").map_err(Stop::Code)?;
     let mut vendor_cfg = None;
     for (file, who) in vendor::CONFIGS {
@@ -242,7 +317,7 @@ fn load(host: Host<'_>, bytes: &[u8], limits: Limits, tally: &mut Tally, errors:
         }
     }
     let decompressed = pkg.used();
-    Ok(Doc { parts, vendor: vendor_cfg, entries: pkg.names.len(), decompressed })
+    Ok(Doc { images, parts, vendor: vendor_cfg, entries: pkg.names.len(), decompressed })
 }
 
 // ------------------------------------------------------------------ transforms
@@ -383,9 +458,173 @@ struct Emit<'a, 'd> {
     tally: Tally,
     nodes: usize,
     instances: HashMap<Key, usize>,
+    /// (part, resource id) → index of a texture2dgroup whose texture has an image.
+    groups: HashMap<Key, usize>,
+    /// (part, resource id) → index of a texture2d whose path was accepted.
+    texes: HashMap<Key, usize>,
+    /// Image handle by normalised part name.
+    img_handles: HashMap<String, i32>,
+    /// (part, texture2d id) → material handle.
+    mats: HashMap<Key, i32>,
+}
+
+/// A mesh with per-corner texture coordinates: vertices split where one
+/// vertex carries several coordinates, triangles in their original order,
+/// and runs of triangles by texture: (first index, index count, texture id).
+struct Split {
+    positions: Vec<[f32; 3]>,
+    indices: Vec<u32>,
+    uvs: Vec<[f32; 2]>,
+    runs: Vec<(u32, u32, Option<u32>)>,
+}
+
+/// What a triangle's property attributes resolve to.
+enum Prop {
+    /// No property.
+    None,
+    /// Properties that are not texture coordinates of an imported texture.
+    Dropped,
+    /// texture2d id and the corner coordinates, v already flipped to top-left.
+    Tex(u32, [[f32; 2]; 3]),
+}
+
+fn wrap_of(tile: &str, tally: &mut Tally) -> u32 {
+    match tile {
+        "wrap" => RIG_WRAP_REPEAT,
+        "mirror" => RIG_WRAP_MIRRORED_REPEAT,
+        // "none" behaves as "clamp" for a single (non-layered) property (Materials 6).
+        "clamp" | "none" => RIG_WRAP_CLAMP_TO_EDGE,
+        other => {
+            tally.keyword("3MF_TILESTYLE_UNKNOWN", W, RIG_SEV_LOW, "unknown tilestyle values read as wrap", other);
+            RIG_WRAP_REPEAT
+        }
+    }
 }
 
 impl Emit<'_, '_> {
+    fn resolve(&self, part: usize, o: &model::Object, own: Option<&TriProp>) -> Prop {
+        let (pid, p) = match own {
+            Some(t) => {
+                let p1 = t.p[0].or(o.pindex);
+                (t.pid.or(o.pid), [p1, t.p[1].or(p1), t.p[2].or(p1)])
+            }
+            None => (o.pid, [o.pindex; 3]),
+        };
+        let unresolved = if own.is_some() { Prop::Dropped } else { Prop::None };
+        let Some(&gi) = pid.and_then(|id| self.groups.get(&(part, id))) else { return unresolved };
+        let g = &self.g.doc.parts[part].model.groups[gi];
+        let uv = |i: Option<u32>| -> Option<[f32; 2]> {
+            let c = g.coords.get(usize::try_from(i?).ok()?)?;
+            Some([c[0], 1.0 - c[1]])
+        };
+        match (uv(p[0]), uv(p[1]), uv(p[2])) {
+            (Some(a), Some(b), Some(c)) => Prop::Tex(g.texid, [a, b, c]),
+            _ => unresolved,
+        }
+    }
+
+    /// The textured form of a mesh, or `None` when no triangle maps to a
+    /// texture (triangle properties that cannot be imported are counted).
+    fn split(&mut self, part: usize, o: &model::Object, positions: &[[f32; 3]], indices: &[u32], props: &[(u32, TriProp)]) -> Option<Split> {
+        const DROPPED: &str = "per-triangle property assignments that are not texture coordinates of an imported texture (colours, base materials, unresolvable references) not imported";
+        if props.is_empty() && o.pid.is_none() {
+            return None;
+        }
+        if self.groups.is_empty() {
+            self.tally.add("3MF_TRIANGLE_PROPERTIES_DROPPED", D, RIG_SEV_MEDIUM, DROPPED, props.len());
+            return None;
+        }
+        let mut s = Split { positions: Vec::new(), indices: Vec::with_capacity(indices.len()), uvs: Vec::new(), runs: Vec::new() };
+        let mut seen: HashMap<(u32, u32, u32), u32> = HashMap::new();
+        let (mut j, mut dropped, mut textured) = (0usize, 0usize, 0usize);
+        for t in 0..indices.len() / 3 {
+            let own = match props.get(j) {
+                Some((k, p)) if *k as usize == t => {
+                    j += 1;
+                    Some(p)
+                }
+                _ => None,
+            };
+            let (key, uv) = match self.resolve(part, o, own) {
+                Prop::Tex(id, uv) => {
+                    textured += 1;
+                    (Some(id), uv)
+                }
+                Prop::Dropped => {
+                    dropped += 1;
+                    (None, [[0.0; 2]; 3])
+                }
+                Prop::None => (None, [[0.0; 2]; 3]),
+            };
+            for (c, uv) in uv.iter().enumerate() {
+                let v = indices[3 * t + c];
+                let ix = *seen.entry((v, uv[0].to_bits(), uv[1].to_bits())).or_insert_with(|| {
+                    s.positions.push(positions.get(v as usize).copied().unwrap_or([0.0; 3]));
+                    s.uvs.push(*uv);
+                    (s.positions.len() - 1) as u32
+                });
+                s.indices.push(ix);
+            }
+            match s.runs.last_mut() {
+                Some(r) if r.2 == key => r.1 += 3,
+                _ => s.runs.push(((3 * t) as u32, 3, key)),
+            }
+        }
+        self.tally.add("3MF_TRIANGLE_PROPERTIES_DROPPED", D, RIG_SEV_MEDIUM, DROPPED, dropped);
+        if textured == 0 {
+            return None;
+        }
+        self.tally.add("3MF_UV_FLIPPED", C, RIG_SEV_INFO, "texture coordinates: origin moved from bottom-left (3MF) to top-left (IR), v = 1 - v", 1);
+        self.tally.add("3MF_VERTICES_SPLIT", C, RIG_SEV_LOW, "vertices duplicated because one vertex carries several per-triangle texture coordinates (IR UVs are per vertex)", s.positions.len().saturating_sub(positions.len()));
+        Some(s)
+    }
+
+    /// The base-colour texture material of one texture2d (created on first use).
+    fn material(&mut self, part: usize, texid: u32) -> R<i32> {
+        if let Some(&m) = self.mats.get(&(part, texid)) {
+            return Ok(m);
+        }
+        let doc = self.g.doc;
+        let Some(&ti) = self.texes.get(&(part, texid)) else { return Ok(-1) };
+        let t = &doc.parts[part].model.textures[ti];
+        let key = norm(&t.path);
+        let Some(Img::Slot(s)) = doc.images.get(&key) else { return Ok(-1) };
+        let image = match self.img_handles.get(&key) {
+            Some(&h) => h,
+            None => {
+                let bytes = s.data.as_deref().unwrap_or(&[]);
+                let mut mime = tex::mime_for(&s.name, bytes).to_string();
+                if mime.is_empty() && t.contenttype.starts_with("image/") {
+                    mime = t.contenttype.clone();
+                }
+                if !matches!(t.contenttype.as_str(), "image/png" | "image/jpeg") {
+                    self.tally.keyword("3MF_TEXTURE_CONTENTTYPE", W, RIG_SEV_LOW, "texture2d content types other than image/png and image/jpeg (3MF Materials 6): imported by the bytes' own type", &t.contenttype);
+                }
+                let h = self.w.add_image(&ImageInfo { name: s.name.clone(), mime_type: mime, data: bytes, uri: Some(s.uri.clone()) })?;
+                self.img_handles.insert(key, h);
+                h
+            }
+        };
+        let m = self.w.add_material(&format!("texture {}", t.id), [1.0; 4], 0.0, 1.0)?;
+        let mut d = RigTextureDesc::new(image);
+        d.wrap_u = wrap_of(&t.tile[0], &mut self.tally);
+        d.wrap_v = wrap_of(&t.tile[1], &mut self.tally);
+        let f = match t.filter.as_str() {
+            "linear" => RIG_FILTER_LINEAR,
+            "nearest" => RIG_FILTER_NEAREST,
+            "auto" => RIG_FILTER_UNSET,
+            other => {
+                self.tally.keyword("3MF_FILTER_UNKNOWN", W, RIG_SEV_LOW, "unknown texture filter values read as auto", other);
+                RIG_FILTER_UNSET
+            }
+        };
+        (d.mag_filter, d.min_filter) = (f, f);
+        self.w.set_material_texture(m, RIG_TEX_BASE_COLOR, &d)?;
+        self.tally.add("3MF_TEXTURES_READ", RIG_CAT_READ, RIG_SEV_INFO, "texture2d resources imported as the base-colour texture of new materials", 1);
+        self.mats.insert((part, texid), m);
+        Ok(m)
+    }
+
     fn node(&mut self, k: Key, parent: i32, local: RigTrs) -> R<()> {
         let mesh = self.meshes.get(&k).copied().unwrap_or(-1);
         if mesh >= 0 {
@@ -544,7 +783,22 @@ pub fn import(host: Host<'_>, path: &str, opts: &str, scene: *mut RigScene) -> R
     }
 
     // Names and meshes, in part and document order.
-    let mut em = Emit { w, g: &g, names: HashMap::new(), meshes: HashMap::new(), tally, nodes: 0, instances: HashMap::new() };
+    let (mut groups, mut texes) = (HashMap::new(), HashMap::new());
+    for (pi, p) in doc.parts.iter().enumerate() {
+        for (ti, t) in p.model.textures.iter().enumerate() {
+            if matches!(doc.images.get(&norm(&t.path)), Some(Img::Slot(_))) {
+                texes.entry((pi, t.id)).or_insert(ti);
+            }
+        }
+        for (gi, grp) in p.model.groups.iter().enumerate() {
+            if texes.contains_key(&(pi, grp.texid)) {
+                groups.entry((pi, grp.id)).or_insert(gi);
+            } else if !p.model.textures.iter().any(|t| t.id == grp.texid) {
+                tally.keyword("3MF_TEXTURE_MISSING", D, RIG_SEV_MEDIUM, "texture2dgroups naming a texid that no texture2d defines; their triangles are untextured", &format!("{}: group {} -> texid {}", p.name, grp.id, grp.texid));
+            }
+        }
+    }
+    let mut em = Emit { w, g: &g, names: HashMap::new(), meshes: HashMap::new(), tally, nodes: 0, instances: HashMap::new(), groups, texes, img_handles: HashMap::new(), mats: HashMap::new() };
     let (mut verts, mut tris, mut unreferenced) = (0usize, 0usize, 0usize);
     let (mut mesh_objs, mut comp_objs) = (0usize, 0usize);
     for (pi, p) in doc.parts.iter().enumerate() {
@@ -555,18 +809,42 @@ pub fn import(host: Host<'_>, path: &str, opts: &str, scene: *mut RigScene) -> R
                 Geom::None => {}
             }
             let k = (pi, o.id);
+            // Object-level pid/pindex that name no imported texture group.
+            if !o.prop_attrs.is_empty() && !o.pid.is_some_and(|id| em.groups.contains_key(&(pi, id))) {
+                for a in &o.prop_attrs {
+                    em.tally.keyword("3MF_MATERIALS_DROPPED", D, RIG_SEV_MEDIUM, "materials, colours and textures (materials extension) not imported", a);
+                }
+            }
             if !reachable.contains(&k) {
                 unreferenced += 1;
                 continue;
             }
             let name = object_name(o, pi, vendor, &mut em.tally);
             match &o.geom {
-                Geom::Mesh { positions, indices } if !indices.is_empty() => {
-                    let h = em.w.add_mesh(&name, positions, indices)?;
-                    let count = u32::try_from(indices.len()).map_err(|_| RIG_ERR_INVALID)?;
-                    em.w.add_submesh(h, 0, count, -1)?;
+                Geom::Mesh { positions, indices, props } if !indices.is_empty() => {
+                    let split = em.split(pi, o, positions, indices, props);
+                    let (h, n_verts) = match split {
+                        Some(s) => {
+                            let h = em.w.add_mesh(&name, &s.positions, &s.indices)?;
+                            em.w.set_vertex_attr(h, RIG_ATTR_UV, 0, s.uvs.as_flattened())?;
+                            for &(start, count, key) in &s.runs {
+                                let m = match key {
+                                    Some(id) => em.material(pi, id)?,
+                                    None => -1,
+                                };
+                                em.w.add_submesh(h, start, count, m)?;
+                            }
+                            (h, s.positions.len())
+                        }
+                        None => {
+                            let h = em.w.add_mesh(&name, positions, indices)?;
+                            let count = u32::try_from(indices.len()).map_err(|_| RIG_ERR_INVALID)?;
+                            em.w.add_submesh(h, 0, count, -1)?;
+                            (h, positions.len())
+                        }
+                    };
                     em.meshes.insert(k, h);
-                    verts += positions.len();
+                    verts += n_verts;
                     tris += indices.len() / 3;
                     if o.otype != "model" {
                         em.tally.keyword("3MF_OBJECT_TYPE", W, RIG_SEV_LOW, "objects of a type other than 'model' imported as ordinary meshes", &o.otype);
@@ -588,7 +866,7 @@ pub fn import(host: Host<'_>, path: &str, opts: &str, scene: *mut RigScene) -> R
         em.node(k, -1, l)?;
     }
     let shared = em.instances.values().filter(|&&n| n > 1).count();
-    let Emit { mut w, mut tally, nodes, meshes, .. } = em;
+    let Emit { mut w, mut tally, nodes, meshes, mats, .. } = em;
     let parts = doc.parts.len();
     let objects: usize = doc.parts.iter().map(|p| p.model.objects.len()).sum();
     w.report(
@@ -596,12 +874,13 @@ pub fn import(host: Host<'_>, path: &str, opts: &str, scene: *mut RigScene) -> R
         RIG_SEV_INFO,
         "3MF_READ",
         &format!(
-            "3MF package, {size} bytes, {} entries ({} bytes decompressed); root part '{}' (unit {unit_name}), {parts} model part(s): {objects} object(s) ({mesh_objs} mesh, {comp_objs} with components), {} build item(s) -> {} mesh(es) ({shared} shared by several nodes), {nodes} node(s), {verts} vertices, {tris} triangles; geometry only: no normals (consumers compute them), UVs, materials or skeleton",
+            "3MF package, {size} bytes, {} entries ({} bytes decompressed); root part '{}' (unit {unit_name}), {parts} model part(s): {objects} object(s) ({mesh_objs} mesh, {comp_objs} with components), {} build item(s) -> {} mesh(es) ({shared} shared by several nodes), {nodes} node(s), {verts} vertices, {tris} triangles; {} texture material(s); no normals (consumers compute them) or skeleton",
             doc.entries,
             doc.decompressed,
             root.name,
             root.model.items.len(),
             meshes.len(),
+            mats.len(),
         ),
     );
     tally.flush(&mut w);

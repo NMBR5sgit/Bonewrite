@@ -35,7 +35,7 @@ fn key(k: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
 
 #[test]
 fn settings_round_trip_and_defaults() {
-    let s = Settings { theme: Theme::HighContrast, palette: HeatPalette::ColorblindSafe, ui_scale: 1.5, reduce_motion: true };
+    let s = Settings { theme: Theme::HighContrast, palette: HeatPalette::ColorblindSafe, ui_scale: 1.5, reduce_motion: true, show_textures: false };
     let back = Settings::parse(&s.to_json());
     assert!(back.notes.is_empty(), "{:?}", back.notes);
     assert_eq!(back.settings, s);
@@ -154,7 +154,7 @@ fn themes_meet_contrast_targets_and_high_contrast_is_thicker() {
 #[test]
 fn applying_settings_changes_theme_zoom_and_motion() {
     let ctx = egui::Context::default();
-    let s = Settings { theme: Theme::HighContrast, palette: HeatPalette::Classic, ui_scale: 1.5, reduce_motion: true };
+    let s = Settings { theme: Theme::HighContrast, palette: HeatPalette::Classic, ui_scale: 1.5, reduce_motion: true, ..Settings::default() };
     theme::apply(&ctx, &s);
     // The zoom factor is taken over at the start of the next pass.
     let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
@@ -205,7 +205,7 @@ fn settings_window_controls_are_labelled_and_changes_take_effect() {
     assert!(ls.iter().any(|l| l.starts_with("Heatmap ramp preview, Classic")), "the ramp is described in words: {ls:?}");
 
     // A change takes effect on the next frame and is persisted.
-    s.set_settings(Settings { theme: Theme::HighContrast, palette: HeatPalette::ColorblindSafe, ui_scale: 1.25, reduce_motion: true });
+    s.set_settings(Settings { theme: Theme::HighContrast, palette: HeatPalette::ColorblindSafe, ui_scale: 1.25, reduce_motion: true, ..Settings::default() });
     run_ui(&mut s, &ctx, vec![]);
     let out = run_ui(&mut s, &ctx, vec![]);
     assert_eq!(ctx.global_style().visuals.panel_fill, egui::Color32::BLACK);
@@ -274,4 +274,16 @@ fn settings_are_reachable_and_operable_with_tab_and_space() {
     assert_eq!(s.settings.theme, Theme::HighContrast, "Space selects the focused option");
     run_ui(&mut s, &ctx, vec![]);
     assert_eq!(ctx.global_style().visuals.panel_fill, egui::Color32::BLACK, "and the theme is applied");
+}
+
+#[test]
+fn the_textures_display_toggle_defaults_on_and_persists() {
+    assert!(Settings::default().show_textures);
+    let off = Settings { show_textures: false, ..Settings::default() };
+    assert!(off.to_json().contains("\"show_textures\": false"));
+    let l = Settings::parse(&off.to_json());
+    assert!(!l.settings.show_textures && l.notes.is_empty(), "{:?}", l.notes);
+    let bad = Settings::parse(r#"{"version":1,"show_textures":3}"#);
+    assert!(bad.settings.show_textures, "an invalid value keeps the default");
+    assert!(bad.notes.iter().any(|n| n.contains("show_textures")), "{:?}", bad.notes);
 }

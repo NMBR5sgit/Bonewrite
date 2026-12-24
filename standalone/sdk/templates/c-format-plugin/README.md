@@ -2,8 +2,13 @@
 
 A complete importer + exporter for the toy `.bonelist` text format in one
 C99 file, `bonelist_plugin.c`, written against the public header
-`crates/plugin-abi/include/bonewrite_plugin.h` (RIG_API_VERSION 1). The
-Rust template in `../rust-format-plugin` implements the same format.
+`crates/plugin-abi/include/bonewrite_plugin.h`. It declares ABI v1
+(`RIG_API_V1`), which the host still loads; the host then reports every
+image, texture and animation clip the exporter cannot write. To read or
+write those, declare `RIG_API_V2` in both `RigPluginInfo` and
+`plugin.toml` (`api_version = "2"`), use the v2 `RigHost` functions, and
+report what you drop yourself (ADR-0049). The Rust template in
+`../rust-format-plugin` implements the same format.
 
 ## Build
 

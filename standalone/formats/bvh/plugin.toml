@@ -1,12 +1,12 @@
 id = "bonewrite.bvh"
 name = "BVH (Biovision Hierarchy: skeleton + motion)"
 version = "0.1.0"
-api_version = "1"
+api_version = "2"
 kinds = ["importer", "exporter"]
 license = "MIT OR Apache-2.0"
 capabilities = ["read_files", "write_files"]
 library = "fmt_bvh_plugin"
-description = "Imports and exports .bvh skeletons (multi-root) and motion with an in-house parser/writer. Motion travels as keyframes in the 'bvh:animation' scene extension (plugin ABI v1 has no animation API). Units: option 'scale' (default 0.01 = centimetres); Y-up assumed (option 'up_axis')."
+description = "Imports and exports .bvh skeletons (multi-root) and motion with an in-house parser/writer. MOTION maps to typed animation clips (one clip per file; linear translation/rotation channels per joint, Euler channels stored as quaternions); the exporter writes the first clip that targets the skeleton, resampled to a uniform frame time, and reports scale channels, node/morph channels, step/cubic interpolation and extra clips as lost. Units: option 'scale' (default 0.01 = centimetres); Y-up assumed (option 'up_axis')."
 
 [importer]
 extensions = ["bvh"]
@@ -27,5 +27,5 @@ bind_vs_rest = "rest-only"
 morph_targets = "none"
 materials = "none"
 textures = "none"
-animations = "skeletal-trs-via-extension"
-extension_bag = "bvh:joints, bvh:animation"
+animations = "skeletal trs clips; linear; joints"
+extension_bag = "bvh:joints (CHANNELS, End Sites); legacy bvh:animation read on export"

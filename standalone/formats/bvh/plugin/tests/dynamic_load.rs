@@ -62,7 +62,10 @@ fn dynamic_plugin_matches_builtin() {
     assert_eq!(a.plugin_id, fmt_bvh::PLUGIN_ID);
     assert_eq!(a.scene, b.scene);
     assert_eq!(a.report, b.report);
-    assert!(a.scene.extensions.data.contains_key("bvh:animation"));
+    // Motion is a typed clip (plugin ABI v2), not a scene extension.
+    assert!(!a.scene.extensions.data.contains_key("bvh:animation"));
+    assert_eq!(a.scene.animations.len(), 1);
+    assert_eq!(a.scene.animations[0].name, "walk_cycle");
 
     // IR → BVH through each (with options): byte-identical files and reports.
     let opts = || OpOptions { options_json: Some(r#"{"frame_rate":24}"#.into()), ..Default::default() };

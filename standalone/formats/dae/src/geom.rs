@@ -17,6 +17,9 @@ pub(crate) struct Prim {
     pub count: u32,
     /// The primitive's `material` symbol (bound per instance).
     pub material: Option<String>,
+    /// COLLADA `set` number of each TEXCOORD input, in IR UV set order: the
+    /// IR set index of COLLADA set `s` is its position in this list.
+    pub uv_sets: Vec<u32>,
 }
 
 /// Split, triangulated mesh data.
@@ -385,6 +388,7 @@ pub(crate) fn build(doc: &Doc, geom: usize, t: &mut Tally) -> Result<Option<Buil
             start,
             count,
             material: d.attr(p, "material").map(str::to_string),
+            uv_sets: uv.iter().map(|x| x.0).collect(),
         });
     }
     t.add(

@@ -154,7 +154,8 @@ fn fixture_quad_ngon_imports_with_materials_uvs_and_triangulation() {
         ("OBJ_TRIANGULATED", Category::Converted),
         ("OBJ_SMOOTHING_GROUPS_DROPPED", Category::Dropped),
         ("OBJ_MTL_PROPERTIES_DROPPED", Category::Dropped),
-        ("OBJ_TEXTURES_DROPPED", Category::Dropped),
+        // v2: map_Kd is imported as a texture; blue.png is not shipped, so it is kept without pixels.
+        ("OBJ_IMAGE_MISSING", Category::Dropped),
         ("OBJ_MTL_READ", Category::Read),
         ("OBJ_READ", Category::Read),
     ] {
@@ -165,7 +166,12 @@ fn fixture_quad_ngon_imports_with_materials_uvs_and_triangulation() {
         "{}",
         r.to_text()
     );
-    assert!(entry(r, "OBJ_TEXTURES_DROPPED").message.contains("map_Kd"));
+    assert!(entry(r, "OBJ_IMAGE_MISSING").message.contains("blue.png"));
+    assert_eq!(s.images.len(), 1);
+    assert!(s.images[0].data.is_empty());
+    assert_eq!(s.images[0].uri.as_deref(), Some("blue.png"));
+    assert_eq!(s.materials[1].base_color_texture.map(|t| t.image), Some(0));
+    assert!(s.materials[0].base_color_texture.is_none());
     assert!(
         entry(r, "OBJ_MTL_PROPERTIES_DROPPED")
             .message
@@ -537,4 +543,8 @@ fn fixture_re_export_round_trips_geometry() {
     assert_eq!(corners(&b.meshes[0]), corners(&a.meshes[0]));
     assert_eq!(b.meshes[0].submeshes, a.meshes[0].submeshes);
     assert_eq!(b.materials, a.materials);
+    // The pixel-less image is kept by its relative path; no file is invented.
+    let mtl = std::fs::read_to_string(t.0.join("o.mtl")).unwrap();
+    assert!(mtl.contains("map_Kd blue.png\n"), "{mtl}");
+    assert!(!t.0.join("blue.png").exists());
 }
