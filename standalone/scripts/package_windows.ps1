@@ -42,7 +42,7 @@ try {
     }
     # User docs keep the docs\ layout (their links are relative, ADR-0042).
     New-Item -ItemType Directory -Force -Path (Join-Path $dir 'docs') | Out-Null
-    foreach ($f in 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md', 'docs\MCP.md') {
+    foreach ($f in 'docs\GETTING_STARTED.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md', 'docs\MCP.md') {
         if (-not (Test-Path $f)) { throw "$f missing" }
         Copy-Item $f (Join-Path $dir 'docs')
     }

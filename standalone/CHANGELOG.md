@@ -3,6 +3,16 @@
 All notable changes to Bonewrite. Decisions are in `docs/decisions/`; the
 per-milestone log is `PROGRESS.md`.
 
+## Unreleased
+
+### Added
+- **In-app help** (ADR-0052). Help menu, F1 context help, a ? button on every panel, searchable bundled guides, a Keyboard shortcuts window, About, and Getting started at first run (with a Show at startup option).
+- **Getting started** (`docs/GETTING_STARTED.md`): nine step-by-step tutorials, from opening a model to rigging, animating and exporting it, and using the command line and the MCP server. It is in the in-app help and in every package.
+- One table of keyboard shortcuts drives the key handling, the menu hints and the Keyboard shortcuts window.
+
+### Fixed
+- Ctrl+Shift+Z now redoes. It could undo again because the Ctrl+Z check ran first.
+
 ## 1.1.0 (2026-12-23)
 
 ### Added

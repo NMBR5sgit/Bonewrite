@@ -36,7 +36,7 @@ foreach ($b in 'bonewrite', 'bonewrite-studio', 'bonewrite-worker', 'bonewrite-m
     }
     if (-not $hasPng) { throw "$exe carries no icon resource (build.rs skipped it?)" }
 }
-foreach ($f in 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'PLUGIN_GUIDE.md', 'README.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md', 'docs\MCP.md') {
+foreach ($f in 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'PLUGIN_GUIDE.md', 'README.md', 'docs\GETTING_STARTED.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md', 'docs\MCP.md') {
     if (-not (Test-Path $f)) { throw "$f missing (licences must ship in the installer)" }
 }
 

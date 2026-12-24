@@ -35,7 +35,7 @@ fn key(k: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
 
 #[test]
 fn settings_round_trip_and_defaults() {
-    let s = Settings { theme: Theme::HighContrast, palette: HeatPalette::ColorblindSafe, ui_scale: 1.5, reduce_motion: true, show_textures: false };
+    let s = Settings { theme: Theme::HighContrast, palette: HeatPalette::ColorblindSafe, ui_scale: 1.5, reduce_motion: true, show_textures: false, show_getting_started: false };
     let back = Settings::parse(&s.to_json());
     assert!(back.notes.is_empty(), "{:?}", back.notes);
     assert_eq!(back.settings, s);

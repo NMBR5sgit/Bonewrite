@@ -434,3 +434,14 @@ Owner request: update the spec, set the version to 1.1.0, test the MSI and MSIX 
   - A real release still needs a CA-issued `CN=Lee Weaver` code-signing certificate.
 - **Linux:** the `.deb` and AppImage install-test passes on Ubuntu 20.04, 22.04 and 24.04 and Debian 12.
 - **Not done here:** Linux desktop GPU, Orca screen reader, Linux benchmarks and the Intel Arc A750. These are handed off to an agent on a Linux PC (handoff bundle outside the repo).- **Arch Linux** (owner request, ADR-0051): `bonewrite-1.1.0-1-x86_64.pkg.tar.zst` repackages the `.deb`'s binaries with `makepkg` in a clean `archlinux:latest` container (`scripts/package_arch.ps1`, CI job `arch`). The install test passes: `pacman -U` resolves the dependencies, the CLI/MCP/convert/animate checks pass, the desktop and licence files are present, and `pacman -R` leaves nothing. namcap's "may not be needed" warnings cover libraries loaded at run time (dlopen) and are expected.
+
+## 2026-12-24: Help system and tutorials: DONE
+
+Owner request: a help system in the Studio and documentation that teaches users how to use Bonewrite.
+
+- **Tutorials:** `docs/GETTING_STARTED.md` explains rigging in plain words, has a glossary and nine tutorials (open a model, automatic character rig, animate and export, templates, rigid machines, weight painting, saving and recovery, command line, MCP). Every package now ships it, and the README and user guide link to it.
+- **In-app help (ADR-0052):** a Help menu, F1 context help (panel under the pointer, then the focused panel), a ? button per panel (`TabSpec.help`), and a searchable help window rendering the bundled guides with an in-house Markdown subset (no new crates). Also a Keyboard shortcuts window driven by the single `SHORTCUTS` table used for dispatch, an About window with the third-party licences, and Getting started at first start with "Show at startup".
+- **Fixed:** Ctrl+Shift+Z could undo instead of redo (egui ignores an extra Shift; redo is now checked first).
+- **Docs folder:** on Linux the help looks in `/usr/share/doc/bonewrite/docs`, where the packages put the guides.
+- **Gate:** check/test/clippy exit=0, 1,128 tests (37 new help tests).
+- **Not yet checked on screen:** the help windows were tested headlessly through egui and AccessKit.

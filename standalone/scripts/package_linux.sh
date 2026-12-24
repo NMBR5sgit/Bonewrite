@@ -80,7 +80,7 @@ for f in THIRD_PARTY.md LICENSE-MIT LICENSE-APACHE PLUGIN_GUIDE.md README.md; do
     install -m 0644 "$f" "$ROOT/usr/share/doc/bonewrite/$f"
 done
 # User docs keep the docs/ layout (their links are relative, ADR-0042).
-for f in docs/USER_GUIDE.md docs/CLI_REFERENCE.md docs/FORMAT_CAPABILITY_MATRIX.md docs/MCP.md; do
+for f in docs/GETTING_STARTED.md docs/USER_GUIDE.md docs/CLI_REFERENCE.md docs/FORMAT_CAPABILITY_MATRIX.md docs/MCP.md; do
     install -D -m 0644 "$f" "$ROOT/usr/share/doc/bonewrite/$f"
 done
 # Licence texts and third-party notices also live outside /usr/share/doc,

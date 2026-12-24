@@ -6,7 +6,9 @@
 //!
 //! 1. Add a variant to [`Tab`].
 //! 2. Add one [`TabSpec`] row to [`TABS`]: the title, whether it can be
-//!    closed, and the function that draws it (any `Studio` method taking
+//!    closed, the user-guide heading that explains it (`help`; F1 and the
+//!    panel's `?` button open it, and a test checks the heading exists) and
+//!    the function that draws it (any `Studio` method taking
 //!    `&mut egui::Ui`, e.g. `|s, ui, _| s.assist_panel(ui)`).
 //!
 //! The panel then appears in View â†’ Panels and in the dock's "+" menu, can
@@ -46,19 +48,22 @@ pub struct TabSpec {
     pub title: &'static str,
     /// False for the viewport: the Studio is useless without it.
     pub closeable: bool,
+    /// Heading of the user guide that explains this panel. F1 and the panel's
+    /// ? button open it; a test checks that the heading exists.
+    pub help: &'static str,
     pub ui: TabUi,
 }
 
 /// Every panel of the Studio. **Add new panels here.**
 pub const TABS: &[TabSpec] = &[
-    TabSpec { tab: Tab::Viewport, title: "Viewport", closeable: false, ui: |s, ui, render| s.viewport(ui, render) },
-    TabSpec { tab: Tab::Outliner, title: "Outliner", closeable: true, ui: |s, ui, _| s.outliner(ui) },
-    TabSpec { tab: Tab::Inspector, title: "Inspector", closeable: true, ui: |s, ui, _| s.inspector(ui) },
-    TabSpec { tab: Tab::Rig, title: "Rig", closeable: true, ui: |s, ui, _| s.rig_panel(ui) },
-    TabSpec { tab: Tab::Workflows, title: "Workflows", closeable: true, ui: |s, ui, _| s.workflow_panel(ui) },
-    TabSpec { tab: Tab::Skin, title: "Skin", closeable: true, ui: |s, ui, _| s.skin_panel(ui) },
-    TabSpec { tab: Tab::Assist, title: "Assist", closeable: true, ui: |s, ui, _| s.assist_panel(ui) },
-    TabSpec { tab: Tab::Timeline, title: "Timeline", closeable: true, ui: |s, ui, _| s.timeline_panel(ui) },
+    TabSpec { tab: Tab::Viewport, title: "Viewport", closeable: false, help: "Viewport navigation", ui: |s, ui, render| s.viewport(ui, render) },
+    TabSpec { tab: Tab::Outliner, title: "Outliner", closeable: true, help: "Panels", ui: |s, ui, _| s.outliner(ui) },
+    TabSpec { tab: Tab::Inspector, title: "Inspector", closeable: true, help: "Panels", ui: |s, ui, _| s.inspector(ui) },
+    TabSpec { tab: Tab::Rig, title: "Rig", closeable: true, help: "Rig by hand", ui: |s, ui, _| s.rig_panel(ui) },
+    TabSpec { tab: Tab::Workflows, title: "Workflows", closeable: true, help: "Templates", ui: |s, ui, _| s.workflow_panel(ui) },
+    TabSpec { tab: Tab::Skin, title: "Skin", closeable: true, help: "Bind and automatic weights", ui: |s, ui, _| s.skin_panel(ui) },
+    TabSpec { tab: Tab::Assist, title: "Assist", closeable: true, help: "Automatic assistance (Assist panel)", ui: |s, ui, _| s.assist_panel(ui) },
+    TabSpec { tab: Tab::Timeline, title: "Timeline", closeable: true, help: "Animation clips (Timeline panel)", ui: |s, ui, _| s.timeline_panel(ui) },
 ];
 
 impl Tab {
@@ -206,8 +211,14 @@ impl TabViewer for Viewer<'_> {
         if *tab == Tab::Viewport {
             // No margin: the viewport fills the tab and owns its input.
             (spec.ui)(self.studio, ui, self.render);
+            // The help button floats over the top right corner.
+            let corner = egui::Rect::from_min_size(ui.max_rect().right_top() + egui::vec2(-30.0, 6.0), egui::vec2(24.0, 22.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(corner), |ui| self.studio.help_button(ui, *tab));
         } else {
-            egui::Frame::NONE.inner_margin(egui::Margin::same(6)).show(ui, |ui| (spec.ui)(self.studio, ui, self.render));
+            egui::Frame::NONE.inner_margin(egui::Margin::same(6)).show(ui, |ui| {
+                ui.horizontal(|ui| ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.studio.help_button(ui, *tab)));
+                (spec.ui)(self.studio, ui, self.render);
+            });
         }
     }
 

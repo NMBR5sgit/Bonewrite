@@ -61,7 +61,8 @@ impl Studio {
             ui.separator();
             ui.horizontal(|ui| {
                 if ui.button("Reset to defaults").clicked() {
-                    s = Settings::default();
+                    // The help startup choice is not an appearance setting.
+                    s = Settings { show_getting_started: s.show_getting_started, ..Settings::default() };
                     self.scale_draft = None;
                 }
                 if ui.button("Close").on_hover_text("Esc").clicked() {

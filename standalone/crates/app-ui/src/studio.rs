@@ -177,6 +177,8 @@ pub struct Studio {
     settings_path: Option<PathBuf>,
     /// The Settings window is open (View → Settings, Ctrl+,).
     pub show_settings: bool,
+    /// The help, Keyboard shortcuts and About windows (ADR-0052).
+    pub help: crate::help::HelpUi,
     /// UI scale draft while the slider is being dragged.
     scale_draft: Option<f32>,
     /// The look last applied to the egui context.
@@ -237,6 +239,7 @@ impl Studio {
             settings: crate::settings::Settings::default(),
             settings_path: None,
             show_settings: false,
+            help: crate::help::HelpUi::default(),
             scale_draft: None,
             applied_look: None,
         }
@@ -251,6 +254,12 @@ impl Studio {
         self.settings_path = Some(path.to_path_buf());
         if !l.notes.is_empty() {
             self.status = l.notes.join("; ");
+        }
+        // First start (no settings file yet), or the user left "Show at
+        // startup" ticked: open Getting started. Only here, so tests that
+        // build a `Studio` without a settings file never see the window.
+        if self.settings.show_getting_started {
+            self.open_getting_started();
         }
     }
 
@@ -549,60 +558,43 @@ impl Studio {
         self.confirm_window(ui.ctx());
         self.recovery_window(ui.ctx());
         self.crash_window(ui.ctx());
+        // Before Settings, so that Esc closes one window at a time.
+        self.help_windows(ui.ctx());
         self.settings_window(ui.ctx());
         self.settle_edit(ui.ctx());
         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(format!("{} - {PRODUCT} Studio", self.doc.title())));
     }
 
+    /// Keyboard shortcuts. What each key does is decided by the
+    /// [`crate::shortcuts::SHORTCUTS`] table, which the Keyboard shortcuts
+    /// window also prints.
     fn shortcuts(&mut self, ui: &mut egui::Ui) {
-        use egui::{Key, KeyboardShortcut, Modifiers};
-        let typing = ui.ctx().egui_wants_keyboard_input();
-        let (undo, redo, redo2, save_as, save, open_dlg, settings_key, frame, delete) = ui.input_mut(|i| {
-            (
-                i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Z)),
-                i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Y)),
-                i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)),
-                i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::S)),
-                i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::S)),
-                i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::O)),
-                i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma)),
-                i.key_pressed(Key::F) && !i.modifiers.any(),
-                i.key_pressed(Key::Delete) && !i.modifiers.any(),
-            )
-        });
-        if open_dlg {
-            self.request_open(None);
-        }
-        if save_as {
-            self.save_as();
-        }
-        if settings_key {
-            self.show_settings = true;
-        }
-        if delete && !typing {
-            self.delete_selected();
-        }
-        if undo {
-            self.undo();
-        }
-        if redo || redo2 {
-            self.redo();
-        }
-        if save {
-            self.save();
-        }
-        if frame && !typing {
-            self.frame_all();
-        }
-        // Space plays or pauses the timeline clip, unless a widget holds focus
-        // (Space then belongs to it) or the timeline is not in use.
-        if !typing && ui.ctx().memory(|m| m.focused().is_none()) && self.tab_open(Tab::Timeline) && !self.doc.scene.animations.is_empty() && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Space)) {
-            self.timeline_action(crate::timeline::TimelineAction::PlayPause);
+        use crate::shortcuts::{Action, Gate, poll};
+        let gate = Gate {
+            typing: ui.ctx().egui_wants_keyboard_input(),
+            nothing_focused: ui.ctx().memory(|m| m.focused().is_none()),
+            timeline_clips: self.tab_open(Tab::Timeline) && !self.doc.scene.animations.is_empty(),
+        };
+        for action in ui.input_mut(|i| poll(i, gate)) {
+            match action {
+                Action::Open => self.request_open(None),
+                Action::SaveAs => self.save_as(),
+                Action::Settings => self.show_settings = true,
+                Action::DeleteSelection => self.delete_selected(),
+                Action::Undo => self.undo(),
+                Action::Redo => self.redo(),
+                Action::Save => self.save(),
+                Action::FrameAll => self.frame_all(),
+                Action::PlayPause => self.timeline_action(crate::timeline::TimelineAction::PlayPause),
+                Action::Help => self.help_for_context(ui.ctx()),
+                // Viewport keys are read below; `Info` rows have no key.
+                _ => {}
+            }
         }
         // Keyboard alternatives for the viewport's mouse operations (spec
         // §6.6.6). Only while no widget holds keyboard focus, so arrows
         // still drive focused sliders and Tab navigation is untouched.
-        if !typing && ui.ctx().memory(|m| m.focused().is_none()) {
+        if !gate.typing && gate.nothing_focused {
             let (orbit, pan, zoom) = ui.input(viewport_keys);
             if orbit != Vec2::ZERO {
                 self.camera.orbit(orbit);
@@ -615,7 +607,6 @@ impl Studio {
             }
         }
     }
-
     /// Delete the selected bones (cleaning constraints, partners and
     /// selection sets), or the selected node and its subtree. One undo step.
     pub fn delete_selected(&mut self) {
@@ -713,17 +704,19 @@ impl Studio {
     }
 
     fn menu(&mut self, ui: &mut egui::Ui) {
+        use crate::shortcuts::{Action, hint};
+        let mac = ui.ctx().os().is_mac();
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("File", |ui| {
-                if ui.add(egui::Button::new("Open…").shortcut_text("Ctrl+O")).clicked() {
+                if ui.add(egui::Button::new("Open…").shortcut_text(hint(Action::Open, mac))).clicked() {
                     ui.close();
                     self.request_open(None);
                 }
-                if ui.add(egui::Button::new("Save project").shortcut_text("Ctrl+S")).clicked() {
+                if ui.add(egui::Button::new("Save project").shortcut_text(hint(Action::Save, mac))).clicked() {
                     ui.close();
                     self.save();
                 }
-                if ui.add(egui::Button::new("Save project as…").shortcut_text("Ctrl+Shift+S")).clicked() {
+                if ui.add(egui::Button::new("Save project as…").shortcut_text(hint(Action::SaveAs, mac))).clicked() {
                     ui.close();
                     self.save_as();
                 }
@@ -749,11 +742,11 @@ impl Studio {
                 }
             });
             ui.menu_button("Edit", |ui| {
-                if ui.add_enabled(self.doc.history.can_undo(), egui::Button::new("Undo").shortcut_text("Ctrl+Z")).clicked() {
+                if ui.add_enabled(self.doc.history.can_undo(), egui::Button::new("Undo").shortcut_text(hint(Action::Undo, mac))).clicked() {
                     ui.close();
                     self.undo();
                 }
-                if ui.add_enabled(self.doc.history.can_redo(), egui::Button::new("Redo").shortcut_text("Ctrl+Y")).clicked() {
+                if ui.add_enabled(self.doc.history.can_redo(), egui::Button::new("Redo").shortcut_text(hint(Action::Redo, mac))).clicked() {
                     ui.close();
                     self.redo();
                 }
@@ -783,11 +776,12 @@ impl Studio {
                     ui.close();
                     self.show_plugins = true;
                 }
-                if ui.add(egui::Button::new("Settings…").shortcut_text("Ctrl+,")).on_hover_text("Theme, heatmap palette, UI scale and motion").clicked() {
+                if ui.add(egui::Button::new("Settings…").shortcut_text(hint(Action::Settings, mac))).on_hover_text("Theme, heatmap palette, UI scale and motion").clicked() {
                     ui.close();
                     self.show_settings = true;
                 }
             });
+            self.help_menu(ui);
             self.scripts_menu(ui);
         });
     }
@@ -1630,7 +1624,7 @@ const VIEW_KEY_PAN_HEIGHT: f32 = 400.0;
 /// (orbit delta, pan delta, zoom steps) from the arrow and +/- keys
 /// pressed this frame: arrows orbit, Shift+arrows pan, +/= and - zoom.
 pub fn viewport_keys(i: &egui::InputState) -> (Vec2, Vec2, f32) {
-    use egui::Key;
+    use crate::shortcuts::{Action, viewport_action};
     let (mut orbit, mut pan, mut zoom) = (Vec2::ZERO, Vec2::ZERO, 0.0);
     // Modifiers are read from each key event (like `consume_shortcut`).
     for e in &i.events {
@@ -1638,28 +1632,31 @@ pub fn viewport_keys(i: &egui::InputState) -> (Vec2, Vec2, f32) {
         if modifiers.command || modifiers.alt || modifiers.ctrl {
             continue;
         }
-        let d = match key {
-            Key::ArrowLeft => Vec2::new(-1.0, 0.0),
-            Key::ArrowRight => Vec2::new(1.0, 0.0),
-            Key::ArrowUp => Vec2::new(0.0, -1.0),
-            Key::ArrowDown => Vec2::new(0.0, 1.0),
-            Key::Plus | Key::Equals => {
+        let step = match viewport_action(*key, *modifiers) {
+            Some(Action::OrbitLeft) => (Vec2::new(-1.0, 0.0), false),
+            Some(Action::OrbitRight) => (Vec2::new(1.0, 0.0), false),
+            Some(Action::OrbitUp) => (Vec2::new(0.0, -1.0), false),
+            Some(Action::OrbitDown) => (Vec2::new(0.0, 1.0), false),
+            Some(Action::PanLeft) => (Vec2::new(-1.0, 0.0), true),
+            Some(Action::PanRight) => (Vec2::new(1.0, 0.0), true),
+            Some(Action::PanUp) => (Vec2::new(0.0, -1.0), true),
+            Some(Action::PanDown) => (Vec2::new(0.0, 1.0), true),
+            Some(Action::ZoomIn) => {
                 zoom += 1.0;
                 continue;
             }
-            Key::Minus => {
+            Some(Action::ZoomOut) => {
                 zoom -= 1.0;
                 continue;
             }
             _ => continue,
         };
-        if modifiers.shift {
-            pan += d * VIEW_KEY_PAN_PX;
+        if step.1 {
+            pan += step.0 * VIEW_KEY_PAN_PX;
         } else {
-            orbit += d * VIEW_KEY_ORBIT_PX;
+            orbit += step.0 * VIEW_KEY_ORBIT_PX;
         }
-    }
-    (orbit, pan, zoom)
+    }    (orbit, pan, zoom)
 }
 
 fn with_extension(p: PathBuf, ext: &str) -> PathBuf {

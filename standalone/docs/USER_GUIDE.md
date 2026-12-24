@@ -5,7 +5,8 @@ build or generate a skeleton, bind and paint skin weights, test the pose, and ex
 to another format. It does not need Blender or any other 3D program.
 
 This guide describes what the 1.1.0 build does. Things that are not there are
-marked as limitations.
+marked as limitations. New to rigging? Start with the tutorials in
+[Getting started](GETTING_STARTED.md). The Studio shows both under **Help** (`F1`).
 
 Programs in the package:
 
@@ -117,7 +118,7 @@ Bonewrite stores its own data in a per-user folder. See
 
 ### Layout
 
-- **Menu bar** (top): File, Edit, View and Scripts.
+- **Menu bar** (top): File, Edit, View, Help and Scripts.
 - **Dock** (centre): the **Viewport** and the side panels as tabs.
 - **Status bar** (bottom): the last message, the frame time, vertex and bone counts.
 
@@ -151,6 +152,25 @@ The viewport draws materials with their textures (PNG and JPEG). The textures ar
 the background, so a large model can show plain colours for a moment first. To see material
 colours only, untick **View → Textures** (also in Settings). If an image cannot be decoded,
 that material keeps its plain colour and the viewport and status line say which image failed.
+
+### Help
+
+The help is inside the Studio and works offline. It shows this guide, the command-line
+reference and the MCP guide.
+
+- **Help → Bonewrite Help** opens the help window. Press **F1** for the same.
+- **F1** opens the topic of the panel under the pointer, or of the panel with the focus.
+  If there is none, it opens "3. The Studio window".
+- Each panel has a small **?** button at its top right. It opens the topic of that panel.
+- In the help window, pick a topic on the left. Type in the search box to find words in
+  headings and text. Each match shows the first line that contains your words. **Back**
+  returns to the previous topic. Links to other bundled guides open inside the window.
+- **Help → Keyboard shortcuts** lists every shortcut. It shows Cmd instead of Ctrl on macOS.
+- **Help → About Bonewrite** shows the version, the licence, the web sites and the
+  third-party licences.
+- **Help → Getting started** opens the step-by-step tutorials. It opens by itself at the first
+  start. Untick **Show at startup** in the help window to stop that.
+- **Esc** closes the top help window.
 
 ### Viewport navigation
 
@@ -452,7 +472,8 @@ These are all the shortcuts in the Studio. `Ctrl` is the Control key.
 | `Ctrl+Z` | Undo |
 | `Ctrl+Y` or `Ctrl+Shift+Z` | Redo |
 | `Ctrl+,` | Open Settings |
-| `Esc` | Close the Settings window |
+| `F1` | Open help for the panel under the pointer or with the focus |
+| `Esc` | Close the Settings, Help, Keyboard shortcuts or About window |
 | `Esc` (while dragging a weight-paint stroke) | Cancel the stroke; nothing is changed |
 | `Delete` | Delete the selected bones, or the selected node and its children |
 | `F` | Frame the whole scene in the viewport |

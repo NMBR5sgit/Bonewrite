@@ -85,7 +85,7 @@ try {
         Copy-Item $f $pkgDir
     }
     New-Item -ItemType Directory -Force -Path (Join-Path $pkgDir 'docs') | Out-Null
-    foreach ($f in 'PLUGIN_GUIDE.md', 'README.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md', 'docs\MCP.md') {
+    foreach ($f in 'PLUGIN_GUIDE.md', 'README.md', 'docs\GETTING_STARTED.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md', 'docs\MCP.md') {
         if (-not (Test-Path $f)) { throw "$f missing" }
         Copy-Item $f (Join-Path $pkgDir $f)
     }
@@ -117,7 +117,7 @@ Third-party components and their licences: THIRD_PARTY.md.
     if (-not (Test-Path $vManifest)) { throw 'unpacked package has no AppxManifest.xml' }
     $vText = Get-Content $vManifest -Raw
     if ($vText -notmatch "Version=""$([regex]::Escape($msixVersion))""") { throw 'unpacked manifest version mismatch' }
-    foreach ($f in 'bonewrite.exe', 'bonewrite-studio.exe', 'bonewrite-worker.exe', 'bonewrite-mcp.exe', 'docs\MCP.md', 'Assets\Square44x44Logo.png', 'Assets\Square150x150Logo.png', 'Assets\StoreLogo.png', 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'README.md', 'PLUGIN_GUIDE.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md') {
+    foreach ($f in 'bonewrite.exe', 'bonewrite-studio.exe', 'bonewrite-worker.exe', 'bonewrite-mcp.exe', 'docs\MCP.md', 'Assets\Square44x44Logo.png', 'Assets\Square150x150Logo.png', 'Assets\StoreLogo.png', 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'README.md', 'PLUGIN_GUIDE.md', 'docs\GETTING_STARTED.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md') {
         if (-not (Test-Path (Join-Path $verify $f))) { throw "unpacked package is missing $f" }
     }
 

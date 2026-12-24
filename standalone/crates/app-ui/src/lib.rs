@@ -5,6 +5,8 @@
 //! * [`scene_view`]: IR → viewport data, deformation, bone and mesh picking.
 //! * [`settings`]: accessibility preferences and `settings.json` (no UI);
 //!   [`theme`] applies them to egui (ADR-0037).
+//! * [`help`]: the in-app help (bundled documents, Markdown renderer, search,
+//!   About); [`shortcuts`]: the one table of keyboard shortcuts (ADR-0052).
 //! * [`studio`]: the egui UI and the eframe app; [`studio::dock`] is the
 //!   dockable panel layout (ADR-0033; how to add a panel is documented there).
 
@@ -12,12 +14,14 @@ pub mod document;
 pub mod document_rig;
 pub mod document_skin;
 pub mod document_workflow;
+pub mod help;
 pub mod paint_mode;
 pub mod pose_mode;
 pub mod recovery;
 pub mod scene_materials;
 pub mod scene_view;
 pub mod settings;
+pub mod shortcuts;
 pub mod studio;
 pub mod theme;
 pub mod timeline;
@@ -86,3 +90,5 @@ mod tests_m10_recovery;
 mod tests_m10_paint_cancel;
 #[cfg(test)]
 mod tests_timeline;
+#[cfg(test)]
+mod tests_help;

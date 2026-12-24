@@ -19,6 +19,7 @@ projects use the `.bonewrite` extension. Plugins (`.rigplugin`) can add more.
 
 ## Documentation
 
+- [`docs/GETTING_STARTED.md`](docs/GETTING_STARTED.md): step-by-step tutorials, from opening a model to an animated export
 - [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md): install, the Studio, workflows, shortcuts, troubleshooting
 - [`docs/CLI_REFERENCE.md`](docs/CLI_REFERENCE.md): every flag, output format and exit code of `bonewrite`
 - [`docs/MCP.md`](docs/MCP.md): the MCP server for AI agents and its tools
