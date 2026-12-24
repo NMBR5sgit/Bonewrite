@@ -3,7 +3,7 @@
 All notable changes to Bonewrite. Decisions are in `docs/decisions/`; the
 per-milestone log is `PROGRESS.md`.
 
-## Unreleased
+## 1.2.0 (2026-12-24)
 
 ### Added
 - **In-app help** (ADR-0052). Help menu, F1 context help, a ? button on every panel, searchable bundled guides, a Keyboard shortcuts window, About, and Getting started at first run (with a Show at startup option).

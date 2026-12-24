@@ -6,6 +6,14 @@
 use super::*;
 use glam::{Mat4, Vec2, Vec3};
 
+/// GPU tests take turns. Each creates its own instance and device; run in
+/// parallel, the drivers (seen with a hardware adapter on Windows) could
+/// leave a test spinning forever. Hold the guard while a device is alive.
+pub(crate) fn gpu_lock() -> std::sync::MutexGuard<'static, ()> {
+    static GPU: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    GPU.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
     device_info().map(|(d, q, _)| (d, q))
 }
@@ -35,6 +43,7 @@ fn device_info() -> Option<(wgpu::Device, wgpu::Queue, bool)> {
 /// a hardware adapter in an optimised build; elsewhere the time is reported.
 #[test]
 fn hundred_k_vertex_frames_fit_the_budget() {
+    let _gpu = gpu_lock();
     let Some((d, q, software)) = device_info() else { return };
     let n = 317; // 317² ≈ 100k vertices
     let mut v = Vec::with_capacity(n * n);
@@ -132,6 +141,7 @@ fn around(img: &[u8], p: Vec3) -> Vec<[u8; 4]> {
 
 #[test]
 fn lit_mesh_covers_the_centre_and_clear_elsewhere() {
+    let _gpu = gpu_lock();
     let Some((d, q)) = device() else { return };
     let mut vp = Viewport::new(&d);
     let (v, i) = quad();
@@ -151,6 +161,7 @@ fn lit_mesh_covers_the_centre_and_clear_elsewhere() {
 
 #[test]
 fn overlay_draws_through_meshes_but_grid_lines_do_not() {
+    let _gpu = gpu_lock();
     let Some((d, q)) = device() else { return };
     let mut vp = Viewport::new(&d);
     let (v, i) = quad();
@@ -169,6 +180,7 @@ fn overlay_draws_through_meshes_but_grid_lines_do_not() {
 
 #[test]
 fn vertex_colours_tint_the_instance_colour() {
+    let _gpu = gpu_lock();
     let Some((d, q)) = device() else { return };
     let mut vp = Viewport::new(&d);
     let (mut v, i) = quad();
@@ -185,6 +197,7 @@ fn vertex_colours_tint_the_instance_colour() {
 
 #[test]
 fn missing_normals_still_shade() {
+    let _gpu = gpu_lock();
     let Some((d, q)) = device() else { return };
     let mut vp = Viewport::new(&d);
     let (mut v, i) = quad();
@@ -197,6 +210,7 @@ fn missing_normals_still_shade() {
 
 #[test]
 fn vertex_updates_resizes_and_handles() {
+    let _gpu = gpu_lock();
     let Some((d, q)) = device() else { return };
     let mut vp = Viewport::new(&d);
     let (v, i) = quad();

@@ -741,7 +741,7 @@ fn the_about_window_names_the_version_licence_and_third_party_text() {
         assert!(ls.iter().any(|l| l == want), "missing {want:?} in {ls:?}");
     }
     assert!(ls.iter().any(|l| l.contains("Third-Party Dependency")), "THIRD_PARTY.md is shown: {ls:?}");
-    assert_eq!(env!("CARGO_PKG_VERSION"), "1.1.0", "update this test and the docs when the version changes");
+    assert_eq!(env!("CARGO_PKG_VERSION"), "1.2.0", "update this test and the docs when the version changes");
 }
 
 #[test]

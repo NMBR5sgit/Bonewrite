@@ -394,6 +394,7 @@ fn textured(binding: TextureBinding) -> MaterialDesc {
 }
 
 fn shoot(images: &[Vec<u8>], material: &MaterialDesc, model: Mat4, textures: bool) -> Option<Shot> {
+    let _gpu = super::tests::gpu_lock();
     let (d, q) = device()?;
     let mut vp = Viewport::new(&d);
     let (v, i) = quad();
@@ -535,6 +536,7 @@ fn emissive_factor_is_added_after_lighting() {
 
 #[test]
 fn parts_use_their_own_materials_and_invalid_parts_are_dropped() {
+    let _gpu = super::tests::gpu_lock();
     let Some((d, q)) = device() else { return };
     let mut vp = Viewport::new(&d);
     let (mut v, _) = quad();
@@ -582,6 +584,7 @@ fn parts_use_their_own_materials_and_invalid_parts_are_dropped() {
 
 #[test]
 fn highlight_moves_the_colour_towards_the_tint() {
+    let _gpu = super::tests::gpu_lock();
     let Some((d, q)) = device() else { return };
     let mut vp = Viewport::new(&d);
     let (v, i) = quad();

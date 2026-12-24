@@ -445,3 +445,13 @@ Owner request: a help system in the Studio and documentation that teaches users 
 - **Docs folder:** on Linux the help looks in `/usr/share/doc/bonewrite/docs`, where the packages put the guides.
 - **Gate:** check/test/clippy exit=0, 1,128 tests (37 new help tests).
 - **Not yet checked on screen:** the help windows were tested headlessly through egui and AccessKit.
+## 2026-12-24: Version 1.2.0 (help release) and test hang fix: DONE
+
+Owner request: rebuild the Linux handoff bundle and upgrade the install on this PC.
+
+- **Version 1.2.0:** set in the workspace, README, USER_GUIDE, CLI_REFERENCE and the example plugin lockfiles. CHANGELOG `## 1.2.0 (2026-12-24)`. ROUNDTRIP_RESULTS re-blessed; only the FBX exporter's creator string changed.
+- **Fixed, intermittent test hang:** the bw_render GPU tests each create a wgpu instance and device. Run in parallel, about one run in six never finished, spinning one core; this stalled one gate for 90 minutes. The six stuck tests were all texture renders. Every GPU test now holds a shared lock (`tests::gpu_lock`). Before the fix: 1 hang in 6 parallel runs. After: 0 in 20.
+- **Gate:** check/test/clippy exit=0, 1,128 tests.
+- **Packages:** MSI, portable zip, `.deb`, AppImage and Arch package 1.2.0. The install tests pass on Ubuntu 20.04, 22.04 and 24.04 and Debian 12 (rc matrix 336/336 for the `.deb` and the AppImage), and on Arch (pacman -U, checks, pacman -R).
+- **This PC:** the MSI upgraded 1.1.0 to 1.2.0, with a UAC prompt the owner approved. There is one uninstall entry (1.2.0, Lee Weaver), the guides including GETTING_STARTED.md are in `docs\`, the `.bonewrite` association is kept, and the installed CLI bakes Hinge sweep.
+- **Not published:** no v1.2.0 GitHub release yet, so the AUR recipe still installs 1.1.0.

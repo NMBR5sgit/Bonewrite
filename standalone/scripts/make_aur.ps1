@@ -1,7 +1,7 @@
 # Generate and test the AUR package bonewrite-bin for a published release
 # (scripts/make_aur.sh, ADR-0051). The .deb checksum is read from the
 # release's SHA256SUMS. Output: packaging/aur/bonewrite-bin/{PKGBUILD,.SRCINFO}.
-# Usage: powershell -File scripts\make_aur.ps1 [-Version 1.1.0]
+# Usage: powershell -File scripts\make_aur.ps1 [-Version 1.2.0]
 param([string]$Version = '')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

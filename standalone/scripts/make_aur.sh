@@ -5,7 +5,7 @@
 #   /src   read-only: this source tree
 #   /out   output: PKGBUILD and .SRCINFO, ready to push to
 #          ssh://aur@aur.archlinux.org/bonewrite-bin.git
-# Environment: BW_VERSION (e.g. 1.1.0), BW_DEB_SHA256 (from the release's
+# Environment: BW_VERSION (e.g. 1.2.0), BW_DEB_SHA256 (from the release's
 # SHA256SUMS), BW_PACKAGER (Maintainer line).
 set -euo pipefail
 VERSION=${BW_VERSION:?set BW_VERSION}
