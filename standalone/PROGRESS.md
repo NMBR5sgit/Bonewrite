@@ -415,3 +415,22 @@ Owner request: texture support end to end, then animation authoring in the Studi
 - The viewport does not draw normal, occlusion or metallic-roughness maps, and blended parts are not depth-sorted.
 - BVH writes every joint in ZXY order (reported); the source rotation order is not kept.
 - The MSI was not installed on this machine: a per-machine install needs a UAC prompt that the owner must accept.
+## 2026-12-23: Release 1.1.0 and installer tests: DONE
+
+Owner request: update the spec, set the version to 1.1.0, test the MSI and MSIX installs on this machine, and hand Linux desktop testing to an agent on another PC.
+
+- **Spec:** at the owner's request, §9.6 now shows `api_version = "2"`, and §9.7 shows `RIG_API_VERSION 2` and `RIG_API_VERSION_MIN 1` and lists the 12 v2 functions. ADR-0049 notes the change.
+- **Version 1.1.0:** set in the workspace version, the README, the USER_GUIDE and the CLI_REFERENCE. The CHANGELOG section is dated. ROUNDTRIP_RESULTS was re-blessed; the only change is the FBX exporter's creator string.
+- **Gate:** Windows check/test/clippy exit=0, with 1,090 tests.
+- **MSI:** per-machine install, with a UAC prompt approved by the owner.
+  - The uninstall entry shows Bonewrite 1.1.0, publisher Lee Weaver.
+  - The Start-menu shortcut and `.bonewrite` association were added.
+  - The installed CLI bakes Walk.
+  - Double-clicking a project opens the installed Studio, textured with its skeleton, and the Studio exits cleanly.
+- **MSIX:**
+  - Signed with a 30-day self-signed `CN=Lee Weaver` test certificate, which was trusted in LocalMachine\TrustedPeople with the owner's approval.
+  - `Add-AppxPackage` succeeded (Status Ok, 1.1.0.0). The Studio launched through its app identity, and the `bonewrite`/`bonewrite-mcp` aliases report 1.1.0.
+  - Removed afterwards, so the MSI is the one installed copy.
+  - A real release still needs a CA-issued `CN=Lee Weaver` code-signing certificate.
+- **Linux:** the `.deb` and AppImage install-test passes on Ubuntu 20.04, 22.04 and 24.04 and Debian 12.
+- **Not done here:** Linux desktop GPU, Orca screen reader, Linux benchmarks and the Intel Arc A750. These are handed off to an agent on a Linux PC (handoff bundle outside the repo).
