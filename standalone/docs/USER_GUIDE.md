@@ -1,10 +1,10 @@
-# Bonewrite 1.0.0 user guide
+# Bonewrite 1.1.0 user guide
 
 Bonewrite is a standalone desktop studio for rigging 3D models. You import a mesh,
 build or generate a skeleton, bind and paint skin weights, test the pose, and export
 to another format. It does not need Blender or any other 3D program.
 
-This guide describes what the 1.0.0 build does. Things that are not there are
+This guide describes what the 1.1.0 build does. Things that are not there are
 marked as limitations.
 
 Programs in the package:
@@ -76,7 +76,7 @@ The install and the command line were tested in containers. The graphical Studio
 
 ### macOS
 
-Not supported in 1.0.0. There is no macOS build.
+Not supported in 1.1.0. There is no macOS build.
 
 ### Build from source
 
@@ -200,7 +200,7 @@ Every edit is one undo step (`Ctrl+Z`).
 7. **File → Save skeleton…** and **Load skeleton…** write and read a skeleton file
    with its rig data on its own, to reuse it in another scene.
 
-There is no gizmo for dragging bones in the viewport in 1.0.0. You place bones with the
+There is no gizmo for dragging bones in the viewport in 1.1.0. You place bones with the
 tools and number fields. For landmarks you click on the model (see Templates).
 
 ### Automatic assistance (Assist panel)
@@ -393,7 +393,7 @@ If the Studio finds no user data folder, it says so on stderr and autosave is of
 ## 6. Crash reports
 
 If any Bonewrite program panics, it writes a small report file (ADR-0034). The report
-stays on your machine. Nothing is sent anywhere: there is no upload in 1.0.0.
+stays on your machine. Nothing is sent anywhere: there is no upload in 1.1.0.
 
 - The report holds the product and version, the OS and CPU type, the thread name, the panic
   message and location, a backtrace and a UTC time. Your home folder path is replaced by `~`.

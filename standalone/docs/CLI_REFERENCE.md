@@ -1,6 +1,6 @@
 # Bonewrite command line reference
 
-`bonewrite` is the headless command line of Bonewrite 1.0.0. It never opens a window.
+`bonewrite` is the headless command line of Bonewrite 1.1.0. It never opens a window.
 It imports one asset, can run the automation analysers on it, writes it to one or more
 files and prints a fidelity report for every step.
 
@@ -76,7 +76,7 @@ Notes:
 | `--propose` | `<list>` | Run automation analysers and print the proposals. `all`, or a comma list of `symmetry`, `skeleton`, `humanoid`, `rigid`, `weights`. |
 | `--apply` | `<proposal-id>` | Apply this proposal before exporting. Repeatable, applied in order. The analysers run again after each one, so a later `--apply` can name a proposal that only exists once an earlier one is in place. Implies `--propose all` when `--propose` is absent. |
 
-Proposal ids in 1.0.0: `symmetry.plane`, `skeleton.curve`, `humanoid.biped`, `rigid.parts`,
+Proposal ids in 1.1.0: `symmetry.plane`, `skeleton.curve`, `humanoid.biped`, `rigid.parts`,
 `weights.auto`. An analyser that has nothing to propose is listed as "not proposed" with
 its reason. Which proposals exist depends on the mesh, so read the printed ids first.
 

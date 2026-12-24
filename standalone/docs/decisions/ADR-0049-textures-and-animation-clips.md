@@ -24,7 +24,7 @@ Status: ACCEPTED (2026-12-23). Changes `bw_ir` (schema 1.4), `bw_project` (migra
   - FBX: textures and animation.
   - BVH: typed clips.
   - STL stays v1.
-- The plugin-abi skill recorded the version in spec §9.7. The spec is not edited (project rule). The skill and this ADR record v2 instead.
+- The plugin-abi skill recorded the version in spec §9.7. At first the spec was not edited (project rule), so the skill and this ADR recorded v2. On 2026-12-23 the owner asked for the spec to be updated: §9.6 now shows `api_version = "2"`, and §9.7 shows `RIG_API_VERSION 2` and `RIG_API_VERSION_MIN 1` and lists the 12 appended functions.
 
 ### glTF animation mapping
 - **Import.** Each glTF animation becomes one clip. Channels are grouped per node in first-appearance order, so round trips are idempotent.

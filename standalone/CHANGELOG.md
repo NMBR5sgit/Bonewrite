@@ -3,7 +3,7 @@
 All notable changes to Bonewrite. Decisions are in `docs/decisions/`; the
 per-milestone log is `PROGRESS.md`.
 
-## Unreleased
+## 1.1.0 (2026-12-23)
 
 ### Added
 - **Textures end to end** (IR schema 1.4, ADR-0049, ADR-0050).

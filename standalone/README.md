@@ -5,7 +5,7 @@ Import a model, rig it by hand with smart tools or review automatic suggestions,
 bind and paint skin weights, test the pose, and export to another format.
 Every import and export comes with a fidelity report that says what was kept, changed or dropped.
 
-Version 1.0.0. Written in Rust.
+Version 1.1.0. Written in Rust.
 
 | Program | Use |
 |---|---|

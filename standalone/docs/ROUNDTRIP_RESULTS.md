@@ -75,7 +75,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 34 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -149,7 +149,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 21 difference(s)
   Changed animations[*].channels[*].interpolation x6 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x6 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x6 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -231,7 +231,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 31 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -292,7 +292,7 @@ round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPOR
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 1 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: nothing converted, approximated or dropped
   import: nothing converted, approximated or dropped
@@ -340,7 +340,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 20 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -410,7 +410,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 11 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 3 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED, FBX_MATERIAL_EXTRAS_PRIVATE; Dropped: FBX_EXTENSIONS_DROPPED
   import: nothing converted, approximated or dropped
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -488,7 +488,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 21 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -549,7 +549,7 @@ round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPOR
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 4 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED, FBX_MATERIAL_EXTRAS_PRIVATE; Dropped: FBX_EXTENSIONS_DROPPED
   import: Converted: FBX_UV_FLIPPED
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:node:0:extras"] x1 (e.g. extensions.data["gltf:node:0:extras"]: {"confidence":0.85,"exported":true,"fixture_kind":"extras... -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
@@ -608,7 +608,7 @@ round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPOR
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 3 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED, FBX_MATERIAL_EXTRAS_PRIVATE; Dropped: FBX_EXTENSIONS_DROPPED
   import: Converted: FBX_UV_FLIPPED
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -688,7 +688,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 87 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -772,7 +772,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 45 difference(s)
   Changed animations[*].channels[*].interpolation x14 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x14 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x14 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -858,7 +858,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 83 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -940,7 +940,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 34 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -1014,7 +1014,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 15 difference(s)
   Changed animations[*].channels[*].interpolation x4 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x4 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x4 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -1095,7 +1095,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 27 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -1157,7 +1157,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED; Dropped: FBX_EXTENSIONS_DROPPED
   import: nothing converted, approximated or dropped
   Missing extensions.data["3mf:metadata"] x1 (e.g. extensions.data["3mf:metadata"]: {"Designer":"Bonewrite","LicenseTerms":"MIT OR Apache-2.0... -> null)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
   import: nothing converted, approximated or dropped
@@ -1208,7 +1208,7 @@ round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPOR
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 1 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED, FBX_IMAGE_REFERENCE_ONLY
   import: Converted: FBX_UV_FLIPPED; Dropped: FBX_IMAGE_MISSING; Warning: IMAGE_DATA_MISSING
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 1 difference(s)
   export: Approximated: GLTF_IMAGE_EXTERNAL
   import: Dropped: GLTF_IMAGE_MISSING; Warning: IMAGE_DATA_MISSING
@@ -1275,7 +1275,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 258 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -1355,7 +1355,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 351 difference(s)
   Changed animations[*].channels[*].interpolation x116 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x116 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x116 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -1440,7 +1440,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 269 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -1529,7 +1529,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 4 difference(s)
   import: Converted: FBX_UV_FLIPPED; Approximated: FBX_ANIMATION_RESAMPLED
   Length animations[*].channels[*].times x1 (e.g. animations[0].channels[7].times: 31 -> 61)
   Length animations[*].channels[*].values x1 (e.g. animations[0].channels[7].values: 124 -> 244)
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -1628,7 +1628,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 78 difference(s)
   Length animations[*].channels[*].times x9 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x9 (e.g. animations[0].channels[0].values: 6 -> 9)
   Changed animations[*].channels[*].values[*] x48 max delta 2e0 (e.g. animations[0].channels[4].values[98]: -1.0 -> 1.0)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -1717,7 +1717,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 44 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -1794,7 +1794,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 48 difference(s)
   Changed animations[*].channels[*].interpolation x15 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x15 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x15 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -1876,7 +1876,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 45 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -1940,7 +1940,7 @@ round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPOR
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 3 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED; Dropped: FBX_EXTENSIONS_DROPPED
   import: nothing converted, approximated or dropped
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Hermes shear fixture (Blender 5.3.0 pipelin... -> null)
   Missing extensions.data["gltf:node:1:matrix"] x1 (e.g. extensions.data["gltf:node:1:matrix"]: [1.0,0.0,0.0,0.0,0.699999988079071,1.0,0.0,0.0,0.30000001... -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -2006,7 +2006,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 3 difference(s)
   import: nothing converted, approximated or dropped
   Missing extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: {"contributors":[{"authoring_tool":"Bonewrite fixture (ha... -> null)
   Missing extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: {"effect":"ColumnFx","params":{"diffuse":{"color":[0.8,0.... -> null)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
   import: nothing converted, approximated or dropped
@@ -2076,7 +2076,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 47 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -2153,7 +2153,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 33 difference(s)
   Changed animations[*].channels[*].interpolation x10 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x10 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x10 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -2235,7 +2235,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 71 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -2312,7 +2312,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 51 difference(s)
   Changed animations[*].channels[*].interpolation x16 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x16 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x16 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -2391,7 +2391,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 51 difference(s)
   Changed animations[*].channels[*].interpolation x16 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x16 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x16 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -2470,7 +2470,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 51 difference(s)
   Changed animations[*].channels[*].interpolation x16 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x16 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x16 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -2553,7 +2553,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 271 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -2634,7 +2634,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 108 difference(s)
   Changed animations[*].channels[*].interpolation x35 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x35 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x35 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -2718,7 +2718,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 272 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.0.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.1.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.9e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -2782,7 +2782,7 @@ round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPOR
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 1 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Converted: FBX_UV_FLIPPED
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: nothing converted, approximated or dropped
   import: nothing converted, approximated or dropped
@@ -2822,7 +2822,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 114 difference(s)
   import: Approximated: FBX_ANIMATION_RESAMPLED
   Length animations[*].channels x1 (e.g. animations[0].channels: 18 -> 51)
   Missing extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: [{"channels":["Xposition","Yposition","Zposition","Zrotat... -> null)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.0.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.1.0","...)
   Changed skeletons[*].bones[*].bind_local.t[*] x27 max delta 5.4e-1 (e.g. skeletons[0].bones[2].bind_local.t[0]: 0.0 -> 0.09)
   Changed skeletons[*].bones[*].id x15 max delta 1.1e1 (e.g. skeletons[0].bones[2].id: 2 -> 11)
   Changed skeletons[*].bones[*].length x13 max delta 3.3999999999999997e-1 (e.g. skeletons[0].bones[2].length: 0.15 -> 0.42)
