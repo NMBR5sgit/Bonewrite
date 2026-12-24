@@ -10,7 +10,8 @@
 # runs with --nodeps: the runtime dependencies are not needed to package
 # prebuilt binaries, and arch_install_test.sh proves pacman resolves them.
 set -euo pipefail
-(cd /pkg && sha256sum -c --quiet SHA256SUMS) || { echo 'SHA256SUMS check failed'; exit 1; }
+# Only the .deb is needed (CI copies just it), so only its line is checked.
+(cd /pkg && grep '_amd64\.deb$' SHA256SUMS | sha256sum -c --quiet -) || { echo 'SHA256SUMS check of the .deb failed'; exit 1; }
 DEB=$(awk '/_amd64\.deb$/ {print $2}' /pkg/SHA256SUMS)
 DEB_SHA=$(awk '/_amd64\.deb$/ {print $1}' /pkg/SHA256SUMS)
 VERSION=$(echo "$DEB" | sed -n 's/^bonewrite_\(.*\)_amd64\.deb$/\1/p')
