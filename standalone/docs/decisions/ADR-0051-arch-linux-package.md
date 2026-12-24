@@ -35,4 +35,4 @@ Status: ACCEPTED (2026-12-23). The owner asked for a package for Arch Linux. No 
 
 - An Arch build is exactly as current as the `.deb` it was made from, and needs no Rust toolchain on Arch.
 - `archlinux:latest` is a rolling image. A dependency rename in Arch (as with `gcc-libs` → `libgcc`) shows up as a CI failure in the `arch` job, not on a user's machine.
-- The PKGBUILD is not published to the AUR. Publishing it, as `bonewrite-bin` with a download URL in `source`, is an owner decision.
+- **AUR (owner decision, 2026-12-24):** the package is published as `bonewrite-bin`. `scripts/make_aur.ps1` reads the `.deb` checksum from the GitHub release's `SHA256SUMS` and fills in the same template with the release download URL, plus `provides`/`conflicts` of `bonewrite`. It writes `packaging/aur/bonewrite-bin/{PKGBUILD,.SRCINFO}`, and it builds, installs and removes the package from the real download in a clean container. Those two files are pushed to `ssh://aur@aur.archlinux.org/bonewrite-bin.git`. For each release: publish the GitHub release, run `make_aur.ps1`, then commit and push to the AUR.
