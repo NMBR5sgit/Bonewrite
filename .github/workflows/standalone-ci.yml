@@ -117,3 +117,34 @@ jobs:
           name: ${{ env.RC_NAME }}
           path: standalone/rc/
           if-no-files-found: warn
+
+  arch:
+    name: package + install test (archlinux)
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: bonewrite-linux-x86_64
+          path: standalone/dist
+      # ADR-0051: the .pkg.tar.zst repackages the .deb's binaries (makepkg
+      # in a clean archlinux container), then installs in another one.
+      - name: Package (makepkg)
+        run: >
+          mkdir -p arch && cp dist/bonewrite_*_amd64.deb dist/SHA256SUMS arch/ &&
+          docker run --rm -v "$PWD/arch:/pkg:ro" -v "$PWD:/src:ro" -v "$PWD/arch:/out"
+          archlinux:latest bash /src/scripts/package_arch.sh
+      - name: Install, run, convert, animate, remove
+        run: >
+          docker run --rm -v "$PWD/arch:/pkg:ro" -v "$PWD/assets/fixtures:/fixtures:ro" -v "$PWD/scripts:/scripts:ro"
+          archlinux:latest bash /scripts/arch_install_test.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bonewrite-arch-x86_64
+          path: |
+            standalone/arch/*.pkg.tar.zst
+            standalone/arch/PKGBUILD
+            standalone/arch/SHA256SUMS.arch
+          if-no-files-found: error

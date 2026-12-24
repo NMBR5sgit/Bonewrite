@@ -6,6 +6,7 @@ per-milestone log is `PROGRESS.md`.
 ## 1.1.0 (2026-12-23)
 
 ### Added
+- **Arch Linux package** `bonewrite-<version>-1-x86_64.pkg.tar.zst` (ADR-0051). It holds the same binaries as the `.deb`, installs with `pacman -U`, and is built and install-tested in clean `archlinux` containers locally and in CI.
 - **Textures end to end** (IR schema 1.4, ADR-0049, ADR-0050).
   - Images, PBR texture slots, samplers, UV sets and UV transforms, alpha modes and double-sided materials.
   - glTF/GLB and FBX read and write all of them.

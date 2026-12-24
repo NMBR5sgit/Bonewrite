@@ -44,7 +44,8 @@ because no signing certificate exists yet.
 
 ### Linux (x86-64, glibc 2.31 or newer)
 
-Two packages are built from the same files (ADR-0036). A `SHA256SUMS` file lists their checksums.
+Three packages are built from the same files (ADR-0036, ADR-0051). `SHA256SUMS` lists the
+checksums of the `.deb` and the AppImage; `SHA256SUMS.arch` lists the Arch package's.
 The packages are not signed.
 
 - **`.deb`** (`bonewrite_<version>_amd64.deb`), for Ubuntu 20.04 and later and Debian 12:
@@ -58,6 +59,18 @@ The packages are not signed.
   entry for `.bonewrite`. The package needs `libxkbcommon0` and `libvulkan1` or
   `libgl1`. It recommends the X11 or Wayland client libraries and the Mesa Vulkan
   drivers. Remove it with `sudo apt remove bonewrite`.
+
+- **Arch Linux package** (`bonewrite-<version>-1-x86_64.pkg.tar.zst`), for Arch Linux and
+  distributions based on it:
+
+  ```
+  sudo pacman -U ./bonewrite-<version>-1-x86_64.pkg.tar.zst
+  ```
+
+  It installs the same files in the same places as the `.deb`, with the licences in
+  `/usr/share/licenses/bonewrite`. It needs `libxkbcommon`, `libglvnd` and
+  `vulkan-icd-loader`. For Vulkan rendering, also install your GPU's Vulkan driver:
+  `vulkan-intel`, `vulkan-radeon` or `nvidia-utils`. Remove it with `sudo pacman -R bonewrite`.
 
 - **AppImage** (`Bonewrite-<version>-x86_64.AppImage`):
 
