@@ -1170,5 +1170,101 @@ fn gltf_animation_round_trips_by_bone_name() {
     }
 }
 
+/// A skinned chain whose skeleton also has an unweighted extra root bone (an
+/// IK target: it gets no skin cluster), plus an unskinned, unparented prop.
+fn rig_with_prop_scene() -> IrScene {
+    let mut s = import(&fixtures().join("chain_3bone.glb")).scene;
+    assert_eq!(s.skeletons.len(), 1);
+    let sk = &mut s.skeletons[0];
+    let mut ik = sk.bones[0].clone();
+    ik.id = sk.next_bone_id();
+    ik.name = "ik_target".into();
+    ik.parent_index = -1;
+    ik.deform = false;
+    ik.rest_local = Trs { t: [0.5, 0.25, 0.0], ..Trs::IDENTITY };
+    ik.bind_local = ik.rest_local;
+    sk.bones.push(ik);
+    sk.recount_roots();
+    let ibm = bw_math::mat4_inverse(&sk.world_bind_matrices().last().copied().unwrap()).unwrap();
+    for m in s.meshes.iter_mut() {
+        if let Some(skin) = &mut m.skin {
+            skin.inverse_bind_matrices.push(ibm);
+        }
+    }
+    let mesh = s.next_mesh_id();
+    s.meshes.push(IrMesh {
+        id: mesh,
+        name: "Prop".into(),
+        positions: vec![[0.0, 0.0, 0.0], [0.2, 0.0, 0.0], [0.0, 0.2, 0.0], [0.0, 0.0, 0.2]],
+        indices: vec![0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3],
+        ..Default::default()
+    });
+    let id = s.next_node_id();
+    s.nodes.push(bw_ir::IrNode { id, name: "Prop".into(), parent: None, local: Trs { t: [1.0, 2.0, 3.0], ..Trs::IDENTITY }, mesh: Some(mesh), skeleton: None, tags: vec![], visible: true });
+    s
+}
+
+#[test]
+fn unweighted_root_bone_and_unparented_mesh_round_trip_once() {
+    let tmp = Tmp::new("prop");
+    let src = rig_with_prop_scene();
+    let fbx = tmp.path("rig.fbx");
+    export_fbx(&src, &fbx);
+
+    // Every Geometry hangs under exactly one Model, and the prop's Model is
+    // a named root.
+    let top = binary::decode(&std::fs::read(&fbx).unwrap()).unwrap();
+    let objects = top.iter().find(|n| n.name == "Objects").unwrap();
+    let conns = top.iter().find(|n| n.name == "Connections").unwrap();
+    let id = |n: &binary::Node| n.props[0].as_i64().unwrap();
+    let models: std::collections::HashMap<i64, String> = objects.children_named("Model").map(|m| (id(m), m.props[1].as_str().unwrap().split('\0').next().unwrap().to_string())).collect();
+    let geoms: Vec<i64> = objects.children_named("Geometry").filter(|g| g.props[2].as_str() == Some("Mesh")).map(id).collect();
+    assert_eq!(geoms.len(), 2);
+    for g in &geoms {
+        let owners: Vec<i64> = conns.children.iter().filter(|c| c.props[1].as_i64() == Some(*g)).filter_map(|c| c.props[2].as_i64()).filter(|t| models.contains_key(t)).collect();
+        assert_eq!(owners.len(), 1, "geometry {g} owned by {owners:?}");
+    }
+    let prop_model = models.iter().find(|(_, n)| n.as_str() == "Prop").map(|(k, _)| *k).expect("Prop model");
+    assert!(conns.children.iter().any(|c| c.props[1].as_i64() == Some(prop_model) && c.props[2].as_i64() == Some(0)), "Prop is a root model");
+
+    // FBX → IR: one skeleton (the unweighted root stays in it), both meshes once.
+    let back = import(&fbx).scene;
+    assert_eq!(back.skeletons.len(), 1, "skeletons: {:?}", back.skeletons.iter().map(|s| (&s.name, s.bones.len())).collect::<Vec<_>>());
+    let names = |s: &bw_ir::IrSkeleton| s.bones.iter().map(|b| b.name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&back.skeletons[0]), names(&src.skeletons[0]));
+    assert_eq!(back.skeletons[0].root_count, 2);
+    assert_eq!(back.skeletons[0].name, src.skeletons[0].name);
+    let mut mesh_names: Vec<&str> = back.meshes.iter().map(|m| m.name.as_str()).collect();
+    mesh_names.sort_unstable();
+    let mut want: Vec<&str> = src.meshes.iter().map(|m| m.name.as_str()).collect();
+    want.sort_unstable();
+    assert_eq!(mesh_names, want);
+    let prop = back.meshes.iter().find(|m| m.name == "Prop").unwrap();
+    assert!(prop.skin.is_none());
+    let users: Vec<&bw_ir::IrNode> = back.nodes.iter().filter(|n| n.mesh == Some(prop.id)).collect();
+    assert_eq!(users.len(), 1);
+    assert_eq!(users[0].name, "Prop");
+    assert_eq!(users[0].parent, None);
+    assert!(tdiff(&users[0].local, &src.nodes.last().unwrap().local) < 1e-6, "{:?}", users[0].local);
+    let worlds = |s: &bw_ir::IrSkeleton| bone_worlds(s);
+    let (wa, wb) = (worlds(&src.skeletons[0]), worlds(&back.skeletons[0]));
+    for (b, (x, y)) in wa.iter().zip(&wb).enumerate() {
+        assert!(mdiff(x, y) < 1e-5, "bone {b} world moved");
+    }
+
+    // IR → glTF: a single skin, and the prop once.
+    let glb = tmp.path("back.glb");
+    reg().export(&back, &glb, OpOptions::default()).unwrap();
+    let bytes = std::fs::read(&glb).unwrap();
+    let len = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+    let json: serde_json::Value = serde_json::from_slice(&bytes[20..20 + len]).unwrap();
+    assert_eq!(json["skins"].as_array().map(Vec::len), Some(1), "skins: {}", json["skins"]);
+    let prop_nodes = json["nodes"].as_array().unwrap().iter().filter(|n| n["name"] == "Prop").count();
+    assert_eq!(prop_nodes, 1);
+    let again = import(&glb).scene;
+    assert_eq!(again.skeletons.len(), 1);
+    assert_eq!(again.meshes.iter().filter(|m| m.name == "Prop").count(), 1);
+}
+
 #[path = "tests_constraints.rs"]
 mod constraints;

@@ -544,6 +544,9 @@ fn build(r: &SceneReader) -> Built {
             pr.push(p_user_number("bonewrite_deform", if b.deform { 1.0 } else { 0.0 }));
             if parent.is_none() {
                 pr.push(p_user_string("bonewrite_skeleton", sname));
+                // Several roots of one skeleton (unweighted IK/control bones get no
+                // cluster) are tied back together by this index on import.
+                pr.push(p_user_number(crate::read::SKELETON_INDEX_PROP, s as f64));
             }
             pr.extend(rig_plan.limit_props(s, bi, euler_xyz_deg(local.r)));
             kept.put(&crate::read::props_key("bone", format!("{s}:{}", b.id)), &mut pr);

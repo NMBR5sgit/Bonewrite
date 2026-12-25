@@ -42,6 +42,9 @@ const MATERIAL_MAPPED: [&str; 13] = [
 /// native name for (mirrored by the writer).
 pub(crate) const PRIVATE_MR_TEXTURE: &str = "bonewrite_MetallicRoughnessTexture";
 pub(crate) const PRIVATE_OCC_TEXTURE: &str = "bonewrite_OcclusionTexture";
+/// Written on every root bone: the IR skeleton it belongs to. Roots sharing
+/// it form one skeleton even when no skin cluster ties them together.
+pub(crate) const SKELETON_INDEX_PROP: &str = "bonewrite_skeleton_index";
 
 /// Bag key of the FBX properties kept for an element (`fbx:node:<i>:props`,
 /// `fbx:material:<i>:props`, `fbx:bone:<skeleton>:<id>:props`); the writer
@@ -856,6 +859,24 @@ fn skeletons(im: &mut Imp<'_>, sc: &ufbx::Scene, g: &Graph<'_>) -> R<Vec<Skel>> 
         let r = find(&mut uf, i);
         groups.entry(r).or_default().push(i);
     }
+    // Bonewrite's own files: every root bone of one IR skeleton carries its
+    // index, so roots no skin cluster ties together (unweighted IK/control
+    // bones) rejoin it. Each part keeps its own order, parts in file order.
+    let mut orders: Vec<Vec<usize>> = Vec::with_capacity(groups.len());
+    let mut by_index: HashMap<i64, usize> = HashMap::new();
+    for members in groups.into_values() {
+        let order = g.parents_first(members, |i| g.bone_parent[i]);
+        let index = order.iter().filter(|&&i| g.bone_parent[i].is_none()).find_map(|&i| prop_int(&g.nodes[i].element, SKELETON_INDEX_PROP));
+        match index.and_then(|s| by_index.get(&s).copied()) {
+            Some(at) => orders[at].extend(order),
+            None => {
+                if let Some(s) = index {
+                    by_index.insert(s, orders.len());
+                }
+                orders.push(order);
+            }
+        }
+    }
 
     // Bind worlds from the clusters (TransformLink), first one wins.
     let mut bind: HashMap<usize, Mat4> = HashMap::new();
@@ -877,9 +898,8 @@ fn skeletons(im: &mut Imp<'_>, sc: &ufbx::Scene, g: &Graph<'_>) -> R<Vec<Skel>> 
         }
     }
 
-    let mut out = Vec::with_capacity(groups.len());
-    for (k, members) in groups.into_values().enumerate() {
-        let order = g.parents_first(members, |i| g.bone_parent[i]);
+    let mut out = Vec::with_capacity(orders.len());
+    for (k, order) in orders.into_iter().enumerate() {
         let slot: HashMap<usize, u32> = order.iter().enumerate().map(|(b, &i)| (i, b as u32)).collect();
         let parent_of = |i: usize| g.bone_parent[i].and_then(|p| slot.get(&p).copied());
 

@@ -36,6 +36,7 @@ per-milestone log is `PROGRESS.md`.
 
 ### Fixed
 - **glTF root extensions with node indices.** VRM data kept from an import used the source file's node indices, which went stale when the export renumbered nodes (a humanoid bone could land on the wrong node). It is now stored with symbolic references and resolved on export. Other unknown root extensions are still written as read, and the export warns `GLTF_EXTENSION_NODE_INDICES`, naming the extension, when the node order changed.
+- **FBX split skeletons with unweighted root bones.** Root bones that no skin cluster ties to the skeleton, such as IK targets, came back from a Bonewrite FBX as extra one-bone skeletons. A later glTF export then wrote extra skins, which Blender imports as a second armature with its own bone-shape Icosphere. The FBX writer now tags every root bone with `bonewrite_skeleton_index`, and the reader puts those roots back into one skeleton.
 
 ## 1.2.0 (2026-12-24)
 

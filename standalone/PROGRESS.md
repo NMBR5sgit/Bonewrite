@@ -480,4 +480,4 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Checked in Blender 5.3: girl model through the unreal (FBX) and godot (GLB) profiles: single root, IK bones removed, <= 4 influences, upright in world space.
 - Fixed the flaky `bw_crash` test (PID-reused temp dir).
 - Gate: check/test/clippy exit 0, 1,239 tests passed.
-- Found (pre-existing, not profile-related): an unskinned extra mesh (girl Icosphere) is not visible in the FBX to Blender and comes back twice on FBX re-import. Under investigation.
+- Investigated a reported extra mesh: the Icosphere is Blender's glTF bone display shape, not scene data. Real bug found and fixed: FBX re-import split unweighted root bones (IK targets) into separate skeletons; roots now carry `bonewrite_skeleton_index` and are merged on import (gate 1,240 tests).
