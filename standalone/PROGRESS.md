@@ -508,3 +508,7 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - ADR-0063 Alembic (Ogawa) import (fmt_abc, in-house reader): xforms and animation, PolyMesh/SubD cage, normals/UVs/colours, face sets, point caches as one frame or exact blend-shape playback; HDF5 rejected. Compared against Blender 5.3's Alembic importer on five generated fixtures; fuzzed truncation/corruption.
 - Spec rows also list PMX and Alembic writers: not done (follow-up gaps).
 - Gate: check/test/clippy exit 0, 1,371 tests passed; conformance and new crates verified in the CI Linux container.
+## 2026-12-25: Release v1.2.0 published
+
+- GitHub release v1.2.0 (owner approved), tag on 39bb57a, assets: MSI + .sha256, .deb, AppImage, Arch package, SHA256SUMS, SHA256SUMS.arch (checksums verified before upload). Later work stays under Unreleased.
+- AUR recipe regenerated for 1.2.0 from the published SHA256SUMS; built and install-tested in archlinux:latest (via WSL Docker). Not pushed to the AUR: registration still paused.
