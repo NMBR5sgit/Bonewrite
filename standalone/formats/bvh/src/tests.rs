@@ -778,8 +778,10 @@ fn walk_cycle() -> String {
                 "RightForeArm" => (0.0, 0.0, 15.0 + 10.0 * ((-sn).max(0.0))),
                 "LeftUpLeg" => (0.0, 25.0 * sn, 0.0),
                 "RightUpLeg" => (0.0, -25.0 * sn, 0.0),
-                "LeftLeg" => (0.0, -(30.0 * (0.5 - 0.5 * (ph - 1.0).cos())), 0.0),
-                "RightLeg" => (0.0, -(30.0 * (0.5 + 0.5 * (ph - 1.0).cos())), 0.0),
+                // Positive X bends the knee: the shin swings back (-Z) while
+                // the character walks and faces +Z (toes, root travel).
+                "LeftLeg" => (0.0, 30.0 * (0.5 - 0.5 * (ph - 1.0).cos()), 0.0),
+                "RightLeg" => (0.0, 30.0 * (0.5 + 0.5 * (ph - 1.0).cos()), 0.0),
                 "LeftFoot" => (0.0, 10.0 * cs, 0.0),
                 "RightFoot" => (0.0, -10.0 * cs, 0.0),
                 _ => (0.0, 0.0, 0.0),

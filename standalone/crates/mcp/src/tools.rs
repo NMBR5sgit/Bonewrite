@@ -8,6 +8,7 @@
 //! | `analyse_model` | no | Import, optional mesh merge, then every auto-rig proposal |
 //! | `rig_model` | `output` | Import, merge, apply proposals (best one by default), export |
 //! | `animate_model` | `output` | Import a rigged file, bake procedural motions into clips, export |
+//! | `retarget` | `output` | Import a character and a motion file, retarget a clip onto the character (ADR-0055), export |
 //! | `convert_model` | `output` | Import and export, with both fidelity reports |
 //! | `check_round_trip` | temp file | Export to a format, import back, list what changed |
 //!
@@ -192,6 +193,33 @@ pub fn definitions() -> Vec<Value> {
                     "export_options": options_schema("Exporter options (JSON object)"),
                 },
                 "required": ["input", "output"],
+                "additionalProperties": false,
+            },
+            "annotations": writes,
+        }),
+        json!({
+            "name": "retarget",
+            "title": "Retarget an animation",
+            "description": "Import a rigged character ('input') and a motion file ('motion': BVH, glTF, FBX or a .bonewrite project), transfer one clip of the motion onto the character's skeleton and write the result. Bones are matched by: the 'map' option first, then shared humanoid bone names (standard_map), then known naming conventions (Mixamo 'mixamorig:LeftArm', BVH 'LeftUpLeg', Blender 'upperarm.L' all become VRM humanoid names), then the same name and side after stripping a 'ns:' or 'ns|' prefix. Rotations transfer as world-space changes from each skeleton's rest pose (different rest poses such as T-pose vs A-pose are aligned); the root follows the source hips, scaled by the hip-height ratio and converted between units. Unmapped target bones keep their rest pose. The new clip has linear keys (or 'fps' keys per second) and replaces a clip of the same name. The result lists the bone map and a fidelity report with RETARGET_* codes for everything not carried (unmapped bones, scale channels, no foot locking). Never overwrites unless overwrite is true.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "input": path("Absolute path of the rigged character to receive the clip"),
+                    "motion": path("Absolute path of the motion file to take the clip from"),
+                    "output": path("Absolute path to write (its directory must exist)"),
+                    "options": {
+                        "type": "object",
+                        "description": "Retarget options, all optional: clip (source clip name; default the first that animates bones), map (object target bone name -> source bone name, or null to keep a bone unmapped; a source name may omit its 'ns:' prefix), fps (1..240; default: at the source keys), in_place (remove horizontal root motion), root_scale (instead of the hip-height ratio), copy_translations (also move non-root bones), align_rest (default true), source_rest ('rest' or 'first_frame': the motion's first frame is its reference pose), source_skeleton and target_skeleton (indices), name (of the new clip)",
+                    },
+                    "resample_fps": { "type": "number", "minimum": 1, "maximum": 240, "description": "Afterwards resample every clip of the character at this rate" },
+                    "overwrite": flag("Replace the output file if it exists"),
+                    "force": flag("Export even when the pre-flight report has errors"),
+                    "importer": importer,
+                    "import_options": options_schema("Importer options for 'input' (JSON object)"),
+                    "exporter": exporter,
+                    "export_options": options_schema("Exporter options (JSON object)"),
+                },
+                "required": ["input", "motion", "output"],
                 "additionalProperties": false,
             },
             "annotations": writes,
@@ -440,6 +468,7 @@ impl Tools {
             "analyse_model" => self.analyse(&a),
             "rig_model" => self.rig(&a),
             "animate_model" => self.animate(&a),
+            "retarget" => self.retarget(&a),
             "convert_model" => self.convert(&a),
             "check_round_trip" => self.round_trip(&a),
             other => Err(ToolFailure::new(format!("unknown tool {other}"))),
@@ -713,6 +742,66 @@ impl Tools {
         let warn = if dropped.is_empty() { String::new() } else { format!(" The export report mentions animation: {}.", dropped.join(", ")) };
         let text = format!("Animated {} -> {}: {}. Export report ok: {}.{warn}", input.display(), output.display(), names.join(", "), export["fidelity"]["ok"]);
         Ok((text, json!({ "clips": clips, "scene": summary(&scene), "export": export, "import": import })))
+    }
+
+    fn retarget(&self, a: &Args) -> Outcome {
+        use bw_core::retarget as rt;
+        let input = self.input(a, "input")?;
+        let motion = self.input(a, "motion")?;
+        let output = self.output(a)?;
+        let options = match a.map.get("options") {
+            None | Some(Value::Null) => Value::Null,
+            Some(v @ Value::Object(_)) => v.clone(),
+            Some(_) => return Err(ToolFailure::new("'options' must be a JSON object")),
+        };
+        let req = rt::request_from_json(&options).map_err(|e| ToolFailure::new(e.to_string()))?;
+        let resample = a.num("resample_fps", 1.0, 240.0)?;
+        a.options("export_options")?;
+        a.str_opt("exporter")?;
+        a.flag("force")?;
+        let (mut scene, import) = self.import(a, &input)?;
+        let (source, motion_report, motion_plugin) = if is_project(&motion) {
+            let (s, r) = bw_project::load(&motion).map_err(|e| ToolFailure::new(format!("cannot open project {}: {e}", motion.display())))?;
+            (s, r, PROJECT_FORMAT_ID.to_string())
+        } else {
+            match self.registry.import(&motion, OpOptions::default()) {
+                Ok(o) => (o.scene, o.report, o.plugin_id),
+                Err(e) => return Err(ToolFailure::with(format!("import of {} failed: {e}", motion.display()), json!({ "report": error_report(&e).map(report_json) }))),
+            }
+        };
+        let motion_import = json!({ "path": motion, "plugin": motion_plugin, "fidelity": report_json(&motion_report) });
+        if motion_report.has_errors() {
+            return Err(ToolFailure::with(format!("import of {} reported errors", motion.display()), json!({ "motion_import": motion_import })));
+        }
+        let plan = rt::plan_request(&source, &scene, &req).map_err(|e| ToolFailure::with(format!("cannot retarget: {e}"), json!({ "report": report_json(&rt::error_report(rt::OPERATION, &e)), "motion_import": motion_import })))?;
+        plan.cmd.clone().apply(&mut scene).map_err(|e| ToolFailure::new(format!("cannot store the clip: {}", e.message)))?;
+        let mut resampled = Value::Null;
+        if let Some(fps) = resample {
+            let names: Vec<String> = scene.animations.iter().map(|c| c.name.clone()).collect();
+            let mut reports = Vec::new();
+            for n in names {
+                let p = rt::plan_resample(&scene, Some(&n), fps).map_err(|e| ToolFailure::new(format!("cannot resample clip '{n}': {e}")))?;
+                p.cmd.clone().apply(&mut scene).map_err(|e| ToolFailure::new(format!("cannot store clip '{n}': {}", e.message)))?;
+                reports.push(json!({ "clip": n, "keys": p.keys, "fidelity": report_json(&p.report) }));
+            }
+            resampled = Value::Array(reports);
+        }
+        let export = self.export(a, &scene, &output)?;
+        let r = &plan.result;
+        let unmapped = if r.unmapped_targets.is_empty() { String::new() } else { format!(" {} target bone(s) unmapped (rest pose).", r.unmapped_targets.len()) };
+        let text = format!(
+            "Retargeted clip '{}' from {} onto {} -> {}: {} of {} bones mapped, {} keys, root scale {:.3}.{unmapped} Export report ok: {}.",
+            plan.clip_name,
+            motion.display(),
+            input.display(),
+            output.display(),
+            r.map.mapped(),
+            r.map.entries.len(),
+            r.keys,
+            r.root_scale,
+            export["fidelity"]["ok"]
+        );
+        Ok((text, json!({ "retarget": rt::result_json(&plan), "fidelity": report_json(&plan.report), "resample": resampled, "scene": summary(&scene), "export": export, "import": import, "motion_import": motion_import })))
     }
 
     fn convert(&self, a: &Args) -> Outcome {        let input = self.input(a, "input")?;

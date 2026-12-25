@@ -186,6 +186,28 @@ character that faces +Z (its left arm on +X) and stands in a T-pose.
 6. If the export fails, open **View → Fidelity report**. It names the problem, for example a
    bone that is not mapped or a model that does not face +Z.
 
+## Tutorial 11: put a motion capture on your character
+
+A BVH file is a recorded motion on its own skeleton. Bonewrite can transfer it to yours.
+The sample `assets/fixtures/walk_cycle.bvh` is a short walk.
+
+1. Rig a character as in Tutorial 4, with the **biped** template.
+2. Open the **Retarget** tab (**View → Panels** if it is not shown).
+3. Press **Browse…** and choose the BVH file. The **Bone map** fills in: `Hips` drives your
+   hips, `LeftUpLeg` your left upper leg, and so on. Rows that say **Unmapped** keep their
+   rest pose.
+4. If a row is wrong, open its list and pick the right source bone.
+5. Type a **New clip name**, for example `mocap_walk`, and press **Retarget clip**.
+6. Open the **Timeline**, pick the clip and press **Play**. **View → Fidelity report** says
+   what was not carried.
+7. Export to `.glb` or `.fbx` to keep the clip.
+
+From the command line the same is:
+
+```
+bonewrite --import character.bonewrite --retarget walk_cycle.bvh --retarget-options '{"name":"mocap_walk"}' --export character.glb
+```
+
 ## Where to go next
 
 - [User guide](USER_GUIDE.md): every panel, workflow, setting and shortcut.

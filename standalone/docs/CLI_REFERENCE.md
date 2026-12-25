@@ -31,7 +31,8 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 - Every flag that takes a value needs a value that does not start with `--`.
   A value such as a JSON string is fine; a path that begins with `--` is not.
 - Without `--import`, only `--help`, `--version` and `--list-plugins` are accepted.
-  `--export`, `--round-trip`, `--propose`, `--apply` and `--animate` need an `--import`.
+  `--export`, `--round-trip`, `--propose`, `--apply`, `--animate`, `--retarget` and
+  `--resample` need an `--import`.
 
 ## Conversion options
 
@@ -99,6 +100,60 @@ exit code 10, keeps the proposals applied before it, and still performs the expo
 - **Formats.** glTF/GLB and FBX keep the clips. For other formats, the export report says what was dropped.
 - **Errors.** `--fps` and `--loops` without `--animate` are usage errors, and so is listing a motion twice.
 
+## Retargeting: `--retarget` and `--resample`
+
+| Flag | Argument | Meaning |
+|---|---|---|
+| `--retarget` | `<file>` | Transfer one clip of this motion file onto the imported scene's skeleton, after any `--animate` and before exporting. Any registered importer (BVH, glTF/GLB, FBX, ...) or a `.bonewrite` project. Once per run. |
+| `--retarget-options` | `<json>` | Options for `--retarget` (all optional, see below). Checked when the arguments are read: a bad value is a usage error. |
+| `--resample` | `<fps>` | Resample every clip of the scene at this many keys per second, 1 to 240, after `--retarget`. |
+
+Options of `--retarget-options` (the MCP tool `retarget` takes the same object as `options`):
+
+| Key | Default | Meaning |
+|---|---|---|
+| `clip` | first clip that animates bones | Name of the source clip. |
+| `map` | automatic | `{ "target bone": "source bone" }`. `null` keeps a target bone unmapped. A source name may leave out its `ns:` or `ns|` prefix (`"LeftArm"` finds `mixamorig:LeftArm`) when only one bone matches. |
+| `fps` | the source keys | Keys per second of the new clip, 1 to 240. Without it, the new clip has a key at every time any source channel has one. |
+| `in_place` | `false` | Remove the horizontal root motion; the root keeps its height motion. |
+| `root_scale` | hip-height ratio | Scale on the root motion instead of target hip height / source hip height. |
+| `copy_translations` | `false` | Also move non-root bones (scaled like the root). |
+| `align_rest` | `true` | Align different rest poses (a T-pose source on an A-pose target). |
+| `source_rest` | `"rest"` | `"first_frame"`: the motion's first frame is its reference pose, matched to the target's rest pose. |
+| `source_skeleton`, `target_skeleton` | the clip's skeleton, `0` | Skeleton indices. |
+| `name` | the source clip's name | Name of the new clip. A clip with that name is replaced. |
+
+- **Bone map.** Target bones are matched, in this order: the `map` option; the same
+  humanoid name (`standard_map`, for example from the biped template) on both bones; known
+  naming conventions (Mixamo `mixamorig:LeftArm`, BVH `LeftUpLeg`, Unreal `upperarm_l`,
+  Blender `upperarm.L` all become VRM humanoid names); the same name and side after the
+  namespace is removed; the bone joining the mapped legs (hips) or shoulders (chest); the
+  same name without trailing digits (`spine_02` and `Spine`). Each source bone is used once.
+- **What a key holds.** Each mapped bone gets the source bone's world rotation change from
+  its rest pose. Unmapped target bones keep their rest pose. The root (the hips) follows
+  the source hips, scaled by the hip-height ratio and converted to metres; feet are not
+  locked to the ground. Keys are linear.
+- **Facing and sides.** The two characters' frames (left, up, forward) are lined up first,
+  so a target that faces another way, or whose `.L` side lies where the source's right is,
+  still walks towards its toes with each left bone driving its left-labelled bone
+  (`RETARGET_FRAME_MATCHED`, which says "mirrored" when the sides are swapped). Forward
+  comes from the toes, else the source's travel or knee bend; when it has to be assumed
+  the report says so (`RETARGET_FACING_ASSUMED`).
+- **IK and constraints.** IK target and pole bones that nothing maps are keyed to follow
+  the retargeted chains, so the IK reproduces the transferred pose
+  (`RETARGET_IK_TARGETS_FOLLOW`). Other enabled constraints on moved bones still apply on
+  top of the clip and are listed (`RETARGET_CONSTRAINTS_ACTIVE`).
+- **Report.** The JSON document has `retarget` (`motion`, `plugin`, `ok`, `import_report`,
+  `report`, `result` with the bone map) and `resample` (`ok`, `fps`, `clips`). Every entry
+  that was not carried has a `RETARGET_*` or `RESAMPLE_*` code, for example
+  `RETARGET_TARGET_UNMAPPED`, `RETARGET_SOURCE_UNMAPPED`, `RETARGET_CHANNELS_IGNORED` and
+  `RETARGET_NO_CONTACT_SOLVE`.
+- **Failure.** If the motion cannot be read, nothing maps, or an option names an unknown
+  bone (`RETARGET_MAP_NAME_UNKNOWN`), nothing is added, the run exits with code 10 and the
+  exports still run.
+- **Errors.** `--retarget-options` without `--retarget` is a usage error. `--retarget` and
+  `--resample` need an `--import`.
+
 ## Reports and JSON output
 
 ### Text (default)
@@ -127,6 +182,8 @@ Top-level keys of a conversion run:
 | `import` | object | `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }` (`report` can be `null`). |
 | `automation` | object | Only with `--propose` or `--apply`. See below. |
 | `animation` | object | Only with `--animate`: `{ "ok", "clips": [{ "name", "channels", "keys", "duration_seconds", "notes" }] }`, or `{ "ok": false, "error" }`. |
+| `retarget` | object | Only with `--retarget`. See [Retargeting](#retargeting---retarget-and---resample). |
+| `resample` | object | Only with `--resample`: `{ "ok", "fps", "clips" }`. |
 | `exports` | array | One per `--export`: `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }`. |
 | `round_trips` | array | One per `--round-trip`. See below. |
 | `exit_code` | number | The exit code of the run |
@@ -236,7 +293,7 @@ The first failure decides the exit code. Later failures do not replace it.
 | `7` | `EXIT_SILENT_LOSS` | A `--round-trip` changed data that no report entry mentions. |
 | `8` | `EXIT_STORE` | A `plugin` store command was refused or failed (invalid package, conflict, not installed, i/o). |
 | `9` | `EXIT_CONFORMANCE` | `plugin test` found failing conformance checks. |
-| `10` | `EXIT_AUTOMATION` | `--propose`, `--apply` or `--animate` failed: no mesh to analyse, unknown proposal id, the proposal did not apply, or a motion could not be baked (no skeleton, or the rig lacks the bones it needs). |
+| `10` | `EXIT_AUTOMATION` | `--propose`, `--apply`, `--animate`, `--retarget` or `--resample` failed: no mesh to analyse, unknown proposal id, the proposal did not apply, a motion could not be baked (no skeleton, or the rig lacks the bones it needs), or a clip could not be retargeted or resampled. |
 
 A panic writes a local crash report and says where on stderr
 (see the user guide, "Crash reports").

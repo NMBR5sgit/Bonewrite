@@ -22,11 +22,15 @@ pub mod expression;
 pub mod motion;
 mod par;
 mod pose;
+pub mod retarget;
 mod skin;
 
 pub use clip::{AUTO_MOTIONS, BakeSettings, BakedMotion, ClipSample, animate_scene, auto_motion, bake_motion, put_clip, sample_clip};
 pub use constraints::{ConstraintStats, Problem, apply_constraints, path_point, read_channel, skeleton_node_world, write_channel};
 pub use pose::{Pose, ScenePose, node_world_matrices};
+pub use retarget::{
+    BoneMap, IgnoreReason, MapRule, Resampled, RetargetError, RetargetOptions, RetargetReport, Retargeted, SourceRest, animated_skeleton, auto_map, resample_clip, retarget_clip,
+};
 pub use skin::{Palette, SkinCache, SkinMethod, SkinStats, apply_morphs, palette};
 
 /// Deform one mesh of `scene` with `pose`: morph targets first, then skinning.
@@ -89,5 +93,7 @@ pub struct Deformed {
 
 #[cfg(test)]
 mod constraint_tests;
+#[cfg(test)]
+mod retarget_tests;
 #[cfg(test)]
 mod tests;

@@ -8,6 +8,8 @@
 //!   tools; each returns one undoable command.
 //! * [`mesh_tools`] — merge several meshes (world transforms baked in) into one
 //!   undoable batch.
+//! * [`retarget`] — retarget a clip onto another skeleton, or resample one,
+//!   as one undoable clip command with its fidelity report (ADR-0055).
 //!
 //! This crate knows no file formats (spec §9.1).
 
@@ -17,6 +19,7 @@ pub mod mech_tools;
 pub mod mesh_tools;
 pub mod ops;
 pub mod report;
+pub mod retarget;
 pub mod rig_tools;
 
 pub use command::{BoneProps, Cmd, CmdError};

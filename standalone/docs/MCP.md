@@ -52,6 +52,7 @@ steps, write a `.bonewrite` project (lossless) and pass it to the next call.
 | `analyse_model` | no | Runs the auto-rig analysers and returns ranked proposals (id, kind, confidence, evidence, warnings), plus why each analyser that proposed nothing did not. |
 | `rig_model` | `output` | Imports, merges meshes if needed, applies proposals, and exports. Without `proposals`, it applies the best structural proposal, then automatic weights. |
 | `animate_model` | `output` | Imports a rigged model, bakes procedural motions into animation clips, and exports. See [Animating](#animating). |
+| `retarget` | `output` | Imports a rigged character and a motion file (BVH, glTF, FBX or a project), transfers one clip onto the character's skeleton, and exports. See [Retargeting](#retargeting). |
 | `convert_model` | `output` | Imports and exports, with both fidelity reports. |
 | `check_round_trip` | temporary file | Exports to an extension, imports the result back, and lists every difference, including any silent loss. |
 
@@ -94,3 +95,32 @@ Rules shared by the tools:
 - **Existing clips.** A clip with the same name is replaced. If any motion fails, nothing is written.
 - **Result.** It lists each clip's channels, keys, duration and notes. Any animation entries in the export report are also quoted in the text, so a format that drops clips is visible immediately.
 - **CLI.** `bonewrite --animate` does the same thing.
+
+## Retargeting
+
+`retarget` puts a recorded or downloaded motion (a BVH capture, a Mixamo clip, a clip of
+another character) on your character.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `input` | required | The rigged character that receives the clip. |
+| `motion` | required | The file the clip comes from. |
+| `output` | required | Where to write the character with the new clip. |
+| `options` | automatic | The same object as the CLI's `--retarget-options`: `clip`, `map`, `fps`, `in_place`, `root_scale`, `copy_translations`, `align_rest`, `source_rest`, `source_skeleton`, `target_skeleton`, `name`. See the [CLI reference](CLI_REFERENCE.md#retargeting---retarget-and---resample). |
+| `resample_fps` | none | Afterwards, resample every clip of the character at this rate (1 to 240). |
+| `importer`, `import_options` | probe | For `input` only; the motion file is always probed. |
+| `exporter`, `export_options`, `overwrite`, `force` | | As for the other tools. |
+
+- **Bone map.** Bones are matched by `map`, then shared humanoid names, then known naming
+  conventions (Mixamo, BVH, Unreal, Blender), then names. The result lists every target
+  bone with its source and the rule that chose it (`override`, `humanoid`,
+  `humanoid_alias`, `name`, `structure`), or `null` when it is unmapped.
+- **Motion.** Rotations transfer as world-space changes from each rest pose; the root
+  follows the source hips, scaled by the hip-height ratio. Unmapped bones keep their rest
+  pose. Feet are not locked to the ground (`RETARGET_NO_CONTACT_SOLVE`).
+- **Result.** `retarget` (clip name, map, mapped count, root, root scale, keys), `fidelity`
+  (the retarget report, `RETARGET_*` codes), `resample`, `import`, `motion_import`,
+  `export` and the scene summary.
+- **Mistakes.** An unknown option key (`RETARGET_OPTION_INVALID`) or bone name
+  (`RETARGET_MAP_NAME_UNKNOWN`), a character without a skeleton, or a motion without a
+  clip come back with `isError: true` and nothing is written.

@@ -162,6 +162,8 @@ pub struct Studio {
     pub assist: AssistUi,
     /// VRM panel: text being typed into the meta fields.
     pub(crate) vrm: vrm_panel::VrmUi,
+    /// Retarget panel state (motion file, options, map overrides).
+    pub retarget: retarget_panel::RetargetUi,
     /// The dockable panel layout (ADR-0033).
     pub dock: egui_dock::DockState<Tab>,
     layout_file: Option<dock::LayoutFile>,
@@ -232,6 +234,7 @@ impl Studio {
             plugin_isolation: bw_builtins::Isolation::detect().describe(),
             assist: AssistUi::default(),
             vrm: vrm_panel::VrmUi::default(),
+            retarget: retarget_panel::RetargetUi::default(),
             dock: dock::default_layout(),
             layout_file: None,
             crash_dir: None,
@@ -1611,6 +1614,8 @@ mod plugin_manager;
 mod assist_panel;
 #[path = "vrm_panel.rs"]
 mod vrm_panel;
+#[path = "retarget_panel.rs"]
+pub mod retarget_panel;
 #[path = "crash_notice.rs"]
 mod crash_notice;
 #[path = "settings_window.rs"]

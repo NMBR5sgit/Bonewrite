@@ -17,7 +17,8 @@
 //! data without any report entry saying so, 8 a `plugin` store command was
 //! refused or failed, 9 `plugin test` found failing conformance checks,
 //! 10 `--propose`/`--apply` failed (no mesh, unknown proposal id, the
-//! proposal did not apply). The first failure decides.
+//! proposal did not apply), or `--animate`, `--retarget` or `--resample`
+//! failed (ADR-0055). The first failure decides.
 
 use bw_core::FidelityReport;
 use bw_core::naming::{CLI_BINARY, PRODUCT, PROJECT_EXTENSION, PROJECT_FORMAT_ID};
@@ -84,6 +85,12 @@ pub struct Args {
     pub fps: Option<f64>,
     /// Whole loops per baked clip (default 1).
     pub loops: Option<u32>,
+    /// Motion file whose clip is retargeted onto the imported scene.
+    pub retarget: Option<PathBuf>,
+    /// JSON options for `--retarget` (`bw_core::retarget::request_from_json`).
+    pub retarget_options: Option<String>,
+    /// Resample every clip at this many keys per second (after `--retarget`).
+    pub resample: Option<f64>,
     pub help: bool,
     pub version: bool,
 }
@@ -115,6 +122,13 @@ OPTIONS:
                                  tail_sway,wheel_spin,hinge_sweep,twist,bend (needs a skeleton)
     --fps <n>                    Keys per second for --animate (1..240, default 30)
     --loops <n>                  Whole loops per clip for --animate (1..100, default 1)
+    --retarget <file>            Retarget a clip of this motion file (BVH, glTF, FBX, ... or a project)
+                                 onto the imported scene's skeleton, after --animate
+    --retarget-options <json>    Options for --retarget: {{\"clip\", \"map\": {{target: source|null}},
+                                 \"fps\", \"in_place\", \"root_scale\", \"copy_translations\", \"align_rest\",
+                                 \"source_rest\": \"rest\"|\"first_frame\", \"source_skeleton\",
+                                 \"target_skeleton\", \"name\"}}
+    --resample <fps>             Resample every clip at <fps> keys per second (1..240), after --retarget
     --force                      Export even when the pre-flight report has errors
     --plugin-dir <dir>           Load plugin packages from <dir>; repeatable
     --plugins-root <dir>         Plugin store whose enabled packages load (default: <user data>/plugins)
@@ -132,7 +146,7 @@ EXIT CODES:
     7 a round trip changed data that no report entry mentions,
     8 a `plugin` store command was refused or failed,
     9 `plugin test` found failing conformance checks,
-    10 --propose/--apply/--animate failed
+    10 --propose/--apply/--animate/--retarget/--resample failed
 "
     )
 }
@@ -209,6 +223,25 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
                     _ => return Err(format!("--loops: '{v}' is not a whole number in 1..100")),
                 }
             }
+            "--retarget" => {
+                if a.retarget.is_some() {
+                    return Err("--retarget given more than once (one motion per run)".into());
+                }
+                a.retarget = Some(value(&mut it, &arg)?.into());
+            }
+            "--retarget-options" => {
+                let v = value(&mut it, &arg)?;
+                let parsed: Value = serde_json::from_str(&v).map_err(|e| format!("--retarget-options: not JSON: {e}"))?;
+                bw_core::retarget::request_from_json(&parsed).map_err(|e| format!("--retarget-options: {}", e.message))?;
+                a.retarget_options = Some(v);
+            }
+            "--resample" => {
+                let v = value(&mut it, &arg)?;
+                match v.parse::<f64>() {
+                    Ok(f) if f.is_finite() && (1.0..=240.0).contains(&f) => a.resample = Some(f),
+                    _ => return Err(format!("--resample: '{v}' is not a number in 1..240")),
+                }
+            }
             other => return Err(format!("unknown argument '{other}' (see --help)")),
         }
     }
@@ -232,6 +265,12 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     }
     if a.animate.is_none() && (a.fps.is_some() || a.loops.is_some()) {
         return Err("--fps and --loops need --animate".into());
+    }
+    if a.import.is_none() && (a.retarget.is_some() || a.resample.is_some()) {
+        return Err("--retarget and --resample need an --import".into());
+    }
+    if a.retarget.is_none() && a.retarget_options.is_some() {
+        return Err("--retarget-options needs --retarget".into());
     }
     Ok(a)
 }
@@ -287,6 +326,91 @@ fn run_animate(
             (json!({ "ok": false, "error": e }), false)
         }
     }
+}
+
+/// Read a motion file: a native project, or any registered importer.
+fn import_motion(reg: &Registry, path: &Path) -> Result<(IrScene, FidelityReport, String), (String, Option<FidelityReport>)> {
+    if is_project(path) {
+        return bw_project::load(path).map(|(s, r)| (s, r, PROJECT_FORMAT_ID.to_string())).map_err(|e| (e.to_string(), None));
+    }
+    reg.import(path, OpOptions::default()).map(|o| (o.scene, o.report, o.plugin_id)).map_err(|e| (e.to_string(), error_report(&e).cloned()))
+}
+
+/// Retarget a clip of the motion file `motion` onto `scene` (ADR-0055);
+/// returns the JSON record and success.
+fn run_retarget(reg: &Registry, scene: &mut IrScene, motion: &Path, a: &Args, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+    use bw_core::retarget as rt;
+    let (source, import_report, plugin) = match import_motion(reg, motion) {
+        Ok(v) => v,
+        Err((msg, report)) => {
+            let _ = writeln!(err, "error: --retarget: cannot read {}: {msg}", motion.display());
+            if text && let Some(r) = &report {
+                let _ = write!(out, "{}", r.to_text());
+            }
+            return (json!({ "motion": motion, "ok": false, "error": msg, "import_report": report }), false);
+        }
+    };
+    if text {
+        let _ = write!(out, "{}", import_report.to_text());
+    }
+    let req = match a.retarget_options.as_deref().map(serde_json::from_str::<Value>).transpose() {
+        Ok(v) => rt::request_from_json(&v.unwrap_or(Value::Null)),
+        Err(e) => Err(bw_rig_engine::RetargetError { code: "RETARGET_OPTION_INVALID", message: format!("not JSON: {e}") }),
+    };
+    let planned = req.and_then(|req| rt::plan_request(&source, scene, &req));
+    let plan = match planned {
+        Ok(p) => p,
+        Err(e) => {
+            let report = rt::error_report(rt::OPERATION, &e);
+            let _ = writeln!(err, "error: --retarget: {e}");
+            if text {
+                let _ = write!(out, "{}", report.to_text());
+            }
+            return (json!({ "motion": motion, "plugin": plugin, "ok": false, "error": e.to_string(), "import_report": import_report, "report": report }), false);
+        }
+    };
+    if let Err(e) = plan.cmd.clone().apply(scene) {
+        let _ = writeln!(err, "error: --retarget: the clip could not be stored: {}", e.message);
+        return (json!({ "motion": motion, "plugin": plugin, "ok": false, "error": e.message, "import_report": import_report }), false);
+    }
+    if text {
+        let _ = write!(out, "{}", plan.report.to_text());
+        let _ = writeln!(out, "retargeted: clip '{}' {} of {} bone(s) mapped, {} key(s)", plan.clip_name, plan.result.map.mapped(), plan.result.map.entries.len(), plan.result.keys);
+    }
+    (json!({ "motion": motion, "plugin": plugin, "ok": true, "import_report": import_report, "report": plan.report, "result": rt::result_json(&plan) }), true)
+}
+
+/// Resample every clip of `scene` at `fps`; returns the JSON record and
+/// success (an empty scene is a failure: nothing to resample).
+fn run_resample(scene: &mut IrScene, fps: f64, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+    use bw_core::retarget as rt;
+    if scene.animations.is_empty() {
+        let _ = writeln!(err, "error: --resample: the scene has no animation clip");
+        return (json!({ "ok": false, "error": "the scene has no animation clip" }), false);
+    }
+    let names: Vec<String> = scene.animations.iter().map(|c| c.name.clone()).collect();
+    let mut clips = Vec::new();
+    let mut ok = true;
+    for n in names {
+        let r = rt::plan_resample(scene, Some(&n), fps).and_then(|p| match p.cmd.clone().apply(scene) {
+            Ok(_) => Ok(p),
+            Err(e) => Err(bw_rig_engine::RetargetError { code: "RETARGET_CLIP_MISSING", message: e.message }),
+        });
+        match r {
+            Ok(p) => {
+                if text {
+                    let _ = write!(out, "{}", p.report.to_text());
+                }
+                clips.push(json!({ "name": p.clip_name, "ok": true, "keys": p.keys, "report": p.report }));
+            }
+            Err(e) => {
+                let _ = writeln!(err, "error: --resample: clip '{n}': {e}");
+                ok = false;
+                clips.push(json!({ "name": n, "ok": false, "error": e.to_string(), "report": rt::error_report(rt::RESAMPLE_OPERATION, &e) }));
+            }
+        }
+    }
+    (json!({ "ok": ok, "fps": fps, "clips": clips }), ok)
 }
 
 fn is_project(p: &Path) -> bool {
@@ -502,6 +626,20 @@ pub fn run<I: IntoIterator<Item = String>>(args: I, out: &mut dyn Write, err: &m
         if let Some(motions) = &a.animate {
             let (v, ok) = run_animate(&mut scene, motions, &a, out, err, text);
             run.doc["animation"] = v;
+            if !ok {
+                run.fail(EXIT_AUTOMATION);
+            }
+        }
+        if let Some(motion) = &a.retarget {
+            let (v, ok) = run_retarget(&reg, &mut scene, motion, &a, out, err, text);
+            run.doc["retarget"] = v;
+            if !ok {
+                run.fail(EXIT_AUTOMATION);
+            }
+        }
+        if let Some(fps) = a.resample {
+            let (v, ok) = run_resample(&mut scene, fps, out, err, text);
+            run.doc["resample"] = v;
             if !ok {
                 run.fail(EXIT_AUTOMATION);
             }

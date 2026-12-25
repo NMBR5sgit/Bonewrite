@@ -465,3 +465,11 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Fixed two flaky tests: `bw_mcp` (parallel tests shared a temp directory) and the app-ui crash-marker test (a reused process id found an earlier run's report).
 - Gate: check/test/clippy exit 0, 1,163 tests passed.
 - Known gap: meshes bound to duplicated shared-joint copies do not follow spring/constraint bones (needs skin merging).
+## 2026-12-25: M11b Retargeting and resampling: DONE
+
+- ADR-0055. `bw_rig_engine::retarget`: bone map (overrides, humanoid `standard_map`, names, structure, trailing digits), rest-relative world rotation transfer with a matched left/up/forward frame per rig (mirrored rigs handled), root motion scaled by hip height, unit conversion, BVH End Sites for end bones, IK targets keyed onto their chain ends; `resample_clip` at a fixed rate.
+- Surfaces: CLI `--retarget`, `--retarget-options`, `--resample`; MCP tool `retarget`; Studio Retarget panel (one undo step); Getting started tutorial 11.
+- Verified visually: walk_cycle.bvh onto a real A-pose character rendered in Blender (upright head, arms hanging and counter-swinging). The first attempt failed this check (mirrored rig frames); the regression test is `bvh_walk_onto_a_mirrored_a_pose_rig_keeps_world_directions`.
+- Fixed the `walk_cycle.bvh` fixture: its knees bent backwards.
+- Gate: check/test/clippy exit 0, 1,193 tests passed.
+- Limits (reported): no foot locking or contact solve, no twist distribution, fingers by name only, scale/node/morph channels not retargeted.

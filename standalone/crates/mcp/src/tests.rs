@@ -68,7 +68,7 @@ fn legacy_handshake_then_tools() {
     assert!(s.handle_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
     let t = send(&mut s, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
     let names: Vec<&str> = t["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["list_formats", "inspect_model", "analyse_model", "rig_model", "animate_model", "convert_model", "check_round_trip"]);
+    assert_eq!(names, ["list_formats", "inspect_model", "analyse_model", "rig_model", "animate_model", "retarget", "convert_model", "check_round_trip"]);
     assert!(t["result"].get("resultType").is_none(), "legacy results have no resultType");
     // Unknown legacy version: the newest legacy one is offered.
     let r = send(&mut s, json!({ "jsonrpc": "2.0", "id": 3, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }));
@@ -341,4 +341,40 @@ fn rig_then_animate_the_humanoid_corpus() {
     // An unrigged model is refused with the next step to take.
     let raw = call(&mut s, "animate_model", json!({ "input": input, "output": dir.join("x.glb") }));
     assert!(raw["structuredContent"]["error"].as_str().unwrap().contains("rig it first"), "{raw}");
+}
+
+#[test]
+fn retarget_a_bvh_walk_onto_the_rigged_humanoid_corpus() {
+    let mut s = server();
+    let dir = temp_dir("retarget");
+    let input = dir.join("human.bonewrite");
+    bw_project::save(&item("humanoid_a", &CorpusSettings::default()).unwrap().scene, &input).unwrap();
+    let rigged = dir.join("human.glb");
+    assert_eq!(call(&mut s, "rig_model", json!({ "input": input, "output": rigged }))["isError"], false);
+    let motion = dir.join("walk.bvh");
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures/walk_cycle.bvh"), &motion).unwrap();
+
+    let out = dir.join("walked.glb");
+    let r = call(&mut s, "retarget", json!({ "input": rigged, "motion": motion, "output": out, "options": { "fps": 30, "name": "bvh_walk" }, "resample_fps": 15 }));
+    assert_eq!(r["isError"], false, "{r}");
+    let sc = &r["structuredContent"];
+    assert_eq!(sc["retarget"]["clip"], "bvh_walk");
+    assert!(sc["retarget"]["mapped"].as_u64().unwrap() >= 10, "{}", sc["retarget"]["map"]);
+    assert_eq!(sc["retarget"]["root"]["source"], "Hips", "{}", sc["retarget"]["map"]);
+    let codes = sc["fidelity"].to_string();
+    assert!(codes.contains("RETARGET_MAPPED") && codes.contains("RETARGET_NO_CONTACT_SOLVE"), "{codes}");
+    assert_eq!(sc["resample"][0]["clip"], "bvh_walk");
+    assert_eq!(sc["export"]["fidelity"]["ok"], true);
+    let i = call(&mut s, "inspect_model", json!({ "path": out }));
+    assert_eq!(i["structuredContent"]["scene"]["animations"].as_array().map(Vec::len).unwrap_or(0), 1, "{i}");
+
+    // Mistakes come back as actionable errors and write nothing.
+    let x = dir.join("x.glb");
+    let bad = call(&mut s, "retarget", json!({ "input": rigged, "motion": motion, "output": x, "options": { "fsp": 30 } }));
+    assert!(bad["structuredContent"]["error"].as_str().unwrap().contains("RETARGET_OPTION_INVALID"), "{bad}");
+    let map = call(&mut s, "retarget", json!({ "input": rigged, "motion": motion, "output": x, "options": { "map": { "no_such_bone": "Hips" } } }));
+    assert!(map["structuredContent"]["error"].as_str().unwrap().contains("RETARGET_MAP_NAME_UNKNOWN"), "{map}");
+    let unrigged = call(&mut s, "retarget", json!({ "input": input, "motion": motion, "output": x }));
+    assert_eq!(unrigged["isError"], true, "{unrigged}");
+    assert!(!x.exists());
 }

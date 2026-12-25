@@ -38,6 +38,7 @@ pub enum Tab {
     Assist,
     Timeline,
     Vrm,
+    Retarget,
 }
 
 /// Draws one tab; the render state is only used by the viewport.
@@ -66,6 +67,7 @@ pub const TABS: &[TabSpec] = &[
     TabSpec { tab: Tab::Assist, title: "Assist", closeable: true, help: "Automatic assistance (Assist panel)", ui: |s, ui, _| s.assist_panel(ui) },
     TabSpec { tab: Tab::Timeline, title: "Timeline", closeable: true, help: "Animation clips (Timeline panel)", ui: |s, ui, _| s.timeline_panel(ui) },
     TabSpec { tab: Tab::Vrm, title: "VRM", closeable: true, help: "VRM avatars", ui: |s, ui, _| s.vrm_panel(ui) },
+    TabSpec { tab: Tab::Retarget, title: "Retarget", closeable: true, help: "Retargeting", ui: |s, ui, _| s.retarget_panel(ui) },
 ];
 
 impl Tab {
@@ -87,7 +89,7 @@ impl Tab {
 pub fn default_layout() -> DockState<Tab> {
     let mut dock = DockState::new(vec![Tab::Viewport]);
     let tree = dock.main_surface_mut();
-    let [viewport, _right] = tree.split_right(NodeIndex::root(), 0.78, vec![Tab::Inspector, Tab::Rig, Tab::Workflows, Tab::Skin, Tab::Assist, Tab::Timeline, Tab::Vrm]);
+    let [viewport, _right] = tree.split_right(NodeIndex::root(), 0.78, vec![Tab::Inspector, Tab::Rig, Tab::Workflows, Tab::Skin, Tab::Assist, Tab::Timeline, Tab::Vrm, Tab::Retarget]);
     tree.split_left(viewport, 0.2, vec![Tab::Outliner]);
     dock
 }

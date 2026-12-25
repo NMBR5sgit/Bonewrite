@@ -10,11 +10,9 @@ description = "Bonewrite application services: commands, transactions, undo/redo
 [dependencies]
 bw_math = { path = "../math" }
 bw_ir = { path = "../ir" }
+bw_rig_engine = { path = "../rig-engine" }
 serde = { workspace = true }
 serde_json = { workspace = true }
-
-[dev-dependencies]
-bw_rig_engine = { path = "../rig-engine" }
 
 [lints]
 workspace = true

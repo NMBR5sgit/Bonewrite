@@ -11,6 +11,7 @@
 //!   dockable panel layout (ADR-0033; how to add a panel is documented there).
 
 pub mod document;
+pub mod document_retarget;
 pub mod document_rig;
 pub mod document_skin;
 pub mod document_vrm;
@@ -95,3 +96,5 @@ mod tests_timeline;
 mod tests_help;
 #[cfg(test)]
 mod tests_vrm_panel;
+#[cfg(test)]
+mod tests_retarget_panel;

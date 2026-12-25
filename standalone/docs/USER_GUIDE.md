@@ -351,6 +351,71 @@ and BVH. OBJ, STL and PLY drop them, and the export report says so.
 
 The command line (`bonewrite --animate`) and the MCP tool `animate_model` bake the same motions.
 
+### Retargeting
+
+Retargeting puts a clip made for one skeleton on another: a BVH motion capture, a Mixamo
+download or a clip from another character. Open the **Retarget** tab (**View → Panels** if
+it is not shown) with your rigged character in the scene.
+
+1. **Load a motion.** Type the path of the motion file and press **Load motion**, or press
+   **Browse…**. Any format Bonewrite imports works (BVH, glTF/GLB, FBX, a `.bonewrite`
+   project). Loading changes nothing in the scene.
+2. **Pick the clip** in **Source clip**. By default it is the first clip that moves bones.
+3. **Check the bone map.** Each row is one bone of your character, with the source bone it
+   follows and why it was chosen:
+   - `humanoid`: both bones carry the same humanoid name, for example from the biped template.
+   - `humanoid_alias`: a known naming convention gives the humanoid name (Mixamo
+     `mixamorig:LeftArm`, BVH `LeftUpLeg`, Unreal `upperarm_l`, Blender `upperarm.L`).
+   - `name`: the same name and side once a namespace such as `mixamorig:` is removed, or the
+     same name without trailing digits (`spine_02` and `Spine`).
+   - `structure`: the bone that joins the two legs (hips) or the two shoulders (chest).
+   - `override`: your choice. Pick a source bone, **Unmapped** or **Automatic** in the row's
+     list. **Reset map** clears your choices.
+4. **Options.**
+   - **Resample at a fixed rate**: keys per second of the new clip. Otherwise the clip has a
+     key wherever the source has one.
+   - **In place** removes the forward and sideways motion of the root; the bounce stays.
+   - **Set the root motion scale**: otherwise the root motion is scaled by the ratio of the
+     hip heights, so a short character takes shorter steps.
+   - **Copy translations of non-root bones**: off by default, because most motions only
+     rotate them.
+   - **Align rest poses**: on by default, so a T-pose capture fits an A-pose character.
+   - **The first frame is the source's reference pose**: for captures whose rest pose is not
+     a T-pose; the first frame is matched to your character's rest pose.
+   - **New clip name**: empty keeps the source clip's name. A clip with the same name is
+     replaced.
+5. Press **Retarget clip**. The clip is added in one undo step and selected in the Timeline.
+   The fidelity report lists what was not carried, for example bones with no match
+   (`RETARGET_TARGET_UNMAPPED`, they keep their rest pose), moving source bones with no target
+   (`RETARGET_SOURCE_UNMAPPED`) and scale channels (`RETARGET_CHANNELS_IGNORED`).
+   Bones the source has nothing for, such as hands and toes under a BVH without them, keep
+   their rest pose relative to their parent.
+
+**Facing and sides.** Before transferring, Bonewrite lines up the two characters' left, up
+and forward directions, so the motion plays in your character's own frame: it walks towards
+its toes and each left source bone drives your character's left-labelled bone. Some rigs
+(Bonewrite's own template among them) have their `.L` side on the other side of their facing
+than a BVH capture; the report then says *mirrored* (`RETARGET_FRAME_MATCHED`). Forward is
+read from the toe bones, else from the capture's travel or knee bend. When a skeleton has no
+toes it is assumed (`RETARGET_FACING_ASSUMED`); if your character then walks backwards, its
+left and right labels are swapped.
+
+**IK controls.** An IK target or pole bone that nothing maps (such as `ik_hand.L`) is keyed
+to follow the retargeted arm or leg, so the IK keeps the transferred pose instead of pulling
+the limb back to the control's rest position (`RETARGET_IK_TARGETS_FOLLOW`). Other enabled
+constraints on moved bones, such as aim or copy-transform, still act on top of the clip; the
+report lists them (`RETARGET_CONSTRAINTS_ACTIVE`) so you can disable them if they fight it.
+
+What retargeting does not do: it does not lock the feet to the ground
+(`RETARGET_NO_CONTACT_SOLVE`), so a character with very different leg proportions can slide.
+Fix that afterwards with a lower **root motion scale**, or by hand.
+
+**Resample a clip** (at the bottom of the panel) re-keys the clip selected in the Timeline at
+a fixed rate, for example a 120 fps capture at 30 fps. Stepped keys stay stepped; smooth
+(cubic) keys become linear keys. It is one undo step.
+
+The command line (`bonewrite --retarget`, `--resample`) and the MCP tool `retarget` do the same.
+
 ### Rigid and mechanical binding
 
 For machines and models made of separate parts:
