@@ -42,7 +42,7 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 | `--import-options` | `<json>` | Importer options. Validated against the plugin's option schema. |
 | `--export` | `<file>` | Write the scene here. Repeatable. The format follows the file extension. A `.bonewrite` target writes a native project. |
 | `--exporter` | `<plugin-id>` | Plugin for the preceding `--export`. Must follow an `--export`. Once per `--export`. |
-| `--export-options` | `<json>` | Options for the preceding `--export`. Must follow an `--export`. Once per `--export`. The native project writer takes no options. |
+| `--export-options` | `<json>` | Options for the preceding `--export`. Must follow an `--export`. Once per `--export`. The native project writer takes no options. The glTF/VRM exporter takes `{"meta":{...}}` (VRM 1.0 meta). |
 | `--round-trip` | `<file>` | Export to `<file>`, import it back and list what changed. Repeatable. |
 | `--force` | none | Export even when the pre-flight report has errors. Without it, the host blocks such an export before anything is written. |
 | `--plugin-dir` | `<dir>` | Load plugin packages from `<dir>`. Repeatable. |
@@ -266,6 +266,14 @@ Check that a format survives a round trip (exit code 7 if data changes silently)
 
 ```
 bonewrite --import model.glb --round-trip check.glb
+```
+
+Convert a VRM avatar to VRM 1.0, giving the VRM 1.0 meta that the file lacks (a
+`.vrm` export fails with `VRM_META_REQUIRED` rather than guess the name, authors or
+licence):
+
+```
+bonewrite --import avatar.vrm --export avatar10.vrm --export-options '{"meta":{"name":"Avatar","authors":["Your Name"],"licenseUrl":"https://vrm.dev/licenses/1.0/"}}'
 ```
 
 List the automation proposals without changing anything:

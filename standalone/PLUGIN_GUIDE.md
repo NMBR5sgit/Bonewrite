@@ -54,7 +54,7 @@ or `libmyformat.so`.
 id = "com.example.myformat"     # reverse-DNS: lowercase [a-z0-9._-], at least one '.'
 name = "My format"
 version = "0.1.0"
-api_version = "1"               # "1" or "2"; the host accepts RIG_API_VERSION_MIN..=RIG_API_VERSION
+api_version = "1"               # "1", "2" or "3"; the host accepts RIG_API_VERSION_MIN..=RIG_API_VERSION
 kinds = ["importer", "exporter"]
 license = "MIT"                 # optional
 description = "..."             # optional
@@ -93,7 +93,7 @@ trusted code (ADR-0011). The WASM tier cannot bypass them.
 ## 5. The C ABI
 
 The header is `crates/plugin-abi/include/bonewrite_plugin.h` (MIT,
-`RIG_API_VERSION 2`; the host also loads version 1 plugins). A plugin exports:
+`RIG_API_VERSION 3`; the host also loads version 1 and 2 plugins). A plugin exports:
 
 ```c
 RIG_EXPORT const RigPluginInfo *rig_plugin_info(void);    /* api_version, id, kinds bitmask */
@@ -149,6 +149,35 @@ RIG_EXPORT const RigExporterV1 *rig_get_exporter(void);   /* NULL if not an expo
 - **Channel values.** Values are **absolute local** transforms in UISG. The host checks every channel and rejects one that is inconsistent.
 - **Reporting losses.** A v1 exporter cannot see images, textures, material extras or clips, so the host reports them as Dropped for it (`EXPORT_*_DROPPED`). A v2 exporter sees everything. It must report whatever it cannot write itself, or the conformance suite flags silent loss.
 - **Templates and examples.** The SDK templates stay on version 1 as the smallest working plugin. `formats/gltf` is a complete v2 example.
+
+### Version 3: rig data
+
+- **Opting in.** Declare `api_version: RIG_API_V3` in `RigPluginInfo` and `api_version = "3"` in `plugin.toml`. Read the v3 fields only when `RigHost.api_version` is 3 or more. A v3 plugin keeps every v1 and v2 function.
+- **v3 functions.** These are appended to `RigHost` after the v2 fields (ADR-0053):
+
+| Write | Read |
+|---|---|
+| `scene_set_rig_json(scene, json)`: merge rig data into an import scene | `scene_get_rig_json(scene, &json)`: all rig data; host memory, valid until your call returns, do not free |
+
+- **What it carries.** The rig data is one JSON document, `"schema": "bonewrite.rig/1"`, specified field by field in `docs/RIG_DATA_JSON.md`. It holds:
+  - per bone: side, semantic tags, standard mappings, joint limits, symmetry partner, display, envelope and plugin properties;
+  - for the rig: constraints, opaque constraints, attributes, selection sets, symmetry, expressions and rigid attachments.
+- **References.** References use the ABI's identifiers:
+  - skeleton, mesh and node handles;
+  - bones as `{"skeleton": handle, "bone": index}`;
+  - morphs as `{"mesh": handle, "morph": index}`.
+
+  An importer adds skeletons, bones, meshes and morphs first, then sets the rig data that refers to them.
+- **Setting.** Only the bones and the `rig` fields you list change, and a listed `rig` list replaces the scene's list.
+  - The host validates everything. A rejected part gets a `RIG_JSON_REJECTED` report entry with its JSON path, and the valid parts are still applied. The call then returns `RIG_ERR_INVALID`, so continue if you want to keep them.
+  - Unknown fields get a `RIG_JSON_UNKNOWN_FIELD` warning.
+  - Invalid JSON or a wrong `schema` applies nothing.
+  - On an export scene the call returns `RIG_ERR_PERMISSION`.
+- **Rust SDK.** `SceneReader::rig_json() -> Option<String>` and `SceneWriter::set_rig_json(&str) -> Result<(), i32>`, gated by `Host::require_v3()`. They return `None` / `Err(RIG_ERR_UNSUPPORTED)` on an older table. Parse the text with any JSON library; the SDK itself stays dependency-free.
+- **Reporting losses.** For v1 and v2 exporters, the host keeps reporting all rig data as Dropped (`EXPORT_CONSTRAINTS_DROPPED`, `EXPORT_BONE_LIMITS_DROPPED`, ...).
+  - A v3 exporter receives it, so the host no longer reports it. **Report every part you cannot write yourself**, for example `report_add(report, RIG_CAT_DROPPED, ..., "MYFMT_CONSTRAINTS_DROPPED", ...)`.
+  - The host still reports node tags, node visibility, stored diagnostics, and rig references it could not translate (`EXPORT_RIG_REFERENCES_UNRESOLVED`).
+- The built-in glTF plugin uses version 3 for VRM (ADR-0054; `formats/gltf/src/vrm.rs` reads the rig JSON, `vrm_export.rs` reports its own `EXPORT_*_DROPPED` losses). It is a worked example of a v3 plugin that still runs on a v2 host: there it reports `VRM_RIG_API_UNAVAILABLE` and keeps the data in the extension bag. The other built-in formats stay on version 2.
 
 Report categories:
 

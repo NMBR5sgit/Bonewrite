@@ -179,7 +179,9 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
                 let v = value(&mut it, &arg)?;
                 match v.split_once(':') {
                     Some((id, cap)) if !id.is_empty() && !cap.is_empty() => a.allow.push((id.into(), cap.into())),
-                    _ => return Err(format!("--allow expects <plugin-id>:<capability>, got '{v}'")),
+                    _ => {
+                        return Err(format!("--allow expects <plugin-id>:<capability>, got '{v}'"));
+                    }
                 }
             }
             "--report" => {
@@ -255,7 +257,14 @@ fn parse_motions(s: &str) -> Result<Vec<bw_rig_engine::motion::TestMotion>, Stri
 }
 
 /// Bake `motions` into clips on `scene`; returns the JSON record and success.
-fn run_animate(scene: &mut IrScene, motions: &[bw_rig_engine::motion::TestMotion], a: &Args, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+fn run_animate(
+    scene: &mut IrScene,
+    motions: &[bw_rig_engine::motion::TestMotion],
+    a: &Args,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    text: bool,
+) -> (Value, bool) {
     let bake = bw_rig_engine::BakeSettings { fps: a.fps.unwrap_or(30.0), loops: a.loops.unwrap_or(1), name: String::new() };
     match bw_rig_engine::animate_scene(scene, motions, &bw_rig_engine::motion::MotionSettings::default(), &bake) {
         Ok(baked) => {

@@ -1,13 +1,15 @@
 /* SPDX-License-Identifier: MIT
  *
- * Bonewrite plugin C ABI — RIG_API_VERSION 2 (spec §9.7, ADR-0010, ADR-0049).
- * Mirrors crates/plugin-abi/src/lib.rs; layout pinned by tests.
+ * Bonewrite plugin C ABI — RIG_API_VERSION 3 (spec §9.7, ADR-0010, ADR-0049,
+ * ADR-0053). Mirrors crates/plugin-abi/src/lib.rs; layout pinned by tests.
  *
- * Versions (ADR-0049): v2 appends image, texture, material-extra and
- * animation functions to the END of RigHost; every v1 field keeps its
- * offset. The host loads v1 and v2 plugins and sets RigHost.api_version to
- * the version the plugin declared in RigPluginInfo. Read the v2 fields
- * only when host->api_version >= 2. A v1 plugin is unchanged.
+ * Versions: v2 (ADR-0049) appends image, texture, material-extra and
+ * animation functions to the END of RigHost; v3 (ADR-0053) appends the rig
+ * data JSON channel after them (docs/RIG_DATA_JSON.md). Every earlier field
+ * keeps its offset. The host loads v1, v2 and v3 plugins and sets
+ * RigHost.api_version to the version the plugin declared in RigPluginInfo.
+ * Read the v2 fields only when host->api_version >= 2 and the v3 fields
+ * only when it is >= 3. v1 and v2 plugins are unchanged.
  *
  * Ownership: the host owns RigScene / RigReport. Plugins mutate and read
  * them only through RigHost functions. Pointers returned by host read
@@ -31,10 +33,14 @@ extern "C" {
 #  define RIG_EXPORT __attribute__((visibility("default")))
 #endif
 
-#define RIG_API_VERSION     2u  /* newest version this header defines */
+#define RIG_API_VERSION     3u  /* newest version this header defines */
 #define RIG_API_VERSION_MIN 1u  /* oldest version the host still loads */
 #define RIG_API_V1          1u
 #define RIG_API_V2          2u
+#define RIG_API_V3          3u
+
+/* v3: value of the "schema" field of the rig data JSON */
+#define RIG_DATA_SCHEMA "bonewrite.rig/1"
 
 /* Plugin kinds (bitmask, spec §9.4) */
 #define RIG_KIND_IMPORTER         (1u << 0)
@@ -328,6 +334,13 @@ typedef struct RigHost {
     size_t  (*scene_animation_count)(const RigScene *s);
     int32_t (*scene_get_animation)(const RigScene *s, size_t index, const char **out_name, size_t *out_channel_count);
     int32_t (*scene_get_anim_channel)(const RigScene *s, size_t clip, size_t index, RigAnimChannelDesc *out);
+
+    /* v3 - read only when api_version >= 3: rig data JSON (docs/RIG_DATA_JSON.md) */
+    /* *out_json is host memory, valid until the current plugin call returns. */
+    int32_t (*scene_get_rig_json)(const RigScene *s, const char **out_json);
+    /* Merge into an import scene. Valid parts are applied; each rejected part
+     * gets a report entry and the call returns RIG_ERR_INVALID. */
+    int32_t (*scene_set_rig_json)(RigScene *s, const char *json);
 } RigHost;
 
 typedef struct RigImporterV1 {

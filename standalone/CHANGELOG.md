@@ -3,6 +3,27 @@
 All notable changes to Bonewrite. Decisions are in `docs/decisions/`; the
 per-milestone log is `PROGRESS.md`.
 
+## Unreleased
+
+### Added
+- **Plugin ABI v3: rig data** (ADR-0053). Native plugins can read and write the full rig data as one JSON document (`"schema": "bonewrite.rig/1"`, `docs/RIG_DATA_JSON.md`):
+  - It carries bone side, tags, standard mappings, limits, symmetry partners, display, envelopes and properties, plus constraints, attributes, selection sets, symmetry, expressions and rigid attachments.
+  - It uses two new `RigHost` functions, `scene_get_rig_json` and `scene_set_rig_json`. The Rust SDK has `SceneReader::rig_json` and `SceneWriter::set_rig_json`.
+  - The host validates what a plugin sets. It applies the valid parts and reports every rejected part.
+  - v1 and v2 plugins are unchanged. For a v3 exporter the host no longer reports rig data as dropped, because the exporter reports its own losses.
+- **VRM import and export** (ADR-0054). The glTF plugin (now ABI v3) opens `.vrm` files (VRM 1.0 and 0.x) and writes VRM 1.0:
+  - Humanoid bones become the bone standard mapping `humanoid`; VRM expressions become expressions.
+  - Meta, look-at, first person, spring bones, node constraints, MToon and expression material binds are kept and written back with their node, material and texture references resolved for the output.
+  - VRM 0.x is converted as UniVRM migrates it (thumb bones, preset names, weights 0-100 to 0-1) and reported as `VRM_LEGACY_0X`; the model is not rotated.
+  - A `.vrm` export takes the meta from `--export-options '{"meta":{...}}'` over the imported meta, fails with `VRM_META_REQUIRED` / `VRM_META_INVALID` instead of guessing, and validates the humanoid (`VRM_HUMANOID_*`, `VRM_NODE_SCALE`, `VRM_NOT_FACING_PLUS_Z`; warnings `VRM_NOT_T_POSE`, `VRM_FEET_NOT_ON_GROUND`).
+  - A `.glb`/`.gltf` export of a VRM scene writes the VRM extensions too.
+  - On a v2 host the plugin reports `VRM_RIG_API_UNAVAILABLE` and keeps the VRM data in the extension bag.
+  - Joints shared by several skins are duplicated (one skeleton per skin). VRM references use the copy in the largest skin, and the import warns `VRM_SHARED_JOINTS`.
+- **VRM panel in the Studio.** It edits the VRM 1.0 meta (name, authors, licence URL and terms) as undoable steps, so any model can be exported to `.vrm` from the Studio. It lists the missing meta and unmapped humanoid bones, shows a VRM 0.x licence read only, never fills in a licence by itself, and has Getting started tutorial 10.
+
+### Fixed
+- **glTF root extensions with node indices.** VRM data kept from an import used the source file's node indices, which went stale when the export renumbered nodes (a humanoid bone could land on the wrong node). It is now stored with symbolic references and resolved on export. Other unknown root extensions are still written as read, and the export warns `GLTF_EXTENSION_NODE_INDICES`, naming the extension, when the node order changed.
+
 ## 1.2.0 (2026-12-24)
 
 ### Added

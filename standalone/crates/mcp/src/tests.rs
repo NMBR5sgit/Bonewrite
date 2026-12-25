@@ -12,7 +12,11 @@ fn server() -> Server {
 }
 
 fn temp_dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("bw_mcp_test_{name}_{}", std::process::id()));
+    // Tests run in parallel and several share a name ("store"), so each call
+    // gets its own directory; one test must never delete another's.
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let d = std::env::temp_dir().join(format!("bw_mcp_test_{name}_{}_{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     plain_path(std::fs::canonicalize(&d).unwrap())

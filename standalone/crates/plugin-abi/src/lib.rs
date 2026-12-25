@@ -1,5 +1,6 @@
-//! Bonewrite plugin C ABI — `RIG_API_VERSION 2` (spec §9.7, plugin-abi
-//! contract, ADR-0010, ADR-0049). Mirrors `include/bonewrite_plugin.h`.
+//! Bonewrite plugin C ABI — `RIG_API_VERSION 3` (spec §9.7, plugin-abi
+//! contract, ADR-0010, ADR-0049, ADR-0053). Mirrors
+//! `include/bonewrite_plugin.h`.
 //!
 //! Only C types cross the boundary. The host owns `RigScene` and `RigReport`
 //! memory; plugins mutate/read them only through `RigHost` functions.
@@ -8,10 +9,12 @@
 //!
 //! # Versions
 //! v2 appends image, texture, material-extra and animation functions to
-//! the end of [`RigHost`]; every v1 field keeps its offset. The host
-//! supports v1 and v2 (N and N-1) and stamps `RigHost::api_version` with the
-//! version the plugin declared, so a v1 plugin sees exactly a v1 host. The
-//! v2 fields may be read only when `api_version >= 2`.
+//! the end of [`RigHost`]; v3 appends the rig data JSON channel
+//! (`docs/RIG_DATA_JSON.md`) after them. Every earlier field keeps its
+//! offset. The host supports v1, v2 and v3 and stamps
+//! `RigHost::api_version` with the version the plugin declared, so a v1
+//! plugin sees exactly a v1 host. The v2 fields may be read only when
+//! `api_version >= 2`, the v3 fields only when `api_version >= 3`.
 
 #![allow(non_camel_case_types)]
 
@@ -20,11 +23,15 @@ use std::ffi::{c_char, c_void};
 pub mod sdk;
 
 /// The version this crate defines (newest).
-pub const RIG_API_VERSION: u32 = 2;
+pub const RIG_API_VERSION: u32 = 3;
 /// Oldest version the host still loads.
 pub const RIG_API_VERSION_MIN: u32 = 1;
 pub const RIG_API_V1: u32 = 1;
 pub const RIG_API_V2: u32 = 2;
+pub const RIG_API_V3: u32 = 3;
+
+/// v3: schema id of the rig data JSON (`"schema"` field, docs/RIG_DATA_JSON.md).
+pub const RIG_DATA_SCHEMA: &str = "bonewrite.rig/1";
 
 /// Whether a plugin declaring `v` can be loaded.
 pub fn api_version_supported(v: u32) -> bool {
@@ -459,10 +466,22 @@ pub struct RigHost {
         extern "C" fn(scene: *const RigScene, index: usize, out_name: *mut *const c_char, out_channel_count: *mut usize) -> i32,
     pub scene_get_anim_channel:
         extern "C" fn(scene: *const RigScene, clip: usize, index: usize, out: *mut RigAnimChannelDesc) -> i32,
+
+    // ---- v3 (read only when api_version >= 3): rig data JSON channel
+    /// The scene's rig data as UTF-8 JSON (`"schema": "bonewrite.rig/1"`,
+    /// docs/RIG_DATA_JSON.md). `*out_json` is host memory, valid until the
+    /// plugin call that obtained it returns (like `scene_get_metadata`).
+    pub scene_get_rig_json: extern "C" fn(scene: *const RigScene, out_json: *mut *const c_char) -> i32,
+    /// Merge rig data JSON into an import scene. Valid parts are applied;
+    /// every rejected part gets a report entry and the call then returns
+    /// `RIG_ERR_INVALID`. Unknown fields are reported as warnings.
+    pub scene_set_rig_json: extern "C" fn(scene: *mut RigScene, json: *const c_char) -> i32,
 }
 
 /// Size of the v1 prefix of [`RigHost`] (fields up to `report_add`).
 pub const RIG_HOST_V1_SIZE: usize = std::mem::offset_of!(RigHost, scene_add_image);
+/// Size of the v2 prefix of [`RigHost`] (fields up to `scene_get_anim_channel`).
+pub const RIG_HOST_V2_SIZE: usize = std::mem::offset_of!(RigHost, scene_get_rig_json);
 
 #[repr(C)]
 pub struct RigImporterV1 {
@@ -564,10 +583,14 @@ mod layout_tests {
         assert_eq!(size_of::<RigExporterV1>(), 24);
         // RigHost v1 prefix: u32 + pad, then 36 function pointers
         // (7 services + 12 scene-write + 16 scene-read + 1 report); v2
-        // appends 12 (5 write + 7 read) without moving any v1 field.
+        // appends 12 (5 write + 7 read) without moving any v1 field; v3
+        // appends 2 (rig JSON get + set) after the v2 fields.
         assert_eq!(RIG_HOST_V1_SIZE, 8 + 36 * 8);
         assert_eq!(std::mem::offset_of!(RigHost, report_add), 8 + 35 * 8);
-        assert_eq!(size_of::<RigHost>(), 8 + 48 * 8);
+        assert_eq!(RIG_HOST_V2_SIZE, 8 + 48 * 8);
+        assert_eq!(std::mem::offset_of!(RigHost, scene_get_anim_channel), 8 + 47 * 8);
+        assert_eq!(std::mem::offset_of!(RigHost, scene_set_rig_json), 8 + 49 * 8);
+        assert_eq!(size_of::<RigHost>(), 8 + 50 * 8);
         assert_eq!(align_of::<RigHost>(), 8);
         // v2 structs.
         assert_eq!(size_of::<RigImageDesc>(), 40);
@@ -578,8 +601,9 @@ mod layout_tests {
 
     #[test]
     fn versions() {
-        assert!(api_version_supported(RIG_API_V1) && api_version_supported(RIG_API_V2));
-        assert!(!api_version_supported(0) && !api_version_supported(3));
+        assert!(api_version_supported(RIG_API_V1) && api_version_supported(RIG_API_V2) && api_version_supported(RIG_API_V3));
+        assert!(!api_version_supported(0) && !api_version_supported(4));
+        assert_eq!(RIG_API_VERSION, RIG_API_V3);
         assert_eq!(RIG_TEX_SLOT_COUNT, RIG_TEX_EMISSIVE + 1);
     }
 

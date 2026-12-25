@@ -13,6 +13,7 @@
 pub mod document;
 pub mod document_rig;
 pub mod document_skin;
+pub mod document_vrm;
 pub mod document_workflow;
 pub mod help;
 pub mod paint_mode;
@@ -92,3 +93,5 @@ mod tests_m10_paint_cancel;
 mod tests_timeline;
 #[cfg(test)]
 mod tests_help;
+#[cfg(test)]
+mod tests_vrm_panel;

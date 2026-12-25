@@ -169,6 +169,23 @@ inspect and convert models on your computer. It never opens a network port.
 
 The tools and an example configuration are in the [MCP guide](MCP.md).
 
+## Tutorial 10: export a VRM avatar
+
+A VRM file is an avatar for VTuber and social apps. Bonewrite writes VRM 1.0. Start with a
+character that faces +Z (its left arm on +X) and stands in a T-pose.
+
+1. Rig the character as in Tutorial 4, with the **biped** template. The template names the
+   bones the way VRM needs (hips, spine, head, arms, legs).
+2. Open the **VRM** tab (**View → Panels** if it is not shown). **Export readiness** shows
+   what is still missing.
+3. Type a **Name**, and the **Authors**, one per line.
+4. Fill in the **Licence URL**. Press **Use VRM Public License 1.0** if you want that licence,
+   or type the address of the licence you chose. Set the licence terms below it as you like.
+5. When **Export readiness** says all required meta and bones are fine, choose **File →
+   Export…**, type a name ending in `.vrm` and save.
+6. If the export fails, open **View → Fidelity report**. It names the problem, for example a
+   bone that is not mapped or a model that does not face +Z.
+
 ## Where to go next
 
 - [User guide](USER_GUIDE.md): every panel, workflow, setting and shortcut.

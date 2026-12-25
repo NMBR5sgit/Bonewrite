@@ -11,6 +11,9 @@ use std::path::PathBuf;
 
 fn tmp(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("bw_app_ui_{}_{name}", std::process::id()));
+    // Process ids are reused: an earlier run's reports and marker must not
+    // leak into this one.
+    let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
 }

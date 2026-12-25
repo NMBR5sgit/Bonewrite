@@ -147,6 +147,7 @@ layout cannot be read, it is renamed to `layout.json.invalid` and the default is
 | Skin | Binding, automatic weights, weight painting, cleanup, validation. |
 | Assist | Automatic suggestions that you review. |
 | Timeline | Animation clips: bake a motion into a clip, preview it, play, scrub, rename and delete. |
+| VRM | The VRM 1.0 meta (name, authors, licence) for `.vrm` export, and a check of what the export still needs. |
 
 The viewport draws materials with their textures (PNG and JPEG). The textures are decoded in
 the background, so a large model can show plain colours for a moment first. To see material
@@ -365,7 +366,7 @@ For machines and models made of separate parts:
 ### Export and the fidelity report
 
 **File → Export…** writes the scene. The format follows the file extension you choose. The
-list holds the formats of the exporter plugins that are loaded: glTF and GLB, FBX, BVH,
+list holds the formats of the exporter plugins that are loaded: glTF and GLB, VRM, FBX, BVH,
 OBJ, STL and PLY. glTF/GLB and FBX keep skeletons, skins, materials, textures and animation
 clips. OBJ and PLY keep the mesh and its base-colour textures, STL keeps the mesh only, and BVH
 keeps the skeleton and one clip. The report lists what each one dropped. COLLADA and 3MF are import only.
@@ -387,6 +388,98 @@ force option. The command line has `--force`.
 To keep everything Bonewrite knows about a scene, save a `.bonewrite` project instead.
 
 The capabilities of each format are in `docs/FORMAT_CAPABILITY_MATRIX.md`.
+
+### VRM avatars
+
+The glTF plugin opens `.vrm` files, both VRM 1.0 and the older VRM 0.x, and writes VRM 1.0.
+
+**Import.**
+
+- Each humanoid bone becomes the bone's standard mapping `humanoid` (for example
+  `hips`, `leftUpperArm`).
+- VRM expressions become expressions. They keep their preset (`aa`, `blink`, `happy`, ...),
+  overrides, binary flag and blend-shape weights.
+- Data that Bonewrite has no editor for is kept and written back on export:
+  - meta (name, authors, licence),
+  - look-at and first-person settings,
+  - spring bones and node constraints,
+  - MToon materials,
+  - the material colour and texture-transform parts of expressions.
+
+  Node references inside this data follow the scene, so they still point at the right
+  nodes after the export renumbers nodes.
+- Bonewrite makes one skeleton per skin. When several skins share joints, as many VRM
+  files do, those joints are duplicated (report `VRM_SHARED_JOINTS`). VRM references use
+  the copy in the largest skin. Meshes bound to the other copies do not move with spring
+  bones or constraints.
+- **VRM 0.x** files are converted the way UniVRM migrates them (report
+  `VRM_LEGACY_0X`):
+  - the thumb bones are renamed (0.x `thumbProximal` is 1.0 `thumbMetacarpal`);
+  - the presets are renamed (`a` becomes `aa`, `joy` becomes `happy`);
+  - bind weights go from 0-100 to 0-1.
+
+  The model is **not** turned around. VRM 0.x avatars face -Z, and VRM 1.0 avatars face
+  +Z.
+
+**Export.** Choose a `.vrm` file name. Bonewrite writes VRM 1.0 and checks the result first.
+The export fails, and nothing is written, when:
+
+- **Meta is missing** (`VRM_META_REQUIRED`). VRM 1.0 needs a `name`, at least one entry in
+  `authors`, and a `licenseUrl`. Bonewrite never makes these up:
+  - meta read from a VRM 1.0 file is reused;
+  - in the Studio, type it into the **VRM** panel (below);
+  - on the command line, give or override fields with
+    `--export-options '{"meta":{"name":"...","authors":["..."],"licenseUrl":"https://vrm.dev/licenses/1.0/"}}'`;
+  - a VRM 0.x licence is never converted to VRM 1.0 licence terms, so a 0.x model always
+    needs this option.
+
+  Wrong values for the licence choices (for example `commercialUsage`) are errors too
+  (`VRM_META_INVALID`).
+- **A required bone is not mapped** (`VRM_HUMANOID_REQUIRED`). The 15 required bones are:
+  - hips, spine, head;
+  - both upper arms, lower arms and hands;
+  - both upper legs, lower legs and feet.
+
+  The same bone must not be mapped twice. The bones must follow the VRM parent order, and
+  `upperChest` and the finger tips need their parent bone mapped.
+- **A node has a non-uniform (more than 1% apart) or a zero or negative scale**
+  (`VRM_NODE_SCALE`). Apply the scale first.
+- **The model does not face +Z** (`VRM_NOT_FACING_PLUS_Z`). The left arm must be on +X.
+  Rotate the model 180 degrees about Y. This is usually needed for VRM 0.x models.
+
+Two problems are only warnings:
+
+- the arms are not in a T-pose (`VRM_NOT_T_POSE`);
+- the feet are not near the ground (`VRM_FEET_NOT_ON_GROUND`).
+
+For a VRM 0.x model exported as `.vrm`, the humanoid and the expressions are written as
+VRM 1.0. Its 0.x-only spring bones, first-person settings and material properties are not
+converted, and the report lists them (`VRM_LEGACY_0X_NOT_CONVERTED`).
+
+A `.glb` or `.gltf` export of a VRM model also writes the VRM data: VRM 1.0 as VRM 1.0,
+and VRM 0.x as VRM 0.x. The meta check and the humanoid checks above apply only to `.vrm`.
+
+**The VRM panel.** The **VRM** tab (View → Panels) edits the VRM 1.0 meta that a `.vrm` export
+writes. It works on any model, so a model that is not from a VRM file can be exported too.
+
+- **Required meta:** `Name`, `Authors` (one per line) and `Licence URL`. The button **Use VRM
+  Public License 1.0** puts `https://vrm.dev/licenses/1.0/` in the licence URL when you press
+  it. Bonewrite never fills in a name, an author or a licence by itself.
+- **Other meta:** version, copyright, contact, other licence URL, third-party licences and
+  references (one per line). An empty field removes the entry.
+- **Licence terms:** the four choices (`avatarPermission`, `commercialUsage`,
+  `creditNotation`, `modification`) and the five yes/no terms (`allowExcessivelyViolentUsage`
+  and so on). A choice left at **Not set** shows the VRM 1.0 default it stands for.
+- **Export readiness:** lists the required meta that is still missing and which of the 15
+  required humanoid bones are not mapped. If bones are missing, the panel points to
+  **Workflows → Templates → Biped → Generate new skeleton**, which maps the humanoid names.
+- **VRM 0.x models:** the panel shows the old 0.x meta (title, author, licence name and so on)
+  read only. A 0.x licence is never converted. Read it and fill in the VRM 1.0 fields yourself.
+
+Text fields apply when you press Enter or leave the field; choices and tick boxes apply at
+once. Each change is one undo step (`Ctrl+Z`). The panel keeps the rest of the VRM data
+(humanoid, look-at, first-person, expressions and the thumbnail image) as it is. The meta is
+saved in `.bonewrite` projects.
 
 ## 5. Projects, autosave and recovery
 

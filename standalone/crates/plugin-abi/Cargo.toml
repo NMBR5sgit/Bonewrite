@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license = "MIT"   # plugin ABI/header is MIT so closed-source plugins are allowed (spec §13, ADR-0009)
 publish.workspace = true
-description = "Bonewrite plugin C ABI (RIG_API_VERSION 1) + plugin-side Rust SDK. No dependency on the IR."
+description = "Bonewrite plugin C ABI (RIG_API_VERSION 3, loads 1 and 2) + plugin-side Rust SDK. No dependency on the IR."
 
 [dependencies]
 

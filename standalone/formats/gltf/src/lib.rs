@@ -1,15 +1,18 @@
-//! glTF 2.0 / GLB adapter for Bonewrite (plugin ABI v2, ADR-0049).
+//! glTF 2.0 / GLB / VRM adapter for Bonewrite (plugin ABI v3, ADR-0053).
 //!
 //! This rlib exposes [`ENTRY`] so the app can register it as a built-in
 //! plugin. `formats/gltf/plugin` is the thin cdylib that exports the same
 //! entry points for dynamic loading. Every file access goes through the host
 //! (`RigHost.read_file` / `write_file`), so the capability gate applies, and
 //! the gltf crate is used without its `import` feature. The format mapping is
-//! ADR-0012.
+//! ADR-0012; VRM 1.0 / 0.x on top of it is ADR-0054. On a v2 host the VRM
+//! rig mapping is unavailable and the VRM data stays in the extension bag.
 
 mod anim;
 mod b64;
 mod read;
+mod vrm;
+mod vrm_export;
 mod write;
 
 #[cfg(test)]
@@ -25,8 +28,7 @@ pub const MANIFEST: &str = include_str!("../plugin.toml");
 /// Plugin id as declared in the manifest.
 pub const PLUGIN_ID: &str = "bonewrite.gltf";
 
-static INFO: RigPluginInfo =
-    RigPluginInfo { api_version: RIG_API_V2, plugin_id: c"bonewrite.gltf".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_V3, plugin_id: c"bonewrite.gltf".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 
 extern "C" fn info() -> *const RigPluginInfo {
     &INFO
@@ -66,7 +68,7 @@ extern "C" fn import_schema() -> *const c_char {
     c"{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"scene\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Scene index to import (default: the file's default scene).\"}}}".as_ptr()
 }
 extern "C" fn export_schema() -> *const c_char {
-    c"{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{}}".as_ptr()
+    c"{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"meta\":{\"type\":\"object\",\"description\":\"VRM 1.0 meta (name, authors, licenseUrl, ...) merged over the imported VRM meta; required fields are never guessed for a .vrm export.\"}}}".as_ptr()
 }
 
 fn options(p: *const RigImportOptions) -> serde_json::Value {
@@ -77,8 +79,12 @@ fn options(p: *const RigImportOptions) -> serde_json::Value {
 extern "C" fn import(h: *mut RigHost, path: *const c_char, opt: *const RigImportOptions, scene: *mut RigScene) -> i32 {
     guard(|| {
         // SAFETY: host-provided pointers.
-        let Some(host) = (unsafe { Host::from_raw(h) }) else { return RIG_ERR_INVALID };
-        let Some(path) = (unsafe { cstr_arg(path) }) else { return RIG_ERR_INVALID };
+        let Some(host) = (unsafe { Host::from_raw(h) }) else {
+            return RIG_ERR_INVALID;
+        };
+        let Some(path) = (unsafe { cstr_arg(path) }) else {
+            return RIG_ERR_INVALID;
+        };
         match read::import(host, path, &options(opt), scene) {
             Ok(()) => RIG_OK,
             Err(e) => e,
@@ -89,7 +95,9 @@ extern "C" fn import(h: *mut RigHost, path: *const c_char, opt: *const RigImport
 extern "C" fn validate(h: *mut RigHost, scene: *const RigScene, report: *mut RigReport) -> i32 {
     guard(|| {
         // SAFETY: host-provided pointers.
-        let Some(host) = (unsafe { Host::from_raw(h) }) else { return RIG_ERR_INVALID };
+        let Some(host) = (unsafe { Host::from_raw(h) }) else {
+            return RIG_ERR_INVALID;
+        };
         let reader = SceneReader::new(host, scene);
         for i in write::plan_issues(&reader) {
             host.report_add(report, i.category, i.severity, i.code, &i.message);
@@ -98,12 +106,19 @@ extern "C" fn validate(h: *mut RigHost, scene: *const RigScene, report: *mut Rig
     })
 }
 
-extern "C" fn export(h: *mut RigHost, scene: *const RigScene, path: *const c_char, _opt: *const RigExportOptions) -> i32 {
+extern "C" fn export(h: *mut RigHost, scene: *const RigScene, path: *const c_char, opt: *const RigExportOptions) -> i32 {
     guard(|| {
         // SAFETY: host-provided pointers.
-        let Some(host) = (unsafe { Host::from_raw(h) }) else { return RIG_ERR_INVALID };
-        let Some(path) = (unsafe { cstr_arg(path) }) else { return RIG_ERR_INVALID };
-        match write::export(host, scene, path) {
+        let Some(host) = (unsafe { Host::from_raw(h) }) else {
+            return RIG_ERR_INVALID;
+        };
+        let Some(path) = (unsafe { cstr_arg(path) }) else {
+            return RIG_ERR_INVALID;
+        };
+        // RigExportOptions has the same layout as RigImportOptions (one
+        // `options_json` pointer), so the SDK reader serves both.
+        let opts = options(opt.cast::<RigImportOptions>());
+        match write::export(host, scene, path, &opts) {
             Ok(()) => RIG_OK,
             Err(e) => e,
         }
@@ -121,11 +136,5 @@ extern "C" fn get_exporter() -> *const RigExporterV1 {
 }
 
 /// Entry points for static registration and for `export_plugin!`.
-pub const ENTRY: PluginEntry = PluginEntry {
-    info,
-    init,
-    shutdown,
-    get_importer: Some(get_importer),
-    get_exporter: Some(get_exporter),
-    manifest_toml: MANIFEST,
-};
+pub const ENTRY: PluginEntry =
+    PluginEntry { info, init, shutdown, get_importer: Some(get_importer), get_exporter: Some(get_exporter), manifest_toml: MANIFEST };

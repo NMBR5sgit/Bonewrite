@@ -31,6 +31,7 @@ pub mod adapter;
 pub mod manifest;
 mod native;
 pub mod options;
+pub mod rig_json;
 mod scene_api;
 mod services;
 pub mod store;
@@ -515,12 +516,17 @@ pub fn report_unexposed(scene: &IrScene, report: &mut FidelityReport) {
 }
 
 /// Native data the C ABI of `api_version` does not carry to exporters
-/// (ADR-0018, ADR-0049): reported as dropped so export never loses data
-/// silently. The native project keeps all of it. v2 carries images,
-/// texture slots, material extras and animation clips; a v2 exporter that
-/// cannot write them reports that itself.
+/// (ADR-0018, ADR-0049, ADR-0053): reported as dropped so export never
+/// loses data silently. The native project keeps all of it. v2 carries
+/// images, texture slots, material extras and animation clips; v3 also
+/// carries the rig data (bone labels, limits, display, envelopes,
+/// properties, constraints, attributes, selection sets, symmetry,
+/// expressions, rigid attachments). A v2/v3 exporter that cannot write what
+/// it receives reports that itself. Node tags, node visibility and stored
+/// diagnostics reach no exporter and are reported for every version.
 pub fn report_unexposed_for(scene: &IrScene, api_version: u32, report: &mut FidelityReport) {
     let v1 = api_version < RIG_API_V2;
+    let rig_visible = api_version >= RIG_API_V3;
     let textured = scene.materials.iter().filter(|m| m.textures().next().is_some()).count();
     let extras = scene
         .materials
@@ -552,29 +558,35 @@ pub fn report_unexposed_for(scene: &IrScene, api_version: u32, report: &mut Fide
     let count = |f: &dyn Fn(&bw_ir::IrBone) -> bool| bones().filter(|b| f(b)).count();
     let rig = &scene.rig;
     let nodes = |f: &dyn Fn(&bw_ir::IrNode) -> bool| scene.nodes.iter().filter(|n| f(n)).count();
-    let items: [(&str, usize, &str); 17] = [
-        ("EXPORT_EXPRESSIONS_DROPPED", rig.expressions.len(), "expression(s) (blend-shape and bone-pose sets; keep the native project or bake them in the target tool)"),
-        ("EXPORT_NODE_TAGS_DROPPED", nodes(&|n| !n.tags.is_empty()), "node(s) with tags"),
-        ("EXPORT_NODE_VISIBILITY_DROPPED", nodes(&|n| !n.visible), "hidden node(s) (they export visible)"),
-        ("EXPORT_BONE_ENVELOPES_DROPPED", count(&|b| b.envelope.is_some()), "bone envelope(s)"),
-        ("EXPORT_RIGID_ATTACHMENTS_DROPPED", rig.rigid.len(), "rigid attachment(s)"),
-        ("EXPORT_SYMMETRY_DROPPED", usize::from(rig.symmetry != bw_ir::SymmetrySettings::default()), "custom symmetry setting"),
-        ("EXPORT_DIAGNOSTICS_DROPPED", scene.diagnostics.len(), "stored diagnostic(s)"),
-        ("EXPORT_CONSTRAINTS_DROPPED", rig.constraints.len(), "constraint(s) (bake the pose in the target tool, or keep the native project)"),
-        ("EXPORT_OPAQUE_CONSTRAINTS_DROPPED", rig.opaque_constraints.len(), "opaque constraint record(s)"),
-        ("EXPORT_ATTRIBUTES_DROPPED", rig.attributes.len(), "rig attribute(s)"),
-        ("EXPORT_SELECTION_SETS_DROPPED", rig.selection_sets.len(), "selection set(s)"),
-        ("EXPORT_BONE_SIDE_DROPPED", count(&|b| b.side != bw_ir::BoneSide::None), "bone side label(s)"),
-        ("EXPORT_BONE_TAGS_DROPPED", count(&|b| !b.semantic_tags.is_empty() || !b.standard_map.is_empty()), "bone(s) with semantic tags or standard mappings"),
-        ("EXPORT_BONE_LIMITS_DROPPED", count(&|b| b.limits.is_some()), "bone joint limit(s)"),
-        ("EXPORT_BONE_PARTNERS_DROPPED", count(&|b| b.symmetry_partner.is_some()), "bone symmetry partner link(s)"),
-        ("EXPORT_BONE_DISPLAY_DROPPED", count(&|b| b.display != bw_ir::BoneDisplay::default()), "bone display setting(s) (control shapes, colours, collections)"),
-        ("EXPORT_BONE_PROPERTIES_DROPPED", count(&|b| !b.extensions.is_empty()), "bone(s) with plugin properties"),
+    // (code, count, what, carried by the v3 rig data JSON)
+    let items: [(&str, usize, &str, bool); 17] = [
+        ("EXPORT_EXPRESSIONS_DROPPED", rig.expressions.len(), "expression(s) (blend-shape and bone-pose sets; keep the native project or bake them in the target tool)", true),
+        ("EXPORT_NODE_TAGS_DROPPED", nodes(&|n| !n.tags.is_empty()), "node(s) with tags", false),
+        ("EXPORT_NODE_VISIBILITY_DROPPED", nodes(&|n| !n.visible), "hidden node(s) (they export visible)", false),
+        ("EXPORT_BONE_ENVELOPES_DROPPED", count(&|b| b.envelope.is_some()), "bone envelope(s)", true),
+        ("EXPORT_RIGID_ATTACHMENTS_DROPPED", rig.rigid.len(), "rigid attachment(s)", true),
+        ("EXPORT_SYMMETRY_DROPPED", usize::from(rig.symmetry != bw_ir::SymmetrySettings::default()), "custom symmetry setting", true),
+        ("EXPORT_DIAGNOSTICS_DROPPED", scene.diagnostics.len(), "stored diagnostic(s)", false),
+        ("EXPORT_CONSTRAINTS_DROPPED", rig.constraints.len(), "constraint(s) (bake the pose in the target tool, or keep the native project)", true),
+        ("EXPORT_OPAQUE_CONSTRAINTS_DROPPED", rig.opaque_constraints.len(), "opaque constraint record(s)", true),
+        ("EXPORT_ATTRIBUTES_DROPPED", rig.attributes.len(), "rig attribute(s)", true),
+        ("EXPORT_SELECTION_SETS_DROPPED", rig.selection_sets.len(), "selection set(s)", true),
+        ("EXPORT_BONE_SIDE_DROPPED", count(&|b| b.side != bw_ir::BoneSide::None), "bone side label(s)", true),
+        ("EXPORT_BONE_TAGS_DROPPED", count(&|b| !b.semantic_tags.is_empty() || !b.standard_map.is_empty()), "bone(s) with semantic tags or standard mappings", true),
+        ("EXPORT_BONE_LIMITS_DROPPED", count(&|b| b.limits.is_some()), "bone joint limit(s)", true),
+        ("EXPORT_BONE_PARTNERS_DROPPED", count(&|b| b.symmetry_partner.is_some()), "bone symmetry partner link(s)", true),
+        ("EXPORT_BONE_DISPLAY_DROPPED", count(&|b| b.display != bw_ir::BoneDisplay::default()), "bone display setting(s) (control shapes, colours, collections)", true),
+        ("EXPORT_BONE_PROPERTIES_DROPPED", count(&|b| !b.extensions.is_empty()), "bone(s) with plugin properties", true),
     ];
-    for (code, n, what) in items {
-        if n > 0 {
+    for (code, n, what, rig_data) in items {
+        if n > 0 && !(rig_data && rig_visible) {
             report.dropped(code, format!("{n} {what}: not representable through the plugin ABI (v{api_version})"));
         }
+    }
+    if rig_visible {
+        // References the host cannot express in ABI terms never reach the
+        // exporter, so the host reports them.
+        rig_json::report_unresolved(scene, report);
     }
 }
 
@@ -599,3 +611,5 @@ fn preflight_requirements(plugin: &LoadedPlugin, scene: &IrScene, report: &mut F
 mod tests;
 #[cfg(test)]
 mod tests_v2;
+#[cfg(test)]
+mod tests_v3;

@@ -102,6 +102,10 @@ impl<'a> Host<'a> {
     pub fn require_v2(&self) -> Result<&'a RigHost, i32> {
         if self.raw.api_version >= RIG_API_V2 { Ok(self.raw) } else { Err(RIG_ERR_UNSUPPORTED) }
     }
+    /// `Err(RIG_ERR_UNSUPPORTED)` unless the table carries v3 functions.
+    pub fn require_v3(&self) -> Result<&'a RigHost, i32> {
+        if self.raw.api_version >= RIG_API_V3 { Ok(self.raw) } else { Err(RIG_ERR_UNSUPPORTED) }
+    }
 
     pub fn log(&self, level: i32, msg: &str) {
         let c = c_string(msg);
@@ -346,6 +350,18 @@ impl<'a> SceneWriter<'a> {
             value_count: ch.values.len(),
         };
         check((raw.scene_add_anim_channel)(self.scene, clip, &d))
+    }
+
+    // ---- v3 (Err(RIG_ERR_UNSUPPORTED) on a v1 or v2 host table)
+
+    /// Merge rig data JSON (`"schema": "bonewrite.rig/1"`,
+    /// docs/RIG_DATA_JSON.md) into the scene. `Err(RIG_ERR_INVALID)` when
+    /// any part was rejected; the valid parts are applied anyway and every
+    /// rejected part is in the import report.
+    pub fn set_rig_json(&mut self, json: &str) -> Result<(), i32> {
+        let raw = self.host.require_v3()?;
+        let j = c_string(json);
+        check((raw.scene_set_rig_json)(self.scene, j.as_ptr())).map(|_| ())
     }
 }
 
@@ -681,6 +697,18 @@ impl<'a> SceneReader<'a> {
                 values: slice(o.values, o.value_count),
             })
         }
+    }
+
+    // ---- v3 (None on a v1 or v2 host table)
+
+    /// The scene's rig data as JSON text (`"schema": "bonewrite.rig/1"`,
+    /// docs/RIG_DATA_JSON.md). Parse it with any JSON library.
+    pub fn rig_json(&self) -> Option<String> {
+        let raw = self.host.require_v3().ok()?;
+        let mut j: *const c_char = std::ptr::null();
+        check((raw.scene_get_rig_json)(self.scene, &mut j)).ok()?;
+        // SAFETY: host string valid for this call.
+        Some(unsafe { cstr_owned(j) })
     }
 }
 

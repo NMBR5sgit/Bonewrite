@@ -7,46 +7,46 @@ the first import (tolerance 1e-5 absolute / 1e-6 relative; `source_metadata` and
 `diagnostics` are provenance and not compared). Report lines list the non-Read codes of
 the export and re-import reports; a difference no report mentions fails the test.
 
-| source | bvh | fbx | glb | gltf | obj | ply | stl |
-|---|---|---|---|---|---|---|---|
-| chain_3bone.fbx | 34 diff / 16 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2489 diff / 9 group(s) | 10 diff / 10 group(s) | 1863 diff / 13 group(s) |
-| chain_3bone.glb | 12 diff / 11 group(s) | 21 diff / 6 group(s) | lossless | lossless | 2547 diff / 11 group(s) | 11 diff / 11 group(s) | 1864 diff / 14 group(s) |
-| chain_3bone_demo.fbx | 31 diff / 17 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2490 diff / 10 group(s) | 11 diff / 11 group(s) | 1864 diff / 14 group(s) |
-| cube_ascii.stl | failed | 1 diff / 1 group(s) | lossless | lossless | lossless | 3 diff / 3 group(s) | 3 diff / 3 group(s) |
-| cylinder_2bone.fbx | 20 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1909 diff / 9 group(s) | 10 diff / 10 group(s) | 1371 diff / 13 group(s) |
-| cylinder_2bone.glb | 11 diff / 10 group(s) | 3 diff / 3 group(s) | lossless | lossless | 1977 diff / 10 group(s) | 10 diff / 10 group(s) | 1375 diff / 13 group(s) |
-| cylinder_2bone_demo.fbx | 21 diff / 16 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1910 diff / 10 group(s) | 11 diff / 11 group(s) | 1372 diff / 14 group(s) |
-| extras_cube.glb | failed | 4 diff / 4 group(s) | lossless | lossless | 157 diff / 10 group(s) | 32 diff / 9 group(s) | 46 diff / 12 group(s) |
-| morph_cube.glb | failed | 3 diff / 3 group(s) | lossless | lossless | 894 diff / 10 group(s) | 104 diff / 9 group(s) | 335 diff / 12 group(s) |
-| multiroot_skeleton.fbx | 87 diff / 20 group(s) | 2 diff / 2 group(s) | lossless | lossless | 651 diff / 10 group(s) | 11 diff / 11 group(s) | 262 diff / 14 group(s) |
-| multiroot_skeleton.glb | 50 diff / 18 group(s) | 45 diff / 6 group(s) | lossless | lossless | 667 diff / 11 group(s) | 11 diff / 11 group(s) | 261 diff / 14 group(s) |
-| multiroot_skeleton_demo.fbx | 83 diff / 21 group(s) | 2 diff / 2 group(s) | lossless | lossless | 652 diff / 11 group(s) | 12 diff / 12 group(s) | 263 diff / 15 group(s) |
-| nonuniform_scale.fbx | 34 diff / 16 group(s) | 2 diff / 2 group(s) | lossless | lossless | 282 diff / 9 group(s) | 10 diff / 10 group(s) | 117 diff / 13 group(s) |
-| nonuniform_scale.glb | 12 diff / 11 group(s) | 15 diff / 6 group(s) | lossless | lossless | 290 diff / 11 group(s) | 11 diff / 11 group(s) | 117 diff / 14 group(s) |
-| nonuniform_scale_demo.fbx | 27 diff / 16 group(s) | 2 diff / 2 group(s) | lossless | lossless | 283 diff / 10 group(s) | 11 diff / 11 group(s) | 118 diff / 14 group(s) |
-| parts_plate.3mf | failed | 2 diff / 2 group(s) | lossless | lossless | 13 diff / 10 group(s) | 8 diff / 8 group(s) | 8 diff / 8 group(s) |
-| quad_ngon.obj | failed | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 34 diff / 3 group(s) | 6 diff / 6 group(s) | 32 diff / 10 group(s) |
-| quadruped_skeleton.fbx | 258 diff / 19 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2122 diff / 9 group(s) | 10 diff / 10 group(s) | 837 diff / 13 group(s) |
-| quadruped_skeleton.glb | 233 diff / 17 group(s) | 351 diff / 6 group(s) | lossless | lossless | 2170 diff / 11 group(s) | 11 diff / 11 group(s) | 837 diff / 14 group(s) |
-| quadruped_skeleton_demo.fbx | 269 diff / 20 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2123 diff / 10 group(s) | 11 diff / 11 group(s) | 838 diff / 14 group(s) |
-| rigid_parts_piston.fbx | 50 diff / 24 group(s) | 4 diff / 4 group(s) | lossless | lossless | 5232 diff / 21 group(s) | 14 diff / 14 group(s) | 14 diff / 14 group(s) |
-| rigid_parts_piston.glb | 29 diff / 18 group(s) | 78 diff / 7 group(s) | lossless | lossless | 5141 diff / 20 group(s) | 12 diff / 12 group(s) | 12 diff / 12 group(s) |
-| robot_arm_hinges.fbx | 44 diff / 16 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3588 diff / 10 group(s) | 11 diff / 11 group(s) | 1225 diff / 14 group(s) |
-| robot_arm_hinges.glb | 16 diff / 11 group(s) | 48 diff / 6 group(s) | lossless | lossless | 3048 diff / 11 group(s) | 11 diff / 11 group(s) | 1222 diff / 14 group(s) |
-| robot_arm_hinges_demo.fbx | 45 diff / 17 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3589 diff / 11 group(s) | 12 diff / 12 group(s) | 1226 diff / 15 group(s) |
-| shear_node.glb | failed | 3 diff / 3 group(s) | lossless | lossless | 8 diff / 8 group(s) | 9 diff / 9 group(s) | 9 diff / 9 group(s) |
-| skinned_2bone.dae | 9 diff / 9 group(s) | 3 diff / 3 group(s) | lossless | lossless | 6 diff / 6 group(s) | 10 diff / 10 group(s) | 10 diff / 10 group(s) |
-| skinned_blend4.fbx | 47 diff / 17 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1750 diff / 10 group(s) | 11 diff / 11 group(s) | 1264 diff / 14 group(s) |
-| skinned_blend4.glb | 14 diff / 11 group(s) | 33 diff / 6 group(s) | lossless | lossless | 1807 diff / 11 group(s) | 11 diff / 11 group(s) | 1264 diff / 14 group(s) |
-| skinned_blend6.fbx | 71 diff / 17 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2638 diff / 10 group(s) | 11 diff / 11 group(s) | 1984 diff / 14 group(s) |
-| skinned_blend6.glb | 18 diff / 11 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 1984 diff / 14 group(s) |
-| skinned_blend6_inf6.glb | 18 diff / 11 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 1984 diff / 14 group(s) |
-| skinned_blend6_inf8.glb | 18 diff / 11 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 1984 diff / 14 group(s) |
-| snake_16bone.fbx | 271 diff / 18 group(s) | 2 diff / 2 group(s) | lossless | lossless | 99 diff / 10 group(s) | 11 diff / 11 group(s) | 46 diff / 14 group(s) |
-| snake_16bone.glb | 246 diff / 15 group(s) | 108 diff / 6 group(s) | lossless | lossless | 102 diff / 11 group(s) | 11 diff / 11 group(s) | 45 diff / 14 group(s) |
-| snake_16bone_demo.fbx | 272 diff / 19 group(s) | 2 diff / 2 group(s) | lossless | lossless | 100 diff / 11 group(s) | 12 diff / 12 group(s) | 47 diff / 15 group(s) |
-| vertex_colors.ply | failed | 1 diff / 1 group(s) | lossless | lossless | 1 diff / 1 group(s) | 3 diff / 3 group(s) | 6 diff / 6 group(s) |
-| walk_cycle.bvh | 1 diff / 1 group(s) | 114 diff / 9 group(s) | 111 diff / 6 group(s) | 111 diff / 6 group(s) | failed | failed | failed |
+| source | bvh | fbx | glb | gltf | obj | ply | stl | vrm |
+|---|---|---|---|---|---|---|---|---|
+| chain_3bone.fbx | 34 diff / 16 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2489 diff / 9 group(s) | 10 diff / 10 group(s) | 1863 diff / 13 group(s) | failed |
+| chain_3bone.glb | 12 diff / 11 group(s) | 21 diff / 6 group(s) | lossless | lossless | 2547 diff / 11 group(s) | 11 diff / 11 group(s) | 1864 diff / 14 group(s) | failed |
+| chain_3bone_demo.fbx | 31 diff / 17 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2490 diff / 10 group(s) | 11 diff / 11 group(s) | 1864 diff / 14 group(s) | failed |
+| cube_ascii.stl | failed | 1 diff / 1 group(s) | lossless | lossless | lossless | 3 diff / 3 group(s) | 3 diff / 3 group(s) | failed |
+| cylinder_2bone.fbx | 20 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1909 diff / 9 group(s) | 10 diff / 10 group(s) | 1371 diff / 13 group(s) | failed |
+| cylinder_2bone.glb | 11 diff / 10 group(s) | 3 diff / 3 group(s) | lossless | lossless | 1977 diff / 10 group(s) | 10 diff / 10 group(s) | 1375 diff / 13 group(s) | failed |
+| cylinder_2bone_demo.fbx | 21 diff / 16 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1910 diff / 10 group(s) | 11 diff / 11 group(s) | 1372 diff / 14 group(s) | failed |
+| extras_cube.glb | failed | 4 diff / 4 group(s) | lossless | lossless | 157 diff / 10 group(s) | 32 diff / 9 group(s) | 46 diff / 12 group(s) | failed |
+| morph_cube.glb | failed | 3 diff / 3 group(s) | lossless | lossless | 894 diff / 10 group(s) | 104 diff / 9 group(s) | 335 diff / 12 group(s) | failed |
+| multiroot_skeleton.fbx | 87 diff / 20 group(s) | 2 diff / 2 group(s) | lossless | lossless | 651 diff / 10 group(s) | 11 diff / 11 group(s) | 262 diff / 14 group(s) | failed |
+| multiroot_skeleton.glb | 50 diff / 18 group(s) | 45 diff / 6 group(s) | lossless | lossless | 667 diff / 11 group(s) | 11 diff / 11 group(s) | 261 diff / 14 group(s) | failed |
+| multiroot_skeleton_demo.fbx | 83 diff / 21 group(s) | 2 diff / 2 group(s) | lossless | lossless | 652 diff / 11 group(s) | 12 diff / 12 group(s) | 263 diff / 15 group(s) | failed |
+| nonuniform_scale.fbx | 34 diff / 16 group(s) | 2 diff / 2 group(s) | lossless | lossless | 282 diff / 9 group(s) | 10 diff / 10 group(s) | 117 diff / 13 group(s) | failed |
+| nonuniform_scale.glb | 12 diff / 11 group(s) | 15 diff / 6 group(s) | lossless | lossless | 290 diff / 11 group(s) | 11 diff / 11 group(s) | 117 diff / 14 group(s) | failed |
+| nonuniform_scale_demo.fbx | 27 diff / 16 group(s) | 2 diff / 2 group(s) | lossless | lossless | 283 diff / 10 group(s) | 11 diff / 11 group(s) | 118 diff / 14 group(s) | failed |
+| parts_plate.3mf | failed | 2 diff / 2 group(s) | lossless | lossless | 13 diff / 10 group(s) | 8 diff / 8 group(s) | 8 diff / 8 group(s) | failed |
+| quad_ngon.obj | failed | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 34 diff / 3 group(s) | 6 diff / 6 group(s) | 32 diff / 10 group(s) | failed |
+| quadruped_skeleton.fbx | 258 diff / 19 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2122 diff / 9 group(s) | 10 diff / 10 group(s) | 837 diff / 13 group(s) | failed |
+| quadruped_skeleton.glb | 233 diff / 17 group(s) | 351 diff / 6 group(s) | lossless | lossless | 2170 diff / 11 group(s) | 11 diff / 11 group(s) | 837 diff / 14 group(s) | failed |
+| quadruped_skeleton_demo.fbx | 269 diff / 20 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2123 diff / 10 group(s) | 11 diff / 11 group(s) | 838 diff / 14 group(s) | failed |
+| rigid_parts_piston.fbx | 50 diff / 24 group(s) | 4 diff / 4 group(s) | lossless | lossless | 5232 diff / 21 group(s) | 14 diff / 14 group(s) | 14 diff / 14 group(s) | failed |
+| rigid_parts_piston.glb | 29 diff / 18 group(s) | 78 diff / 7 group(s) | lossless | lossless | 5141 diff / 20 group(s) | 12 diff / 12 group(s) | 12 diff / 12 group(s) | failed |
+| robot_arm_hinges.fbx | 44 diff / 16 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3588 diff / 10 group(s) | 11 diff / 11 group(s) | 1225 diff / 14 group(s) | failed |
+| robot_arm_hinges.glb | 16 diff / 11 group(s) | 48 diff / 6 group(s) | lossless | lossless | 3048 diff / 11 group(s) | 11 diff / 11 group(s) | 1222 diff / 14 group(s) | failed |
+| robot_arm_hinges_demo.fbx | 45 diff / 17 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3589 diff / 11 group(s) | 12 diff / 12 group(s) | 1226 diff / 15 group(s) | failed |
+| shear_node.glb | failed | 3 diff / 3 group(s) | lossless | lossless | 8 diff / 8 group(s) | 9 diff / 9 group(s) | 9 diff / 9 group(s) | failed |
+| skinned_2bone.dae | 9 diff / 9 group(s) | 3 diff / 3 group(s) | lossless | lossless | 6 diff / 6 group(s) | 10 diff / 10 group(s) | 10 diff / 10 group(s) | failed |
+| skinned_blend4.fbx | 47 diff / 17 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1750 diff / 10 group(s) | 11 diff / 11 group(s) | 1264 diff / 14 group(s) | failed |
+| skinned_blend4.glb | 14 diff / 11 group(s) | 33 diff / 6 group(s) | lossless | lossless | 1807 diff / 11 group(s) | 11 diff / 11 group(s) | 1264 diff / 14 group(s) | failed |
+| skinned_blend6.fbx | 71 diff / 17 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2638 diff / 10 group(s) | 11 diff / 11 group(s) | 1984 diff / 14 group(s) | failed |
+| skinned_blend6.glb | 18 diff / 11 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 1984 diff / 14 group(s) | failed |
+| skinned_blend6_inf6.glb | 18 diff / 11 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 1984 diff / 14 group(s) | failed |
+| skinned_blend6_inf8.glb | 18 diff / 11 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 1984 diff / 14 group(s) | failed |
+| snake_16bone.fbx | 271 diff / 18 group(s) | 2 diff / 2 group(s) | lossless | lossless | 99 diff / 10 group(s) | 11 diff / 11 group(s) | 46 diff / 14 group(s) | failed |
+| snake_16bone.glb | 246 diff / 15 group(s) | 108 diff / 6 group(s) | lossless | lossless | 102 diff / 11 group(s) | 11 diff / 11 group(s) | 45 diff / 14 group(s) | failed |
+| snake_16bone_demo.fbx | 272 diff / 19 group(s) | 2 diff / 2 group(s) | lossless | lossless | 100 diff / 11 group(s) | 12 diff / 12 group(s) | 47 diff / 15 group(s) | failed |
+| vertex_colors.ply | failed | 1 diff / 1 group(s) | lossless | lossless | 1 diff / 1 group(s) | 3 diff / 3 group(s) | 6 diff / 6 group(s) | failed |
+| walk_cycle.bvh | 1 diff / 1 group(s) | 114 diff / 9 group(s) | 111 diff / 6 group(s) | 111 diff / 6 group(s) | failed | failed | failed | failed |
 
 ## Details
 
@@ -124,6 +124,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1863 difference(s
   Missing nodes.chain_3bone_rig x1 (e.g. nodes.chain_3bone_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### chain_3bone.glb
@@ -203,6 +204,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1864 difference(s
   Missing nodes.chain_3bone_rig x1 (e.g. nodes.chain_3bone_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### chain_3bone_demo.fbx
@@ -283,6 +285,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1864 difference(s
   Missing nodes.chain_3bone_rig x1 (e.g. nodes.chain_3bone_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### cube_ascii.stl
@@ -314,6 +317,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 3 difference(s)
   Changed meshes[*].name x1 (e.g. meshes[0].name: "cube" -> "roundtrip")
   Missing nodes.cube x1 (e.g. nodes.cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### cylinder_2bone.fbx
@@ -389,6 +393,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1371 difference(s
   Missing nodes.cylinder_2bone_rig x1 (e.g. nodes.cylinder_2bone_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### cylinder_2bone.glb
@@ -461,6 +466,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1375 difference(s
   Missing nodes.cylinder_2bone_rig x1 (e.g. nodes.cylinder_2bone_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### cylinder_2bone_demo.fbx
@@ -540,6 +546,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1372 difference(s
   Missing nodes.cylinder_2bone_rig x1 (e.g. nodes.cylinder_2bone_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### extras_cube.glb
@@ -599,6 +606,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 46 difference(s)
   Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 1 -> 0)
   Missing nodes.extras_cube x1 (e.g. nodes.extras_cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### morph_cube.glb
@@ -657,6 +665,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 335 difference(s)
   Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 1 -> 0)
   Missing nodes.morph_cube x1 (e.g. nodes.morph_cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### multiroot_skeleton.fbx
@@ -740,6 +749,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 262 difference(s)
   Missing nodes.multiroot_skeleton_rig x1 (e.g. nodes.multiroot_skeleton_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### multiroot_skeleton.glb
@@ -826,6 +836,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 261 difference(s)
   Missing nodes.multiroot_skeleton_rig x1 (e.g. nodes.multiroot_skeleton_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### multiroot_skeleton_demo.fbx
@@ -913,6 +924,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 263 difference(s)
   Missing nodes.multiroot_skeleton_rig x1 (e.g. nodes.multiroot_skeleton_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### nonuniform_scale.fbx
@@ -989,6 +1001,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 117 difference(s)
   Missing nodes.nonuniform_scale_rig x1 (e.g. nodes.nonuniform_scale_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### nonuniform_scale.glb
@@ -1068,6 +1081,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 117 difference(s)
   Missing nodes.nonuniform_scale_rig x1 (e.g. nodes.nonuniform_scale_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### nonuniform_scale_demo.fbx
@@ -1147,6 +1161,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 118 difference(s)
   Missing nodes.nonuniform_scale_rig x1 (e.g. nodes.nonuniform_scale_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### parts_plate.3mf
@@ -1199,6 +1214,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 8 difference(s)
   Missing nodes["peg pair/peg#2"] x1 (e.g. nodes["peg pair/peg#2"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Missing nodes.wedge x1 (e.g. nodes.wedge: {"local":{"r":[0.0,0.7071067811865475,0.0,0.7071067811865... -> null)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### quad_ngon.obj
@@ -1245,6 +1261,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 32 difference(s)
   Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 1 -> 0)
   Missing nodes.quad_ngon x1 (e.g. nodes.quad_ngon: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### quadruped_skeleton.fbx
@@ -1324,6 +1341,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 837 difference(s)
   Missing nodes.quadruped_skeleton_rig x1 (e.g. nodes.quadruped_skeleton_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### quadruped_skeleton.glb
@@ -1409,6 +1427,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 837 difference(s)
   Missing nodes.quadruped_skeleton_rig x1 (e.g. nodes.quadruped_skeleton_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### quadruped_skeleton_demo.fbx
@@ -1492,6 +1511,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 838 difference(s)
   Missing nodes.quadruped_skeleton_rig x1 (e.g. nodes.quadruped_skeleton_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### rigid_parts_piston.fbx
@@ -1595,6 +1615,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 14 difference(s)
   Missing nodes.rigid_parts_piston_rig x1 (e.g. nodes.rigid_parts_piston_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### rigid_parts_piston.glb
@@ -1690,6 +1711,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 12 difference(s)
   Missing nodes.rigid_parts_piston_rig x1 (e.g. nodes.rigid_parts_piston_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### robot_arm_hinges.fbx
@@ -1769,6 +1791,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1225 difference(s
   Missing nodes.robot_arm_hinges_rig x1 (e.g. nodes.robot_arm_hinges_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### robot_arm_hinges.glb
@@ -1848,6 +1871,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1222 difference(s
   Missing nodes.robot_arm_hinges_rig x1 (e.g. nodes.robot_arm_hinges_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### robot_arm_hinges_demo.fbx
@@ -1931,6 +1955,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1226 difference(s
   Missing nodes.robot_arm_hinges_rig x1 (e.g. nodes.robot_arm_hinges_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### shear_node.glb
@@ -1984,6 +2009,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 9 difference(s)
   Missing nodes.shear_root x1 (e.g. nodes.shear_root: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes["shear_root/clean_child"] x1 (e.g. nodes["shear_root/clean_child"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes["shear_root/sheared_node"] x1 (e.g. nodes["shear_root/sheared_node"]: {"local":{"r":[0.0,0.07500333047671834,-0.149684705651679... -> null)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### skinned_2bone.dae
@@ -2048,6 +2074,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 10 difference(s)
   Missing nodes.Column x1 (e.g. nodes.Column: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### skinned_blend4.fbx
@@ -2128,6 +2155,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1264 difference(s
   Missing nodes.skinned_blend4 x1 (e.g. nodes.skinned_blend4: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.skinned_blend4_rig x1 (e.g. nodes.skinned_blend4_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### skinned_blend4.glb
@@ -2207,6 +2235,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1264 difference(s
   Missing nodes.skinned_blend4 x1 (e.g. nodes.skinned_blend4: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.skinned_blend4_rig x1 (e.g. nodes.skinned_blend4_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### skinned_blend6.fbx
@@ -2287,6 +2316,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1984 difference(s
   Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.skinned_blend6_rig x1 (e.g. nodes.skinned_blend6_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### skinned_blend6.glb
@@ -2366,6 +2396,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1984 difference(s
   Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.skinned_blend6_rig x1 (e.g. nodes.skinned_blend6_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### skinned_blend6_inf6.glb
@@ -2445,6 +2476,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1984 difference(s
   Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.skinned_blend6_rig x1 (e.g. nodes.skinned_blend6_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### skinned_blend6_inf8.glb
@@ -2524,6 +2556,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 1984 difference(s
   Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.skinned_blend6_rig x1 (e.g. nodes.skinned_blend6_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### snake_16bone.fbx
@@ -2605,6 +2638,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 46 difference(s)
   Missing nodes.snake_16bone x1 (e.g. nodes.snake_16bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.snake_16bone_rig x1 (e.g. nodes.snake_16bone_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### snake_16bone.glb
@@ -2688,6 +2722,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 45 difference(s)
   Missing nodes.snake_16bone x1 (e.g. nodes.snake_16bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.snake_16bone_rig x1 (e.g. nodes.snake_16bone_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### snake_16bone_demo.fbx
@@ -2773,6 +2808,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 47 difference(s)
   Missing nodes.snake_16bone x1 (e.g. nodes.snake_16bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.snake_16bone_rig x1 (e.g. nodes.snake_16bone_rig: {"local":{"r":[-0.7071068387877039,0.0,0.0,0.707106723585... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### vertex_colors.ply
@@ -2808,6 +2844,7 @@ round trip via roundtrip.stl (bonewrite.stl -> bonewrite.stl): 6 difference(s)
   Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 1 -> 0)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Missing nodes.vertex_colors x1 (e.g. nodes.vertex_colors: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
 ### walk_cycle.bvh
@@ -2850,5 +2887,6 @@ round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 111 difference
 round trip via roundtrip.obj: failed: export blocked by pre-flight errors: EXPORT_REQUIREMENT: bonewrite.obj requires mesh, but the scene has none; OBJ_NO_GEOMETRY: the scene has no mesh with vertices; an OBJ without geometry is not written
 round trip via roundtrip.ply: failed: export blocked by pre-flight errors: EXPORT_REQUIREMENT: bonewrite.ply requires mesh, but the scene has none; PLY_NO_MESH: the scene has no mesh with vertices to write
 round trip via roundtrip.stl: failed: export blocked by pre-flight errors: EXPORT_REQUIREMENT: bonewrite.stl requires mesh, but the scene has none; STL_NO_GEOMETRY: the scene has no triangles; an STL without facets is not written
+round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 

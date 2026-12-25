@@ -4,6 +4,8 @@
 //! timestamps and a fixed key order, so identical scenes give identical bytes.
 
 use crate::b64;
+use crate::vrm::{NODE_FREE_ROOT_EXTENSIONS, Resolver};
+use crate::vrm_export::{self, Layout, Target};
 use bw_math::{IDENTITY, Mat4, Trs, mat4_inverse, mat4_mul};
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
@@ -26,23 +28,36 @@ const UNSIGNED_SHORT: u32 = 5123;
 const UNSIGNED_INT: u32 = 5125;
 const MAX_JOINTS: usize = u16::MAX as usize + 1;
 
+/// Issues `validate` reports: a plain glTF build without export options.
+/// The rig-data drop reports (`EXPORT_*`) depend on what the actual export
+/// writes (a `.vrm` keeps humanoid and expressions), so `write` reports them.
 pub(crate) fn plan_issues(r: &SceneReader) -> Vec<Issue> {
-    build(r).1
+    build(r, &Target::default()).1.into_iter().filter(|i| !i.code.starts_with("EXPORT_")).collect()
 }
 
-pub fn export(host: Host<'_>, scene: *const RigScene, path: &str) -> Result<(), i32> {
+/// Write `path`: `.vrm` writes VRM 1.0 (validated), `.gltf` embedded JSON,
+/// anything else GLB. `opts` are the validated export options.
+pub fn export(host: Host<'_>, scene: *const RigScene, path: &str, opts: &Value) -> Result<(), i32> {
     let r = SceneReader::new(host, scene);
     host.progress(0.1, "building glTF");
-    let (out, issues) = build(&r);
-    let Some((root, bin)) = out else {
-        for i in issues.iter().filter(|i| i.category == RIG_CAT_ERROR) {
+    let lower = path.to_ascii_lowercase();
+    let t = Target { vrm: lower.ends_with(".vrm"), meta: opts.get("meta").and_then(Value::as_object).cloned() };
+    // `validate` already reported the plan; report only what differs here.
+    let plan: std::collections::BTreeSet<(&str, String)> = plan_issues(&r).into_iter().map(|i| (i.code, i.message)).collect();
+    let (out, issues) = build(&r, &t);
+    let mut failed = out.is_none();
+    for i in &issues {
+        failed |= i.category == RIG_CAT_ERROR && (t.vrm || out.is_none());
+        if !plan.contains(&(i.code, i.message.clone())) {
             let (c, m) = (c_string(i.code), c_string(&i.message));
             (host.raw().scene_report)(scene as *mut RigScene, i.category, i.severity, c.as_ptr(), m.as_ptr());
         }
+    }
+    let Some((root, bin)) = out.filter(|_| !failed) else {
         return Err(RIG_ERR_FORMAT);
     };
     host.checkpoint(0.8, "encoding")?;
-    let bytes = if path.to_ascii_lowercase().ends_with(".gltf") { embedded(root, &bin) } else { glb(&root, &bin) };
+    let bytes = if lower.ends_with(".gltf") { embedded(root, &bin) } else { glb(&root, &bin) };
     host.write_file(path, &bytes)?;
     host.progress(1.0, "glTF written");
     Ok(())
@@ -160,7 +175,7 @@ fn sniff_mime(d: &[u8]) -> Option<String> {
     }
 }
 
-fn wrap_gl(c: u32) -> u32 {
+pub(crate) fn wrap_gl(c: u32) -> u32 {
     match c {
         RIG_WRAP_CLAMP_TO_EDGE => 33071,
         RIG_WRAP_MIRRORED_REPEAT => 33648,
@@ -168,7 +183,7 @@ fn wrap_gl(c: u32) -> u32 {
     }
 }
 
-fn filter_gl(c: u32) -> Option<u32> {
+pub(crate) fn filter_gl(c: u32) -> Option<u32> {
     match c {
         RIG_FILTER_NEAREST => Some(9728),
         RIG_FILTER_LINEAR => Some(9729),
@@ -288,8 +303,9 @@ fn node_worlds(nodes: &[NodeInfo]) -> Vec<Mat4> {
 
 type Built = (Option<(Value, Vec<u8>)>, Vec<Issue>);
 
-fn build(r: &SceneReader) -> Built {
+fn build(r: &SceneReader, t: &Target) -> Built {
     let mut issues = Vec::new();
+    let rig: Option<Value> = r.rig_json().and_then(|s| serde_json::from_str(&s).ok());
     let mut issue = |category, severity, code, message: String| issues.push(Issue { category, severity, code, message });
 
     let mut bag: BTreeMap<String, Value> = (0..r.extension_count())
@@ -300,16 +316,20 @@ fn build(r: &SceneReader) -> Built {
         })
         .collect();
     let nodes: Vec<NodeInfo> = (0..r.node_count()).filter_map(|i| r.node(i)).collect();
-    let skels: Vec<(String, Vec<BoneInfo>)> = (0..r.skeleton_count())
-        .filter_map(|s| r.skeleton(s).map(|(name, n)| (name, (0..n).filter_map(|b| r.bone(s, b)).collect())))
-        .collect();
+    let skels: Vec<(String, Vec<BoneInfo>)> =
+        (0..r.skeleton_count()).filter_map(|s| r.skeleton(s).map(|(name, n)| (name, (0..n).filter_map(|b| r.bone(s, b)).collect()))).collect();
     let mesh_count = r.mesh_count();
 
     let mut fatal = false;
     for (s, (name, bones)) in skels.iter().enumerate() {
         if bones.len() > MAX_JOINTS {
             fatal = true;
-            issue(RIG_CAT_ERROR, RIG_SEV_HIGH, "GLTF_TOO_MANY_JOINTS", format!("skeleton {s} '{name}' has {} bones; glTF JOINTS are u16 (max {MAX_JOINTS})", bones.len()));
+            issue(
+                RIG_CAT_ERROR,
+                RIG_SEV_HIGH,
+                "GLTF_TOO_MANY_JOINTS",
+                format!("skeleton {s} '{name}' has {} bones; glTF JOINTS are u16 (max {MAX_JOINTS})", bones.len()),
+            );
         }
     }
     if fatal {
@@ -334,8 +354,7 @@ fn build(r: &SceneReader) -> Built {
     let mesh_skel = |m: i32| usize::try_from(m).ok().and_then(|m| r.mesh(m)).map_or(-1, |m| m.skin_skeleton);
     let worlds = node_worlds(&nodes);
     for (s, (name, bones)) in skels.iter().enumerate() {
-        let users: Vec<usize> =
-            (0..nodes.len()).filter(|&i| nodes[i].skeleton == s as i32 || mesh_skel(nodes[i].mesh) == s as i32).collect();
+        let users: Vec<usize> = (0..nodes.len()).filter(|&i| nodes[i].skeleton == s as i32 || mesh_skel(nodes[i].mesh) == s as i32).collect();
         let owner = users.first().copied();
         if users.iter().any(|&u| bw_math::mat4_max_abs_diff(&worlds[u], &worlds[users[0]]) > 1e-6) {
             issue(
@@ -485,7 +504,12 @@ fn build(r: &SceneReader) -> Built {
             }
         }
         if !ranges.is_empty() && !rest.is_empty() {
-            issue(RIG_CAT_CONVERTED, RIG_SEV_LOW, "GLTF_UNASSIGNED_TRIANGLES", format!("mesh {mi}: triangles outside every submesh written as an extra primitive"));
+            issue(
+                RIG_CAT_CONVERTED,
+                RIG_SEV_LOW,
+                "GLTF_UNASSIGNED_TRIANGLES",
+                format!("mesh {mi}: triangles outside every submesh written as an extra primitive"),
+            );
         }
         let mut prims = Vec::new();
         let mut prim = |idx: &[u32], mat: i32, bin: &mut Bin| {
@@ -585,10 +609,7 @@ fn build(r: &SceneReader) -> Built {
                 o.insert("children".into(), json!(children[g]));
             }
             let mut extras = take_object(&mut bag, &key("extras")).unwrap_or_default();
-            extras.insert(
-                "bonewrite".into(),
-                json!({ "id": bone.id, "length": bone.length, "roll": bone.roll, "role": bone.role, "deform": bone.deform }),
-            );
+            extras.insert("bonewrite".into(), json!({ "id": bone.id, "length": bone.length, "roll": bone.roll, "role": bone.role, "deform": bone.deform }));
             o.insert("extras".into(), Value::Object(extras));
             if let Some(e) = take_object(&mut bag, &key("extensions")) {
                 o.insert("extensions".into(), Value::Object(e));
@@ -618,7 +639,12 @@ fn build(r: &SceneReader) -> Built {
         placed_node.insert(mi, gl_nodes.len());
         gl_nodes.push(Value::Object(o));
         let keeps = if skin.is_some() { " and keeps its skin" } else { "" };
-        issue(RIG_CAT_CONVERTED, RIG_SEV_LOW, "GLTF_MESH_PLACED", format!("mesh {mi} '{name}' is on no node; written on a new root node at the origin so it is visible{keeps}"));
+        issue(
+            RIG_CAT_CONVERTED,
+            RIG_SEV_LOW,
+            "GLTF_MESH_PLACED",
+            format!("mesh {mi} '{name}' is on no node; written on a new root node at the origin so it is visible{keeps}"),
+        );
     }
 
     let gl_skins: Vec<Value> = skins
@@ -645,10 +671,20 @@ fn build(r: &SceneReader) -> Built {
             match &img.uri {
                 Some(u) if !u.contains("://") => {
                     o["uri"] = u.clone().into();
-                    issue(RIG_CAT_APPROXIMATED, RIG_SEV_MEDIUM, "GLTF_IMAGE_EXTERNAL", format!("image {k} ('{}') has no pixels; written as a reference to '{u}'", img.name));
+                    issue(
+                        RIG_CAT_APPROXIMATED,
+                        RIG_SEV_MEDIUM,
+                        "GLTF_IMAGE_EXTERNAL",
+                        format!("image {k} ('{}') has no pixels; written as a reference to '{u}'", img.name),
+                    );
                 }
                 _ => {
-                    issue(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_IMAGE_EMPTY", format!("image {k} ('{}') has no pixels and no file reference; dropped with its texture uses", img.name));
+                    issue(
+                        RIG_CAT_DROPPED,
+                        RIG_SEV_MEDIUM,
+                        "GLTF_IMAGE_EMPTY",
+                        format!("image {k} ('{}') has no pixels and no file reference; dropped with its texture uses", img.name),
+                    );
                     image_map.push(None);
                     continue;
                 }
@@ -662,7 +698,12 @@ fn build(r: &SceneReader) -> Built {
             }
         } else {
             let what = if mime.is_empty() { "unknown type" } else { mime.as_str() };
-            issue(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_IMAGE_TYPE", format!("image {k} ('{}', {what}): core glTF holds PNG and JPEG only; dropped with its texture uses", img.name));
+            issue(
+                RIG_CAT_DROPPED,
+                RIG_SEV_MEDIUM,
+                "GLTF_IMAGE_TYPE",
+                format!("image {k} ('{}', {what}): core glTF holds PNG and JPEG only; dropped with its texture uses", img.name),
+            );
             image_map.push(None);
             continue;
         }
@@ -702,7 +743,7 @@ fn build(r: &SceneReader) -> Built {
         Some(info)
     };
     let mut lost_textures = 0usize;
-    let materials: Vec<Value> = (0..r.material_count())
+    let mut materials: Vec<Value> = (0..r.material_count())
         .filter_map(|k| r.material(k).map(|m| (k, m)))
         .map(|(k, m)| {
             let mut o = json!({
@@ -763,7 +804,12 @@ fn build(r: &SceneReader) -> Built {
         })
         .collect();
     if lost_textures > 0 {
-        issue(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_TEXTURES_DROPPED", format!("{lost_textures} texture slot(s) dropped because their image could not be written"));
+        issue(
+            RIG_CAT_DROPPED,
+            RIG_SEV_MEDIUM,
+            "GLTF_TEXTURES_DROPPED",
+            format!("{lost_textures} texture slot(s) dropped because their image could not be written"),
+        );
     }
     // Animations: one glTF animation per clip, one sampler per channel
     // (input accessors shared between channels with identical key times).
@@ -773,7 +819,9 @@ fn build(r: &SceneReader) -> Built {
     let mut time_acc: BTreeMap<Vec<u32>, usize> = BTreeMap::new();
     let (mut lost_channels, mut empty_clips) = (0usize, Vec::new());
     for ci in 0..r.animation_count() {
-        let Some((name, count)) = r.animation(ci) else { continue };
+        let Some((name, count)) = r.animation(ci) else {
+            continue;
+        };
         let (mut samplers, mut channels) = (Vec::new(), Vec::new());
         for k in 0..count {
             let Some(ch) = r.anim_channel(ci, k) else {
@@ -871,7 +919,11 @@ fn build(r: &SceneReader) -> Built {
             RIG_CAT_DROPPED,
             RIG_SEV_LOW,
             "GLTF_ANIMATION_EMPTY",
-            format!("{} clip(s) with no writable channel not written (a glTF animation needs at least one channel): {}", empty_clips.len(), empty_clips.join(", ")),
+            format!(
+                "{} clip(s) with no writable channel not written (a glTF animation needs at least one channel): {}",
+                empty_clips.len(),
+                empty_clips.join(", ")
+            ),
         );
     }
 
@@ -887,7 +939,99 @@ fn build(r: &SceneReader) -> Built {
             bag.insert("gltf:scene".into(), json!({ "extras": x }));
         }
     }
-    let root_ext = take_object(&mut bag, "gltf:root:extensions");
+    // Root extensions: kept ones, then VRM composed from rig data + bag.
+    let mut root_ext = take_object(&mut bag, "gltf:root:extensions").unwrap_or_default();
+    let verbatim: Vec<String> = root_ext.keys().filter(|k| !NODE_FREE_ROOT_EXTENSIONS.contains(&k.as_str())).cloned().collect();
+    let node_order = bag.remove("gltf:root:node_order");
+    let mesh_node: Vec<Option<usize>> = (0..mesh_count)
+        .map(|m| mesh_map[m].and_then(|_| (0..nodes.len()).find(|&i| nodes[i].mesh == m as i32).or_else(|| placed_node.get(&m).copied())))
+        .collect();
+    let lay = Layout { bone_base: &bone_base, mesh_map: &mesh_map, mesh_node: &mesh_node };
+    let composed = vrm_export::compose(&mut bag, &mut root_ext, rig.as_ref(), &lay, t);
+    for i in composed.issues {
+        issue(i.category, i.severity, i.code, i.message);
+    }
+    if let Some(rig) = &rig {
+        for i in vrm_export::rig_drops(rig, composed.written) {
+            issue(i.category, i.severity, i.code, i.message);
+        }
+    }
+
+    // Symbolic references (ADR-0054) → indices of this output.
+    let material_count = materials.len();
+    let mut resolve = |m: &Map<String, Value>| -> Result<Value, String> {
+        let get = |k: &str| m.get(k).and_then(Value::as_u64).and_then(|v| usize::try_from(v).ok());
+        let kind = m.get("$bw").and_then(Value::as_str).unwrap_or_default();
+        let found = match kind {
+            "node" => get("node").filter(|&h| h < nodes.len()),
+            "bone" => get("skeleton").filter(|&s| s < skels.len()).and_then(|s| {
+                let id = m.get("id").and_then(Value::as_u64)?;
+                skels[s].1.iter().position(|b| u64::from(b.id) == id).map(|b| bone_base[s] + b)
+            }),
+            "mesh" => get("mesh").and_then(|h| mesh_map.get(h).copied().flatten()).map(|x| x.0),
+            "material" => get("material").filter(|&h| h < material_count),
+            "image" => get("image").and_then(|h| image_map.get(h).copied().flatten()),
+            "texture" => get("image").and_then(|h| image_map.get(h).copied().flatten()).map(|image| {
+                let s = m.get("sampler").filter(|s| s.is_object()).cloned().unwrap_or_else(|| json!({ "wrapS": 10497, "wrapT": 10497 }));
+                let sampler = gl_samplers.iter().position(|x| *x == s).unwrap_or_else(|| {
+                    gl_samplers.push(s);
+                    gl_samplers.len() - 1
+                });
+                let tex = json!({ "sampler": sampler, "source": image });
+                gl_textures.iter().position(|x| *x == tex).unwrap_or_else(|| {
+                    gl_textures.push(tex);
+                    gl_textures.len() - 1
+                })
+            }),
+            other => return Err(format!("unknown reference kind '{other}'")),
+        };
+        let what = m.get("name").and_then(Value::as_str).map_or_else(String::new, |n| format!(" '{n}'"));
+        found.map(Value::from).ok_or_else(|| format!("the {kind}{what} it refers to is not written"))
+    };
+    let mut res = Resolver::new(&mut resolve);
+    for (list, what) in [(&mut gl_nodes, "nodes"), (&mut gl_meshes, "meshes"), (&mut materials, "materials")] {
+        for (i, v) in list.iter_mut().enumerate() {
+            if !res.run(v, &format!("{what}[{i}]"))
+                && let Some(o) = v.as_object_mut()
+            {
+                o.remove("extensions");
+            }
+        }
+    }
+    let keys: Vec<String> = root_ext.keys().cloned().collect();
+    for k in keys {
+        if let Some(v) = root_ext.get_mut(&k)
+            && !res.run(v, &format!("extensions.{k}"))
+        {
+            root_ext.remove(&k);
+        }
+    }
+    let dropped = std::mem::take(&mut res.dropped);
+    drop(res);
+    for d in dropped {
+        issue(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "GLTF_EXTENSION_REF_UNRESOLVED", d);
+    }
+    // Root extensions kept verbatim hold indices of the source node order.
+    if let Some(Value::Array(order)) = node_order
+        && !verbatim.is_empty()
+    {
+        let moved = order.iter().enumerate().find_map(|(i, v)| {
+            let now = v.as_object().and_then(|m| resolve(m).ok()).and_then(|x| x.as_u64());
+            (now != Some(i as u64)).then_some((i, now))
+        });
+        if let Some((i, now)) = moved {
+            let now = now.map_or_else(|| "not written".to_string(), |j| format!("node {j}"));
+            issue(
+                RIG_CAT_WARNING,
+                RIG_SEV_MEDIUM,
+                "GLTF_EXTENSION_NODE_INDICES",
+                format!(
+                    "root extension(s) {} are written as read, but the glTF node order changed (source node {i} is now {now}); node indices inside them may point at the wrong nodes",
+                    verbatim.join(", ")
+                ),
+            );
+        }
+    }
     let mut asset = json!({ "version": "2.0", "generator": GENERATOR });
     if let Some(c) = bag.get("gltf:asset").and_then(|a| a.get("copyright")).and_then(Value::as_str) {
         asset["copyright"] = c.into();
@@ -925,14 +1069,17 @@ fn build(r: &SceneReader) -> Built {
     let Bin { data, views, accessors } = bin;
     put("bufferViews", views);
     put("accessors", accessors);
-    if let Some(e) = root_ext {
-        root.insert("extensions".into(), Value::Object(e));
+    if !root_ext.is_empty() {
+        root.insert("extensions".into(), Value::Object(root_ext));
     }
     let mut root = Value::Object(root);
     let mut used = std::collections::BTreeSet::new();
     extensions_used(&root, &mut used);
     if !used.is_empty() {
         root["extensionsUsed"] = json!(used);
+    }
+    if t.vrm {
+        vrm_export::validate(&root, &mut issues);
     }
     (Some((root, data)), issues)
 }

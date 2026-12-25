@@ -1,20 +1,20 @@
 id = "bonewrite.gltf"
-name = "glTF 2.0 (GLB / glTF)"
+name = "glTF 2.0 (GLB / glTF / VRM)"
 version = "0.1.0"
-api_version = "2"
+api_version = "3"
 kinds = ["importer", "exporter"]
 license = "MIT OR Apache-2.0"
 capabilities = ["read_files", "write_files"]
 library = "fmt_gltf_plugin"
-description = "Imports .glb/.gltf (embedded, data: or sibling buffers); writes GLB or self-contained glTF. Mapping: ADR-0012."
+description = "Imports .glb/.gltf (embedded, data: or sibling buffers) and .vrm (VRM 1.0 and 0.x); writes GLB, self-contained glTF or VRM 1.0. Mapping: ADR-0012, VRM: ADR-0054."
 
 [importer]
-extensions = ["glb", "gltf"]
+extensions = ["glb", "gltf", "vrm"]
 mime = ["model/gltf-binary", "model/gltf+json"]
 sniff_bytes = 256
 
 [exporter]
-extensions = ["glb", "gltf"]
+extensions = ["glb", "gltf", "vrm"]
 requires = []
 
 [features]
@@ -29,3 +29,4 @@ materials = "pbr-metallic-roughness"
 textures = "png-jpeg+sampler+KHR_texture_transform"
 animations = "trs+morph-weights; step/linear/cubicspline; joints, nodes and morphs"
 extension_bag = "full"
+vrm = "VRM 1.0 + 0.x import (humanoid -> standard_map, expressions -> IR); VRM 1.0 .vrm export with meta from export options; spring bones, constraints, lookAt, firstPerson, MToon kept"

@@ -1037,9 +1037,42 @@ extern "C" fn scene_get_anim_channel(s: *const RigScene, clip: usize, index: usi
     })
 }
 
+// ---------------------------------------------------------------- v3
+
+extern "C" fn scene_get_rig_json(s: *const RigScene, out_json: *mut *const c_char) -> i32 {
+    run(|| {
+        // SAFETY: host-issued pointer.
+        let h = unsafe { hs(s) }?;
+        if out_json.is_null() {
+            return Err(RIG_ERR_INVALID);
+        }
+        let text = crate::rig_json::to_json(&h.scene).to_string();
+        out(out_json, h.cstr(&text))
+    })
+}
+
+extern "C" fn scene_set_rig_json(s: *mut RigScene, json: *const c_char) -> i32 {
+    run(|| {
+        // SAFETY: host-issued pointer / C string.
+        let h = unsafe { hs_mut(s) }?;
+        let text = match unsafe { in_str(json) } {
+            Ok(t) => t,
+            Err(e) => {
+                h.report.error("RIG_JSON_INVALID", "rig data is null or not UTF-8, nothing applied");
+                return Err(e);
+            }
+        };
+        match crate::rig_json::apply(&mut h.scene, &mut h.report, &text) {
+            RIG_OK => Ok(RIG_OK),
+            rc => Err(rc),
+        }
+    })
+}
+
 /// The host function table, stamped with the plugin's declared version
 /// (`api_version_supported(version)` must hold). All functions are always
-/// present; a v1 plugin simply never reads past the v1 prefix.
+/// present; a v1 plugin simply never reads past the v1 prefix, a v2 plugin
+/// past the v2 prefix.
 pub(crate) fn host_table(version: u32) -> RigHost {
     debug_assert!(api_version_supported(version));
     RigHost {
@@ -1092,5 +1125,7 @@ pub(crate) fn host_table(version: u32) -> RigHost {
         scene_animation_count,
         scene_get_animation,
         scene_get_anim_channel,
+        scene_get_rig_json,
+        scene_set_rig_json,
     }
 }

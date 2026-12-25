@@ -160,6 +160,8 @@ pub struct Studio {
     pub plugin_isolation: String,
     /// Automation proposals under review (Assist tab).
     pub assist: AssistUi,
+    /// VRM panel: text being typed into the meta fields.
+    pub(crate) vrm: vrm_panel::VrmUi,
     /// The dockable panel layout (ADR-0033).
     pub dock: egui_dock::DockState<Tab>,
     layout_file: Option<dock::LayoutFile>,
@@ -229,6 +231,7 @@ impl Studio {
             pending_install: None,
             plugin_isolation: bw_builtins::Isolation::detect().describe(),
             assist: AssistUi::default(),
+            vrm: vrm_panel::VrmUi::default(),
             dock: dock::default_layout(),
             layout_file: None,
             crash_dir: None,
@@ -1606,6 +1609,8 @@ mod workflow_panel;
 mod plugin_manager;
 #[path = "assist_panel.rs"]
 mod assist_panel;
+#[path = "vrm_panel.rs"]
+mod vrm_panel;
 #[path = "crash_notice.rs"]
 mod crash_notice;
 #[path = "settings_window.rs"]

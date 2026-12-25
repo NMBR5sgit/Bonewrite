@@ -457,8 +457,8 @@ extern "C" fn v2_info() -> *const RigPluginInfo {
     static I: RigPluginInfo = RigPluginInfo { api_version: 2, plugin_id: c"test.tri".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
     &I
 }
-extern "C" fn v3_info() -> *const RigPluginInfo {
-    static I: RigPluginInfo = RigPluginInfo { api_version: 3, plugin_id: c"test.tri".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+extern "C" fn v4_info() -> *const RigPluginInfo {
+    static I: RigPluginInfo = RigPluginInfo { api_version: 4, plugin_id: c"test.tri".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
     &I
 }
 extern "C" fn null_info() -> *const RigPluginInfo {
@@ -479,7 +479,7 @@ fn registration_validates_binary_against_manifest() {
     let cases = [
         PluginEntry { info: other_info, ..tri::ENTRY },
         PluginEntry { info: v2_info, ..tri::ENTRY }, // binary v2, manifest v1
-        PluginEntry { info: v3_info, ..tri::ENTRY }, // newer than the host
+        PluginEntry { info: v4_info, ..tri::ENTRY }, // newer than the host
         PluginEntry { info: null_info, ..tri::ENTRY },
         PluginEntry { init: failing_init, ..tri::ENTRY },
         PluginEntry { get_exporter: Some(null_exporter), ..tri::ENTRY },

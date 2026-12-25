@@ -8,6 +8,9 @@ use bw_plugin_host::{HostError, ImportOutcome, OpOptions, Registry};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
+#[path = "tests_vrm.rs"]
+mod vrm;
+
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures")
 }
@@ -59,11 +62,8 @@ impl Drop for Tmp {
 }
 
 fn glb_fixtures() -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = std::fs::read_dir(fixtures())
-        .unwrap()
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.extension().is_some_and(|e| e == "glb"))
-        .collect();
+    let mut v: Vec<PathBuf> =
+        std::fs::read_dir(fixtures()).unwrap().filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|e| e == "glb")).collect();
     v.sort();
     assert!(v.len() >= 14, "fixture set incomplete: {v:?}");
     v
@@ -107,7 +107,9 @@ fn fixtures_match_expected_goldens() {
         let s = &out.scene;
         assert_eq!(s.source_metadata.format.as_deref(), Some("gltf"));
         let exp_path = path.with_extension("expected.json");
-        let Ok(text) = std::fs::read_to_string(&exp_path) else { continue };
+        let Ok(text) = std::fs::read_to_string(&exp_path) else {
+            continue;
+        };
         let exp: Value = serde_json::from_str(&text).unwrap();
 
         if let Some(bones) = exp["bones"].as_array() {
@@ -595,14 +597,8 @@ fn skins_are_reordered_parents_first_and_weight_sets_merged() {
     assert_eq!(sk.bones[0].rest_local.t, [0.0, 0.0, 1.0]);
     assert_eq!(sk.bones[1].rest_local.t, [0.0, 1.0, 0.0]);
     assert_eq!((sk.bones[0].length, sk.bones[1].length), (1.0, 1.0));
-    let infl: Vec<Vec<(u32, f32)>> = s.meshes[0]
-        .skin
-        .as_ref()
-        .unwrap()
-        .influences_per_vertex
-        .iter()
-        .map(|v| v.iter().map(|i| (i.bone_index, i.weight)).collect())
-        .collect();
+    let infl: Vec<Vec<(u32, f32)>> =
+        s.meshes[0].skin.as_ref().unwrap().influences_per_vertex.iter().map(|v| v.iter().map(|i| (i.bone_index, i.weight)).collect()).collect();
     assert_eq!(infl, vec![vec![(1, 0.5), (0, 0.5)], vec![(0, 0.5), (1, 0.5)], vec![(1, 1.0)]]);
     let body = s.nodes.iter().find(|n| n.name == "body").unwrap();
     assert_eq!(body.local, bw_math::Trs::IDENTITY, "skinned mesh node transform is ignored by glTF");
@@ -750,7 +746,6 @@ fn scene_option_selects_and_validates() {
     assert_eq!(code, RIG_ERR_FORMAT);
     assert!(matches!(reg().import(&p, o(r#"{"scene":-1}"#)), Err(HostError::Options(_))));
 }
-
 
 // ------------------------------------------------------------------ textures (ABI v2)
 
@@ -950,7 +945,9 @@ fn animations_import_exactly_and_bake_where_the_parent_differs() {
     let clip = &s.animations[0];
     assert_eq!(clip.name, "walk");
     let sk = s.skeletons[0].id;
-    let find = |target: AnimTarget, path: AnimPath| clip.channels.iter().find(|c| c.target == target && c.path == path).unwrap_or_else(|| panic!("{target:?} {path:?}: {rep}"));
+    let find = |target: AnimTarget, path: AnimPath| {
+        clip.channels.iter().find(|c| c.target == target && c.path == path).unwrap_or_else(|| panic!("{target:?} {path:?}: {rep}"))
+    };
     let bone = |bone_id: u32| AnimTarget::Bone { skeleton: sk, bone_id };
     let r = find(bone(2), AnimPath::Rotation);
     assert_eq!((r.interpolation, &r.times[..]), (Interpolation::Linear, &[0.0, 1.0][..]));
@@ -966,7 +963,12 @@ fn animations_import_exactly_and_bake_where_the_parent_differs() {
     assert_eq!(b.interpolation, Interpolation::Linear);
     let want = [1.0, 0.0, 0.0, 1.0, 2.0, 0.0];
     assert!(b.values.iter().zip(want).all(|(x, y)| (x - y).abs() < 1e-6), "{:?}", b.values);
-    assert_eq!(clip.channels.len(), 7, "3 exact + 1 morph + 3 baked; nothing from the bad, loner or mistyped channels: {:?}", clip.channels.iter().map(|c| (&c.target, c.path)).collect::<Vec<_>>());
+    assert_eq!(
+        clip.channels.len(),
+        7,
+        "3 exact + 1 morph + 3 baked; nothing from the bad, loner or mistyped channels: {:?}",
+        clip.channels.iter().map(|c| (&c.target, c.path)).collect::<Vec<_>>()
+    );
     let codes = codes(&out.report);
     for want in ["GLTF_ANIMATION_BAKED", "GLTF_ANIMATION_INVALID", "GLTF_ANIMATION_TARGET_SKIPPED"] {
         assert!(codes.contains(&want), "{want}: {rep}");

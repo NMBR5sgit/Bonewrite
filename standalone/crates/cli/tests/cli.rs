@@ -189,6 +189,129 @@ fn bad_options_are_rejected_by_the_schema() {
     assert!(text(&o.stderr).contains("scene"), "{}", text(&o.stderr));
 }
 
+/// A minimal VRM 1.0 file: the 15 required humanoid bones as one skin,
+/// facing +Z in a T-pose, with a skinned triangle after the joints.
+fn synthetic_vrm(meta: bool) -> Vec<u8> {
+    use serde_json::json;
+    let bones: [(&str, Option<usize>, [f32; 3]); 15] = [
+        ("hips", None, [0.0, 1.0, 0.0]),
+        ("spine", Some(0), [0.0, 0.2, 0.0]),
+        ("head", Some(1), [0.0, 0.4, 0.0]),
+        ("leftUpperArm", Some(1), [0.2, 0.2, 0.0]),
+        ("leftLowerArm", Some(3), [0.25, 0.0, 0.0]),
+        ("leftHand", Some(4), [0.25, 0.0, 0.0]),
+        ("rightUpperArm", Some(1), [-0.2, 0.2, 0.0]),
+        ("rightLowerArm", Some(6), [-0.25, 0.0, 0.0]),
+        ("rightHand", Some(7), [-0.25, 0.0, 0.0]),
+        ("leftUpperLeg", Some(0), [0.1, -0.05, 0.0]),
+        ("leftLowerLeg", Some(9), [0.0, -0.45, 0.0]),
+        ("leftFoot", Some(10), [0.0, -0.45, 0.0]),
+        ("rightUpperLeg", Some(0), [-0.1, -0.05, 0.0]),
+        ("rightLowerLeg", Some(12), [0.0, -0.45, 0.0]),
+        ("rightFoot", Some(13), [0.0, -0.45, 0.0]),
+    ];
+    let mut bin: Vec<u8> = Vec::new();
+    let mut put = |b: Vec<u8>| -> (usize, usize) {
+        let off = bin.len();
+        bin.extend_from_slice(&b);
+        bin.resize(bin.len().next_multiple_of(4), 0);
+        (off, b.len())
+    };
+    let f32s = |v: &[f32]| v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
+    let pos = put(f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]));
+    let joints = put([0u16; 12].iter().flat_map(|x| x.to_le_bytes()).collect());
+    let weights = put(f32s(&[1.0, 0.0, 0.0, 0.0].repeat(3)));
+    let mut nodes: Vec<Value> = bones
+        .iter()
+        .enumerate()
+        .map(|(i, (name, _, t))| {
+            let children: Vec<usize> = (0..bones.len()).filter(|&c| bones[c].1 == Some(i)).collect();
+            let mut n = json!({ "name": format!("J_{name}"), "translation": t });
+            if !children.is_empty() {
+                n["children"] = json!(children);
+            }
+            n
+        })
+        .collect();
+    nodes.push(json!({ "name": "body", "mesh": 0, "skin": 0 }));
+    let human: serde_json::Map<String, Value> = bones.iter().enumerate().map(|(i, b)| (b.0.to_string(), json!({ "node": i }))).collect();
+    let mut vrm = json!({ "specVersion": "1.0", "humanoid": { "humanBones": human } });
+    if meta {
+        vrm["meta"] = json!({ "name": "Synthetic", "authors": ["Bonewrite tests"], "licenseUrl": "https://vrm.dev/licenses/1.0/" });
+    }
+    let view = |(o, l): (usize, usize)| json!({ "buffer": 0, "byteOffset": o, "byteLength": l });
+    let root = json!({
+        "asset": { "version": "2.0" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0, 15] }],
+        "nodes": nodes,
+        "skins": [{ "joints": (0..15).collect::<Vec<_>>() }],
+        "meshes": [{ "primitives": [{ "attributes": { "POSITION": 0, "JOINTS_0": 1, "WEIGHTS_0": 2 } }] }],
+        "buffers": [{ "byteLength": bin.len() }],
+        "bufferViews": [view(pos), view(joints), view(weights)],
+        "accessors": [
+            { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0.0, 0.0, 0.0], "max": [1.0, 1.0, 0.0] },
+            { "bufferView": 1, "componentType": 5123, "count": 3, "type": "VEC4" },
+            { "bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC4" },
+        ],
+        "extensions": { "VRMC_vrm": vrm },
+        "extensionsUsed": ["VRMC_vrm"],
+    });
+    let mut j = serde_json::to_vec(&root).unwrap();
+    j.resize(j.len().next_multiple_of(4), b' ');
+    let total = 12 + 8 + j.len() + 8 + bin.len();
+    let mut out = Vec::with_capacity(total);
+    for w in [0x4654_6C67u32, 2, total as u32, j.len() as u32, 0x4E4F_534A] {
+        out.extend_from_slice(&w.to_le_bytes());
+    }
+    out.extend_from_slice(&j);
+    for w in [bin.len() as u32, 0x004E_4942] {
+        out.extend_from_slice(&w.to_le_bytes());
+    }
+    out.extend_from_slice(&bin);
+    out
+}
+
+#[test]
+fn vrm_to_vrm_with_meta_from_export_options() {
+    let t = Tmp::new("vrm");
+    let src = t.p("in.vrm");
+    std::fs::write(&src, synthetic_vrm(false)).unwrap();
+    let out = t.p("out.vrm");
+
+    // No meta anywhere: the export fails and says which fields are missing.
+    let o = bw(args!["--import", src, "--export", out, "--report", "json"]);
+    assert_ne!(code(&o), 0, "{}", text(&o.stdout));
+    assert!(text(&o.stdout).contains("VRM_META_REQUIRED"), "{}", text(&o.stdout));
+    assert!(!Path::new(&out).exists());
+
+    let meta = r#"{"meta":{"name":"CLI avatar","authors":["Bonewrite tests"],"licenseUrl":"https://vrm.dev/licenses/1.0/"}}"#;
+    let o = bw(args!["--import", src, "--export", out, "--export-options", meta, "--report", "json"]);
+    assert_eq!(code(&o), 0, "stdout:\n{}\nstderr:\n{}", text(&o.stdout), text(&o.stderr));
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["import"]["plugin"], "bonewrite.gltf");
+    assert_eq!(v["exports"][0]["plugin"], "bonewrite.gltf");
+    let g = std::fs::read(&out).unwrap();
+    assert!(g.starts_with(b"glTF"));
+    let n = u32::from_le_bytes(g[12..16].try_into().unwrap()) as usize;
+    let root: Value = serde_json::from_slice(&g[20..20 + n]).unwrap();
+    let vrm = &root["extensions"]["VRMC_vrm"];
+    assert_eq!(vrm["specVersion"], "1.0");
+    assert_eq!(vrm["meta"]["name"], "CLI avatar");
+    let hb = vrm["humanoid"]["humanBones"].as_object().unwrap();
+    assert_eq!(hb.len(), 15);
+    for (name, e) in hb {
+        let i = e["node"].as_u64().unwrap() as usize;
+        assert_eq!(root["nodes"][i]["name"], format!("J_{name}"), "{name}");
+    }
+    assert!(root["extensionsUsed"].as_array().unwrap().contains(&Value::from("VRMC_vrm")));
+
+    // The written file imports again with its meta.
+    let out2 = t.p("again.vrm");
+    let o = bw(args!["--import", out, "--export", out2]);
+    assert_eq!(code(&o), 0, "{}", text(&o.stderr));
+}
+
 #[test]
 fn unwritable_report_file() {
     let t = Tmp::new("rf");

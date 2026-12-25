@@ -17,10 +17,13 @@ CHECK(RigSkinDesc, 56);
 CHECK(RigMaterialDesc, 32);
 CHECK(RigImporterV1, 32);
 CHECK(RigExporterV1, 24);
-/* v1 prefix (36 function pointers) is unchanged; v2 appends 12. */
+/* v1 prefix (36 function pointers) is unchanged; v2 appends 12, v3 appends 2. */
 _Static_assert(offsetof(RigHost, report_add) == 8 + 35 * 8, "RigHost v1 prefix drift");
 _Static_assert(offsetof(RigHost, scene_add_image) == 8 + 36 * 8, "RigHost v2 start drift");
-CHECK(RigHost, 8 + 48 * 8);
+_Static_assert(offsetof(RigHost, scene_get_anim_channel) == 8 + 47 * 8, "RigHost v2 end drift");
+_Static_assert(offsetof(RigHost, scene_get_rig_json) == 8 + 48 * 8, "RigHost v3 start drift");
+_Static_assert(offsetof(RigHost, scene_set_rig_json) == 8 + 49 * 8, "RigHost v3 end drift");
+CHECK(RigHost, 8 + 50 * 8);
 CHECK(RigImageDesc, 40);
 CHECK(RigTextureDesc, 48);
 CHECK(RigMaterialExt, 32);

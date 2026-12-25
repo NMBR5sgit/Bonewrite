@@ -455,3 +455,13 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - **Packages:** MSI, portable zip, `.deb`, AppImage and Arch package 1.2.0. The install tests pass on Ubuntu 20.04, 22.04 and 24.04 and Debian 12 (rc matrix 336/336 for the `.deb` and the AppImage), and on Arch (pacman -U, checks, pacman -R).
 - **This PC:** the MSI upgraded 1.1.0 to 1.2.0, with a UAC prompt the owner approved. There is one uninstall entry (1.2.0, Lee Weaver), the guides including GETTING_STARTED.md are in `docs\`, the `.bonewrite` association is kept, and the installed CLI bakes Hinge sweep.
 - **Not published:** no v1.2.0 GitHub release yet, so the AUR recipe still installs 1.1.0.
+## 2026-12-25: M11a VRM 1.0 / 0.x and plugin ABI v3: DONE
+
+- Plugin ABI v3 (ADR-0053): `scene_get_rig_json` / `scene_set_rig_json`, a versioned rig-data JSON channel (`bonewrite.rig/1`, docs/RIG_DATA_JSON.md). v1/v2 plugins unchanged.
+- VRM (ADR-0054) in the glTF plugin (now ABI v3): import of VRM 1.0 and 0.x (humanoid -> bone `standard_map`, expressions -> IrExpression, 0.x thumb/preset/weight migration following UniVRM), spring bones / constraints / look-at / first person / MToon kept with symbolic node references; `.vrm` export with meta from the user (never guessed) and a validator (required bones, hierarchy, scale, +Z facing, T-pose, ground).
+- Fixed: root-extension node indices went stale on glTF round trips; shared skin joints resolve to the largest skin (VRM_SHARED_JOINTS).
+- Studio VRM panel: undoable VRM 1.0 meta editor plus readiness list; Getting started tutorial 10.
+- Validated locally on the official samples Seed-san and VRM1_Constraint_Twist_Sample (VRM Public License 1.0, not committed).
+- Fixed two flaky tests: `bw_mcp` (parallel tests shared a temp directory) and the app-ui crash-marker test (a reused process id found an earlier run's report).
+- Gate: check/test/clippy exit 0, 1,163 tests passed.
+- Known gap: meshes bound to duplicated shared-joint copies do not follow spring/constraint bones (needs skin merging).
