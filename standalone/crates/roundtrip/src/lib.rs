@@ -92,9 +92,25 @@ fn counts(r: &FidelityReport) -> String {
     if parts.is_empty() { "nothing converted, approximated or dropped".into() } else { parts.join("; ") }
 }
 
-/// A value for one text line: long ones are cut.
+/// Rounds every float to 9 significant digits, so a summary does not depend on
+/// last-bit differences between platform maths libraries.
+fn rounded(v: &serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match v {
+        Value::Number(n) if n.is_f64() => {
+            let f = n.as_f64().unwrap_or_default();
+            let r: f64 = format!("{f:.8e}").parse().unwrap_or(f);
+            serde_json::Number::from_f64(r).map(Value::Number).unwrap_or_else(|| v.clone())
+        }
+        Value::Array(a) => Value::Array(a.iter().map(rounded).collect()),
+        Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), rounded(x))).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// A value for one text line: floats rounded, long ones cut.
 fn short(v: &serde_json::Value) -> String {
-    let s = v.to_string();
+    let s = rounded(v).to_string();
     if s.chars().count() <= 60 { s } else { format!("{}...", s.chars().take(57).collect::<String>()) }
 }
 
