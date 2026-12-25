@@ -1,0 +1,32 @@
+id = "bonewrite.usd"
+name = "USD (UsdSkel; USDA/USDZ read and write)"
+version = "0.1.0"
+api_version = "3"
+kinds = ["importer", "exporter"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files", "write_files"]
+library = "fmt_usd_plugin"
+description = "Imports .usda and .usdz (USDA layers; local sublayers, references, payloads and variants composed, converted to Y-up metres) with skeletons, skin weights, blend shapes, SkelAnimations and UsdPreviewSurface materials; binary USDC is detected and rejected. Writes .usda (sibling texture files) or .usdz with an in-house deterministic writer. Mapping: ADR-0058."
+
+[importer]
+extensions = ["usd", "usda", "usdc", "usdz"]
+mime = ["model/vnd.usda", "model/vnd.usdz+zip", "application/octet-stream"]
+sniff_bytes = 256
+
+[exporter]
+extensions = ["usda", "usdz"]
+requires = []
+
+[features]
+skeleton = "full"
+multi_root = "full"
+skin_weights = "full"
+influences_per_vertex = "unlimited"
+inverse_bind_matrices = "bindTransforms+geomBindTransform"
+bind_vs_rest = "full"
+morph_targets = "full-sparse-offsets+normal-offsets"
+materials = "usd-preview-surface"
+textures = "sibling-files-or-usdz-embedded+uv-set+wrap+uv-transform"
+animations = "skel-animation-linear+xformop-time-samples"
+extension_bag = "custom-layer-data"
+constraints = "custom-layer-data (Bonewrite round trip only)"

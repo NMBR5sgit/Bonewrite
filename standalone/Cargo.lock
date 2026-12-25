@@ -605,6 +605,7 @@ dependencies = [
  "fmt_obj",
  "fmt_ply",
  "fmt_stl",
+ "fmt_usd",
 ]
 
 [[package]]
@@ -639,6 +640,7 @@ dependencies = [
  "bw_roundtrip",
  "bw_templates",
  "fmt_stl",
+ "fmt_usd",
  "serde_json",
 ]
 
@@ -1994,6 +1996,32 @@ dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
  "fmt_stl",
+]
+
+[[package]]
+name = "fmt_usd"
+version = "1.2.0"
+dependencies = [
+ "bw_core",
+ "bw_ir",
+ "bw_math",
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "bw_roundtrip",
+ "fmt_gltf",
+ "fmt_obj",
+ "serde_json",
+ "zip",
+]
+
+[[package]]
+name = "fmt_usd_plugin"
+version = "1.2.0"
+dependencies = [
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "fmt_gltf",
+ "fmt_usd",
 ]
 
 [[package]]

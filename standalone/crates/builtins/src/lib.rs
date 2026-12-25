@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 /// Format plugins compiled into the binaries, in registration order.
 pub fn entries() -> Vec<PluginEntry> {
-    vec![fmt_gltf::ENTRY, fmt_fbx::ENTRY, fmt_obj::ENTRY, fmt_stl::ENTRY, fmt_ply::ENTRY, fmt_3mf::ENTRY, fmt_bvh::ENTRY, fmt_dae::ENTRY]
+    vec![fmt_gltf::ENTRY, fmt_fbx::ENTRY, fmt_obj::ENTRY, fmt_stl::ENTRY, fmt_ply::ENTRY, fmt_3mf::ENTRY, fmt_bvh::ENTRY, fmt_dae::ENTRY, fmt_usd::ENTRY]
 }
 
 /// Where native plugin packages run (spec §9.9 crash isolation).
@@ -87,7 +87,7 @@ mod tests {
         let missing = std::env::temp_dir().join("bw_builtins_no_such_dir_7f3a");
         let (reg, failed) = registry(Trust::default(), &[&missing]);
         assert_eq!(reg.plugins().len(), entries().len());
-        for id in [fmt_gltf::PLUGIN_ID, fmt_fbx::PLUGIN_ID, fmt_obj::PLUGIN_ID, fmt_stl::PLUGIN_ID, fmt_ply::PLUGIN_ID, fmt_bvh::PLUGIN_ID] {
+        for id in [fmt_gltf::PLUGIN_ID, fmt_fbx::PLUGIN_ID, fmt_obj::PLUGIN_ID, fmt_stl::PLUGIN_ID, fmt_ply::PLUGIN_ID, fmt_bvh::PLUGIN_ID, fmt_usd::PLUGIN_ID] {
             assert!(reg.get(id).is_some_and(|p| p.has_importer() && p.has_exporter()), "{id}");
         }
         // Import-only formats.

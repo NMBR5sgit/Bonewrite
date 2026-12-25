@@ -18,6 +18,7 @@ serde_json = { workspace = true }
 [dev-dependencies]
 bw_math = { path = "../math" }
 fmt_stl = { path = "../../formats/stl" }
+fmt_usd = { path = "../../formats/usd" }
 
 [lints]
 workspace = true

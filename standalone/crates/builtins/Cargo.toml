@@ -20,6 +20,7 @@ fmt_ply = { path = "../../formats/ply" }
 fmt_3mf = { path = "../../formats/3mf" }
 fmt_bvh = { path = "../../formats/bvh" }
 fmt_dae = { path = "../../formats/dae" }
+fmt_usd = { path = "../../formats/usd" }
 
 [lints]
 workspace = true

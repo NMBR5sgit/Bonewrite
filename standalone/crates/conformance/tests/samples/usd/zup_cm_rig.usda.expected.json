@@ -1,0 +1,476 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [
+    {
+      "category": "converted",
+      "code": "USD_BONE_LENGTH_DERIVED"
+    },
+    {
+      "category": "converted",
+      "code": "USD_MESH_TRIANGULATED"
+    },
+    {
+      "category": "converted",
+      "code": "USD_SPACE_CONVERTED"
+    },
+    {
+      "category": "converted",
+      "code": "USD_UV_FLIPPED"
+    }
+  ],
+  "scene": {
+    "animations": [
+      {
+        "channels": [
+          {
+            "interpolation": "linear",
+            "path": "translation",
+            "target": {
+              "bone_id": 1,
+              "kind": "bone",
+              "skeleton": 0
+            },
+            "times": [
+              0.0
+            ],
+            "values": [
+              0.0,
+              0.5,
+              0.0
+            ]
+          },
+          {
+            "interpolation": "linear",
+            "path": "rotation",
+            "target": {
+              "bone_id": 1,
+              "kind": "bone",
+              "skeleton": 0
+            },
+            "times": [
+              0.0,
+              1.0
+            ],
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.3826834261417389,
+              0.0,
+              0.0,
+              0.9238795638084412
+            ]
+          },
+          {
+            "interpolation": "linear",
+            "path": "scale",
+            "target": {
+              "bone_id": 1,
+              "kind": "bone",
+              "skeleton": 0
+            },
+            "times": [
+              0.0
+            ],
+            "values": [
+              1.0,
+              1.0,
+              1.0
+            ]
+          }
+        ],
+        "name": "Bend"
+      }
+    ],
+    "diagnostics": [],
+    "extensions": {
+      "data": {}
+    },
+    "materials": [],
+    "meshes": [
+      {
+        "blend_shapes": [],
+        "colors": [],
+        "id": 0,
+        "indices": [
+          3,
+          0,
+          1,
+          1,
+          2,
+          3
+        ],
+        "name": "Panel",
+        "normals": [
+          [
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "positions": [
+          [
+            -0.10000000149011612,
+            0.0,
+            0.0
+          ],
+          [
+            0.10000000149011612,
+            0.0,
+            0.0
+          ],
+          [
+            0.10000000149011612,
+            1.0,
+            0.0
+          ],
+          [
+            -0.10000000149011612,
+            1.0,
+            0.0
+          ]
+        ],
+        "skin": {
+          "influences_per_vertex": [
+            [
+              {
+                "bone_index": 0,
+                "weight": 1.0
+              }
+            ],
+            [
+              {
+                "bone_index": 0,
+                "weight": 1.0
+              }
+            ],
+            [
+              {
+                "bone_index": 1,
+                "weight": 1.0
+              }
+            ],
+            [
+              {
+                "bone_index": 1,
+                "weight": 1.0
+              }
+            ]
+          ],
+          "inverse_bind_matrices": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              -0.5,
+              0.0,
+              1.0
+            ]
+          ],
+          "skeleton": 0
+        },
+        "submeshes": [],
+        "tangents": [],
+        "uvs": [
+          [
+            [
+              0.0,
+              1.0
+            ],
+            [
+              1.0,
+              1.0
+            ],
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0
+            ]
+          ]
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "id": 0,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": null,
+        "name": "World",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 1,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": null,
+        "name": "Skel",
+        "parent": 0,
+        "skeleton": 0,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 2,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": 0,
+        "name": "Panel",
+        "parent": 0,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      }
+    ],
+    "rig": {
+      "attributes": [],
+      "constraints": [],
+      "rigid": [],
+      "selection_sets": [],
+      "symmetry": {
+        "linked": false,
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "offset": 0.0,
+        "tolerance": 0.001
+      }
+    },
+    "schema_version": "1.4",
+    "skeletons": [
+      {
+        "bones": [
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 0,
+            "length": 0.5,
+            "limits": null,
+            "name": "base",
+            "parent_index": -1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.5,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 1,
+            "length": 0.5,
+            "limits": null,
+            "name": "tip",
+            "parent_index": 0,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.5,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          }
+        ],
+        "id": 0,
+        "name": "Skel",
+        "root_count": 1
+      }
+    ],
+    "source_metadata": {
+      "adapter_id": "bonewrite.usd",
+      "adapter_version": "0.1.0",
+      "format": "usd",
+      "import_options": {},
+      "source_path": null,
+      "source_unit_scale_meters": 0.01,
+      "source_up_axis": "z"
+    },
+    "source_right_handed": true,
+    "unit_scale_meters": 1.0,
+    "up_axis": "y"
+  }
+}

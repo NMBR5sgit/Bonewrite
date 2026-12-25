@@ -373,6 +373,26 @@ fn build(r: &SceneReader, t: &Target) -> Built {
                 format!("skeleton '{name}' is used by {} nodes with different transforms; glTF joints follow the first one", users.len()),
             );
         }
+        // glTF skins live in world space: a skinned mesh node's own transform
+        // is ignored, and only a node holding a skinned mesh marks a skeleton
+        // instance. Readers therefore see such a node as a root at the
+        // identity, joints under any other placement with that placement
+        // baked in, and a mesh-less skeleton node as a plain node.
+        let off_identity = |i: usize| bw_math::mat4_max_abs_diff(&worlds[i], &IDENTITY) > 1e-9;
+        let placed_off_root = users.iter().any(|&u| mesh_skel(nodes[u].mesh) == s as i32 && (nodes[u].parent >= 0 || off_identity(u)));
+        let bare = users.iter().filter(|&&u| nodes[u].skeleton == s as i32 && mesh_skel(nodes[u].mesh) != s as i32).count();
+        let baked = owner.is_some_and(off_identity);
+        if placed_off_root || bare > 0 || baked {
+            issue(
+                RIG_CAT_CONVERTED,
+                RIG_SEV_LOW,
+                "GLTF_SKIN_REROOTED",
+                format!(
+                    "skeleton '{name}' is placed below the scene root or by a node without its skinned mesh; glTF skins are world-space, so its skinned mesh nodes become roots at the identity, \
+                     the placement is baked into the root joints and {bare} mesh-less skeleton node(s) become plain nodes (the deformed result is unchanged)"
+                ),
+            );
+        }
         for (b, bone) in bones.iter().enumerate() {
             let g = bone_base[s] + b;
             match usize::try_from(bone.parent_index).ok().filter(|&p| p < bones.len()) {

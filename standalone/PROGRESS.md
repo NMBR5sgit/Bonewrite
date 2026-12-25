@@ -481,3 +481,10 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Fixed the flaky `bw_crash` test (PID-reused temp dir).
 - Gate: check/test/clippy exit 0, 1,239 tests passed.
 - Investigated a reported extra mesh: the Icosphere is Blender's glTF bone display shape, not scene data. Real bug found and fixed: FBX re-import split unweighted root bones (IK targets) into separate skeletons; roots now carry `bonewrite_skeleton_index` and are merged on import (gate 1,240 tests).
+## 2026-12-25: M11d USD (UsdSkel): DONE
+
+- ADR-0058: new in-house USDA reader/writer and USDZ packager (formats/usd, ABI v3); no OpenUSD crate (openusd 0.9 needs Rust 1.96, pre-1.0, TOST-1.0 files). Binary USDC rejected with USD_USDC_UNSUPPORTED.
+- Export: SkelRoot per skeleton, UsdSkel binding, weights, blend shapes, SkelAnimation clips, UsdPreviewSurface materials, GeomSubsets; rig data in customLayerData 'bonewrite' and restored on import. Import: Xform/Mesh/UsdSkel/materials, upAxis/metersPerUnit conversion, local sublayers/references flattened, other arcs reported.
+- glTF exporter now reports GLTF_SKIN_REROOTED (was silent when a skinned mesh sat under a scaled parent).
+- Validated: usdchecker (usd-core 0.26.11) 0 errors on all sample exports and on the girl model; Blender 5.3 USD import of girl.usdz renders the walk clip correctly.
+- Gate: check/test/clippy exit 0, 1,257 tests passed.

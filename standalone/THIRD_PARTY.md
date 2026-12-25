@@ -145,7 +145,7 @@ Build tools only; nothing below is shipped inside the installers.
 | russimp 3.2.1 (Assimp binding) | crate licence field "non-standard" (Assimp: BSD-3-Clause) | Licence field needs review; last release 2025-04; heavy C++ build. Deferred to Tier-3 legacy plugin (R-12). |
 | Slint 1.19.1 | GPL-3.0-only OR Slint Royalty-free 2.0 OR Slint Software 3.0 | Adds a licensing decision; egui suffices. |
 | Qt 6 | LGPL-3 / commercial | Option B only (ADR-0002). |
-| OpenUSD | Modified Apache-2.0 (UNVERIFIED current text) | Tier 2, plugin-isolated, later. |
+| OpenUSD (C++) and the `openusd` crate 0.9.0 | OpenUSD: Tomorrow Open Source Technology License 1.0 (Apache-2.0 with a different section 6, "Trademarks"; `LICENSE.txt`, `release` branch, checked 2026-12-25). `openusd` crate: MIT, but it ships OpenUSD's TOST-1.0 `LICENSE`/`NOTICE.txt` under `third-party/` | ADR-0058: the C++ library needs a C++/Python/TBB build; the crate is pre-1.0, needs Rust 1.96 (workspace: 1.95) and 14 more crates. USD is built in-house instead (`fmt_usd`: USDA text and USDZ through the existing `zip`; USDC rejected). |
 
 ## Assets
 The application icon (`assets/branding/bonewrite_icon.png` and its generated sizes) is project artwork supplied by the owner (2026-12-23), not third-party. No third-party assets are bundled yet. Test corpus policy: CC0 or self-made only; per-asset source + licence in `assets/LICENSES.md` (R-14).

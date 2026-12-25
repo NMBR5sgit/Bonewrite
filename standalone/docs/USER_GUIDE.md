@@ -650,6 +650,58 @@ once. Each change is one undo step (`Ctrl+Z`). The panel keeps the rest of the V
 (humanoid, look-at, first-person, expressions and the thumbnail image) as it is. The meta is
 saved in `.bonewrite` projects.
 
+### USD files
+
+Bonewrite opens `.usd`, `.usda` and `.usdz` files and exports `.usda` and `.usdz`, using
+UsdSkel for skeletons, skin weights, blend shapes and animation (ADR-0058). Pick the format
+by the file extension, in the Studio's export dialog or on the command line:
+
+```text
+bonewrite --import character.glb --export character.usdz
+```
+
+**Export.**
+
+- The file is Y up, in metres (`upAxis = "Y"`, `metersPerUnit = 1`).
+- Each skeleton gets its own `SkelRoot`, with a `Skeleton` and the meshes skinned to it.
+  Meshes and objects without a skeleton are plain `Xform` and `Mesh` prims.
+- USD names may only contain letters, digits and `_`, and cannot start with a digit. Other
+  characters become `_`, a name starting with a digit gets a leading `_`, and repeated
+  sibling names get `_1`, `_2`, ...
+  - Renamed objects are reported as `USD_NAMES_SANITIZED` and renamed bones as
+    `USD_JOINTS_SANITIZED`.
+  - The original bone names are kept in the skeleton's `jointNames`, and the original
+    object names in the file's custom data, so Bonewrite opens them with the old names.
+- Skin weights are sorted, and normalised if they do not sum to 1 (`USD_WEIGHTS_NORMALIZED`).
+- Every clip becomes a `SkelAnimation`, and the first one plays by default.
+- Materials become `UsdPreviewSurface`.
+  - With `.usda`, textures are written next to the file as `<name>_<texture>.png` (or
+    `.jpg`), so copy them together.
+  - A `.usdz` package holds the layer and its textures in one file.
+- Rig data that USD has no place for (constraints, bone roles and lengths, selection sets,
+  expressions and so on) is stored in the file's custom data (`USD_RIG_IN_CUSTOMDATA`).
+  Other programs ignore it; Bonewrite restores it when it opens the file.
+
+**Import.**
+
+- Z-up and centimetre files are converted to Y up, metres (`USD_SPACE_CONVERTED`). A file that
+  does not say its unit is read as centimetres, the USD default (`USD_UNITS_FALLBACK`).
+- Polygons are triangulated, and every `SkelAnimation` in the file becomes a clip.
+- Sublayers, references and payloads to other `.usda` files next to the file, and the selected
+  variants, are followed (`USD_COMPOSITION_FLATTENED`).
+- What Bonewrite cannot follow, such as value clips, web or search-path assets and layer
+  offsets, is listed by name in `USD_COMPOSITION_UNSUPPORTED`. A referenced file that is
+  missing is reported as `USD_COMPOSITION_UNRESOLVED`.
+- Lights, cameras and other non-geometry prims become plain objects (`USD_PRIM_UNSUPPORTED`).
+
+**Binary USD (USDC) is not supported.** A binary `.usd`/`.usdc` file, or a `.usdz` whose
+layer is binary, stops with `USD_USDC_UNSUPPORTED`. Convert it to text first, for example with
+`usdcat in.usdc -o out.usda` from the OpenUSD tools, or open it in Blender and export
+`.usda`.
+
+Not supported, and reported when found: blend-shape in-betweens, subdivision (the control
+cage is imported), point-cache animation (only the first frame is read) and UDIM textures.
+
 ## 5. Projects, autosave and recovery
 
 A project is a `.bonewrite` file. It holds the whole scene, including rig data that
@@ -851,7 +903,8 @@ See [Crash reports](#6-crash-reports).
 - No macOS build.
 - The graphical Studio has not been tested on real Linux hardware.
 - Windows installers and Linux packages are not signed.
-- Rigs can be exported to glTF/GLB, FBX and (skeleton only) BVH. OBJ, STL and PLY export the mesh only.
+- Rigs can be exported to glTF/GLB, FBX, USD (`.usda`/`.usdz`) and (skeleton only) BVH. OBJ, STL and PLY export the mesh only.
+  Binary USD (USDC) can be neither opened nor written; convert it to `.usda` first.
   COLLADA and 3MF are import only. 3MF colour groups and base materials are dropped and reported. COLLADA animations are dropped and reported.
 - Clips can be baked from motions, played, renamed and deleted, but keys cannot be edited by
   hand yet. Rig data that a format cannot hold is kept in a `.bonewrite` project.

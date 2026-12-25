@@ -6,6 +6,7 @@ per-milestone log is `PROGRESS.md`.
 ## Unreleased
 
 ### Added
+- **USD import and export (UsdSkel)** (ADR-0058). The new built-in plugin `bonewrite.usd` reads `.usd`, `.usda` and `.usdz`, and writes `.usda` and `.usdz`, with skeletons, skin weights, blend shapes, every SkelAnimation as a clip, UsdPreviewSurface materials and textures. Imports are converted to Y-up metres and local composition arcs are followed; other arcs are reported (`USD_COMPOSITION_UNSUPPORTED`). Binary USDC is detected and rejected with `USD_USDC_UNSUPPORTED`. Rig data USD cannot hold is kept in customLayerData `bonewrite` and restored on import. The glTF exporter now reports `GLTF_SKIN_REROOTED` when a skinned mesh or its skeleton is placed below the scene root.
 - **Plugin ABI v3: rig data** (ADR-0053). Native plugins can read and write the full rig data as one JSON document (`"schema": "bonewrite.rig/1"`, `docs/RIG_DATA_JSON.md`):
   - It carries bone side, tags, standard mappings, limits, symmetry partners, display, envelopes and properties, plus constraints, attributes, selection sets, symmetry, expressions and rigid attachments.
   - It uses two new `RigHost` functions, `scene_get_rig_json` and `scene_set_rig_json`. The Rust SDK has `SceneReader::rig_json` and `SceneWriter::set_rig_json`.
