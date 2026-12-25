@@ -63,7 +63,7 @@ impl RoundTrip {
             let _ = writeln!(s, "  {}: {}", r.operation, counts(r));
         }
         for g in self.groups() {
-            let delta = g.max_delta.map(|d| format!(" max delta {d:e}")).unwrap_or_default();
+            let delta = g.max_delta.map(|d| format!(" max delta {d:.6e}")).unwrap_or_default();
             let _ = writeln!(s, "  {:?} {} x{}{delta} (e.g. {}: {} -> {})", g.kind, g.pattern, g.count, g.first.path, short(&g.first.left), short(&g.first.right));
         }
         s
