@@ -702,6 +702,50 @@ layer is binary, stops with `USD_USDC_UNSUPPORTED`. Convert it to text first, fo
 Not supported, and reported when found: blend-shape in-betweens, subdivision (the control
 cage is imported), point-cache animation (only the first frame is read) and UDIM textures.
 
+### URDF and SDF robot files
+
+Bonewrite opens robot descriptions in `.urdf` and SDFormat `.sdf` / `.world` (SDF 1.6 to
+1.9). It exports `.urdf`, or `.sdf` (written as SDF 1.9) (ADR-0059):
+
+```text
+bonewrite --import arm.urdf --export arm.sdf
+```
+
+**Import.**
+
+- Each robot (or SDF model) becomes one skeleton. Every link is a bone, and the joint origin
+  is the bone's rest pose. Robot files are Z-up, so they are converted to Y-up.
+- Revolute and continuous joints become hinge constraints. Prismatic joints become sliders,
+  fixed joints fixed constraints, SDF ball joints ball constraints, and `<mimic>` a driver.
+  Limits, effort, velocity, damping and friction are kept. Other joint types (floating,
+  planar, universal, …) are kept as bone data and written back (`URDF_JOINT_UNMAPPED`).
+- Every visual becomes a mesh bound rigidly to its link. Boxes, cylinders, spheres, capsules
+  and ellipsoids are turned into meshes, and `<material>` colours become materials.
+- Mesh files (STL, OBJ, COLLADA) can be relative paths, `package://NAME/...` or
+  `model://NAME/...`.
+  - Package URIs are looked up below the folders in the `package_paths` import option, then
+    below the robot file's folder and its parents: `--import-options '{"package_paths":["src"]}'`.
+  - Bonewrite only reads files at or below the robot file's folder, so keep the meshes there.
+  - A mesh that is not found is reported as `URDF_MESH_UNRESOLVED` and left out. No
+    placeholder is added.
+- Collision shapes, masses and inertias, and extra elements such as `<transmission>`, are not
+  shown. They are kept with the bones and written back on export.
+- Xacro files are not expanded. Run `xacro robot.urdf.xacro > robot.urdf` first
+  (`URDF_XACRO_UNSUPPORTED`).
+
+**Export.**
+
+- One link per bone. A bone without a joint constraint becomes a fixed joint
+  (`URDF_JOINT_DEFAULTED_FIXED`).
+- Shapes that came from a robot file and were not edited are written back as the same
+  shapes. Any other mesh is written as an OBJ file next to the robot file
+  (`<robot>_<visual>.obj`), with its textures, so copy them together. The `mesh_uri_prefix`
+  export option puts a prefix such as `package://my_robot/meshes/` in front of those file
+  names.
+- Robot links are rigid. A skinned mesh is split so that each triangle follows the bone with
+  the most weight (`URDF_SKINNING_DROPPED`). Animation, blend shapes and PBR material values
+  are dropped and reported.
+
 ## 5. Projects, autosave and recovery
 
 A project is a `.bonewrite` file. It holds the whole scene, including rig data that

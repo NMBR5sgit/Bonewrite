@@ -1,0 +1,76 @@
+<?xml version="1.0"?>
+<!-- Bonewrite fixture: a double pendulum on a post (CC0 1.0, hand-made). -->
+<sdf version="1.7">
+  <model name="pendulum">
+    <pose>0 0 0 0 0 0</pose>
+    <link name="post">
+      <inertial>
+        <mass>5</mass>
+        <inertia>
+          <ixx>0.1</ixx><ixy>0</ixy><ixz>0</ixz><iyy>0.1</iyy><iyz>0</iyz><izz>0.05</izz>
+        </inertia>
+      </inertial>
+      <visual name="post_visual">
+        <pose>0 0 0.5 0 0 0</pose>
+        <geometry>
+          <cylinder><radius>0.03</radius><length>1</length></cylinder>
+        </geometry>
+        <material>
+          <diffuse>0.7 0.7 0.7 1</diffuse>
+        </material>
+      </visual>
+      <collision name="post_collision">
+        <pose>0 0 0.5 0 0 0</pose>
+        <geometry>
+          <cylinder><radius>0.03</radius><length>1</length></cylinder>
+        </geometry>
+      </collision>
+    </link>
+    <link name="arm1">
+      <pose>0 0.05 1 0 0 0</pose>
+      <visual name="arm1_visual">
+        <pose>0 0 -0.2 0 0 0</pose>
+        <geometry>
+          <capsule><radius>0.02</radius><length>0.4</length></capsule>
+        </geometry>
+        <material>
+          <diffuse>0.9 0.2 0.2 1</diffuse>
+        </material>
+      </visual>
+    </link>
+    <link name="arm2">
+      <pose relative_to="arm1">0 0.05 -0.4 0 0 0</pose>
+      <visual name="arm2_visual">
+        <pose>0 0 -0.15 0 0 0</pose>
+        <geometry>
+          <box><size>0.03 0.03 0.3</size></box>
+        </geometry>
+        <material>
+          <diffuse>0.2 0.2 0.9 1</diffuse>
+        </material>
+      </visual>
+    </link>
+    <joint name="post_to_world" type="fixed">
+      <parent>world</parent>
+      <child>post</child>
+    </joint>
+    <joint name="hinge1" type="revolute">
+      <parent>post</parent>
+      <child>arm1</child>
+      <axis>
+        <xyz>0 1 0</xyz>
+        <limit><lower>-1e16</lower><upper>1e16</upper></limit>
+        <dynamics><damping>0.05</damping><friction>0</friction></dynamics>
+      </axis>
+    </joint>
+    <joint name="hinge2" type="revolute">
+      <pose>0 0 0 0 0 0</pose>
+      <parent>arm1</parent>
+      <child>arm2</child>
+      <axis>
+        <xyz>0 1 0</xyz>
+        <limit><lower>-2</lower><upper>2</upper><effort>5</effort><velocity>3</velocity></limit>
+      </axis>
+    </joint>
+  </model>
+</sdf>

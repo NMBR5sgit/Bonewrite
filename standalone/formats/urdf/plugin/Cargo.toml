@@ -1,0 +1,21 @@
+[package]
+name = "fmt_urdf_plugin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Thin cdylib exporting the fmt_urdf plugin through the RIG_API_VERSION 3 C ABI."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+fmt_urdf = { path = ".." }
+bw_plugin_abi = { path = "../../../crates/plugin-abi" }
+
+[dev-dependencies]
+bw_plugin_host = { path = "../../../crates/plugin-host" }
+
+[lints]
+workspace = true

@@ -1,0 +1,32 @@
+id = "bonewrite.urdf"
+name = "URDF / SDFormat (robot descriptions; read and write)"
+version = "0.1.0"
+api_version = "3"
+kinds = ["importer", "exporter"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files", "write_files"]
+library = "fmt_urdf_plugin"
+description = "Imports .urdf and SDFormat 1.6-1.9 .sdf/.world files (every model; the rest of a world is reported): links become bones of one skeleton per robot, joints become hinge/slider/fixed/ball constraints (mimic as a driver), visuals become meshes bound rigidly to their link (primitives tessellated; STL/OBJ/COLLADA files read via package://, model:// or relative paths below the file's folder); collisions, inertials and other joint data are kept in bone extensions. Writes .urdf, or .sdf (SDF 1.9), with OBJ visuals and textures as sibling files. Xacro is not expanded. Mapping: ADR-0059."
+
+[importer]
+extensions = ["urdf", "sdf", "world"]
+mime = ["application/xml", "text/xml"]
+sniff_bytes = 512
+
+[exporter]
+extensions = ["urdf", "sdf"]
+requires = []
+
+[features]
+skeleton = "full (one link tree per robot / model)"
+multi_root = "sdf-native; urdf via synthetic base_link"
+skin_weights = "rigid only (one bone per triangle)"
+influences_per_vertex = "1"
+inverse_bind_matrices = "none (bind = rest)"
+bind_vs_rest = "none"
+morph_targets = "none"
+materials = "rgba colour + base-colour texture"
+textures = "sibling-files"
+animations = "none"
+extension_bag = "bone extensions urdf:joint/visuals/collisions/inertial; scene urdf:extra_xml"
+constraints = "hinge, slider, fixed, ball (sdf), driver as mimic (urdf)"

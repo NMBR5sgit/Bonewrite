@@ -19,6 +19,7 @@ serde_json = { workspace = true }
 bw_math = { path = "../math" }
 fmt_stl = { path = "../../formats/stl" }
 fmt_usd = { path = "../../formats/usd" }
+fmt_urdf = { path = "../../formats/urdf" }
 
 [lints]
 workspace = true

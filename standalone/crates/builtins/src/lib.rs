@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 
 /// Format plugins compiled into the binaries, in registration order.
 pub fn entries() -> Vec<PluginEntry> {
-    vec![fmt_gltf::ENTRY, fmt_fbx::ENTRY, fmt_obj::ENTRY, fmt_stl::ENTRY, fmt_ply::ENTRY, fmt_3mf::ENTRY, fmt_bvh::ENTRY, fmt_dae::ENTRY, fmt_usd::ENTRY]
+    vec![fmt_gltf::ENTRY, fmt_fbx::ENTRY, fmt_obj::ENTRY, fmt_stl::ENTRY, fmt_ply::ENTRY, fmt_3mf::ENTRY, fmt_bvh::ENTRY, fmt_dae::ENTRY, fmt_usd::ENTRY, fmt_urdf::ENTRY]
 }
 
-/// Where native plugin packages run (spec §9.9 crash isolation).
+/// Where native plugin packages run (spec Â§9.9 crash isolation).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Isolation {
     /// In a `bonewrite-worker` process (ADR-0029).

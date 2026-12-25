@@ -488,3 +488,8 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - glTF exporter now reports GLTF_SKIN_REROOTED (was silent when a skinned mesh sat under a scaled parent).
 - Validated: usdchecker (usd-core 0.26.11) 0 errors on all sample exports and on the girl model; Blender 5.3 USD import of girl.usdz renders the walk clip correctly.
 - Gate: check/test/clippy exit 0, 1,257 tests passed.
+## 2026-12-25: M11e URDF/SDF: DONE (M11 planned items complete)
+
+- ADR-0059: new fmt_urdf plugin (ABI v3) on the existing quick-xml dependency. Import URDF and SDF 1.6-1.9 models: links -> bones (Z-up -> Y-up), revolute/continuous -> hinge, prismatic -> slider, fixed, ball, mimic -> driver; other joint kinds, collisions, inertials and extra XML kept in extensions and written back; visuals rigidly bound; primitives tessellated deterministically; STL/OBJ/DAE meshes via the host, package:// and model:// resolution; xacro rejected. Export .urdf and .sdf (1.9) with sibling OBJ meshes; skinning/animation/morphs reported.
+- Validated with yourdfpy 0.0.60: link/joint counts, types, limits, mimics equal; FK of every link agrees to 1.1e-16; exports pass URDF.validate(). Rover fixture checked in Blender via GLB. SDF had no external validator (sdformat bindings not on pip).
+- Gate: check/test/clippy exit 0, 1,279 tests passed.

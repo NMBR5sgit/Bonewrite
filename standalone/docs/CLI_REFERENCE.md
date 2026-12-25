@@ -66,7 +66,9 @@ Notes:
   BVH without meshes), OBJ, STL and PLY (import and export, mesh only), COLLADA DAE (import
   only, with skins and morphs), 3MF (import only; geometry, components and build items) and USD (import `.usd`, `.usda`
   and `.usdz`, export `.usda` and `.usdz`, with UsdSkel skeletons, skins, blend shapes, clips and materials; binary
-  USDC is rejected with `USD_USDC_UNSUPPORTED`, ADR-0058). `bonewrite --list-plugins` shows what is
+  USDC is rejected with `USD_USDC_UNSUPPORTED`, ADR-0058) and URDF / SDF (import `.urdf`, `.sdf` and
+  `.world`, export `.urdf` and `.sdf`; links as bones, joints as constraints, visuals bound rigidly;
+  import option `package_paths`, export option `mesh_uri_prefix`, ADR-0059). `bonewrite --list-plugins` shows what is
   registered on your machine, including installed plugins. See
   `docs/FORMAT_CAPABILITY_MATRIX.md` for what each format carries.
 - A `.bonewrite` file as `--import` or `--export` is handled by the native project code,

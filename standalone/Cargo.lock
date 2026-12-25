@@ -605,6 +605,7 @@ dependencies = [
  "fmt_obj",
  "fmt_ply",
  "fmt_stl",
+ "fmt_urdf",
  "fmt_usd",
 ]
 
@@ -640,6 +641,7 @@ dependencies = [
  "bw_roundtrip",
  "bw_templates",
  "fmt_stl",
+ "fmt_urdf",
  "fmt_usd",
  "serde_json",
 ]
@@ -1996,6 +1998,33 @@ dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
  "fmt_stl",
+]
+
+[[package]]
+name = "fmt_urdf"
+version = "1.2.0"
+dependencies = [
+ "bw_core",
+ "bw_ir",
+ "bw_math",
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "bw_roundtrip",
+ "fmt_dae",
+ "fmt_gltf",
+ "fmt_obj",
+ "fmt_stl",
+ "quick-xml",
+ "serde_json",
+]
+
+[[package]]
+name = "fmt_urdf_plugin"
+version = "1.2.0"
+dependencies = [
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "fmt_urdf",
 ]
 
 [[package]]

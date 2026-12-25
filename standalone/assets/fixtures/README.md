@@ -94,3 +94,13 @@ Bonewrite's own content, under the project licence (see `assets/LICENSES.md`).
 | File | What it is |
 |---|---|
 | `morph_cube_blender_cm.usda` | Blender 5.3's own USD export of `morph_cube.glb` (above, CC0), unedited: imported with `bpy.ops.import_scene.gltf`, written with `bpy.ops.wm.usd_export(export_animation=True, export_armatures=True, export_shapekeys=True, export_materials=True, export_uvmaps=True, export_normals=True, convert_scene_units='CENTIMETERS')`. Z-up, `metersPerUnit = 0.01` with a x100 root scale, a joint-less `Skeleton` driving the two blend shapes, a `SkelAnimation`, a `UsdPreviewSurface` material and a `DomeLight` whose `.exr` texture is not committed (the importer does not read light prims). It carries no Bonewrite data, so it tests the USD importer on a foreign file (`formats/usd/src/tests.rs`). |
+
+# Fixtures for the URDF / SDF plugin - CC0
+
+| File | What it is |
+|---|---|
+| `arm_2link.urdf` | Hand-written URDF: a cylinder base, two revolute links (box visuals, limits, dynamics, a safety controller) and a fixed sphere tool; inertial and collision elements, named and inline materials and a `<transmission>` (kept as extra XML). Primitives only, no mesh files. Licence in its header comment. |
+| `rover_4wheel.urdf` | Hand-written URDF: a box chassis, four continuous cylinder wheels (the rear ones `<mimic>` the front ones) and a prismatic mast. Primitives only. |
+| `pendulum.sdf` | Hand-written SDFormat 1.7: a post fixed to `world`, two revolute arms with `relative_to` poses, a capsule, a box and ±1e16 (unlimited) limits. Primitives only. |
+
+Copies are the conformance samples in `crates/conformance/tests/samples/urdf/` (ADR-0059). The `package://` mesh lookup is tested with temp-directory files in `formats/urdf/src/tests.rs`.
