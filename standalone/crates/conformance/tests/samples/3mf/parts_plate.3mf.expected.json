@@ -1,0 +1,457 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [
+    {
+      "category": "converted",
+      "code": "3MF_UNITS"
+    },
+    {
+      "category": "converted",
+      "code": "3MF_AXES"
+    },
+    {
+      "category": "converted",
+      "code": "3MF_METADATA"
+    },
+    {
+      "category": "read",
+      "code": "3MF_READ"
+    },
+    {
+      "category": "dropped",
+      "code": "3MF_LANGUAGE_DROPPED"
+    }
+  ],
+  "scene": {
+    "animations": [],
+    "diagnostics": [],
+    "extensions": {
+      "data": {
+        "3mf:metadata": {
+          "Designer": "Bonewrite",
+          "LicenseTerms": "MIT OR Apache-2.0",
+          "Title": "Parts plate"
+        }
+      }
+    },
+    "materials": [],
+    "meshes": [
+      {
+        "blend_shapes": [],
+        "colors": [],
+        "id": 0,
+        "indices": [
+          0,
+          2,
+          1,
+          0,
+          3,
+          2,
+          4,
+          5,
+          6,
+          4,
+          6,
+          7,
+          0,
+          1,
+          5,
+          0,
+          5,
+          4,
+          1,
+          2,
+          6,
+          1,
+          6,
+          5,
+          2,
+          3,
+          7,
+          2,
+          7,
+          6,
+          3,
+          0,
+          4,
+          3,
+          4,
+          7
+        ],
+        "name": "base plate",
+        "normals": [],
+        "positions": [
+          [
+            0.0,
+            0.0,
+            -0.0
+          ],
+          [
+            0.07999999821186066,
+            0.0,
+            -0.0
+          ],
+          [
+            0.07999999821186066,
+            0.0,
+            -0.05999999865889549
+          ],
+          [
+            0.0,
+            0.0,
+            -0.05999999865889549
+          ],
+          [
+            0.0,
+            0.004000000189989805,
+            -0.0
+          ],
+          [
+            0.07999999821186066,
+            0.004000000189989805,
+            -0.0
+          ],
+          [
+            0.07999999821186066,
+            0.004000000189989805,
+            -0.05999999865889549
+          ],
+          [
+            0.0,
+            0.004000000189989805,
+            -0.05999999865889549
+          ]
+        ],
+        "skin": null,
+        "submeshes": [
+          {
+            "count": 36,
+            "material": null,
+            "start": 0
+          }
+        ],
+        "tangents": [],
+        "uvs": []
+      },
+      {
+        "blend_shapes": [],
+        "colors": [],
+        "id": 1,
+        "indices": [
+          0,
+          2,
+          1,
+          0,
+          3,
+          2,
+          4,
+          5,
+          6,
+          4,
+          6,
+          7,
+          0,
+          1,
+          5,
+          0,
+          5,
+          4,
+          1,
+          2,
+          6,
+          1,
+          6,
+          5,
+          2,
+          3,
+          7,
+          2,
+          7,
+          6,
+          3,
+          0,
+          4,
+          3,
+          4,
+          7
+        ],
+        "name": "peg",
+        "normals": [],
+        "positions": [
+          [
+            0.0,
+            0.0,
+            -0.0
+          ],
+          [
+            0.006000000052154064,
+            0.0,
+            -0.0
+          ],
+          [
+            0.006000000052154064,
+            0.0,
+            -0.006000000052154064
+          ],
+          [
+            0.0,
+            0.0,
+            -0.006000000052154064
+          ],
+          [
+            0.0,
+            0.019999999552965164,
+            -0.0
+          ],
+          [
+            0.006000000052154064,
+            0.019999999552965164,
+            -0.0
+          ],
+          [
+            0.006000000052154064,
+            0.019999999552965164,
+            -0.006000000052154064
+          ],
+          [
+            0.0,
+            0.019999999552965164,
+            -0.006000000052154064
+          ]
+        ],
+        "skin": null,
+        "submeshes": [
+          {
+            "count": 36,
+            "material": null,
+            "start": 0
+          }
+        ],
+        "tangents": [],
+        "uvs": []
+      },
+      {
+        "blend_shapes": [],
+        "colors": [],
+        "id": 2,
+        "indices": [
+          0,
+          2,
+          1,
+          0,
+          1,
+          3,
+          0,
+          3,
+          2,
+          1,
+          2,
+          3
+        ],
+        "name": "wedge",
+        "normals": [],
+        "positions": [
+          [
+            0.0,
+            0.0,
+            -0.0
+          ],
+          [
+            0.019999999552965164,
+            0.0,
+            -0.0
+          ],
+          [
+            0.0,
+            0.0,
+            -0.009999999776482582
+          ],
+          [
+            0.0,
+            0.014999999664723873,
+            -0.0
+          ]
+        ],
+        "skin": null,
+        "submeshes": [
+          {
+            "count": 12,
+            "material": null,
+            "start": 0
+          }
+        ],
+        "tangents": [],
+        "uvs": []
+      }
+    ],
+    "nodes": [
+      {
+        "id": 0,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": 0,
+        "name": "base plate",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 1,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.01,
+            0.004,
+            -0.01
+          ]
+        },
+        "mesh": null,
+        "name": "peg pair",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 2,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": 1,
+        "name": "peg",
+        "parent": 1,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 3,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.012,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": 1,
+        "name": "peg",
+        "parent": 1,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 4,
+        "local": {
+          "r": [
+            0.0,
+            0.7071067811865475,
+            0.0,
+            0.7071067811865476
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.06,
+            0.004,
+            -0.02
+          ]
+        },
+        "mesh": 2,
+        "name": "wedge",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      }
+    ],
+    "rig": {
+      "attributes": [],
+      "constraints": [],
+      "rigid": [],
+      "selection_sets": [],
+      "symmetry": {
+        "linked": false,
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "offset": 0.0,
+        "tolerance": 0.001
+      }
+    },
+    "schema_version": "1.4",
+    "skeletons": [],
+    "source_metadata": {
+      "adapter_id": "bonewrite.3mf",
+      "adapter_version": "0.1.0",
+      "format": "3mf",
+      "import_options": {
+        "max_uncompressed_mib": 1024
+      },
+      "source_path": null,
+      "source_unit_scale_meters": 0.001,
+      "source_up_axis": "z"
+    },
+    "source_right_handed": true,
+    "unit_scale_meters": 1.0,
+    "up_axis": "y"
+  }
+}

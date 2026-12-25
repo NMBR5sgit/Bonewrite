@@ -23,6 +23,9 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+#[path = "anim.rs"]
+mod anim;
+
 type R<T> = Result<T, i32>;
 
 /// A skin controller applied to a mesh: (controller, skeleton, the
@@ -307,7 +310,9 @@ fn run(im: &mut Imp<'_>, doc: &Doc) -> R<()> {
     }
 
     im.host.checkpoint(0.85, "nodes")?;
-    nodes(im, doc, &g, &insts, &inst_mesh, &skels)?;
+    let anim_at = nodes(im, doc, &g, &insts, &inst_mesh, &skels)?;
+    im.host.checkpoint(0.9, "animations")?;
+    anim::import(im, doc, &g, &skels, &cache, &anim_at)?;
     dropped(im, doc, &used_images);
     let summary = format!(
         "COLLADA {}: {} expanded node(s), {} mesh(es), {} skeleton(s), {} material(s)",
@@ -1066,7 +1071,14 @@ struct MorphData {
     relative: bool,
     /// (target geometry, default weight)
     targets: Vec<(usize, f32)>,
+    /// MORPH_TARGET / MORPH_WEIGHT index of each target.
+    src: Vec<usize>,
+    /// Entries of the MORPH_TARGET source.
+    weight_count: usize,
 }
+
+/// (IR mesh, IR morph index per controller target).
+type MorphPlacement = (i32, Vec<Option<usize>>);
 
 #[derive(Default)]
 struct Cache {
@@ -1076,6 +1088,9 @@ struct Cache {
     used_controllers: BTreeSet<usize>,
     /// Unresolved joints so far: (joint name), indexed by `BoneRef::Virtual`.
     virtuals: Vec<String>,
+    /// Morph controller → (IR mesh, IR morph index per controller target)
+    /// of every mesh it was emitted into.
+    morph_meshes: BTreeMap<usize, Vec<MorphPlacement>>,
 }
 
 impl Cache {
@@ -1119,6 +1134,7 @@ fn parse_morph(im: &mut Imp<'_>, doc: &Doc, ctrl: usize, m: usize) -> R<Option<M
         None => None,
     };
     let mut targets = Vec::new();
+    let mut src = Vec::new();
     for k in 0..ts.count {
         let Some(id) = ts.name(k) else {
             return Err(im.fail(
@@ -1131,7 +1147,10 @@ fn parse_morph(im: &mut Imp<'_>, doc: &Doc, ctrl: usize, m: usize) -> R<Option<M
             .filter(|s| k < s.count)
             .map_or(0.0, |s| s.float(k, 0)) as f32;
         match doc.by_id(id).filter(|&e| d.name(e) == "geometry") {
-            Some(g) => targets.push((g, if w.is_finite() { w } else { 0.0 })),
+            Some(g) => {
+                targets.push((g, if w.is_finite() { w } else { 0.0 }));
+                src.push(k);
+            }
             None => im.t.name(
                 "DAE_MORPH_TARGET_MISSING",
                 RIG_CAT_DROPPED,
@@ -1141,7 +1160,7 @@ fn parse_morph(im: &mut Imp<'_>, doc: &Doc, ctrl: usize, m: usize) -> R<Option<M
             ),
         }
     }
-    Ok(Some(MorphData { relative, targets }))
+    Ok(Some(MorphData { relative, targets, src, weight_count: ts.count }))
 }
 
 fn parse_skin(im: &mut Imp<'_>, doc: &Doc, ctrl: usize, s: usize) -> R<Option<SkinData>> {
@@ -1626,6 +1645,8 @@ struct Skels {
     /// Bone source → (skeleton, bone index).
     slot: BTreeMap<BoneRef, (usize, u32)>,
     is_bone: Vec<bool>,
+    /// Joint node → `pre` with bone rest local = pre · canonical local.
+    anim_pre: HashMap<usize, Mat4>,
 }
 
 fn find(uf: &mut [usize], mut i: usize) -> usize {
@@ -1748,6 +1769,7 @@ fn skeletons(
         list: Vec::new(),
         slot: BTreeMap::new(),
         is_bone: is_bone.clone(),
+        anim_pre: HashMap::new(),
     };
     for (k, members) in groups.into_iter().enumerate() {
         let in_group: BTreeSet<usize> = members.iter().copied().collect();
@@ -1792,6 +1814,18 @@ fn skeletons(
         let mut bones: Vec<(usize, i32, Trs, Trs)> = Vec::with_capacity(order.len());
         for (b, &u) in order.iter().enumerate() {
             let p = parent_of(u);
+            // Bone rest local = pre · canonical document local (animations).
+            if u < n {
+                let gp = g.x[u].parent.map_or(IDENTITY, |q| g.world[q]);
+                let pre = match p {
+                    Some(q) if g.x[u].parent == Some(q) => Some(IDENTITY),
+                    Some(q) => mat4_inverse(&g.world[q]).map(|inv| mat4_mul(&inv, &gp)),
+                    None => Some(gp),
+                };
+                if let Some(pre) = pre {
+                    out.anim_pre.insert(u, pre);
+                }
+            }
             let rest_m = match p {
                 Some(q) if g.x[u].parent == Some(q) => g.local[u],
                 Some(q) => match mat4_inverse(&g.world[q]) {
@@ -2113,7 +2147,11 @@ fn morph_targets(
     };
     let relative = md.relative;
     let targets = md.targets.clone();
-    for (tg, weight) in targets {
+    let src = md.src.clone();
+    // MORPH_WEIGHT index → IR morph index (animation weights).
+    let mut slots: Vec<Option<usize>> = vec![None; md.weight_count];
+    let mut added = 0usize;
+    for (ti, (tg, weight)) in targets.into_iter().enumerate() {
         let tname = doc.label(tg, || "target".into());
         let Some(tb) = cache.geometry(im, doc, tg)? else {
             continue;
@@ -2172,7 +2210,10 @@ fn morph_targets(
             ));
         }
         im.w.add_morph(h, &tname, &pos, nrm.as_deref(), weight)?;
+        slots[src[ti]] = Some(added);
+        added += 1;
     }
+    cache.morph_meshes.entry(mc).or_default().push((h, slots));
     Ok(())
 }
 
@@ -2317,10 +2358,14 @@ fn nodes(
     insts: &[Vec<Inst>],
     inst_mesh: &[Vec<Option<(i32, i32)>>],
     skels: &Skels,
-) -> R<()> {
+) -> R<Vec<Option<(i32, Mat4)>>> {
     let n = g.n();
     // (IR handle, IR world, world is the node's true world)
     let mut ir: Vec<Option<(i32, Mat4, bool)>> = vec![None; n];
+    // (IR handle, `pre`) with IR local = pre · canonical document local, for
+    // animations; skinned instances (identity roots) have none.
+    let mut anim_at: Vec<Option<(i32, Mat4)>> = vec![None; n];
+    let gp_world = |x: usize| g.x[x].parent.map_or(IDENTITY, |p| g.world[p]);
     for x in 0..n {
         let list = &insts[x];
         let meshes: Vec<((i32, i32), bool)> = list
@@ -2335,34 +2380,35 @@ fn nodes(
         let name = doc.label(g.x[x].elem, || format!("node_{x}"));
         let first_skinned = meshes.first().is_some_and(|m| m.1);
         // Placement of the node itself.
-        let (parent, local, world, true_world) = if first_skinned {
+        let (parent, local, world, true_world, pre) = if first_skinned {
             if g.x[x].parent.is_some() || mat4_max_abs_diff(&g.world[x], &IDENTITY) > 1e-12 {
                 im.t.name("DAE_SKINNED_NODE_REROOTED", RIG_CAT_CONVERTED, RIG_SEV_INFO, "skinned instance nodes become identity root nodes (skinning is in scene space; the node transform is not applied)", &name);
             }
-            (-1, IDENTITY, IDENTITY, false)
+            (-1, IDENTITY, IDENTITY, false, None)
         } else if bone {
             im.t.name("DAE_NODE_UNDER_JOINT", RIG_CAT_CONVERTED, RIG_SEV_LOW, "geometry on a joint, or node under a joint, re-rooted at its world transform (IR nodes cannot have bone parents)", &name);
-            (-1, g.world[x], g.world[x], true)
+            (-1, g.world[x], g.world[x], true, Some(gp_world(x)))
         } else {
             match g.x[x].parent {
-                None => (-1, g.local[x], g.world[x], true),
+                None => (-1, g.local[x], g.world[x], true, Some(IDENTITY)),
                 Some(p) if skels.is_bone[p] && ir[p].is_none_or(|q| q.2) && ir[p].is_none() => {
                     im.t.name("DAE_NODE_UNDER_JOINT", RIG_CAT_CONVERTED, RIG_SEV_LOW, "geometry on a joint, or node under a joint, re-rooted at its world transform (IR nodes cannot have bone parents)", &name);
-                    (-1, g.world[x], g.world[x], true)
+                    (-1, g.world[x], g.world[x], true, Some(g.world[p]))
                 }
                 Some(p) => match ir[p] {
-                    Some((ph, _, true)) if !skels.is_bone[p] => (ph, g.local[x], g.world[x], true),
+                    Some((ph, _, true)) if !skels.is_bone[p] => (ph, g.local[x], g.world[x], true, Some(IDENTITY)),
                     Some((ph, pw, _)) => match mat4_inverse(&pw) {
-                        Some(inv) => (ph, mat4_mul(&inv, &g.world[x]), g.world[x], true),
-                        None => (-1, g.world[x], g.world[x], true),
+                        Some(inv) => (ph, mat4_mul(&inv, &g.world[x]), g.world[x], true, Some(mat4_mul(&inv, &g.world[p]))),
+                        None => (-1, g.world[x], g.world[x], true, Some(g.world[p])),
                     },
-                    None => (-1, g.world[x], g.world[x], true),
+                    None => (-1, g.world[x], g.world[x], true, Some(g.world[p])),
                 },
             }
         };
         let (mesh, skel) = meshes.first().map_or((-1, -1), |m| m.0);
         let hnode = add_node(im, &name, parent, &local, mesh, skel)?;
         ir[x] = Some((hnode, world, true_world && !bone));
+        anim_at[x] = pre.map(|p| (hnode, p));
         // Further instances on the same node.
         for (k, ((mh, sh), skinned)) in meshes.iter().enumerate().skip(1) {
             let iname = format!("{name}.{k}");
@@ -2382,7 +2428,7 @@ fn nodes(
             }
         }
     }
-    Ok(())
+    Ok(anim_at)
 }
 
 fn add_node(
@@ -2446,34 +2492,8 @@ fn dropped(im: &mut Imp<'_>, doc: &Doc, used_images: &BTreeSet<usize>) {
                     }
                 }
             }
-            "library_animations" => {
-                for a in d.children_named(lib, "animation") {
-                    let channels = d
-                        .descendants(a)
-                        .into_iter()
-                        .filter(|&e| d.name(e) == "channel")
-                        .count();
-                    t.names(
-                        "DAE_ANIMATIONS_DROPPED",
-                        RIG_CAT_DROPPED,
-                        RIG_SEV_HIGH,
-                        "animation channels dropped (this importer does not read animations)",
-                        &label(a),
-                        channels.max(1),
-                    );
-                }
-            }
-            "library_animation_clips" => {
-                for a in d.children(lib).filter(|&c| d.name(c) == "animation_clip") {
-                    t.name(
-                        "DAE_ANIMATION_CLIPS_DROPPED",
-                        RIG_CAT_DROPPED,
-                        RIG_SEV_MEDIUM,
-                        "animation clips dropped (this importer does not read animations)",
-                        &label(a),
-                    );
-                }
-            }
+            // Read (and their losses reported) by `anim::import`.
+            "library_animations" | "library_animation_clips" => {}
             "library_cameras" | "library_lights" | "library_images" => {
                 let (code, msg) = match kind {
                     "library_cameras" => ("DAE_CAMERAS_DROPPED", "cameras dropped"),
@@ -2571,7 +2591,19 @@ fn dropped(im: &mut Imp<'_>, doc: &Doc, used_images: &BTreeSet<usize>) {
                 &format!("{owner}: (no technique)"),
             );
         }
-        for tq in techs {
+        // Effect extras holding only what `materials` reads (`<bump>` with a
+        // texture, `<double_sided>`) are not lost.
+        let in_effect = std::iter::successors(d.parent(e), |&p| d.parent(p)).any(|p| d.name(p) == "effect");
+        let consumed = |tq: usize| {
+            in_effect
+                && d.children(tq).next().is_some()
+                && d.children(tq).all(|c| match d.name(c) {
+                    "bump" => d.child(c, "texture").is_some(),
+                    "double_sided" => true,
+                    _ => false,
+                })
+        };
+        for tq in techs.into_iter().filter(|&tq| !consumed(tq)) {
             t.name(
                 "DAE_EXTRA_DROPPED",
                 RIG_CAT_DROPPED,

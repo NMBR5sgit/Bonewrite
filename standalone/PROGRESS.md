@@ -494,3 +494,10 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Validated with yourdfpy 0.0.60: link/joint counts, types, limits, mimics equal; FK of every link agrees to 1.1e-16; exports pass URDF.validate(). Rover fixture checked in Blender via GLB. SDF had no external validator (sdformat bindings not on pip).
 - Gate: check/test/clippy exit 0, 1,279 tests passed.- CI (Linux) failed on the round-trip golden: a max-delta printed at full precision differed by one ulp between Windows and glibc libm. Golden now prints deltas with 6 significant digits (.6e); re-blessed, verified identical on Windows and WSL Ubuntu 24.04.
 - Still failing in the CI glibc 2.31 container: example values in the golden had the same last-bit noise. Example floats are now rounded to 9 significant digits; verified by running the matrix in the CI container image locally (WSL Docker).
+
+## 2026-12-25: M11f COLLADA and 3MF export: DONE
+
+- ADR-0060: COLLADA 1.4.1 writer (geometry, common-profile materials and textures, skin and morph controllers, JOINT hierarchy, animations and clips) and COLLADA animation import, so clips round-trip; 3MF Core 1.3 writer (mm, Z-up, objects/components/build items, base materials, PNG/JPEG base-colour textures via the materials extension; rig data reported dropped).
+- Fixed during testing: 3MF writer reordered vertices silently; original order kept, parts_plate.3mf round trip now lossless.
+- Validated: lib3mf 2.5.0 strict reader on 41 exports, no warnings; COLLADA exports pass the 1.4.1 XSD and load in pycollada strict mode. Blender 5.3 has no COLLADA importer.
+- Gate: check/test/clippy exit 0, 1,300 tests passed; golden matrix verified in the CI Linux container.

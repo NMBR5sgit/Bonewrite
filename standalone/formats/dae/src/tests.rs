@@ -787,7 +787,8 @@ fn unsupported_content_is_reported_dropped_with_names() {
     let (s, r) = (&out.scene, &out.report);
     assert_eq!(s.meshes.len(), 1);
     for (code, name) in [
-        ("DAE_ANIMATIONS_DROPPED", "walk"),
+        // Component targets (not a whole <matrix>), and a clip naming no animation.
+        ("DAE_ANIMATION_TARGET_UNSUPPORTED", "N/translate"),
         ("DAE_ANIMATION_CLIPS_DROPPED", "clip1"),
         ("DAE_CAMERAS_DROPPED", "cam"),
         ("DAE_LIGHTS_DROPPED", "sun"),
@@ -806,7 +807,7 @@ fn unsupported_content_is_reported_dropped_with_names() {
         assert!(e.message.contains(name), "{code}: {}", e.message);
     }
     assert!(
-        entry(r, "DAE_ANIMATIONS_DROPPED")
+        entry(r, "DAE_ANIMATION_TARGET_UNSUPPORTED")
             .message
             .contains("count 2")
     );

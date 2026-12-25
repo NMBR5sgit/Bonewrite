@@ -57,10 +57,12 @@ fn dynamic_plugin_matches_builtin() {
     let p = dynamic.get(fmt_3mf::PLUGIN_ID).unwrap();
     // Package plugins are not auto-trusted.
     assert!(!p.granted.read_files);
-    assert!(p.has_importer() && !p.has_exporter());
+    assert!(!p.granted.write_files);
+    assert!(p.has_importer() && p.has_exporter());
 
     let mut trust = bw_plugin_host::Trust::default();
     trust.approve(fmt_3mf::PLUGIN_ID, "read_files");
+    trust.approve(fmt_3mf::PLUGIN_ID, "write_files");
     let mut dynamic = Registry::new(trust);
     let res = dynamic.load_dir(&tmp.0.join("plugins"));
     assert!(res[0].1.is_ok(), "{:?}", res[0].1);
@@ -79,6 +81,13 @@ fn dynamic_plugin_matches_builtin() {
     // Options cross the boundary too.
     let o = || OpOptions { options_json: Some(r#"{"max_uncompressed_mib":4}"#.into()), ..Default::default() };
     assert_eq!(dynamic.import(&fixture, o()).unwrap().scene, builtin.import(&fixture, o()).unwrap().scene);
+
+    // The exporter writes the same bytes and report across the boundary.
+    let (da, db) = (tmp.0.join("dyn.3mf"), tmp.0.join("builtin.3mf"));
+    let xa = dynamic.export(&a.scene, &da, OpOptions::default()).unwrap();
+    let xb = builtin.export(&b.scene, &db, OpOptions::default()).unwrap();
+    assert_eq!(std::fs::read(&da).unwrap(), std::fs::read(&db).unwrap());
+    assert_eq!(xa.report, xb.report);
 
     // Duplicate id from a second source is refused.
     assert!(matches!(dynamic.register_builtin(fmt_3mf::ENTRY), Err(bw_plugin_host::HostError::Duplicate(_))));

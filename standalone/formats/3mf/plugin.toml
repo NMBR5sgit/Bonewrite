@@ -2,16 +2,20 @@ id = "bonewrite.3mf"
 name = "3MF (3D Manufacturing Format)"
 version = "0.1.0"
 api_version = "2"
-kinds = ["importer"]
+kinds = ["importer", "exporter"]
 license = "MIT OR Apache-2.0"
-capabilities = ["read_files"]
+capabilities = ["read_files", "write_files"]
 library = "fmt_3mf_plugin"
-description = "Imports .3mf packages (3MF Core: meshes, components, build items; production-extension parts): one mesh per object, shared by every instance; Z-up model units converted to Y-up metres. Materials extension texture2d / texture2dgroup become UV set 0 and base-colour textures (images read from the package). Never a skeleton."
+description = "Imports .3mf packages (3MF Core: meshes, components, build items; production-extension parts): one mesh per object, shared by every instance; Z-up model units converted to Y-up metres. Materials extension texture2d / texture2dgroup become UV set 0 and base-colour textures (images read from the package). Never a skeleton. Exports one millimetre, Z-up object per mesh (vertices welded; non-manifold meshes as type surface), node hierarchies as components and build items, materials as base materials and base-colour textures as texture2d stored in the package; skeletons, skins, morphs, animations and normals are reported Dropped."
 
 [importer]
 extensions = ["3mf"]
 mime = ["model/3mf"]
 sniff_bytes = 512
+
+[exporter]
+extensions = ["3mf"]
+requires = []
 
 [features]
 skeleton = "none"

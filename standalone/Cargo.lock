@@ -640,6 +640,8 @@ dependencies = [
  "bw_plugin_host",
  "bw_roundtrip",
  "bw_templates",
+ "fmt_3mf",
+ "fmt_dae",
  "fmt_stl",
  "fmt_urdf",
  "fmt_usd",

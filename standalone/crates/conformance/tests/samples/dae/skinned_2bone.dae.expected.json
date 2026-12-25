@@ -1,0 +1,538 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [
+    {
+      "category": "read",
+      "code": "DAE_READ"
+    },
+    {
+      "category": "converted",
+      "code": "BONE_LENGTH_DERIVED"
+    },
+    {
+      "category": "approximated",
+      "code": "DAE_SHADING_TO_BASE_COLOR"
+    },
+    {
+      "category": "converted",
+      "code": "DAE_TRIANGULATED"
+    }
+  ],
+  "scene": {
+    "animations": [],
+    "diagnostics": [],
+    "extensions": {
+      "data": {
+        "dae:asset": {
+          "contributors": [
+            {
+              "authoring_tool": "Bonewrite fixture (hand-written)"
+            }
+          ],
+          "created": "2026-01-01T00:00:00Z",
+          "modified": "2026-01-01T00:00:00Z",
+          "unit_meter": 1.0,
+          "unit_name": "meter",
+          "up_axis": "Y_UP",
+          "version": "1.4.1"
+        },
+        "dae:material:0": {
+          "effect": "ColumnFx",
+          "params": {
+            "diffuse": {
+              "color": [
+                0.8,
+                0.2,
+                0.2,
+                1.0
+              ]
+            }
+          },
+          "shading": "lambert"
+        }
+      }
+    },
+    "materials": [
+      {
+        "base_color": [
+          0.800000011920929,
+          0.20000000298023224,
+          0.20000000298023224,
+          1.0
+        ],
+        "metallic": 0.0,
+        "name": "ColumnMat",
+        "roughness": 1.0
+      }
+    ],
+    "meshes": [
+      {
+        "blend_shapes": [],
+        "colors": [],
+        "id": 0,
+        "indices": [
+          0,
+          1,
+          2,
+          0,
+          2,
+          3,
+          3,
+          2,
+          4,
+          3,
+          4,
+          5,
+          5,
+          4,
+          6,
+          5,
+          6,
+          7,
+          7,
+          6,
+          1,
+          7,
+          1,
+          0,
+          1,
+          8,
+          9,
+          1,
+          9,
+          2,
+          2,
+          9,
+          10,
+          2,
+          10,
+          4,
+          4,
+          10,
+          11,
+          4,
+          11,
+          6,
+          6,
+          11,
+          8,
+          6,
+          8,
+          1
+        ],
+        "name": "Column",
+        "normals": [],
+        "positions": [
+          [
+            -0.5,
+            0.0,
+            -0.5
+          ],
+          [
+            -0.5,
+            1.0,
+            -0.5
+          ],
+          [
+            0.5,
+            1.0,
+            -0.5
+          ],
+          [
+            0.5,
+            0.0,
+            -0.5
+          ],
+          [
+            0.5,
+            1.0,
+            0.5
+          ],
+          [
+            0.5,
+            0.0,
+            0.5
+          ],
+          [
+            -0.5,
+            1.0,
+            0.5
+          ],
+          [
+            -0.5,
+            0.0,
+            0.5
+          ],
+          [
+            -0.5,
+            2.0,
+            -0.5
+          ],
+          [
+            0.5,
+            2.0,
+            -0.5
+          ],
+          [
+            0.5,
+            2.0,
+            0.5
+          ],
+          [
+            -0.5,
+            2.0,
+            0.5
+          ]
+        ],
+        "skin": {
+          "influences_per_vertex": [
+            [
+              {
+                "bone_index": 0,
+                "weight": 1.0
+              }
+            ],
+            [
+              {
+                "bone_index": 0,
+                "weight": 0.5
+              },
+              {
+                "bone_index": 1,
+                "weight": 0.5
+              }
+            ],
+            [
+              {
+                "bone_index": 0,
+                "weight": 0.5
+              },
+              {
+                "bone_index": 1,
+                "weight": 0.5
+              }
+            ],
+            [
+              {
+                "bone_index": 0,
+                "weight": 1.0
+              }
+            ],
+            [
+              {
+                "bone_index": 0,
+                "weight": 0.5
+              },
+              {
+                "bone_index": 1,
+                "weight": 0.5
+              }
+            ],
+            [
+              {
+                "bone_index": 0,
+                "weight": 1.0
+              }
+            ],
+            [
+              {
+                "bone_index": 0,
+                "weight": 0.5
+              },
+              {
+                "bone_index": 1,
+                "weight": 0.5
+              }
+            ],
+            [
+              {
+                "bone_index": 0,
+                "weight": 1.0
+              }
+            ],
+            [
+              {
+                "bone_index": 1,
+                "weight": 1.0
+              }
+            ],
+            [
+              {
+                "bone_index": 1,
+                "weight": 1.0
+              }
+            ],
+            [
+              {
+                "bone_index": 1,
+                "weight": 1.0
+              }
+            ],
+            [
+              {
+                "bone_index": 1,
+                "weight": 1.0
+              }
+            ]
+          ],
+          "inverse_bind_matrices": [
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              -1.0,
+              0.0,
+              1.0
+            ]
+          ],
+          "skeleton": 0
+        },
+        "submeshes": [
+          {
+            "count": 48,
+            "material": 0,
+            "start": 0
+          }
+        ],
+        "tangents": [],
+        "uvs": []
+      }
+    ],
+    "nodes": [
+      {
+        "id": 0,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": null,
+        "name": "Armature",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 1,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": 0,
+        "name": "Column",
+        "parent": null,
+        "skeleton": 0,
+        "tags": [],
+        "visible": true
+      }
+    ],
+    "rig": {
+      "attributes": [],
+      "constraints": [],
+      "rigid": [],
+      "selection_sets": [],
+      "symmetry": {
+        "linked": false,
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "offset": 0.0,
+        "tolerance": 0.001
+      }
+    },
+    "schema_version": "1.4",
+    "skeletons": [
+      {
+        "bones": [
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 0,
+            "length": 1.0,
+            "limits": null,
+            "name": "Bone1",
+            "parent_index": -1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                1.0,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 1,
+            "length": 1.0,
+            "limits": null,
+            "name": "Bone2",
+            "parent_index": 0,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                1.0,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          }
+        ],
+        "id": 0,
+        "name": "Armature",
+        "root_count": 1
+      }
+    ],
+    "source_metadata": {
+      "adapter_id": "bonewrite.dae",
+      "adapter_version": "0.1.0",
+      "format": "dae",
+      "import_options": {},
+      "source_path": null,
+      "source_unit_scale_meters": 1.0,
+      "source_up_axis": "y"
+    },
+    "source_right_handed": true,
+    "unit_scale_meters": 1.0,
+    "up_axis": "y"
+  }
+}

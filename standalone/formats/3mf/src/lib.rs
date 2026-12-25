@@ -1,9 +1,12 @@
-//! 3MF importer for Bonewrite (plugin ABI v2), ADR-0043.
+//! 3MF importer (ADR-0043) and mesh exporter (ADR-0060) for Bonewrite
+//! (plugin ABI v2).
 //!
 //! The package is read through `RigHost.read_file` (capability gate), opened
 //! as a ZIP in memory (`zip`, deflate only) and every XML part is parsed as
 //! a stream (`quick-xml`), so a 40 MB model part never exists as one string.
-//! There is no exporter. `formats/3mf/plugin` is the cdylib twin.
+//! The exporter (`write`, mapping in its module docs) writes millimetre,
+//! Z-up meshes, components, build items, base materials and base-colour
+//! textures. `formats/3mf/plugin` is the cdylib twin.
 //!
 //! Mapping (3MF Core 1.3):
 //! * Root model part: the `3dmodel` relationship of `_rels/.rels`; without
@@ -47,12 +50,15 @@ mod read;
 mod tally;
 mod tex;
 mod vendor;
+mod write;
 mod xml;
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tex_tests;
+#[cfg(test)]
+mod write_tests;
 
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
@@ -64,7 +70,7 @@ pub const MANIFEST: &str = include_str!("../plugin.toml");
 /// Plugin id as declared in the manifest.
 pub const PLUGIN_ID: &str = "bonewrite.3mf";
 
-static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_V2, plugin_id: c"bonewrite.3mf".as_ptr(), kinds: RIG_KIND_IMPORTER };
+static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_V2, plugin_id: c"bonewrite.3mf".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 
 extern "C" fn info() -> *const RigPluginInfo {
     &INFO
@@ -133,12 +139,47 @@ extern "C" fn import(h: *mut RigHost, path: *const c_char, opt: *const RigImport
     })
 }
 
+extern "C" fn export_schema() -> *const c_char {
+    c"{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{}}".as_ptr()
+}
+
+extern "C" fn validate(h: *mut RigHost, scene: *const RigScene, report: *mut RigReport) -> i32 {
+    guard(|| {
+        // SAFETY: host-provided pointers.
+        let Some(host) = (unsafe { Host::from_raw(h) }) else { return RIG_ERR_INVALID };
+        let reader = SceneReader::new(host, scene);
+        for i in write::plan_issues(&reader) {
+            host.report_add(report, i.category, i.severity, i.code, &i.message);
+        }
+        RIG_OK
+    })
+}
+
+extern "C" fn export(h: *mut RigHost, scene: *const RigScene, path: *const c_char, _opt: *const RigExportOptions) -> i32 {
+    guard(|| {
+        // SAFETY: host-provided pointers.
+        let Some(host) = (unsafe { Host::from_raw(h) }) else { return RIG_ERR_INVALID };
+        // SAFETY: host-provided NUL-terminated path (or null).
+        let Some(path) = (unsafe { cstr_arg(path) }) else { return RIG_ERR_INVALID };
+        match write::export(host, scene, path) {
+            Ok(()) => RIG_OK,
+            Err(e) => e,
+        }
+    })
+}
+
 static IMPORTER: RigImporterV1 = RigImporterV1 { can_read, probe, read: import, options_schema_json: import_schema };
+
+static EXPORTER: RigExporterV1 = RigExporterV1 { validate, write: export, options_schema_json: export_schema };
 
 extern "C" fn get_importer() -> *const RigImporterV1 {
     &IMPORTER
 }
 
+extern "C" fn get_exporter() -> *const RigExporterV1 {
+    &EXPORTER
+}
+
 /// Entry points for static registration and for `export_plugin!`.
 pub const ENTRY: PluginEntry =
-    PluginEntry { info, init, shutdown, get_importer: Some(get_importer), get_exporter: None, manifest_toml: MANIFEST };
+    PluginEntry { info, init, shutdown, get_importer: Some(get_importer), get_exporter: Some(get_exporter), manifest_toml: MANIFEST };

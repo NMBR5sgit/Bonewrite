@@ -7,9 +7,9 @@
 #        rc_matrix.sh /fixtures /tmp/rc env APPIMAGE_EXTRACT_AND_RUN=1 ./Bonewrite.AppImage cli
 #
 # For every mesh fixture (glb, fbx, obj, stl, ply, dae, 3mf) and every target extension:
-#   - targets with an exporter (glb, gltf, fbx, obj, stl, ply, bonewrite):
-#     exit 0, a non-empty output, and the output imports again with exit 0;
-#   - import-only targets (dae, 3mf): exit 4 and "no exporter" on stderr;
+#   - targets with an exporter (glb, gltf, fbx, obj, stl, ply, dae, 3mf,
+#     bonewrite): exit 0, a non-empty output, and the output imports again
+#     with exit 0;
 # and every file in <fixtures>/malformed must be refused with exit 3.
 # Any other outcome (including 7 = silent data loss, or a crash) fails.
 # Writes <work dir>/rc_matrix.tsv and prints a summary; exits with the
@@ -21,8 +21,7 @@ WORK=$2
 shift 2
 BW=("$@")
 
-EXPORT_EXTS="glb gltf fbx obj stl ply bonewrite"
-IMPORT_ONLY_EXTS="dae 3mf"
+EXPORT_EXTS="glb gltf fbx obj stl ply dae 3mf bonewrite"
 
 mkdir -p "$WORK/out" "$WORK/store"
 TSV=$WORK/rc_matrix.tsv
@@ -60,12 +59,6 @@ for f in "$FIX"/*.glb "$FIX"/*.fbx "$FIX"/*.obj "$FIX"/*.stl "$FIX"/*.ply "$FIX"
             [ "$re" = 0 ] && ok=1
         fi
         record "$name" "$ext" "exit 0, reimport 0" "$export_code" "$re" "$ok"
-    done
-    for ext in $IMPORT_ONLY_EXTS; do
-        run_bw --import "$f" --export "$WORK/out/$stem.from-$src_ext.$ext"
-        ok=0
-        if [ "$code" = 4 ] && grep -q 'no exporter' "$WORK/err.txt"; then ok=1; fi
-        record "$name" "$ext" "exit 4 (import-only)" "$code" "-" "$ok"
     done
 done
 

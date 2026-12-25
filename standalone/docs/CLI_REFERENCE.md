@@ -64,7 +64,8 @@ Notes:
 
 - Built-in formats: glTF 2.0 and GLB, FBX and BVH (import and export, with skeletons;
   BVH without meshes), OBJ, STL and PLY (import and export, mesh only), COLLADA DAE (import
-  only, with skins and morphs), 3MF (import only; geometry, components and build items) and USD (import `.usd`, `.usda`
+  1.4.1 and 1.5, export 1.4.1; with skins, morphs, matrix and morph-weight animation clips, ADR-0060), 3MF (import and
+  export; meshes in millimetres, components, build items, base materials and base-colour textures, ADR-0060) and USD (import `.usd`, `.usda`
   and `.usdz`, export `.usda` and `.usdz`, with UsdSkel skeletons, skins, blend shapes, clips and materials; binary
   USDC is rejected with `USD_USDC_UNSUPPORTED`, ADR-0058) and URDF / SDF (import `.urdf`, `.sdf` and
   `.world`, export `.urdf` and `.sdf`; links as bones, joints as constraints, visuals bound rigidly;

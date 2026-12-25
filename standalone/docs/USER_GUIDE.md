@@ -434,9 +434,10 @@ For machines and models made of separate parts:
 [Export profiles](#export-profiles); **generic** writes the scene as it is) and the output
 file, then press **Export**. The format follows the file extension you choose. The
 list holds the formats of the exporter plugins that are loaded: glTF and GLB, VRM, FBX, BVH,
-OBJ, STL and PLY. glTF/GLB and FBX keep skeletons, skins, materials, textures and animation
-clips. OBJ and PLY keep the mesh and its base-colour textures, STL keeps the mesh only, and BVH
-keeps the skeleton and one clip. The report lists what each one dropped. COLLADA and 3MF are import only.
+COLLADA, USD, URDF/SDF, OBJ, STL, PLY and 3MF. glTF/GLB, FBX, USD and COLLADA keep skeletons,
+skins, materials, textures and animation clips. OBJ, PLY and 3MF keep the mesh and its
+base-colour textures, STL keeps the mesh only, and BVH keeps the skeleton and one clip. The
+report lists what each one dropped.
 
 Every import and export produces a **fidelity report**. Open it with **View → Fidelity
 report**. Each entry has:
@@ -746,6 +747,80 @@ bonewrite --import arm.urdf --export arm.sdf
   the most weight (`URDF_SKINNING_DROPPED`). Animation, blend shapes and PBR material values
   are dropped and reported.
 
+### COLLADA files
+
+Bonewrite opens COLLADA 1.4.1 and 1.5 `.dae` files and exports COLLADA 1.4.1 (ADR-0048,
+ADR-0060):
+
+```text
+bonewrite --import character.glb --export character.dae
+```
+
+**Import.**
+
+- Z-up and centimetre files are converted to Y-up metres.
+- Meshes, the node tree, `JOINT` skeletons, skin and morph controllers are read.
+- Common-profile colours and diffuse, emission and bump textures are read. Images are read
+  from next to the file or from the document itself.
+- Animations that target a node's whole `<matrix>`, and morph weights, become clips. Other
+  animation targets are dropped and reported.
+- Cameras, lights, physics and kinematics are dropped and reported.
+
+**Export.**
+
+- The file is Y-up, in metres. Equal scenes give byte-identical files.
+- Names are changed to what COLLADA ids allow (`DAE_NAMES_SANITIZED`).
+- Every material becomes a lambert effect, or keeps the shading model it was read with.
+  - Metallic and roughness have no COLLADA form (`DAE_PBR_APPROXIMATED`).
+  - Textures are written next to the file as `<name>_<index>_<image>.png` (or `.jpg`), so
+    copy them together (`DAE_IMAGES_WRITTEN`).
+- Skeletons become `JOINT` node trees with skin controllers, and blend shapes become morph
+  controllers.
+- Each animated object or bone is written as one `<matrix>` channel, sampled at the union of
+  its key times (`DAE_ANIMATION_AS_MATRIX`, `DAE_ANIMATION_RESAMPLED`).
+  - Morph weights are written as morph-weight channels.
+  - Every clip becomes an `<animation_clip>`.
+- Rig data COLLADA has no place for (constraints, bone roles, selection sets and so on) is
+  dropped and reported. Keep a `.bonewrite` project or use glTF for it.
+
+### 3MF files
+
+Bonewrite opens `.3mf` packages (3MF Core with the materials extension's textures) and exports
+`.3mf` for 3D printing and slicers (ADR-0043, ADR-0060):
+
+```text
+bonewrite --import part.glb --export part.3mf
+```
+
+**Export.**
+
+- The model unit is millimetres. Metres are multiplied by 1000, and Y-up is turned to 3MF's
+  Z-up (`3MF_UNITS_WRITTEN`, `3MF_AXES_CONVERTED`). Bonewrite converts both back when it opens
+  the file.
+- Each mesh becomes one object, shared by every object in the scene that uses it.
+  - Vertices at the same position are merged, because 3MF triangles share vertices
+    (`3MF_VERTICES_WELDED`).
+  - A mesh that is not a closed, consistently wound surface is written as type `surface`
+    (`3MF_NOT_MANIFOLD`). Printers may not fill it.
+- Objects with children become component objects. Top-level objects become build items with
+  their transforms. Objects with no mesh at or below them are left out
+  (`3MF_EMPTY_NODES_DROPPED`).
+- Materials become base materials, with their name and base colour.
+  - A base-colour PNG or JPEG texture is stored in the package with the triangles' texture
+    coordinates (`3MF_TEXTURES_WRITTEN`).
+  - A texture transform is applied to the coordinates (`3MF_UV_TRANSFORM_BAKED`).
+  - Other texture slots and PBR values are dropped and reported.
+- The well-known model metadata (Title, Designer, Description, Copyright, LicenseTerms,
+  Rating, CreationDate, ModificationDate, Application) read from a 3MF file is written back.
+- 3MF holds no skeletons, skin weights, blend shapes, animation, normals or vertex colours.
+  Each is dropped and reported with a count. Skinned meshes are written in their rest pose.
+- A scene without any triangle cannot be written (`3MF_NO_GEOMETRY`).
+
+**Import.** Units and axes are converted to Y-up metres, and components and build items
+become objects. Materials-extension textures become base-colour textures. Base materials and
+colour groups are dropped and reported, so a material without a texture comes back as the
+default material.
+
 ## 5. Projects, autosave and recovery
 
 A project is a `.bonewrite` file. It holds the whole scene, including rig data that
@@ -947,9 +1022,9 @@ See [Crash reports](#6-crash-reports).
 - No macOS build.
 - The graphical Studio has not been tested on real Linux hardware.
 - Windows installers and Linux packages are not signed.
-- Rigs can be exported to glTF/GLB, FBX, USD (`.usda`/`.usdz`) and (skeleton only) BVH. OBJ, STL and PLY export the mesh only.
+- Rigs can be exported to glTF/GLB, FBX, USD (`.usda`/`.usdz`), COLLADA and (skeleton only) BVH. OBJ, STL, PLY and 3MF export the mesh only.
   Binary USD (USDC) can be neither opened nor written; convert it to `.usda` first.
-  COLLADA and 3MF are import only. 3MF colour groups and base materials are dropped and reported. COLLADA animations are dropped and reported.
+  3MF colour groups and base materials are dropped and reported on import. COLLADA animations other than whole-matrix and morph-weight channels are dropped and reported.
 - Clips can be baked from motions, played, renamed and deleted, but keys cannot be edited by
   hand yet. Rig data that a format cannot hold is kept in a `.bonewrite` project.
 - The viewport uses the base colour and emissive textures. Normal, occlusion and

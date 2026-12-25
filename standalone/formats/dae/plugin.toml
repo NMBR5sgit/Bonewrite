@@ -2,16 +2,20 @@ id = "bonewrite.dae"
 name = "COLLADA 1.4.1 / 1.5 (.dae)"
 version = "0.1.0"
 api_version = "2"
-kinds = ["importer"]
+kinds = ["importer", "exporter"]
 license = "MIT OR Apache-2.0"
-capabilities = ["read_files"]
+capabilities = ["read_files", "write_files"]
 library = "fmt_dae_plugin"
-description = "Imports .dae meshes, node hierarchies, JOINT skeletons, skin controllers (bind shape baked, inverse bind matrices kept), morph controllers and common-profile base colours and diffuse/emission/bump textures (images read beside the file or embedded), converted to Y-up metres. Animations, other texture slots, cameras, lights, physics and kinematics are reported Dropped."
+description = "Imports .dae meshes, node hierarchies, JOINT skeletons, skin controllers (bind shape baked, inverse bind matrices kept), morph controllers and common-profile base colours and diffuse/emission/bump textures (images read beside the file or embedded), converted to Y-up metres. Whole-matrix and morph-weight animations become clips. Other texture slots, other animation targets, cameras, lights, physics and kinematics are reported Dropped. Exports COLLADA 1.4.1: triangles per material, lambert/phong effects with textures written beside the file, JOINT skeletons, skin and morph controllers, matrix and morph-weight animations with animation clips; everything else is reported."
 
 [importer]
 extensions = ["dae"]
 mime = ["model/vnd.collada+xml"]
 sniff_bytes = 1024
+
+[exporter]
+extensions = ["dae"]
+requires = []
 
 [features]
 skeleton = "full"
@@ -23,5 +27,5 @@ bind_vs_rest = "ibm-derived"
 morph_targets = "full"
 materials = "common-profile-base-color-alpha-emissive-double-sided"
 textures = "png-jpeg+diffuse-emission-bump+bind-vertex-input+sampler+hex"
-animations = "none"
+animations = "matrix-sampled-linear-step+morph-weights; clips"
 extension_bag = "asset-and-effect-params"

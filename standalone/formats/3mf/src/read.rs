@@ -16,9 +16,9 @@ use std::io::Read as _;
 
 type R<T> = Result<T, i32>;
 
-const REL_MODEL: &str = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel";
+pub(crate) const REL_MODEL: &str = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel";
 const REL_THUMBNAIL: &str = "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail";
-const REL_TEXTURE: &str = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dtexture";
+pub(crate) const REL_TEXTURE: &str = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dtexture";
 const REL_MUST_PRESERVE: &str = "http://schemas.openxmlformats.org/package/2006/relationships/mustpreserve";
 const DEFAULT_MODEL: &str = "3D/3dmodel.model";
 /// Relative reconstruction error above which a transform counts as sheared.

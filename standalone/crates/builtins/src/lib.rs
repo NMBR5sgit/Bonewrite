@@ -87,12 +87,22 @@ mod tests {
         let missing = std::env::temp_dir().join("bw_builtins_no_such_dir_7f3a");
         let (reg, failed) = registry(Trust::default(), &[&missing]);
         assert_eq!(reg.plugins().len(), entries().len());
-        for id in [fmt_gltf::PLUGIN_ID, fmt_fbx::PLUGIN_ID, fmt_obj::PLUGIN_ID, fmt_stl::PLUGIN_ID, fmt_ply::PLUGIN_ID, fmt_bvh::PLUGIN_ID, fmt_usd::PLUGIN_ID] {
+        // Every built-in format reads and writes (DAE and 3MF since ADR-0060).
+        let ids = [
+            fmt_gltf::PLUGIN_ID,
+            fmt_fbx::PLUGIN_ID,
+            fmt_obj::PLUGIN_ID,
+            fmt_stl::PLUGIN_ID,
+            fmt_ply::PLUGIN_ID,
+            fmt_3mf::PLUGIN_ID,
+            fmt_bvh::PLUGIN_ID,
+            fmt_dae::PLUGIN_ID,
+            fmt_usd::PLUGIN_ID,
+            fmt_urdf::PLUGIN_ID,
+        ];
+        assert_eq!(ids.len(), entries().len());
+        for id in ids {
             assert!(reg.get(id).is_some_and(|p| p.has_importer() && p.has_exporter()), "{id}");
-        }
-        // Import-only formats.
-        for id in [fmt_3mf::PLUGIN_ID, fmt_dae::PLUGIN_ID] {
-            assert!(reg.get(id).is_some_and(|p| p.has_importer() && !p.has_exporter()), "{id}");
         }
         assert_eq!(failed.len(), 1);
         assert_eq!(failed[0].0, missing);
@@ -123,15 +133,26 @@ mod tests {
             let _ = std::fs::remove_file(&target);
             let _ = std::fs::remove_file(target.with_extension("mtl"));
         }
-        // 3MF (import only): a ZIP package, picked by sniffing among all built-ins.
+        // 3MF: a ZIP package, picked by sniffing among all built-ins, and
+        // written back by the extension.
         let out = reg.import(&fixtures.join("parts_plate.3mf"), bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("parts_plate.3mf: {e:?}"));
         assert_eq!(out.plugin_id, fmt_3mf::PLUGIN_ID);
         assert_eq!((out.scene.meshes.len(), out.scene.nodes.len()), (3, 5));
         assert!(!out.report.has_errors(), "{}", out.report.to_text());
-        // COLLADA (import only) with a skin, and BVH (skeleton only).
+        let target = std::env::temp_dir().join(format!("bw_builtins_exp_{}.3mf", std::process::id()));
+        let e = reg.export(&out.scene, &target, bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("3mf export: {e:?}"));
+        assert_eq!(e.plugin_id, fmt_3mf::PLUGIN_ID);
+        let _ = std::fs::remove_file(&target);
+        // COLLADA with a skin, written back with it, and BVH (skeleton only).
         let out = reg.import(&fixtures.join("skinned_2bone.dae"), bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("skinned_2bone.dae: {e:?}"));
         assert_eq!(out.plugin_id, fmt_dae::PLUGIN_ID);
         assert!(out.scene.meshes[0].skin.is_some() && out.scene.skeletons[0].bones.len() == 2, "{}", out.report.to_text());
+        let target = std::env::temp_dir().join(format!("bw_builtins_exp_{}.dae", std::process::id()));
+        let e = reg.export(&out.scene, &target, bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("dae export: {e:?}"));
+        assert_eq!(e.plugin_id, fmt_dae::PLUGIN_ID);
+        let back = reg.import(&target, bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("dae again: {e:?}"));
+        assert!(back.scene.meshes[0].skin.is_some(), "{}", back.report.to_text());
+        let _ = std::fs::remove_file(&target);
         let out = reg.import(&fixtures.join("walk_cycle.bvh"), bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("walk_cycle.bvh: {e:?}"));
         assert_eq!(out.plugin_id, fmt_bvh::PLUGIN_ID);
         assert_eq!(out.scene.skeletons[0].bones.len(), 17);

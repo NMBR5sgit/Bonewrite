@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Bonewrite 3MF (3D Manufacturing Format) Core importer, in-memory ZIP + streaming XML, with materials-extension textures, as a plugin ABI v2 plugin."
+description = "Bonewrite 3MF (3D Manufacturing Format) Core importer (in-memory ZIP + streaming XML, materials-extension textures) and deterministic mesh exporter, as a plugin ABI v2 plugin."
 
 [dependencies]
 bw_plugin_abi = { path = "../../crates/plugin-abi" }

@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bonewrite test fixture: a square column (3 rings of 4 vertices, height 2)
+     skinned to a two-joint chain. Hand-written for the Bonewrite project;
+     licensed MIT OR Apache-2.0. -->
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset>
+    <contributor>
+      <authoring_tool>Bonewrite fixture (hand-written)</authoring_tool>
+    </contributor>
+    <created>2026-01-01T00:00:00Z</created>
+    <modified>2026-01-01T00:00:00Z</modified>
+    <unit name="meter" meter="1"/>
+    <up_axis>Y_UP</up_axis>
+  </asset>
+  <library_effects>
+    <effect id="ColumnFx">
+      <profile_COMMON>
+        <technique sid="common">
+          <lambert>
+            <diffuse><color>0.8 0.2 0.2 1</color></diffuse>
+          </lambert>
+        </technique>
+      </profile_COMMON>
+    </effect>
+  </library_effects>
+  <library_materials>
+    <material id="ColumnMat" name="ColumnMat">
+      <instance_effect url="#ColumnFx"/>
+    </material>
+  </library_materials>
+  <library_geometries>
+    <geometry id="ColumnMesh" name="Column">
+      <mesh>
+        <source id="ColumnMesh-pos">
+          <float_array id="ColumnMesh-pos-array" count="36">
+            -0.5 0 -0.5  0.5 0 -0.5  0.5 0 0.5  -0.5 0 0.5
+            -0.5 1 -0.5  0.5 1 -0.5  0.5 1 0.5  -0.5 1 0.5
+            -0.5 2 -0.5  0.5 2 -0.5  0.5 2 0.5  -0.5 2 0.5
+          </float_array>
+          <technique_common>
+            <accessor source="#ColumnMesh-pos-array" count="12" stride="3">
+              <param name="X" type="float"/>
+              <param name="Y" type="float"/>
+              <param name="Z" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <vertices id="ColumnMesh-vtx">
+          <input semantic="POSITION" source="#ColumnMesh-pos"/>
+        </vertices>
+        <polylist material="mat" count="8">
+          <input semantic="VERTEX" source="#ColumnMesh-vtx" offset="0"/>
+          <vcount>4 4 4 4 4 4 4 4</vcount>
+          <p>0 4 5 1  1 5 6 2  2 6 7 3  3 7 4 0  4 8 9 5  5 9 10 6  6 10 11 7  7 11 8 4</p>
+        </polylist>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_controllers>
+    <controller id="ColumnSkin" name="ColumnSkin">
+      <skin source="#ColumnMesh">
+        <bind_shape_matrix>1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1</bind_shape_matrix>
+        <source id="ColumnSkin-joints">
+          <Name_array id="ColumnSkin-joints-array" count="2">Bone1 Bone2</Name_array>
+          <technique_common>
+            <accessor source="#ColumnSkin-joints-array" count="2" stride="1">
+              <param name="JOINT" type="name"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <source id="ColumnSkin-ibm">
+          <float_array id="ColumnSkin-ibm-array" count="32">
+            1 0 0 0  0 1 0 0  0 0 1 0  0 0 0 1
+            1 0 0 0  0 1 0 -1  0 0 1 0  0 0 0 1
+          </float_array>
+          <technique_common>
+            <accessor source="#ColumnSkin-ibm-array" count="2" stride="16">
+              <param name="TRANSFORM" type="float4x4"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <source id="ColumnSkin-weights">
+          <float_array id="ColumnSkin-weights-array" count="2">1 0.5</float_array>
+          <technique_common>
+            <accessor source="#ColumnSkin-weights-array" count="2" stride="1">
+              <param name="WEIGHT" type="float"/>
+            </accessor>
+          </technique_common>
+        </source>
+        <joints>
+          <input semantic="JOINT" source="#ColumnSkin-joints"/>
+          <input semantic="INV_BIND_MATRIX" source="#ColumnSkin-ibm"/>
+        </joints>
+        <vertex_weights count="12">
+          <input semantic="JOINT" source="#ColumnSkin-joints" offset="0"/>
+          <input semantic="WEIGHT" source="#ColumnSkin-weights" offset="1"/>
+          <vcount>1 1 1 1 2 2 2 2 1 1 1 1</vcount>
+          <v>0 0 0 0 0 0 0 0  0 1 1 1  0 1 1 1  0 1 1 1  0 1 1 1  1 0 1 0 1 0 1 0</v>
+        </vertex_weights>
+      </skin>
+    </controller>
+  </library_controllers>
+  <library_visual_scenes>
+    <visual_scene id="Scene" name="Scene">
+      <node id="Armature" name="Armature" type="NODE">
+        <node id="Bone1" sid="Bone1" name="Bone1" type="JOINT">
+          <translate sid="location">0 0 0</translate>
+          <node id="Bone2" sid="Bone2" name="Bone2" type="JOINT">
+            <translate sid="location">0 1 0</translate>
+          </node>
+        </node>
+      </node>
+      <node id="Column" name="Column" type="NODE">
+        <instance_controller url="#ColumnSkin">
+          <skeleton>#Bone1</skeleton>
+          <bind_material>
+            <technique_common>
+              <instance_material symbol="mat" target="#ColumnMat"/>
+            </technique_common>
+          </bind_material>
+        </instance_controller>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene>
+    <instance_visual_scene url="#Scene"/>
+  </scene>
+</COLLADA>
