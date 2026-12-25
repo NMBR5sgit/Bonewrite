@@ -27,6 +27,12 @@ per-milestone log is `PROGRESS.md`.
   - Keys at the union of the source keys or at a fixed rate, with continuous quaternion signs. `resample_clip` re-keys any clip (step stays step, cubic becomes linear).
   - Every bone, channel or effect that is not carried is reported with a `RETARGET_*` / `RESAMPLE_*` code, including `RETARGET_NO_CONTACT_SOLVE` (no foot locking).
   - CLI `--retarget <file>`, `--retarget-options <json>` and `--resample <fps>`; MCP tool `retarget`; a **Retarget** panel in the Studio (one undo step each) and Getting started tutorial 11.
+- **Constraints and joint limits in glTF and FBX files** (ADR-0056):
+  - glTF/GLB/VRM keep every constraint, opaque constraint and attribute in scene extras `bonewrite.rig`, with references that survive node renumbering.
+  - Aim and rotation-only copy constraints map to and from `VRMC_node_constraint` (export option `vrm_node_constraints`).
+  - The FBX plugin (now ABI v3) reads and writes FBX Constraint objects: Aim, Position/Rotation/Scale From, Parent-Child, Single Chain IK. Joint limits and `limit_rotation` become bone rotation limits.
+  - What a format cannot express is reported (`GLTF_CONSTRAINT_EXTRAS_ONLY`, `FBX_CONSTRAINT_DROPPED`, `FBX_CONSTRAINT_UNSUPPORTED`, …). `FBX_CONSTRAINTS_DROPPED` is now only reported on hosts without rig data.
+- **Export profiles for Unity, Unreal Engine, Godot and the web** (ADR-0057). Built-in profiles `generic` (unchanged behaviour), `unity`, `unreal`, `godot` and `web` prepare a copy of the scene before writing: deform bones only, influence limits with renormalisation, weight normalisation, a single root bone (Unreal), Godot `SkeletonProfileHumanoid` bone names and name sanitising, humanoid checks, and warnings for constraints, duplicate names and format mismatches, every change reported with a `PROFILE_*` code. User presets are JSON files in `<user data>/export-profiles`. CLI `--profile`, `--export-profile` and `--list-profiles`; MCP `profile` argument and `list_profiles` tool; a Studio **Export** panel with preview, validation and **Save as preset**; Getting started tutorial 12.
 
 ### Fixed
 - **glTF root extensions with node indices.** VRM data kept from an import used the source file's node indices, which went stale when the export renumbered nodes (a humanoid bone could land on the wrong node). It is now stored with symbolic references and resolved on export. Other unknown root extensions are still written as read, and the export warns `GLTF_EXTENSION_NODE_INDICES`, naming the extension, when the node order changed.

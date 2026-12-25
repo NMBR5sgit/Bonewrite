@@ -208,6 +208,38 @@ From the command line the same is:
 bonewrite --import character.bonewrite --retarget walk_cycle.bvh --retarget-options '{"name":"mocap_walk"}' --export character.glb
 ```
 
+## Tutorial 12: export for a game engine
+
+Game engines want a lean rig: no IK controls, a limited number of weights per vertex, and
+for some engines one root bone or fixed bone names. An export profile does that to a copy
+of your scene and tells you everything it changed.
+
+1. Rig and bind a character as in Tutorial 4, with the **biped** template. The template's
+   IK targets and poles have **Deform** off.
+2. Choose **File → Export…**. The **Export** tab opens.
+3. In **Export profile** pick **unity**. The **Output file** changes to `.fbx`.
+4. Read the **Preview**: the IK bones are listed under **Removed bones**, any vertices with
+   more than four weights under **Trimmed vertices**, and the findings name the Unity
+   import settings to use.
+5. Press **Export**. Your scene still has its IK controls; only the file is lean.
+   **View → Fidelity report** shows the profile report and then the export report.
+6. For Godot pick **godot** instead: the file becomes `.glb` and the humanoid bones get
+   Godot's names (`Hips`, `LeftUpperArm`, …), so its retargeting finds them by itself. For
+   Unreal Engine pick **unreal**.
+7. To keep your own variant, type a **Preset name** under **Save as preset** and press
+   **Save preset**. It appears in the profile list from then on.
+
+In Unity, keep **Convert Units** on in the model's import settings and choose **Humanoid**
+on the **Rig** tab. In Unreal Engine, turn on **Convert Scene** and **Convert Scene Unit**
+in the FBX import options.
+
+From the command line the same is:
+
+```
+bonewrite --import character.bonewrite --profile unity --export character.fbx
+bonewrite --list-profiles
+```
+
 ## Where to go next
 
 - [User guide](USER_GUIDE.md): every panel, workflow, setting and shortcut.

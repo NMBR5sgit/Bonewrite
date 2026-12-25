@@ -1,4 +1,5 @@
-//! FBX adapter for Bonewrite (RIG_API_VERSION 2: textures and animation).
+//! FBX adapter for Bonewrite (RIG_API_VERSION 3: textures, animation and,
+//! through the rig data JSON, constraints and rotation limits).
 //!
 //! Reading uses ufbx (MIT OR Unlicense) on bytes obtained through
 //! `RigHost.read_file`, so the capability gate applies and ufbx never opens
@@ -9,9 +10,13 @@
 //! stacks, layers, curve nodes and curves; the Autodesk FBX SDK is not
 //! used (ADR-0006). This rlib
 //! exposes [`ENTRY`] for built-in registration; `formats/fbx/plugin` is the
-//! cdylib twin. The mapping is ADR-0016.
+//! cdylib twin. The mapping is ADR-0016; constraints and rotation limits
+//! are ADR-0056 (`constraints.rs`). On a v1/v2 host table the rig data is
+//! unavailable: the importer reports the constraints and limits it cannot
+//! hand over and the host reports what the exporter never receives.
 
 pub mod binary;
+mod constraints;
 mod read;
 mod write;
 
@@ -31,7 +36,7 @@ pub const PLUGIN_ID: &str = "bonewrite.fbx";
 pub use write::CREATOR_PREFIX;
 
 static INFO: RigPluginInfo =
-    RigPluginInfo { api_version: RIG_API_V2, plugin_id: c"bonewrite.fbx".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
+    RigPluginInfo { api_version: RIG_API_V3, plugin_id: c"bonewrite.fbx".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 
 extern "C" fn info() -> *const RigPluginInfo {
     &INFO

@@ -4,6 +4,7 @@
 //! | Tool | Writes | What it does |
 //! |---|---|---|
 //! | `list_formats` | no | Registered importers/exporters and their extensions |
+//! | `list_profiles` | no | Built-in export profiles and saved presets (ADR-0057) |
 //! | `inspect_model` | no | Import, then counts, bounds, skeletons and the import report |
 //! | `analyse_model` | no | Import, optional mesh merge, then every auto-rig proposal |
 //! | `rig_model` | `output` | Import, merge, apply proposals (best one by default), export |
@@ -21,6 +22,7 @@ use crate::{Config, resolve_path};
 use bw_autorig::suite::{KINDS, SuiteOutput, parse_kinds, propose};
 use bw_autorig::{Limits, Proposal, ProposalKind};
 use bw_core::FidelityReport;
+use bw_core::export_profile::{self as xp, ExportProfile};
 use bw_core::naming::{PROJECT_EXTENSION, PROJECT_FORMAT_ID};
 use bw_ir::{IrScene, MeshId};
 use bw_plugin_host::{HostError, OpOptions, Registry};
@@ -102,11 +104,22 @@ pub fn definitions() -> Vec<Value> {
     let exporter = json!({ "type": "string", "description": "Exporter plugin id; default: chosen from the output extension" });
     let read_only = json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false });
     let writes = json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false });
+    let profile = json!({
+        "type": "string",
+        "description": "Export profile (see list_profiles): generic, unity, unreal, godot, web, a saved preset name, or the absolute path of a .json preset. It transforms a copy of the scene before writing (deform bones only, influence limit and normalised weights, a single root bone, engine bone names) and returns every change in export.profile with PROFILE_* codes; profile errors block the export unless force is true. Default: none (the scene is written as it is)"
+    });
     vec![
         json!({
             "name": "list_formats",
             "title": "List formats",
             "description": "List the 3D formats this Bonewrite can import and export (built-in and installed plugins), with file extensions. The native .bonewrite project format is always available and lossless.",
+            "inputSchema": { "type": "object", "additionalProperties": false },
+            "annotations": read_only,
+        }),
+        json!({
+            "name": "list_profiles",
+            "title": "List export profiles",
+            "description": "List the export profiles a writing tool accepts as 'profile': the built-in generic, unity (FBX, deform bones, 4 influences, Humanoid check), unreal (FBX, deform bones, single root, 8 influences), godot (glTF binary, deform bones, 8 influences, SkeletonProfileHumanoid names) and web (glTF binary, deform bones, 4 influences), plus the user's saved presets, each with its rules. Presets that fail to load are listed with the reason. Changes nothing.",
             "inputSchema": { "type": "object", "additionalProperties": false },
             "annotations": read_only,
         }),
@@ -164,6 +177,7 @@ pub fn definitions() -> Vec<Value> {
                     "import_options": options_schema("Importer options (JSON object)"),
                     "exporter": exporter,
                     "export_options": options_schema("Exporter options (JSON object)"),
+                    "profile": profile.clone(),
                 },
                 "required": ["input", "output"],
                 "additionalProperties": false,
@@ -191,6 +205,7 @@ pub fn definitions() -> Vec<Value> {
                     "import_options": options_schema("Importer options (JSON object)"),
                     "exporter": exporter,
                     "export_options": options_schema("Exporter options (JSON object)"),
+                    "profile": profile.clone(),
                 },
                 "required": ["input", "output"],
                 "additionalProperties": false,
@@ -218,6 +233,7 @@ pub fn definitions() -> Vec<Value> {
                     "import_options": options_schema("Importer options for 'input' (JSON object)"),
                     "exporter": exporter,
                     "export_options": options_schema("Exporter options (JSON object)"),
+                    "profile": profile.clone(),
                 },
                 "required": ["input", "motion", "output"],
                 "additionalProperties": false,
@@ -238,6 +254,7 @@ pub fn definitions() -> Vec<Value> {
                     "import_options": options_schema("Importer options (JSON object)"),
                     "exporter": exporter,
                     "export_options": options_schema("Exporter options (JSON object)"),
+                    "profile": profile.clone(),
                 },
                 "required": ["input", "output"],
                 "additionalProperties": false,
@@ -464,6 +481,7 @@ impl Tools {
     pub fn call(&self, name: &str, args: &Value) -> Value {
         let outcome = Args::new(name, args).and_then(|a| match name {
             "list_formats" => Ok(self.list_formats()),
+            "list_profiles" => Ok(self.list_profiles()),
             "inspect_model" => self.inspect(&a),
             "analyse_model" => self.analyse(&a),
             "rig_model" => self.rig(&a),
@@ -515,6 +533,36 @@ impl Tools {
         (format!("Import: {}. Export: {}.", imports.join(", "), exports.join(", ")), data)
     }
 
+    fn list_profiles(&self) -> (String, Value) {
+        let dir = bw_cli::profiles_dir();
+        let (user, failed) = dir.as_deref().map(xp::list_user).unwrap_or_default();
+        let mut list: Vec<Value> = xp::builtins().iter().map(|p| p.to_json("built-in")).collect();
+        list.extend(user.iter().map(|p| p.to_json("preset")));
+        let names: Vec<&str> = list.iter().filter_map(|p| p["name"].as_str()).collect();
+        let text = format!("Export profiles: {}.{}", names.join(", "), if failed.is_empty() { String::new() } else { format!(" {} preset file(s) failed to load.", failed.len()) });
+        let data = json!({
+            "profiles": list,
+            "preset_dir": dir,
+            "preset_load_failures": failed.iter().map(|(p, e)| json!({ "path": p, "code": e.code, "error": e.message })).collect::<Vec<_>>(),
+        });
+        (text, data)
+    }
+
+    /// The `profile` argument: a built-in or preset name, or a preset file
+    /// (which must pass the `allow_dirs` check like every other path).
+    fn profile(&self, a: &Args) -> Result<Option<ExportProfile>, ToolFailure> {
+        let Some(spec) = a.str_opt("profile")? else { return Ok(None) };
+        let spec = spec.trim();
+        let is_file = spec.ends_with(".json") || spec.contains('/') || spec.contains('\\');
+        let resolved = if is_file && xp::builtin(spec).is_none() {
+            let p = resolve_path(&self.config, spec, false).map_err(ToolFailure::new)?;
+            xp::load_file(&p)
+        } else {
+            xp::resolve(spec, bw_cli::profiles_dir().as_deref())
+        };
+        resolved.map(Some).map_err(|e| ToolFailure::new(format!("profile: {e}")))
+    }
+
     fn input(&self, a: &Args, key: &str) -> Result<PathBuf, ToolFailure> {
         let p = resolve_path(&self.config, a.str(key)?, false).map_err(ToolFailure::new)?;
         if !p.is_file() {
@@ -552,10 +600,27 @@ impl Tools {
         Ok((scene, rep))
     }
 
+    /// Write `scene`, through the `profile` argument when given: the
+    /// profile transforms a copy, its report is `profile.report`, and its
+    /// exporter and options apply when the caller names none.
     fn export(&self, a: &Args, scene: &IrScene, path: &Path) -> Result<Value, ToolFailure> {
-        let exporter = a.str_opt("exporter")?.map(str::to_string);
-        let options = a.options("export_options")?;
         let force = a.flag("force")?;
+        let mut exporter = a.str_opt("exporter")?.map(str::to_string);
+        let mut options = a.options("export_options")?;
+        let Some(profile) = self.profile(a)? else { return self.write(scene, path, exporter, options, force) };
+        let prepared = xp::prepare(scene, &profile, Some(path));
+        let record = json!({ "name": profile.name, "engine": profile.engine.id(), "fidelity": report_json(&prepared.report), "changes": prepared.changes });
+        if prepared.report.has_errors() && !force {
+            return Err(ToolFailure::with(format!("export profile '{}' reported errors; nothing was written (pass force: true to write anyway)", profile.name), json!({ "profile": record })));
+        }
+        exporter = exporter.or_else(|| profile.exporter.clone());
+        options = options.or_else(|| profile.export_options.as_ref().map(Value::to_string));
+        let mut v = self.write(&prepared.scene, path, exporter, options, force)?;
+        v["profile"] = record;
+        Ok(v)
+    }
+
+    fn write(&self, scene: &IrScene, path: &Path, exporter: Option<String>, options: Option<String>, force: bool) -> Result<Value, ToolFailure> {
         let (report, plugin) = if is_project(path) && exporter.is_none() {
             if options.is_some() {
                 return Err(ToolFailure::new("the native project writer takes no export_options"));
@@ -647,6 +712,7 @@ impl Tools {
         a.options("export_options")?;
         a.str_opt("exporter")?;
         a.flag("force")?;
+        self.profile(a)?;
         let (mut scene, import) = self.import(a, &input)?;
         let mut notes = Vec::new();
         let mesh = Self::prepare(&mut scene, mode, &mut notes)?;
@@ -727,6 +793,7 @@ impl Tools {
         a.options("export_options")?;
         a.str_opt("exporter")?;
         a.flag("force")?;
+        self.profile(a)?;
         let (mut scene, import) = self.import(a, &input)?;
         let baked = bw_rig_engine::animate_scene(&mut scene, &motions, &settings, &bake).map_err(|e| ToolFailure::new(format!("cannot animate {}: {e}", input.display())))?;
         let export = self.export(a, &scene, &output)?;
@@ -759,6 +826,7 @@ impl Tools {
         a.options("export_options")?;
         a.str_opt("exporter")?;
         a.flag("force")?;
+        self.profile(a)?;
         let (mut scene, import) = self.import(a, &input)?;
         let (source, motion_report, motion_plugin) = if is_project(&motion) {
             let (s, r) = bw_project::load(&motion).map_err(|e| ToolFailure::new(format!("cannot open project {}: {e}", motion.display())))?;
@@ -806,9 +874,20 @@ impl Tools {
 
     fn convert(&self, a: &Args) -> Outcome {        let input = self.input(a, "input")?;
         let output = self.output(a)?;
+        self.profile(a)?;
         let (scene, import) = self.import(a, &input)?;
         let export = self.export(a, &scene, &output)?;
-        let text = format!("Converted {} -> {} (export report ok: {}).", input.display(), output.display(), export["fidelity"]["ok"]);
+        let changes = &export["profile"]["changes"];
+        let via = match export["profile"]["name"].as_str() {
+            Some(n) => format!(
+                " with profile '{n}' ({} bone(s) removed, {} renamed, {} vertex(es) trimmed)",
+                changes["removed_bones"].as_array().map_or(0, Vec::len),
+                changes["renamed"].as_array().map_or(0, Vec::len),
+                changes["trimmed_vertices"]
+            ),
+            None => String::new(),
+        };
+        let text = format!("Converted {} -> {}{via} (export report ok: {}).", input.display(), output.display(), export["fidelity"]["ok"]);
         Ok((text, json!({ "import": import, "export": export })))
     }
 

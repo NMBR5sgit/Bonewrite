@@ -14,6 +14,7 @@
 //! This crate knows no file formats (spec §9.1).
 
 pub mod command;
+pub mod export_profile;
 pub mod history;
 pub mod mech_tools;
 pub mod mesh_tools;

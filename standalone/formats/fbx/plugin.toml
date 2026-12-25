@@ -1,12 +1,12 @@
 id = "bonewrite.fbx"
 name = "FBX (binary 7.x / ASCII read, binary 7.4 write)"
 version = "0.1.0"
-api_version = "2"
+api_version = "3"
 kinds = ["importer", "exporter"]
 license = "MIT OR Apache-2.0"
 capabilities = ["read_files", "write_files"]
 library = "fmt_fbx_plugin"
-description = "Imports .fbx through ufbx (converted to Y-up metres, textures and baked animation); writes FBX 7.4 binary with an in-house writer (textures and animation included). Mapping: ADR-0016."
+description = "Imports .fbx through ufbx (converted to Y-up metres, textures and baked animation); writes FBX 7.4 binary with an in-house writer (textures, animation, constraints and rotation limits included). Mapping: ADR-0016, constraints: ADR-0056."
 
 [importer]
 extensions = ["fbx"]
@@ -29,3 +29,4 @@ materials = "base-color-plus-user-props"
 textures = "embedded-or-sibling-files+uv-set+wrap+uv-transform"
 animations = "baked-linear-trs+morph-weights"
 extension_bag = "fbx-properties-only"
+constraints = "aim, position/rotation/scale, parent-child, single-chain IK; bone rotation limits (ADR-0056)"

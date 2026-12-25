@@ -283,6 +283,8 @@ mod tests {
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("bw_crash_{}_{name}", std::process::id()));
+        // Process ids are reused: an earlier run's reports must not leak in.
+        let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
     }

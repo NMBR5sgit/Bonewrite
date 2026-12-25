@@ -9,9 +9,22 @@ fn spec_style_invocation_parses() {
     let a = p(&["--headless", "--import", "in.glb", "--export", "a.glb", "--export", "b.gltf", "--exporter", "x.y", "--export-options", "{}"]).unwrap();
     assert_eq!(a.import.as_deref(), Some(Path::new("in.glb")));
     assert_eq!(a.exports.len(), 2);
-    assert_eq!(a.exports[0], ExportTarget { path: "a.glb".into(), plugin_id: None, options_json: None });
+    assert_eq!(a.exports[0], ExportTarget { path: "a.glb".into(), plugin_id: None, options_json: None, profile: None });
     assert_eq!(a.exports[1].plugin_id.as_deref(), Some("x.y"));
     assert_eq!(a.exports[1].options_json.as_deref(), Some("{}"));
+}
+
+#[test]
+fn profile_flags_parse() {
+    let a = p(&["--import", "in.glb", "--profile", "unity", "--export", "a.fbx", "--export", "b.glb", "--export-profile", "godot"]).unwrap();
+    assert_eq!(a.profile.as_deref(), Some("unity"));
+    assert_eq!(a.exports[0].profile, None);
+    assert_eq!(a.exports[1].profile.as_deref(), Some("godot"));
+    assert!(p(&["--import", "in.glb", "--export-profile", "unity"]).unwrap_err().contains("must follow an --export"));
+    assert!(p(&["--import", "in.glb", "--export", "a.fbx", "--export-profile", "unity", "--export-profile", "web"]).unwrap_err().contains("twice"));
+    assert!(p(&["--import", "in.glb", "--profile", "unity"]).unwrap_err().contains("needs an --export"));
+    assert!(p(&["--import", "in.glb", "--profile", "a", "--profile", "b", "--export", "x.fbx"]).unwrap_err().contains("more than once"));
+    assert!(p(&["--list-profiles"]).unwrap().list_profiles);
 }
 
 #[test]

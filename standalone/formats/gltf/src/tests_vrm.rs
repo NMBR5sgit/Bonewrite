@@ -223,8 +223,17 @@ fn vrm1_import_maps_humanoid_and_expressions() {
     assert_eq!(sb["colliders"][0]["node"]["$bw"], "bone");
     assert_eq!(sb["colliders"][0]["node"]["name"], "J_head");
     assert_eq!(sb["springs"][0]["center"]["name"], "J_hips");
-    let nc = bag.iter().find(|(k, _)| k.starts_with("gltf:bone:") && k.ends_with(":extensions")).map(|(_, v)| v).unwrap();
-    assert_eq!(nc["VRMC_node_constraint"]["constraint"]["rotation"]["source"]["name"], "J_leftUpperArm");
+    // VRMC_node_constraint rotation → rotation-only copy transform (ADR-0056).
+    assert!(!bag.keys().any(|k| k.starts_with("gltf:bone:") && k.ends_with(":extensions")), "mapped constraint leaves the bag: {:?}", bag.keys());
+    let [c] = s.rig.constraints.as_slice() else { panic!("one constraint: {:?}", s.rig.constraints) };
+    let bone = |k: bw_ir::BoneKey| s.skeletons.iter().find(|x| x.id == k.skeleton).unwrap().bones.iter().find(|b| b.id == k.bone).unwrap().name.clone();
+    assert_eq!(bone(c.owner), "J_leftLowerArm");
+    let bw_ir::ConstraintKind::CopyTransform { source: bw_ir::Target::Bone { skeleton, bone: b }, location: false, rotation: true, scale: false } = c.kind else {
+        panic!("{:?}", c.kind)
+    };
+    assert_eq!(bone(bw_ir::BoneKey { skeleton, bone: b }), "J_leftUpperArm");
+    assert_eq!((c.influence, c.name.as_str()), (0.5, "vrm_rotation_J_leftLowerArm"));
+    assert_eq!(c.properties["vrm:node_constraint"], json!({ "specVersion": "1.0", "constraint": {} }));
     let mt = &bag["gltf:material:0"]["extensions"]["VRMC_materials_mtoon"]["shadeMultiplyTexture"]["index"];
     assert_eq!(mt["$bw"], "texture");
     assert_eq!(mt["sampler"], json!({ "wrapS": 33071, "wrapT": 33071, "magFilter": 9728 }));
@@ -577,4 +586,87 @@ fn v2_host_keeps_vrm_unmapped_in_the_bag() {
     let root = glb_json(&o);
     assert_bones_on_named_nodes(&root, "v2");
     assert_eq!(node_name(&root, &root["extensions"]["VRMC_vrm"]["expressions"]["preset"]["aa"]["morphTargetBinds"][0]["node"]), "body");
+}
+
+// ------------------------------------------------------------------ VRMC_node_constraint (ADR-0056)
+
+/// The humanoid with aim, rotation and roll constraints on joints, and an
+/// aim whose source is the (non-joint) body node.
+fn constrained_doc() -> String {
+    let mut root: Value = serde_json::from_str(&humanoid_doc(vrm1_ext(), true)).unwrap();
+    let nc = |c: Value| json!({ "VRMC_node_constraint": { "specVersion": "1.0", "constraint": c } });
+    root["nodes"][joint("head")]["extensions"] =
+        nc(json!({ "aim": { "name": "look", "source": joint("leftHand"), "aimAxis": "NegativeZ", "weight": 0.75, "extras": { "tool": "x" } } }));
+    root["nodes"][joint("rightLowerArm")]["extensions"] = nc(json!({ "roll": { "source": joint("rightHand"), "rollAxis": "X", "weight": 0.5 } }));
+    root["nodes"][joint("neck")]["extensions"] = nc(json!({ "aim": { "source": BODY, "aimAxis": "PositiveX" } }));
+    serde_json::to_string(&root).unwrap()
+}
+
+#[test]
+fn vrmc_node_constraint_import_maps_aim_and_rotation_and_keeps_roll() {
+    let t = Tmp::new("vrmc");
+    let out = import(&t.write("a.gltf", constrained_doc()));
+    let (s, r) = (&out.scene, out.report.to_text());
+    let c = codes(&out.report);
+    assert!(c.contains(&"GLTF_VRM_CONSTRAINT_MAPPED") && c.contains(&"GLTF_VRM_CONSTRAINT_KEPT"), "{r}");
+    let bone = |k: bw_ir::BoneKey| s.skeletons.iter().find(|x| x.id == k.skeleton).unwrap().bones.iter().find(|b| b.id == k.bone).unwrap().name.clone();
+    let by_owner = |n: &str| s.rig.constraints.iter().find(|c| bone(c.owner) == n).unwrap_or_else(|| panic!("{n}: {:?}", s.rig.constraints));
+    assert_eq!(s.rig.constraints.len(), 3, "{r}");
+    let look = by_owner("J_head");
+    assert_eq!((look.name.as_str(), look.influence), ("look", 0.75));
+    let bw_ir::ConstraintKind::Aim { target: bw_ir::Target::Bone { skeleton, bone: b }, aim_axis, up_target: None, .. } = look.kind else { panic!("{:?}", look.kind) };
+    assert_eq!((bone(bw_ir::BoneKey { skeleton, bone: b }), aim_axis), ("J_leftHand".to_string(), [0.0, 0.0, -1.0]));
+    assert_eq!(look.properties["vrm:node_constraint"], json!({ "specVersion": "1.0", "constraint": { "name": "look", "extras": { "tool": "x" } } }));
+    let neck = by_owner("J_neck");
+    let bw_ir::ConstraintKind::Aim { target: bw_ir::Target::Node { node }, aim_axis: [1.0, 0.0, 0.0], .. } = neck.kind else { panic!("{:?}", neck.kind) };
+    assert_eq!(s.nodes.iter().find(|n| n.id == node).unwrap().name, "body");
+    assert!(matches!(by_owner("J_leftLowerArm").kind, bw_ir::ConstraintKind::CopyTransform { rotation: true, location: false, scale: false, .. }));
+    // Roll has no IR kind: it stays on its node in the bag.
+    let kept: Vec<&Value> = s.extensions.data.iter().filter(|(k, _)| k.starts_with("gltf:bone:") && k.ends_with(":extensions")).map(|(_, v)| v).collect();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(kept[0]["VRMC_node_constraint"]["constraint"]["roll"]["source"]["name"], "J_rightHand");
+
+    // A .glb export writes all four back (the three from VRMC by default), with this file's indices.
+    let o = t.0.join("o.glb");
+    let out = reg().export(s, &o, OpOptions::default()).unwrap();
+    assert!(!codes(&out.report).contains(&"GLTF_VRM_CONSTRAINT_APPROXIMATED"), "came from VRM: {}", out.report.to_text());
+    let root = glb_json(&o);
+    let ext = |n: &str| root["nodes"].as_array().unwrap().iter().find(|x| x["name"] == n).unwrap()["extensions"]["VRMC_node_constraint"].clone();
+    let h = ext("J_head");
+    assert_eq!(h["constraint"]["aim"]["aimAxis"], "NegativeZ");
+    assert_eq!((h["constraint"]["aim"]["weight"].clone(), h["constraint"]["aim"]["name"].clone()), (json!(0.75), json!("look")));
+    assert_eq!(h["constraint"]["aim"]["extras"]["tool"], "x");
+    assert_eq!(node_name(&root, &h["constraint"]["aim"]["source"]), "J_leftHand");
+    assert_eq!(node_name(&root, &ext("J_neck")["constraint"]["aim"]["source"]), "body");
+    assert_eq!(node_name(&root, &ext("J_rightLowerArm")["constraint"]["roll"]["source"]), "J_rightHand");
+    assert_eq!(ext("J_rightLowerArm")["constraint"]["roll"]["rollAxis"], "X");
+    assert_eq!(node_name(&root, &ext("J_leftLowerArm")["constraint"]["rotation"]["source"]), "J_leftUpperArm");
+
+    // Re-import: the same constraints, nothing doubled; the next export is identical.
+    let b = import(&o).scene;
+    assert_eq!(super::constraints::named(s), super::constraints::named(&b));
+    let o2 = t.0.join("o2.glb");
+    reg().export(&b, &o2, OpOptions::default()).unwrap();
+    assert_same_bytes(&o, &o2, "vrmc export idempotent");
+
+    // Option false: VRMC only for the kept roll; the rest is in the extras copy.
+    let out = reg().export(s, &o, opts(r#"{"vrm_node_constraints":false}"#)).unwrap();
+    assert!(codes(&out.report).contains(&"GLTF_CONSTRAINT_EXTRAS_ONLY"), "{}", out.report.to_text());
+    let root = glb_json(&o);
+    let with: Vec<&str> =
+        root["nodes"].as_array().unwrap().iter().filter(|n| n.pointer("/extensions/VRMC_node_constraint").is_some()).filter_map(|n| n["name"].as_str()).collect();
+    assert_eq!(with, ["J_rightLowerArm"]);
+    assert_eq!(super::constraints::named(s), super::constraints::named(&import(&o).scene));
+}
+
+#[test]
+fn v2_host_keeps_vrmc_node_constraints_in_the_bag() {
+    let manifest: &'static str = Box::leak(MANIFEST.replace("api_version = \"3\"", "api_version = \"2\"").into_boxed_str());
+    let mut r2 = bw_plugin_host::Registry::default();
+    r2.register_builtin(PluginEntry { info: info_v2, manifest_toml: manifest, ..ENTRY }).unwrap();
+    let t = Tmp::new("vrmcv2");
+    let s = r2.import(&t.write("a.gltf", constrained_doc()), OpOptions::default()).unwrap().scene;
+    assert!(s.rig.constraints.is_empty());
+    let kept = s.extensions.data.iter().filter(|(k, _)| k.starts_with("gltf:bone:") && k.ends_with(":extensions")).count();
+    assert_eq!(kept, 4);
 }

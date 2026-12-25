@@ -165,11 +165,11 @@ impl Rig {
             self.d.export(&reg, &path, false).unwrap_or_else(|e| panic!("{tag}.{ext}: {e}"));
             let report = self.d.reports.last().unwrap();
             let codes: Vec<&str> = report.entries.iter().filter(|e| e.category == Category::Dropped).map(|e| e.code.as_str()).collect();
-            assert!(codes.contains(&"EXPORT_CONSTRAINTS_DROPPED"), "{tag}.{ext}: {codes:?}");
             if scene.skeletons[0].bones.iter().any(|b| b.display != bw_ir::BoneDisplay::default()) {
                 assert!(codes.contains(&"EXPORT_BONE_DISPLAY_DROPPED"), "{tag}.{ext}: {codes:?}");
             }
             let back = Document::open(&reg, &path).unwrap_or_else(|(e, _)| panic!("{tag}.{ext} re-import: {e}"));
+            assert_constraints_after_export(&scene, &back.scene, ext, &codes, &format!("{tag}.{ext}"));
             let names = |s: &IrScene| -> Vec<String> {
                 let mut v: Vec<String> = s.skeletons.iter().flat_map(|k| k.bones.iter().map(|b| b.name.clone())).collect();
                 v.sort();
@@ -181,6 +181,25 @@ impl Rig {
     }
 }
 
+/// Constraints through a format (ADR-0056). glTF keeps every constraint in its extras. FBX re-imports
+/// the kinds it has an object for and reports each one it cannot write; neither reports the host's
+/// blanket `EXPORT_CONSTRAINTS_DROPPED` any more.
+pub(crate) fn assert_constraints_after_export(before: &IrScene, after: &IrScene, ext: &str, codes: &[&str], what: &str) {
+    assert!(!codes.contains(&"EXPORT_CONSTRAINTS_DROPPED"), "{what}: {codes:?}");
+    let list = |s: &IrScene| -> Vec<(String, &'static str)> { s.rig.constraints.iter().map(|c| (c.name.clone(), c.kind.type_name())).collect() };
+    let (want, got) = (list(before), list(after));
+    if want.is_empty() {
+        return;
+    }
+    if ext == "glb" {
+        assert_eq!(got, want, "{what}: every constraint survives the glTF extras");
+    } else {
+        let dropped = codes.contains(&"FBX_CONSTRAINT_DROPPED");
+        assert!(got.len() <= want.len() && got.iter().all(|g| want.contains(g)), "{what}: FBX adds no constraint: {got:?}");
+        assert!(dropped || got.len() == want.len(), "{what}: a constraint lost without FBX_CONSTRAINT_DROPPED: {got:?} of {want:?}");
+        assert!(!got.is_empty() || dropped, "{what}: {codes:?}");
+    }
+}
 #[test]
 fn humanoid() {
     let mut r = Rig::new("humanoid", 0.9);

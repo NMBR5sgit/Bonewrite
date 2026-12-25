@@ -164,6 +164,8 @@ pub struct Studio {
     pub(crate) vrm: vrm_panel::VrmUi,
     /// Retarget panel state (motion file, options, map overrides).
     pub retarget: retarget_panel::RetargetUi,
+    /// Export panel state (profile, output file, preview; ADR-0057).
+    pub export: export_panel::ExportUi,
     /// The dockable panel layout (ADR-0033).
     pub dock: egui_dock::DockState<Tab>,
     layout_file: Option<dock::LayoutFile>,
@@ -235,6 +237,7 @@ impl Studio {
             assist: AssistUi::default(),
             vrm: vrm_panel::VrmUi::default(),
             retarget: retarget_panel::RetargetUi::default(),
+            export: export_panel::ExportUi::default(),
             dock: dock::default_layout(),
             layout_file: None,
             crash_dir: None,
@@ -697,16 +700,9 @@ impl Studio {
         }
     }
 
+    /// File → Export… opens the Export panel (profile, preview, output file).
     fn export_dialog(&mut self) {
-        let exts = self.export_filter();
-        let mut d = rfd::FileDialog::new();
-        for e in &exts {
-            d = d.add_filter(e.to_uppercase(), std::slice::from_ref(e));
-        }
-        if let Some(p) = d.save_file() {
-            let p = if p.extension().is_none() { with_extension(p, exts.first().map_or("glb", String::as_str)) } else { p };
-            self.export_path(&p);
-        }
+        self.open_export();
     }
 
     fn menu(&mut self, ui: &mut egui::Ui) {
@@ -1616,6 +1612,8 @@ mod assist_panel;
 mod vrm_panel;
 #[path = "retarget_panel.rs"]
 pub mod retarget_panel;
+#[path = "export_panel.rs"]
+pub mod export_panel;
 #[path = "crash_notice.rs"]
 mod crash_notice;
 #[path = "settings_window.rs"]

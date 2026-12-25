@@ -92,6 +92,8 @@ struct Imp<'a> {
     /// Bag entries that hold glTF indices: made symbolic once every node
     /// has its IR handle (node/bone extensions, material extensions).
     deferred: Vec<(String, Value)>,
+    /// Scene `extras.bonewrite.rig` (ADR-0056), read once every node is known.
+    rig_extras: Option<Value>,
 }
 
 impl Imp<'_> {
@@ -119,7 +121,7 @@ impl Imp<'_> {
 // ------------------------------------------------------------------ entry
 
 pub fn import(host: Host<'_>, path: &str, opts: &Value, scene: *mut RigScene) -> R<()> {
-    let mut im = Imp { host, w: SceneWriter::new(host, scene), notes: BTreeMap::new(), deferred: Vec::new() };
+    let mut im = Imp { host, w: SceneWriter::new(host, scene), notes: BTreeMap::new(), deferred: Vec::new(), rig_extras: None };
     let bytes = host.read_file(path)?;
     host.checkpoint(0.05, "parsing glTF")?;
     let gltf::Gltf { document: doc, blob } = gltf::Gltf::from_slice(&bytes).map_err(|e| im.fail("GLTF_PARSE", format!("not a valid glTF 2.0 file: {e}")))?;
@@ -322,7 +324,58 @@ pub fn import(host: Host<'_>, path: &str, opts: &Value, scene: *mut RigScene) ->
         api_version: host.version(),
     };
     im.document_level(&doc, chosen.as_ref(), &refs)?;
+
+    // Constraints (ADR-0056): the exact copy in scene extras, then
+    // VRMC_node_constraint aim / rotation on bone nodes.
+    let names: Vec<String> = (0..n).map(|i| nodes[i].name().unwrap_or_default().to_string()).collect();
+    let ir_node: Vec<Option<i32>> = ir.iter().map(|x| x.map(|(h, _)| h)).collect();
+    let lk = crate::constraints::Lookup { bone: &bone_of, node: &ir_node, names: &names };
+    let mut cons = crate::constraints::Read::default();
+    if let Some(x) = im.rig_extras.take() {
+        if refs.v3 {
+            cons = crate::constraints::import_extras(&x, &lk);
+        } else {
+            let n = crate::constraints::arr_len(&x);
+            im.w.report(
+                RIG_CAT_DROPPED,
+                RIG_SEV_HIGH,
+                "GLTF_CONSTRAINTS_DROPPED",
+                &format!("the host offers plugin ABI v{}: the {n} constraint(s), opaque record(s) and attribute(s) in scene extras.bonewrite.rig need v3 rig data and are not imported", host.version()),
+            );
+        }
+    }
+    let have_extras = cons.present;
+    let mut next_id = cons.next_id();
+    // Deferred bone-extension key → (skeleton handle, bone index, glTF node).
+    let owner_of: BTreeMap<String, (i32, u32, usize)> =
+        skels.iter().flat_map(|sk| sk.members.iter().map(move |&(node, b, id)| (format!("gltf:bone:{}:{id}:extensions", sk.handle), (sk.handle, b, node)))).collect();
+    let (mut mapped, mut kept_vrmc) = (0usize, 0usize);
     for (key, mut v) in std::mem::take(&mut im.deferred) {
+        if refs.v3
+            && let Some(&(h, b, node)) = owner_of.get(&key)
+            && let Value::Object(e) = &mut v
+            && e.contains_key(crate::constraints::VRMC)
+        {
+            // A joint shared by several skins maps once, on its reference copy;
+            // the other copies drop it too when it is mapped.
+            match crate::constraints::import_vrmc(e, (h, b), &names[node], &lk, next_id, have_extras) {
+                crate::constraints::Vrmc::Mapped(c) => {
+                    e.remove(crate::constraints::VRMC);
+                    if bone_of[node] == Some((h, b)) {
+                        cons.constraints.push(c);
+                        next_id += 1;
+                        mapped += 1;
+                    }
+                }
+                crate::constraints::Vrmc::Duplicate => {
+                    e.remove(crate::constraints::VRMC);
+                }
+                crate::constraints::Vrmc::Keep => kept_vrmc += usize::from(bone_of[node] == Some((h, b))),
+            }
+            if e.is_empty() {
+                continue;
+            }
+        }
         if key.ends_with(":extensions") {
             crate::vrm::mark_node_extensions(&mut v);
         } else {
@@ -336,6 +389,32 @@ pub fn import(host: Host<'_>, path: &str, opts: &Value, scene: *mut RigScene) ->
         }
         if ok {
             im.bag(key, &v)?;
+        }
+    }
+    for (category, severity, code, msg) in &cons.notes {
+        im.w.report(*category, *severity, code, msg);
+    }
+    if mapped > 0 {
+        im.w.report(
+            RIG_CAT_APPROXIMATED,
+            RIG_SEV_LOW,
+            "GLTF_VRM_CONSTRAINT_MAPPED",
+            &format!("{mapped} VRMC_node_constraint aim/rotation constraint(s) imported as aim / rotation-only copy-transform constraints (VRM aim has no up axis and VRM rotation is relative to the rest pose, so the Bonewrite solver result can differ); the VRM fields are kept in the constraint property '{}' and written back on export", crate::constraints::VRM_PROP),
+        );
+    }
+    if kept_vrmc > 0 {
+        im.w.report(
+            RIG_CAT_CONVERTED,
+            RIG_SEV_INFO,
+            "GLTF_VRM_CONSTRAINT_KEPT",
+            &format!("{kept_vrmc} VRMC_node_constraint(s) without an IR constraint kind (roll, or a source outside the imported bones and nodes) kept on their node in the extension bag and written back on export"),
+        );
+    }
+    if let Some(doc) = cons.document() {
+        // RIG_ERR_INVALID: some parts rejected (reported by the host); the rest applied.
+        match im.w.set_rig_json(&doc.to_string()) {
+            Ok(()) | Err(RIG_ERR_INVALID) => {}
+            Err(e) => return Err(e),
         }
     }
     im.flush();
@@ -1521,6 +1600,7 @@ impl Imp<'_> {
         if !sc.is_empty() {
             self.bag("gltf:scene".into(), &Value::Object(sc))?;
         }
+        self.rig_extras = bw.as_ref().and_then(|b| b.get("rig")).cloned();
         // Bag entries a Bonewrite export could not place natively.
         if let Some(Value::Object(ext)) = bw.as_ref().and_then(|b| b.get("extensions")) {
             for (k, v) in ext {

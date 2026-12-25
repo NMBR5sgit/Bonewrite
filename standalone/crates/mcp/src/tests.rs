@@ -68,7 +68,7 @@ fn legacy_handshake_then_tools() {
     assert!(s.handle_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
     let t = send(&mut s, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
     let names: Vec<&str> = t["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["list_formats", "inspect_model", "analyse_model", "rig_model", "animate_model", "retarget", "convert_model", "check_round_trip"]);
+    assert_eq!(names, ["list_formats", "list_profiles", "inspect_model", "analyse_model", "rig_model", "animate_model", "retarget", "convert_model", "check_round_trip"]);
     assert!(t["result"].get("resultType").is_none(), "legacy results have no resultType");
     // Unknown legacy version: the newest legacy one is offered.
     let r = send(&mut s, json!({ "jsonrpc": "2.0", "id": 3, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }));
@@ -254,6 +254,78 @@ fn convert_and_round_trip() {
     assert_eq!(rt["structuredContent"]["round_trip"]["lossless"], true);
     let bad = call(&mut s, "check_round_trip", json!({ "path": input, "extension": "../x" }));
     assert_eq!(bad["isError"], true);
+}
+
+/// A chain of six deform bones plus a non-deform root control, and a cube
+/// skinned to the chain whose vertex 0 has six influences.
+fn skinned_scene() -> IrScene {
+    use bw_ir::{Influence, IrBone, IrSkeleton, IrSkinBinding};
+    let mut bones: Vec<IrBone> = (0..6).map(|i| IrBone::new(i, i as i32 - 1, format!("b{i}"), Trs { t: [0.0, 0.1, 0.0], ..Trs::IDENTITY }, 0.1)).collect();
+    let mut ctrl = IrBone::new(6, -1, "ctrl", Trs { t: [0.3, 0.0, 0.0], ..Trs::IDENTITY }, 0.1);
+    ctrl.deform = false;
+    bones.push(ctrl);
+    let mut sk = IrSkeleton { id: 0, name: "Rig".into(), bones, root_count: 0 };
+    sk.recount_roots();
+    let ibm = sk.world_bind_matrices().iter().map(|m| bw_math::mat4_inverse(m).unwrap()).collect();
+    let mut infl: Vec<Vec<Influence>> = (0..8u32).map(|v| vec![Influence { bone_index: v % 6, weight: 1.0 }]).collect();
+    infl[0] = [0.3, 0.2, 0.15, 0.15, 0.1, 0.1].iter().enumerate().map(|(b, &w)| Influence { bone_index: b as u32, weight: w }).collect();
+    let mut mesh = cube(0, "body");
+    mesh.skin = Some(IrSkinBinding { skeleton: 0, influences_per_vertex: infl, inverse_bind_matrices: ibm });
+    let rig = IrNode { id: 1, name: "Rig".into(), parent: None, local: Trs::IDENTITY, mesh: None, skeleton: Some(0), tags: vec![], visible: true };
+    IrScene { meshes: vec![mesh], skeletons: vec![sk], nodes: vec![node(0, "body", 0, [0.0; 3]), rig], ..Default::default() }
+}
+
+#[test]
+fn export_profiles_list_and_convert() {
+    let mut s = server();
+    let l = call(&mut s, "list_profiles", json!({}));
+    assert_eq!(l["isError"], false, "{l}");
+    let names: Vec<&str> = l["structuredContent"]["profiles"].as_array().unwrap().iter().filter_map(|p| p["name"].as_str()).collect();
+    assert_eq!(names[..5], ["generic", "unity", "unreal", "godot", "web"]);
+    assert!(l["structuredContent"]["profiles"][2]["rules"].as_array().unwrap().iter().any(|r| r.as_str().unwrap().contains("single root")));
+
+    let dir = temp_dir("profile");
+    let input = dir.join("c.bonewrite");
+    bw_project::save(&skinned_scene(), &input).unwrap();
+    let r = call(&mut s, "convert_model", json!({ "input": input, "output": dir.join("c.glb"), "profile": "web" }));
+    assert_eq!(r["isError"], false, "{r}");
+    let p = &r["structuredContent"]["export"]["profile"];
+    assert_eq!(p["name"], "web");
+    assert_eq!(p["changes"]["removed_bones"][0]["bone"], "ctrl");
+    assert_eq!(p["changes"]["trimmed_vertices"], 1);
+    assert!(r["content"][0]["text"].as_str().unwrap().contains("with profile 'web' (1 bone(s) removed"), "{}", r["content"][0]["text"]);
+    let codes: Vec<&str> = p["fidelity"]["report"]["entries"].as_array().unwrap().iter().filter_map(|e| e["code"].as_str()).collect();
+    assert!(codes.contains(&"PROFILE_BONE_REMOVED") && codes.contains(&"PROFILE_INFLUENCES_TRIMMED"), "{codes:?}");
+    let back = bw_project::load(&input).unwrap().0;
+    assert_eq!(back.skeletons[0].bones.len(), 7, "the input is never changed");
+
+    let bad = call(&mut s, "convert_model", json!({ "input": input, "output": dir.join("x.glb"), "profile": "cryengine" }));
+    assert_eq!(bad["isError"], true);
+    assert!(bad["structuredContent"]["error"].as_str().unwrap().contains("PROFILE_NOT_FOUND"));
+    assert!(!dir.join("x.glb").exists());
+
+    let strict = dir.join("strict.json");
+    std::fs::write(&strict, r#"{"name":"strict","engine":"unreal","single_root":"require"}"#).unwrap();
+    let blocked = call(&mut s, "convert_model", json!({ "input": input, "output": dir.join("s.fbx"), "profile": strict }));
+    assert_eq!(blocked["isError"], true, "{blocked}");
+    assert!(blocked["structuredContent"]["error"].as_str().unwrap().contains("nothing was written"));
+    assert!(!dir.join("s.fbx").exists());
+    let forced = call(&mut s, "convert_model", json!({ "input": input, "output": dir.join("s.fbx"), "profile": strict, "force": true }));
+    assert_eq!(forced["isError"], false, "{forced}");
+}
+
+#[test]
+fn profile_files_obey_allow_dirs() {
+    let inside = temp_dir("prof_in");
+    let outside = temp_dir("prof_out");
+    let mut s = Server::new(Config { allow_dirs: vec![inside.clone()], plugins_root: Some(temp_dir("prof_store")), ..Default::default() });
+    let input = inside.join("c.bonewrite");
+    bw_project::save(&skinned_scene(), &input).unwrap();
+    let preset = outside.join("mine.json");
+    std::fs::write(&preset, r#"{"name":"mine"}"#).unwrap();
+    let r = call(&mut s, "convert_model", json!({ "input": input, "output": inside.join("o.glb"), "profile": preset }));
+    assert_eq!(r["isError"], true);
+    assert!(r["structuredContent"]["error"].as_str().unwrap().contains("outside the allowed directories"), "{r}");
 }
 
 #[test]

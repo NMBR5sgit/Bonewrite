@@ -202,13 +202,11 @@ impl Flow {
             self.d.export(&reg, &path, false).unwrap_or_else(|e| panic!("{tag}.{ext}: {e}"));
             let report = self.d.reports.last().unwrap();
             let codes: Vec<&str> = report.entries.iter().filter(|e| e.category == Category::Dropped).map(|e| e.code.as_str()).collect();
-            if !scene.rig.constraints.is_empty() {
-                assert!(codes.contains(&"EXPORT_CONSTRAINTS_DROPPED"), "{tag}.{ext}: {codes:?}");
-            }
             if !scene.rig.expressions.is_empty() {
                 assert!(codes.contains(&"EXPORT_EXPRESSIONS_DROPPED"), "{tag}.{ext}: {codes:?}");
             }
             let back = Document::open(&reg, &path).unwrap_or_else(|(e, _)| panic!("{tag}.{ext} re-import: {e}"));
+            crate::tests_m2_exit::assert_constraints_after_export(&scene, &back.scene, ext, &codes, &format!("{tag}.{ext}"));
             assert_eq!(names(&back.scene), names(&scene), "{tag}.{ext}: bones survive export");
             let skinned = |s: &IrScene| s.meshes.iter().filter(|m| m.skin.is_some()).count();
             assert_eq!(skinned(&back.scene), skinned(&scene), "{tag}.{ext}: the skin survives");

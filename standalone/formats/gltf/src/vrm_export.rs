@@ -27,6 +27,8 @@ pub(crate) struct Target {
     pub vrm: bool,
     /// `{"meta": {...}}` from the export options.
     pub meta: Option<Map<String, Value>>,
+    /// The `vrm_node_constraints` export option (ADR-0056).
+    pub node_constraints: Option<bool>,
 }
 
 fn issue(category: u32, severity: u32, code: &'static str, message: String) -> Issue {
@@ -702,7 +704,9 @@ pub(crate) fn rig_drops(rig: &Value, vrm_written: bool) -> Vec<Issue> {
         !(normal && num(s.get("offset"), 0.0) == 0.0 && num(s.get("tolerance"), 1e-3) == 1e-3 && !s.get("linked").and_then(Value::as_bool).unwrap_or(false))
     });
     let expressions = if vrm_written { 0 } else { arr(r, "expressions").len() };
-    let items: [(&'static str, usize, &str); 14] = [
+    // Constraints, opaque constraint records and attributes go to scene
+    // extras.bonewrite.rig (crate::constraints), which reports them.
+    let items: [(&'static str, usize, &str); 11] = [
         (
             "EXPORT_EXPRESSIONS_DROPPED",
             expressions,
@@ -711,9 +715,6 @@ pub(crate) fn rig_drops(rig: &Value, vrm_written: bool) -> Vec<Issue> {
         ("EXPORT_BONE_ENVELOPES_DROPPED", count(&|b| some(b, "envelope")), "bone envelope(s)"),
         ("EXPORT_RIGID_ATTACHMENTS_DROPPED", arr(r, "rigid").len(), "rigid attachment(s)"),
         ("EXPORT_SYMMETRY_DROPPED", usize::from(symmetry), "custom symmetry setting"),
-        ("EXPORT_CONSTRAINTS_DROPPED", arr(r, "constraints").len(), "constraint(s) (bake the pose in the target tool, or keep the native project)"),
-        ("EXPORT_OPAQUE_CONSTRAINTS_DROPPED", arr(r, "opaque_constraints").len(), "opaque constraint record(s)"),
-        ("EXPORT_ATTRIBUTES_DROPPED", arr(r, "attributes").len(), "rig attribute(s)"),
         ("EXPORT_SELECTION_SETS_DROPPED", arr(r, "selection_sets").len(), "selection set(s)"),
         ("EXPORT_BONE_SIDE_DROPPED", count(&|b| b.get("side").and_then(Value::as_str).is_some_and(|s| s != "none")), "bone side label(s)"),
         (

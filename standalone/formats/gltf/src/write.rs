@@ -4,6 +4,7 @@
 //! timestamps and a fixed key order, so identical scenes give identical bytes.
 
 use crate::b64;
+use crate::constraints;
 use crate::vrm::{NODE_FREE_ROOT_EXTENSIONS, Resolver};
 use crate::vrm_export::{self, Layout, Target};
 use bw_math::{IDENTITY, Mat4, Trs, mat4_inverse, mat4_mul};
@@ -29,11 +30,15 @@ const UNSIGNED_INT: u32 = 5125;
 const MAX_JOINTS: usize = u16::MAX as usize + 1;
 
 /// Issues `validate` reports: a plain glTF build without export options.
-/// The rig-data drop reports (`EXPORT_*`) depend on what the actual export
-/// writes (a `.vrm` keeps humanoid and expressions), so `write` reports them.
+/// The rig-data reports (`EXPORT_*` drops, where constraints go) depend on
+/// what the actual export writes (a `.vrm` keeps humanoid and expressions and
+/// writes more `VRMC_node_constraint`), so `write` reports them.
 pub(crate) fn plan_issues(r: &SceneReader) -> Vec<Issue> {
-    build(r, &Target::default()).1.into_iter().filter(|i| !i.code.starts_with("EXPORT_")).collect()
+    build(r, &Target::default()).1.into_iter().filter(|i| !i.code.starts_with("EXPORT_") && !RIG_TARGET_CODES.contains(&i.code)).collect()
 }
+
+/// Constraint reports whose content depends on the export target.
+const RIG_TARGET_CODES: [&str; 2] = ["GLTF_CONSTRAINT_EXTRAS_ONLY", "GLTF_VRM_CONSTRAINT_APPROXIMATED"];
 
 /// Write `path`: `.vrm` writes VRM 1.0 (validated), `.gltf` embedded JSON,
 /// anything else GLB. `opts` are the validated export options.
@@ -41,7 +46,11 @@ pub fn export(host: Host<'_>, scene: *const RigScene, path: &str, opts: &Value) 
     let r = SceneReader::new(host, scene);
     host.progress(0.1, "building glTF");
     let lower = path.to_ascii_lowercase();
-    let t = Target { vrm: lower.ends_with(".vrm"), meta: opts.get("meta").and_then(Value::as_object).cloned() };
+    let t = Target {
+        vrm: lower.ends_with(".vrm"),
+        meta: opts.get("meta").and_then(Value::as_object).cloned(),
+        node_constraints: opts.get("vrm_node_constraints").and_then(Value::as_bool),
+    };
     // `validate` already reported the plan; report only what differs here.
     let plan: std::collections::BTreeSet<(&str, String)> = plan_issues(&r).into_iter().map(|i| (i.code, i.message)).collect();
     let (out, issues) = build(&r, &t);
@@ -951,8 +960,17 @@ fn build(r: &SceneReader, t: &Target) -> Built {
     for i in composed.issues {
         issue(i.category, i.severity, i.code, i.message);
     }
+    let mut rig_extras = None;
     if let Some(rig) = &rig {
         for i in vrm_export::rig_drops(rig, composed.written) {
+            issue(i.category, i.severity, i.code, i.message);
+        }
+        // Constraints (ADR-0056): VRMC_node_constraint on bone nodes, exact copy in scene extras.
+        let bone_counts: Vec<usize> = skels.iter().map(|s| s.1.len()).collect();
+        let gl = constraints::GlLayout { bone_base: &bone_base, bone_counts: &bone_counts, node_count: nodes.len() };
+        let (x, found) = constraints::export(rig, &mut gl_nodes, &gl, constraints::VrmcPolicy::new(t.node_constraints, t.vrm));
+        rig_extras = x;
+        for i in found {
             issue(i.category, i.severity, i.code, i.message);
         }
     }
@@ -1036,6 +1054,10 @@ fn build(r: &SceneReader, t: &Target) -> Built {
     if let Some(c) = bag.get("gltf:asset").and_then(|a| a.get("copyright")).and_then(Value::as_str) {
         asset["copyright"] = c.into();
     }
+    let mut bw = Map::new();
+    if let Some(x) = rig_extras {
+        bw.insert("rig".into(), x);
+    }
     if !bag.is_empty() {
         issue(
             RIG_CAT_CONVERTED,
@@ -1043,7 +1065,10 @@ fn build(r: &SceneReader, t: &Target) -> Built {
             "GLTF_BAG_IN_EXTRAS",
             format!("{} extension-bag entr(ies) without a native glTF place stored in scene extras.bonewrite", bag.len()),
         );
-        scene_extras.insert("bonewrite".into(), json!({ "extensions": bag }));
+        bw.insert("extensions".into(), json!(bag));
+    }
+    if !bw.is_empty() {
+        scene_extras.insert("bonewrite".into(), Value::Object(bw));
     }
     if !scene_extras.is_empty() {
         scene["extras"] = Value::Object(scene_extras);

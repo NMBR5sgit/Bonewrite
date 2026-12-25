@@ -52,23 +52,23 @@ fn trs(t: &RigTrs) -> Trs {
 }
 
 /// FBX object name: `name\0\x01Class`. Embedded separators are removed.
-fn obj_name(name: &str, class: &str) -> Prop {
+pub(crate) fn obj_name(name: &str, class: &str) -> Prop {
     let mut b: Vec<u8> = name.bytes().filter(|&c| c != 0 && c != 1).collect();
     b.extend_from_slice(b"\x00\x01");
     b.extend_from_slice(class.as_bytes());
     Prop::Str(b)
 }
 
-fn p(name: &str, ty: &str, label: &str, flags: &str) -> Node {
+pub(crate) fn p(name: &str, ty: &str, label: &str, flags: &str) -> Node {
     Node::new("P").p(name).p(ty).p(label).p(flags)
 }
-fn p_vec(name: &str, ty: &str, label: &str, flags: &str, v: [f64; 3]) -> Node {
+pub(crate) fn p_vec(name: &str, ty: &str, label: &str, flags: &str, v: [f64; 3]) -> Node {
     p(name, ty, label, flags).p(v[0]).p(v[1]).p(v[2])
 }
 fn p_int(name: &str, v: i32) -> Node {
     p(name, "int", "Integer", "").p(v)
 }
-fn p_enum(name: &str, v: i32) -> Node {
+pub(crate) fn p_enum(name: &str, v: i32) -> Node {
     p(name, "enum", "", "").p(v)
 }
 fn p_double(name: &str, v: f64) -> Node {
@@ -77,11 +77,11 @@ fn p_double(name: &str, v: f64) -> Node {
 fn p_user_number(name: &str, v: f64) -> Node {
     p(name, "double", "Number", "U").p(v)
 }
-fn p_user_string(name: &str, v: &str) -> Node {
+pub(crate) fn p_user_string(name: &str, v: &str) -> Node {
     p(name, "KString", "", "U").p(v)
 }
 
-fn props70(children: Vec<Node>) -> Node {
+pub(crate) fn props70(children: Vec<Node>) -> Node {
     Node { name: "Properties70".into(), props: vec![], children }
 }
 
@@ -294,6 +294,13 @@ fn build(r: &SceneReader) -> Built {
             issue(RIG_CAT_ERROR, RIG_SEV_HIGH, "FBX_MESH_TOO_LARGE", format!("mesh '{}' exceeds FBX's 32-bit index range", m.name));
             return (None, issues);
         }
+    }
+
+    // Rig data (ABI v3 only): constraints and rotation limits, ADR-0056.
+    let rig: Option<serde_json::Value> = r.rig_json().and_then(|s| serde_json::from_str(&s).ok());
+    let mut rig_plan = crate::constraints::plan(rig.as_ref(), &skels, &nodes);
+    for i in std::mem::take(&mut rig_plan.issues) {
+        issue(i.category, i.severity, i.code, i.message);
     }
 
     let mut ids = Ids(FIRST_ID);
@@ -516,7 +523,7 @@ fn build(r: &SceneReader) -> Built {
         let bw = chain_worlds(bones, |b| trs(&b.bind_local).to_mat4());
         bind_worlds.push(bw.iter().map(|m| mat4_mul(&skel_world[s], m)).collect());
         let mut ids_s = Vec::with_capacity(bones.len());
-        for b in bones {
+        for (bi, b) in bones.iter().enumerate() {
             let id = ids.next();
             let attr = ids.next();
             let parent = usize::try_from(b.parent_index).ok().filter(|&p| p < ids_s.len());
@@ -538,6 +545,7 @@ fn build(r: &SceneReader) -> Built {
             if parent.is_none() {
                 pr.push(p_user_string("bonewrite_skeleton", sname));
             }
+            pr.extend(rig_plan.limit_props(s, bi, euler_xyz_deg(local.r)));
             kept.put(&crate::read::props_key("bone", format!("{s}:{}", b.id)), &mut pr);
             objects.push(
                 Node::new("NodeAttribute").p(attr).p(obj_name(&b.name, "NodeAttribute")).p("LimbNode").c(props70(vec![p_double("Size", b.length.max(1e-4))])).c(Node::new("TypeFlags").p("Skeleton")),
@@ -567,6 +575,7 @@ fn build(r: &SceneReader) -> Built {
         let parent = usize::try_from(n.parent).ok().filter(|&p| p < nodes.len() && p != i);
         conns.push((node_ids[i], parent.map_or(0, |p| node_ids[p]), None));
     }
+    rig_plan.emit(&mut || ids.next(), &mut objects, &mut conns, &bone_ids, &node_ids);
 
     // ---- meshes
     let mut tangents_dropped = 0usize;

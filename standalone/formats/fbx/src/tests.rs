@@ -1169,3 +1169,6 @@ fn gltf_animation_round_trips_by_bone_name() {
         assert!(diffs.is_empty(), "{name}: {diffs:#?}\n{}\n{}", r.to_text(), back.report.to_text());
     }
 }
+
+#[path = "tests_constraints.rs"]
+mod constraints;

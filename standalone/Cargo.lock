@@ -623,6 +623,7 @@ dependencies = [
  "bw_project",
  "bw_rig_engine",
  "bw_roundtrip",
+ "bw_templates",
  "fmt_gltf",
  "serde_json",
 ]

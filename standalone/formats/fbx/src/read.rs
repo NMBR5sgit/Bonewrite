@@ -398,7 +398,57 @@ fn build(im: &mut Imp<'_>, sc: &ufbx::Scene, path: &str) -> R<()> {
     }
 
     let (ir_index, skinned) = nodes(im, &g, &mesh_handle, &skels)?;
+    rig_data(im, sc, &g, &skels, &ir_index)?;
     animations(im, sc, &g, &Placed { ir_index: &ir_index, skinned: &skinned, skels: &skels, node_skel: &node_skel })?;
+    Ok(())
+}
+
+/// Constraints and bone rotation limits through the rig data JSON (ABI v3;
+/// ADR-0056). On an older host table they are reported as dropped.
+fn rig_data(im: &mut Imp<'_>, sc: &ufbx::Scene, g: &Graph<'_>, skels: &[Skel], ir_index: &[Option<i32>]) -> R<()> {
+    use crate::constraints::{Ref, Scope};
+    let mut refs: HashMap<u32, Ref> = HashMap::new();
+    for (i, idx) in ir_index.iter().enumerate() {
+        if let Some(n) = idx {
+            refs.insert(g.nodes[i].element.element_id, Ref::Node(*n));
+        }
+    }
+    for k in skels {
+        for (&e, &b) in &k.by_element {
+            refs.insert(e, Ref::Bone(k.handle, b));
+        }
+    }
+    let skeletons = skels
+        .iter()
+        .map(|k| {
+            let parents = k.bones.iter().map(|&i| g.bone_parent[i].and_then(|p| k.by_element.get(&g.nodes[p].element.element_id).copied())).collect();
+            (k.handle, (k.bones.iter().map(|&i| g.nodes[i]).collect(), parents))
+        })
+        .collect();
+    let got = crate::constraints::import(sc, &Scope { refs, skeletons });
+    if im.w.host().version() < RIG_API_V3 {
+        let limited = got.bones.len() + got.constraints.iter().filter(|c| c.pointer("/kind/type").and_then(Value::as_str) == Some("limit_rotation")).count();
+        let c = sc.constraints.len();
+        if c + limited > 0 {
+            im.w.report(
+                RIG_CAT_DROPPED,
+                RIG_SEV_MEDIUM,
+                "FBX_CONSTRAINTS_DROPPED",
+                &format!("{c} constraint(s) and the rotation limits of {limited} bone(s) not imported: the host's plugin ABI (v{}) has no rig data (v3 needed)", im.w.host().version()),
+            );
+        }
+        return Ok(());
+    }
+    for (code, category, severity, message) in &got.notes {
+        im.w.report(*category, *severity, code, message);
+    }
+    if let Some(doc) = got.document() {
+        // RIG_ERR_INVALID: some parts rejected (reported by the host); the rest applied.
+        match im.w.set_rig_json(&doc.to_string()) {
+            Ok(()) | Err(RIG_ERR_INVALID) => {}
+            Err(e) => return Err(e),
+        }
+    }
     Ok(())
 }
 
@@ -447,10 +497,10 @@ fn metadata(im: &mut Imp<'_>, sc: &ufbx::Scene) -> R<()> {
 
 /// Content the IR cannot carry, reported per kind.
 fn dropped(im: &mut Imp<'_>, sc: &ufbx::Scene) {
-    let kinds: [(&'static str, u32, &'static str, usize); 7] = [
+    // Constraints are read by `rig_data` (ADR-0056).
+    let kinds: [(&'static str, u32, &'static str, usize); 6] = [
         ("FBX_CAMERAS_DROPPED", RIG_SEV_LOW, "cameras are not imported", sc.cameras.len()),
         ("FBX_LIGHTS_DROPPED", RIG_SEV_LOW, "lights are not imported", sc.lights.len()),
-        ("FBX_CONSTRAINTS_DROPPED", RIG_SEV_MEDIUM, "constraints are not imported", sc.constraints.len()),
         ("FBX_CURVES_DROPPED", RIG_SEV_LOW, "line/NURBS curves and surfaces are not imported", sc.line_curves.len() + sc.nurbs_curves.len() + sc.nurbs_surfaces.len()),
         ("FBX_CACHE_DROPPED", RIG_SEV_MEDIUM, "vertex cache deformers are not imported", sc.cache_deformers.len()),
         ("FBX_CHARACTERS_DROPPED", RIG_SEV_LOW, "character definitions are not imported", sc.characters.len()),

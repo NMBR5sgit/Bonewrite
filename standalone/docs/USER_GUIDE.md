@@ -430,7 +430,9 @@ For machines and models made of separate parts:
 
 ### Export and the fidelity report
 
-**File → Export…** writes the scene. The format follows the file extension you choose. The
+**File → Export…** opens the **Export** panel: choose an export profile (see
+[Export profiles](#export-profiles); **generic** writes the scene as it is) and the output
+file, then press **Export**. The format follows the file extension you choose. The
 list holds the formats of the exporter plugins that are loaded: glTF and GLB, VRM, FBX, BVH,
 OBJ, STL and PLY. glTF/GLB and FBX keep skeletons, skins, materials, textures and animation
 clips. OBJ and PLY keep the mesh and its base-colour textures, STL keeps the mesh only, and BVH
@@ -447,12 +449,114 @@ report**. Each entry has:
 name data that was changed to fit. The report opens by itself when an export fails.
 After a successful export, open it yourself.
 
-An export whose report has errors is blocked and nothing is written. The Studio has no
-force option. The command line has `--force`.
+An export whose report has errors is blocked and nothing is written. The Studio offers
+**Write despite errors** only when the export profile reports an error. The command line has `--force`.
 
 To keep everything Bonewrite knows about a scene, save a `.bonewrite` project instead.
 
 The capabilities of each format are in `docs/FORMAT_CAPABILITY_MATRIX.md`.
+
+### Constraints in exported files
+
+What happens to constraints, rig attributes and joint limits depends on the format (ADR-0056):
+
+- **glTF, GLB and VRM** keep every constraint, opaque constraint and attribute exactly, in
+  the scene's `extras`. Bonewrite reads them back, even when another tool reorders the nodes.
+  Other glTF tools ignore them; the report says `GLTF_CONSTRAINT_EXTRAS_ONLY`.
+  - VRM tools also see aim constraints and rotation-only copy constraints, written as `VRMC_node_constraint`.
+  - `.vrm` files get this by default. For `.glb`/`.gltf` it is off unless the constraint came
+    from a VRM file; set it with the export option `{"vrm_node_constraints": true}` (or `false`),
+    for example `--export-options '{"vrm_node_constraints": true}'`.
+  - glTF has no joint limits (`EXPORT_BONE_LIMITS_DROPPED`).
+- **FBX** writes the kinds that FBX has a Constraint object for:
+  - aim → Aim;
+  - copy transforms → Position/Rotation/Scale From or Parent-Child;
+  - child-of with one space → Parent-Child with offset;
+  - two-bone IK → Single Chain IK.
+
+  Joint limits and rotation-limit constraints become the bone's rotation limits. Everything
+  else (FABRIK, CCD, distance, path, physics joints, drivers, multi-space child-of, world-point
+  targets) is listed under `FBX_CONSTRAINT_DROPPED`. Use glTF or a `.bonewrite` project to keep those.
+- **FBX import** reads constraints and rotation limits from Maya, MotionBuilder and other tools.
+  The report lists what it simplified (`FBX_CONSTRAINT_APPROXIMATED`) and what it could not
+  read (`FBX_CONSTRAINT_UNSUPPORTED`).
+
+### Export profiles
+
+A game engine wants a rig in a particular shape: only the bones that deform the mesh, a
+limited number of weights per vertex, sometimes one root bone or fixed bone names. An
+**export profile** makes those changes on a *copy* of the scene just before writing; your
+document keeps its control bones, constraints and names. Every change appears in the
+fidelity report with a `PROFILE_*` code, before the exporter's own report.
+
+| Profile | Format | What it does |
+|---|---|---|
+| **generic** | follows the extension | Nothing: the scene is written as it is (the behaviour without a profile). |
+| **unity** | FBX | Deform bones only, at most 4 weights per vertex (Unity's default **Skin Weights: Standard (4 Bones)**), weights normalised, and a check of the 15 bones a Humanoid avatar needs. |
+| **unreal** | FBX | Deform bones only, a single root bone (a bone `root` is added at the origin when there are several roots), at most 8 weights per vertex, weights normalised. |
+| **godot** | GLB | Deform bones only, at most 8 weights per vertex (glTF `JOINTS_0` and `JOINTS_1`), weights normalised; humanoid bones get Godot's `SkeletonProfileHumanoid` names (`leftUpperArm` becomes `LeftUpperArm`), the 17 bones that profile requires are checked, and `:` and `/` in bone names become `_`. |
+| **web** | GLB | Deform bones only, at most 4 weights per vertex (three.js and Babylon.js read one set of four), weights normalised. |
+
+What the changes mean:
+
+- **Deform bones only.** A bone whose **Deform** box is off (IK targets, poles, helpers) is
+  removed when no vertex is weighted to it and no rigid part hangs on it. Its children keep
+  their place in the world; their animation is re-expressed in the new parent's frame
+  (`PROFILE_BONE_REMOVED`, `PROFILE_ANIMATION_REPARENTED`). Constraints that need the removed
+  bone are removed too (`PROFILE_CONSTRAINT_REMOVED`). A non-deform bone that carries weights is
+  kept and named (`PROFILE_NONDEFORM_BONE_KEPT`).
+- **Weights per vertex.** A vertex with more weights keeps its largest ones and is
+  renormalised (`PROFILE_INFLUENCES_TRIMMED`). Weight sets that do not add up to 1 are scaled
+  to 1 (`PROFILE_NON_NORMALIZED_WEIGHTS`).
+- **Single root.** `PROFILE_ROOT_ADDED` names the skeletons that received a root bone.
+- **Checks.** Missing humanoid bones (`PROFILE_UNITY_HUMANOID_MISSING`,
+  `PROFILE_GODOT_HUMANOID_MISSING`), rig constraints the engines do not import
+  (`PROFILE_CONSTRAINTS_UNSUPPORTED`: bake the motion into clips first), duplicate bone names
+  and a file extension that differs from the profile's format (`PROFILE_FORMAT_MISMATCH`)
+  are warnings.
+- **Units and axes are not changed.** The FBX file declares metres and +Y up, and glTF is
+  always metres and +Y up, so engines that read the file's units import the rig at scale 1.
+  The report adds the import settings to use (`PROFILE_IMPORT_SETTINGS`): in Unity keep
+  **Convert Units** on; in Unreal Engine turn on **Convert Scene** and **Convert Scene Unit**.
+
+**The Export panel.** Pick the profile in **Export profile**; **Profile rules** lists what it
+does. Type the **Output file** or press **Browse…**; picking a profile changes the file's
+extension to the profile's format. **Preview** shows, before anything is written, the bones
+that will be removed and renamed, the vertices that lose weights, added root bones and every
+finding. Errors (for example a preset that requires a single root) disable **Export** until
+you tick **Write despite errors**. A `.bonewrite` project is saved without a profile.
+
+**Presets.** Under **Save as preset**, type a **Preset name** and press **Save preset**: the
+selected profile's rules are saved as `<name>.json` in the `export-profiles` folder of your
+user data folder (see [Where Bonewrite keeps files](#where-bonewrite-keeps-files)). Edit the
+file to change the rules, then press **Reload presets**. Built-in profiles are read-only. A
+preset file looks like this; every key except `name` is optional and unknown keys are
+errors:
+
+```json
+{
+  "schema": "bonewrite.export-profile/1",
+  "name": "my-unity",
+  "engine": "unity",
+  "extension": "fbx",
+  "deform_only": true,
+  "strip_leaf_bones": true,
+  "max_influences": 4,
+  "normalize_weights": true,
+  "single_root": "off",
+  "check_humanoid": true,
+  "warn_constraints": true
+}
+```
+
+The other keys are `description`, `exporter` and `export_options` (the exporter plugin and its
+options), `humanoid_names` and `sanitize_names` (engine `godot` only), `fps` (resample every
+clip, 1 to 240) and `single_root` `"require"` (an error instead of adding a root).
+`strip_leaf_bones` also removes childless end bones that carry no weights and no humanoid
+role.
+
+The command line (`bonewrite --profile unity --export out.fbx`, `--list-profiles`) and the
+MCP tools (`profile` argument, `list_profiles`) use the same profiles and presets.
 
 ### VRM avatars
 

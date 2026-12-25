@@ -21,6 +21,7 @@
 //! failed (ADR-0055). The first failure decides.
 
 use bw_core::FidelityReport;
+use bw_core::export_profile::{self as xp, ExportProfile};
 use bw_core::naming::{CLI_BINARY, PRODUCT, PROJECT_EXTENSION, PROJECT_FORMAT_ID};
 use bw_ir::IrScene;
 use bw_plugin_host::store::PluginStore;
@@ -48,6 +49,8 @@ pub struct ExportTarget {
     pub path: PathBuf,
     pub plugin_id: Option<String>,
     pub options_json: Option<String>,
+    /// `--export-profile` for this export (overrides `--profile`).
+    pub profile: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -91,6 +94,9 @@ pub struct Args {
     pub retarget_options: Option<String>,
     /// Resample every clip at this many keys per second (after `--retarget`).
     pub resample: Option<f64>,
+    /// Export profile for every `--export` (`bw_core::export_profile`, ADR-0057).
+    pub profile: Option<String>,
+    pub list_profiles: bool,
     pub help: bool,
     pub version: bool,
 }
@@ -102,6 +108,7 @@ pub fn usage() -> String {
 USAGE:
     {CLI_BINARY} [--headless] --import <file> [--export <file> ...] [OPTIONS]
     {CLI_BINARY} --list-plugins [--plugin-dir <dir> ...]
+    {CLI_BINARY} --list-profiles
     {CLI_BINARY} plugin <list|inspect|install|uninstall|enable|disable|rollback|approve|revoke|pack|test> ...
                                  Manage the plugin store (see `{CLI_BINARY} plugin --help`)
 
@@ -112,6 +119,11 @@ OPTIONS:
     --export <file>              Write the scene here; repeatable. The format follows the extension
     --exporter <plugin-id>       Plugin for the preceding --export
     --export-options <json>      Options for the preceding --export
+    --profile <name|file>        Export profile for every --export: generic, unity, unreal, godot, web,
+                                 a saved preset name or a .json preset file. Transforms a copy of the
+                                 scene (deform bones, influences, root, names) and reports each change
+    --export-profile <name|file> Export profile for the preceding --export (overrides --profile)
+    --list-profiles              List the built-in profiles and saved presets and exit
     --round-trip <file>          Export to <file>, import it back and list what changed; repeatable
     --propose <list>             Run automation analysers (all, or a comma list of
                                  symmetry,skeleton,humanoid,rigid,weights) and print the proposals
@@ -167,6 +179,13 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
             "-V" | "--version" => a.version = true,
             "--force" => a.force = true,
             "--list-plugins" => a.list_plugins = true,
+            "--list-profiles" => a.list_profiles = true,
+            "--profile" => {
+                if a.profile.is_some() {
+                    return Err("--profile given more than once (use --export-profile after an --export for a second profile)".into());
+                }
+                a.profile = Some(value(&mut it, &arg)?);
+            }
             "--import" => {
                 if a.import.is_some() {
                     return Err("--import given more than once (one scene per run)".into());
@@ -176,12 +195,16 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
             "--importer" => a.importer = Some(value(&mut it, &arg)?),
             "--import-options" => a.import_options = Some(value(&mut it, &arg)?),
             "--export" => a.exports.push(ExportTarget { path: value(&mut it, &arg)?.into(), ..Default::default() }),
-            "--exporter" | "--export-options" => {
+            "--exporter" | "--export-options" | "--export-profile" => {
                 let v = value(&mut it, &arg)?;
                 let Some(t) = a.exports.last_mut() else {
                     return Err(format!("{arg} must follow an --export"));
                 };
-                let slot = if arg == "--exporter" { &mut t.plugin_id } else { &mut t.options_json };
+                let slot = match arg.as_str() {
+                    "--exporter" => &mut t.plugin_id,
+                    "--export-options" => &mut t.options_json,
+                    _ => &mut t.profile,
+                };
                 if slot.replace(v).is_some() {
                     return Err(format!("{arg} given twice for --export {}", t.path.display()));
                 }
@@ -245,7 +268,7 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
             other => return Err(format!("unknown argument '{other}' (see --help)")),
         }
     }
-    if !(a.help || a.version || a.list_plugins) && a.import.is_none() {
+    if !(a.help || a.version || a.list_plugins || a.list_profiles) && a.import.is_none() {
         return Err("--import <file> is required".into());
     }
     if a.import.is_none() && !a.exports.is_empty() {
@@ -271,6 +294,9 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     }
     if a.retarget.is_none() && a.retarget_options.is_some() {
         return Err("--retarget-options needs --retarget".into());
+    }
+    if a.profile.is_some() && a.exports.is_empty() {
+        return Err("--profile needs an --export".into());
     }
     Ok(a)
 }
@@ -471,7 +497,71 @@ fn import(reg: &Registry, a: &Args, path: &Path, run: &mut Run, out: &mut dyn Wr
     }
 }
 
-fn export(reg: &Registry, a: &Args, scene: &IrScene, t: &ExportTarget, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+/// Directory of saved export presets (`<user data>/export-profiles`).
+pub fn profiles_dir() -> Option<PathBuf> {
+    bw_platform::user_data_dir().map(|d| d.join(xp::PROFILE_DIR))
+}
+
+/// Resolve the profile of every export (`--export-profile`, else
+/// `--profile`); the first unknown or invalid one is a usage error.
+fn resolve_profiles(a: &Args) -> Result<Vec<Option<ExportProfile>>, String> {
+    let dir = profiles_dir();
+    a.exports
+        .iter()
+        .map(|t| {
+            let spec = t.profile.as_deref().or(a.profile.as_deref());
+            spec.map(|s| xp::resolve(s, dir.as_deref()).map_err(|e| format!("export profile for {}: {e}", t.path.display()))).transpose()
+        })
+        .collect()
+}
+
+/// `--list-profiles`: built-ins, then the saved presets and the preset
+/// files that failed to load.
+fn list_profiles(run: &mut Run, out: &mut dyn Write, err: &mut dyn Write, text: bool) {
+    let dir = profiles_dir();
+    let (user, failed) = dir.as_deref().map(xp::list_user).unwrap_or_default();
+    let mut list = Vec::new();
+    for (p, source) in xp::builtins().iter().map(|p| (p, "built-in")).chain(user.iter().map(|p| (p, "preset"))) {
+        if text {
+            let _ = writeln!(out, "{}  [{source}]  {}", p.name, p.description);
+            for r in p.rules() {
+                let _ = writeln!(out, "    {r}");
+            }
+        }
+        list.push(p.to_json(source));
+    }
+    for (f, e) in &failed {
+        let _ = writeln!(err, "warning: export preset {} not loaded: {e}", f.display());
+    }
+    if text && let Some(d) = &dir {
+        let _ = writeln!(out, "presets: {}", d.display());
+    }
+    run.doc["profiles"] = Value::Array(list);
+    run.doc["profile_dir"] = json!(dir);
+    run.doc["profile_load_failures"] = failed.iter().map(|(p, e)| json!({ "path": p, "code": e.code, "error": e.message })).collect();
+}
+
+/// One `--export`, through its export profile when it has one.
+fn export(reg: &Registry, a: &Args, scene: &IrScene, job: (&ExportTarget, Option<&ExportProfile>), out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+    let (t, profile) = job;
+    let Some(profile) = profile else { return export_scene(reg, a, scene, t, out, err, text) };
+    let prepared = xp::prepare(scene, profile, Some(&t.path));
+    if text {
+        let _ = write!(out, "{}", prepared.report.to_text());
+    }
+    let record = prepared.to_json(profile);
+    if prepared.report.has_errors() && !a.force {
+        let _ = writeln!(err, "error: export profile '{}' reported errors for {}; nothing was written (use --force to write anyway)", profile.name, t.path.display());
+        return (json!({ "path": t.path, "ok": false, "error": "the export profile reported errors", "profile": record }), false);
+    }
+    let options = t.options_json.clone().or_else(|| profile.export_options.as_ref().map(Value::to_string));
+    let target = ExportTarget { plugin_id: t.plugin_id.clone().or_else(|| profile.exporter.clone()), options_json: options, ..t.clone() };
+    let (mut v, ok) = export_scene(reg, a, &prepared.scene, &target, out, err, text);
+    v["profile"] = record;
+    (v, ok)
+}
+
+fn export_scene(reg: &Registry, a: &Args, scene: &IrScene, t: &ExportTarget, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
     let result: Result<(FidelityReport, String), (String, Option<FidelityReport>)> = if is_project(&t.path) && t.plugin_id.is_none() {
         if t.options_json.is_some() {
             Err(("the native project writer takes no options".into(), None))
@@ -588,6 +678,13 @@ pub fn run<I: IntoIterator<Item = String>>(args: I, out: &mut dyn Write, err: &m
         let _ = writeln!(out, "{CLI_BINARY} {}", env!("CARGO_PKG_VERSION"));
         return EXIT_OK;
     }
+    let profiles = match resolve_profiles(&a) {
+        Ok(p) => p,
+        Err(m) => {
+            let _ = writeln!(err, "error: {m}");
+            return EXIT_USAGE;
+        }
+    };
     let text = a.report == ReportFormat::Text;
     let (reg, failed) = registry(&a);
     let mut run = Run { doc: json!({ "tool": CLI_BINARY, "version": env!("CARGO_PKG_VERSION") }), code: EXIT_OK };
@@ -611,6 +708,9 @@ pub fn run<I: IntoIterator<Item = String>>(args: I, out: &mut dyn Write, err: &m
             let _ = writeln!(out, "isolation: {iso}");
         }
         run.doc["plugin_isolation"] = Value::String(iso);
+    }
+    if a.list_profiles {
+        list_profiles(&mut run, out, err, text);
     }
 
     if let Some(path) = &a.import
@@ -645,8 +745,8 @@ pub fn run<I: IntoIterator<Item = String>>(args: I, out: &mut dyn Write, err: &m
             }
         }
         let mut results = Vec::new();
-        for t in &a.exports {
-            let (v, ok) = export(&reg, &a, &scene, t, out, err, text);
+        for (t, profile) in a.exports.iter().zip(&profiles) {
+            let (v, ok) = export(&reg, &a, &scene, (t, profile.as_ref()), out, err, text);
             if !ok {
                 run.fail(EXIT_EXPORT);
             }

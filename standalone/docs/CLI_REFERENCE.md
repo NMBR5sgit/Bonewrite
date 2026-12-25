@@ -22,6 +22,7 @@ The text of `bonewrite --help` is the source of truth for flags. A test
 ```
 bonewrite [--headless] --import <file> [--export <file> ...] [OPTIONS]
 bonewrite --list-plugins [--plugin-dir <dir> ...]
+bonewrite --list-profiles
 bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve|revoke|pack|test> ...
 ```
 
@@ -30,7 +31,7 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 - A run reads exactly one scene (`--import`). Giving `--import` twice is a usage error.
 - Every flag that takes a value needs a value that does not start with `--`.
   A value such as a JSON string is fine; a path that begins with `--` is not.
-- Without `--import`, only `--help`, `--version` and `--list-plugins` are accepted.
+- Without `--import`, only `--help`, `--version`, `--list-plugins` and `--list-profiles` are accepted.
   `--export`, `--round-trip`, `--propose`, `--apply`, `--animate`, `--retarget` and
   `--resample` need an `--import`.
 
@@ -44,6 +45,9 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 | `--export` | `<file>` | Write the scene here. Repeatable. The format follows the file extension. A `.bonewrite` target writes a native project. |
 | `--exporter` | `<plugin-id>` | Plugin for the preceding `--export`. Must follow an `--export`. Once per `--export`. |
 | `--export-options` | `<json>` | Options for the preceding `--export`. Must follow an `--export`. Once per `--export`. The native project writer takes no options. The glTF/VRM exporter takes `{"meta":{...}}` (VRM 1.0 meta). |
+| `--profile` | `<name\|file>` | Export profile for every `--export`: `generic`, `unity`, `unreal`, `godot`, `web`, a saved preset name, or a `.json` preset file. Once per run; needs an `--export`. See [Export profiles](#export-profiles---profile). |
+| `--export-profile` | `<name\|file>` | Export profile for the preceding `--export`, instead of `--profile`. Must follow an `--export`. Once per `--export`. |
+| `--list-profiles` | none | List the built-in profiles and the saved presets with their rules, and exit. |
 | `--round-trip` | `<file>` | Export to `<file>`, import it back and list what changed. Repeatable. |
 | `--force` | none | Export even when the pre-flight report has errors. Without it, the host blocks such an export before anything is written. |
 | `--plugin-dir` | `<dir>` | Load plugin packages from `<dir>`. Repeatable. |
@@ -154,6 +158,56 @@ Options of `--retarget-options` (the MCP tool `retarget` takes the same object a
 - **Errors.** `--retarget-options` without `--retarget` is a usage error. `--retarget` and
   `--resample` need an `--import`.
 
+## Export profiles: `--profile`
+
+An export profile prepares a copy of the scene for a game engine or the web just before
+each `--export` (ADR-0057). The imported scene is not changed, so `--round-trip` and
+the other exports of the run see it as it was. Every change is a `PROFILE_*` entry
+of the profile's report (`operation` `export_profile`, `adapter` `profile:<name>`). In text
+mode that report is printed before the export report.
+
+| Profile | Format | Rules |
+|---|---|---|
+| `generic` | follows the extension | none (the scene is written unchanged) |
+| `unity` | `.fbx` | deform bones only, at most 4 influences per vertex, normalised weights, Unity Humanoid check (15 bones) |
+| `unreal` | `.fbx` | deform bones only, a single root bone (`root` added when needed), at most 8 influences, normalised weights |
+| `godot` | `.glb` | deform bones only, at most 8 influences, normalised weights, `SkeletonProfileHumanoid` bone names, its 17 required bones checked, `:` and `/` in bone names become `_` |
+| `web` | `.glb` | deform bones only, at most 4 influences (one `JOINTS_0` set), normalised weights |
+
+- `--profile <spec>` applies to every `--export`; `--export-profile <spec>` after an
+  `--export` applies to that one only and wins over `--profile`.
+- `<spec>` is a built-in name, the name of a preset in `<user data>/export-profiles`
+  (`<name>.json`), or the path of a preset file (anything ending in `.json` or containing
+  a path separator). An unknown name or an invalid preset is a usage error (exit code 2)
+  whose message has the code `PROFILE_NOT_FOUND` or `PROFILE_INVALID` and names the
+  known profiles or the bad field.
+- The output path is used as given. If its extension is not the profile's format the
+  report warns `PROFILE_FORMAT_MISMATCH`. The profile's `exporter` and `export_options`
+  are used only when `--exporter` and `--export-options` are not given.
+- A profile report with errors (for example `PROFILE_MULTIPLE_ROOTS` from a preset with
+  `"single_root": "require"`) blocks that export: nothing is written and the exit code is 4,
+  unless `--force` is given.
+- Units and axes are not converted: FBX files are written in metres, +Y up, and glTF is
+  always metres, +Y up. `PROFILE_IMPORT_SETTINGS` names the engine's import settings.
+
+Report codes: `PROFILE_APPLIED`, `PROFILE_BONE_REMOVED`, `PROFILE_RIG_DATA_REMOVED`,
+`PROFILE_NONDEFORM_BONE_KEPT`, `PROFILE_ANIMATION_CHANNELS_DROPPED`,
+`PROFILE_ANIMATION_REPARENTED`, `PROFILE_ANIMATION_APPROXIMATED`,
+`PROFILE_EXPRESSION_BONES_DROPPED`, `PROFILE_CONSTRAINT_REMOVED`, `PROFILE_ROOT_ADDED`,
+`PROFILE_MULTIPLE_ROOTS`, `PROFILE_BONE_RENAMED`, `PROFILE_NAME_CONFLICT`,
+`PROFILE_NAME_SANITIZED`, `PROFILE_HUMANOID_UNKNOWN`, `PROFILE_DUPLICATE_BONE_NAMES`,
+`PROFILE_UNITY_HUMANOID_MISSING`, `PROFILE_GODOT_HUMANOID_MISSING`,
+`PROFILE_HUMANOID_UNMAPPED`, `PROFILE_INFLUENCES_TRIMMED`,
+`PROFILE_NON_NORMALIZED_WEIGHTS`, `PROFILE_UNWEIGHTED_VERTICES`,
+`PROFILE_CONSTRAINTS_UNSUPPORTED`, `PROFILE_FORMAT_MISMATCH`, `PROFILE_IMPORT_SETTINGS`,
+`PROFILE_RESAMPLE_SKIPPED`, `PROFILE_TRANSFORM_FAILED`. The preset file format is in the
+user guide ("Export profiles").
+
+The `profile` record of an export has `changes`: `removed_bones` (`{ "skeleton", "bone",
+"reason" }`), `renamed` (`{ "skeleton", "from", "to" }`), `renamed_nodes`, `added_roots`,
+`removed_constraints`, `dropped_channels`, `trimmed_vertices`, `normalized_vertices` and
+`resampled_clips`.
+
 ## Reports and JSON output
 
 ### Text (default)
@@ -184,7 +238,7 @@ Top-level keys of a conversion run:
 | `animation` | object | Only with `--animate`: `{ "ok", "clips": [{ "name", "channels", "keys", "duration_seconds", "notes" }] }`, or `{ "ok": false, "error" }`. |
 | `retarget` | object | Only with `--retarget`. See [Retargeting](#retargeting---retarget-and---resample). |
 | `resample` | object | Only with `--resample`: `{ "ok", "fps", "clips" }`. |
-| `exports` | array | One per `--export`: `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }`. |
+| `exports` | array | One per `--export`: `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }`. With an export profile also `"profile": { "name", "engine", "report", "changes" }`. |
 | `round_trips` | array | One per `--round-trip`. See below. |
 | `exit_code` | number | The exit code of the run |
 
@@ -194,6 +248,10 @@ Only a failed or skipped step omits its keys: if the import fails, `exports` and
 With `--list-plugins`, the document also has `plugins` (an array of
 `{ "id", "adapter", "importer", "exporter", "backend", "kinds" }`) and
 `plugin_isolation` (a sentence saying how native plugin packages are isolated).
+
+With `--list-profiles`, the document has `profiles` (each profile's keys plus `source`,
+`built-in` or `preset`, and `rules`), `profile_dir` and `profile_load_failures`
+(`{ "path", "code", "error" }` for each preset file that failed to load).
 
 A **fidelity report** is `{ "operation", "adapter", "entries": [...] }`. Each entry is
 `{ "category", "severity", "code", "message" }`.
@@ -302,7 +360,7 @@ A panic writes a local crash report and says where on stderr
 
 | Variable | Effect |
 |---|---|
-| `BONEWRITE_DATA_DIR` | Overrides the per-user data directory. The plugin store is `<that directory>/plugins`. |
+| `BONEWRITE_DATA_DIR` | Overrides the per-user data directory. The plugin store is `<that directory>/plugins`; export presets are `<that directory>/export-profiles/*.json`. |
 | `BW_BLESS` | `BW_BLESS=1` makes `plugin test` rewrite golden files, like `--bless`. |
 
 ## Examples
@@ -331,6 +389,12 @@ licence):
 
 ```
 bonewrite --import avatar.vrm --export avatar10.vrm --export-options '{"meta":{"name":"Avatar","authors":["Your Name"],"licenseUrl":"https://vrm.dev/licenses/1.0/"}}'
+```
+
+Export the same rig for Unity and for Godot in one run, with the profile reports in JSON:
+
+```
+bonewrite --import hero.bonewrite --profile unity --export hero.fbx --export hero.glb --export-profile godot --report json
 ```
 
 List the automation proposals without changing anything:

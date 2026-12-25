@@ -48,6 +48,7 @@ steps, write a `.bonewrite` project (lossless) and pass it to the next call.
 | Tool | Writes | What it does |
 |---|---|---|
 | `list_formats` | no | The formats that can be imported and exported, with their extensions. |
+| `list_profiles` | no | The export profiles the writing tools accept as `profile`: built-in and saved presets, with their rules. See [Export profiles](#export-profiles). |
 | `inspect_model` | no | Counts, bounds in metres (+Y up), skeletons, skins, materials, animations, and the import fidelity report. |
 | `analyse_model` | no | Runs the auto-rig analysers and returns ranked proposals (id, kind, confidence, evidence, warnings), plus why each analyser that proposed nothing did not. |
 | `rig_model` | `output` | Imports, merges meshes if needed, applies proposals, and exports. Without `proposals`, it applies the best structural proposal, then automatic weights. |
@@ -60,10 +61,34 @@ Rules shared by the tools:
 
 - An output file is never replaced unless `overwrite: true` is passed.
 - Export pre-flight errors block the write unless `force: true` is passed.
+- `profile` on `rig_model`, `animate_model`, `retarget` and `convert_model` prepares the written copy for a game engine or the web. See [Export profiles](#export-profiles).
 - The output format follows the extension. `.glb`, `.gltf` and `.fbx` keep skeletons, skins, textures and animation clips. `.bvh` keeps the skeleton and its motion only. `.obj`, `.stl` and `.ply` keep the mesh only. The report lists what was dropped.
 - `merge_meshes` is `auto` (default), `always` or `never`. A model made of separate parts (for example a 3MF print plate) is merged into one mesh so that each part becomes a rigid part. The original part ranges are kept in the project under `bonewrite:merged_parts`.
 - `detail` on `analyse_model`, `rig_model` and `check_round_trip` is `summary` (default) or `full`. A summary cuts every analyser list and the raw round-trip difference list to its first 12 items, and lists each cut in `omitted` as `{path, kept, total}`. Fidelity reports, notes and the scene summary are never cut. Use `full` only when you need every item: for a large model it can be many megabytes.
 - A mistake (bad argument, unreadable file, nothing to propose) comes back as a tool result with `isError: true` and a message that says what to change.
+
+## Export profiles
+
+`profile` takes `generic`, `unity`, `unreal`, `godot`, `web`, the name of a saved preset,
+or the absolute path of a `.json` preset file (checked against `--allow-dir` like every
+other path). `list_profiles` returns `profiles` (each with `name`, `engine`, `extension`,
+its settings, `source` `built-in` or `preset` and readable `rules`), `preset_dir` and
+`preset_load_failures`.
+
+- **What it does.** It changes a copy of the scene just before writing: deform bones only,
+  at most 4 (Unity, web) or 8 (Unreal, Godot) influences per vertex, normalised weights, a
+  single root bone (Unreal), `SkeletonProfileHumanoid` names (Godot), plus the humanoid
+  checks. The input file is never changed. Units and axes are not converted.
+- **Result.** `export.profile` is `{ "name", "engine", "fidelity", "changes" }`.
+  `fidelity` holds the profile report with `PROFILE_*` codes (the same codes as the
+  [CLI](CLI_REFERENCE.md#export-profiles---profile)). `changes` lists `removed_bones`,
+  `renamed`, `added_roots`, `removed_constraints`, `trimmed_vertices` and
+  `normalized_vertices`. `convert_model` also names the counts in its text.
+- **Mistakes.** An unknown profile (`PROFILE_NOT_FOUND`, listing the known ones) or an
+  invalid preset (`PROFILE_INVALID`, naming the field) comes back with `isError: true`
+  before anything is imported. A profile report with errors blocks the write unless
+  `force: true` is passed.
+- The profile's `exporter` and `export_options` are used only when the call gives none.
 
 ## Typical session
 

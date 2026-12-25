@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 #[path = "tests_vrm.rs"]
 mod vrm;
 
+#[path = "tests_constraints.rs"]
+mod constraints;
+
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures")
 }

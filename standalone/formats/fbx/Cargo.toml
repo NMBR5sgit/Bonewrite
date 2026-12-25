@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Bonewrite FBX adapter: ufbx-based importer + in-house FBX 7.4 binary writer, with textures and animation, as a RIG_API_VERSION 2 plugin."
+description = "Bonewrite FBX adapter: ufbx-based importer + in-house FBX 7.4 binary writer, with textures, animation and constraints, as a RIG_API_VERSION 3 plugin."
 
 [dependencies]
 bw_plugin_abi = { path = "../../crates/plugin-abi" }

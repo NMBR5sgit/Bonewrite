@@ -473,3 +473,11 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Fixed the `walk_cycle.bvh` fixture: its knees bent backwards.
 - Gate: check/test/clippy exit 0, 1,193 tests passed.
 - Limits (reported): no foot locking or contact solve, no twist distribution, fingers by name only, scale/node/morph channels not retargeted.
+## 2026-12-25: M11c Constraint/IK export and engine export profiles: DONE
+
+- ADR-0056: glTF keeps every IR constraint losslessly (Bonewrite extras with symbolic refs) and maps aim/rotation/roll to VRMC_node_constraint; FBX plugin moved to ABI v3 and writes/reads Aim, Position/Rotation/Scale From, Parent-Child and Single Chain IK constraints plus RotationMin/Max limits (layouts verified against ufbx 0.11.8); everything else reported.
+- ADR-0057: export profiles `unity`, `unreal`, `godot`, `web`, `generic` applied to a copy (deform-only, influence limits, single root, Godot humanoid names, name sanitising, humanoid checks, import-settings advice; facts cited from the engines' docs). User presets in `<user data>/export-profiles`. CLI `--profile` / `--export-profile` / `--list-profiles`, MCP `list_profiles` + `profile` argument, Studio Export tab with preview; Getting started tutorial 12.
+- Checked in Blender 5.3: girl model through the unreal (FBX) and godot (GLB) profiles: single root, IK bones removed, <= 4 influences, upright in world space.
+- Fixed the flaky `bw_crash` test (PID-reused temp dir).
+- Gate: check/test/clippy exit 0, 1,239 tests passed.
+- Found (pre-existing, not profile-related): an unskinned extra mesh (girl Icosphere) is not visible in the FBX to Blender and comes back twice on FBX re-import. Under investigation.
