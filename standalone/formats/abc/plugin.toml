@@ -1,0 +1,22 @@
+id = "bonewrite.abc"
+name = "Alembic (Ogawa read; baked caches)"
+version = "0.1.0"
+api_version = "3"
+kinds = ["importer"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files"]
+library = "fmt_abc_plugin"
+description = "Imports Ogawa-based .abc archives with an in-house reader: Xform hierarchies to nodes (animated transforms to node channels), PolyMesh and SubD control cages to meshes with normals, UV sets, colours and face sets (submeshes), point caches as one sample or as morph targets. Curves, points, cameras, lights, NURBS and materials are reported. Legacy HDF5 archives are detected and rejected. Import only. Mapping: ADR-0063."
+
+[importer]
+extensions = ["abc"]
+mime = ["application/octet-stream"]
+sniff_bytes = 64
+
+[features]
+skeleton = "none"
+multi_root = "full"
+skin_weights = "none"
+morph_targets = "point-cache-samples (import option point_cache = morphs)"
+materials = "face-set-names"
+animations = "xform-samples-linear+point-cache-morph-weights"

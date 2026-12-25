@@ -37,7 +37,9 @@ Updated with every crate added. Transitive dependencies (62 packages in the lock
 | serde | 1.0.230 | MIT OR Apache-2.0 | bw_math, bw_ir, bw_core, bw_project, bw_plugin_host | M0 |
 | serde_json | 1.0.157 | MIT OR Apache-2.0 | bw_ir, bw_core, bw_project, bw_plugin_host | M0 |
 | zip | 9.10.0 (`deflate` only) | MIT | bw_project, bw_plugin_host (`.rigplugin` bundles, M6, ADR-0026), fmt_3mf (3MF packages, read in memory, ADR-0043) | M0 |
-| quick-xml | 0.41.0 (default features in fmt_3mf; none in fmt_dae) | MIT | fmt_3mf (streaming XML of 3MF model parts, relationships and vendor configs; no DTD or external entities, ADR-0043), fmt_dae (events into a bounded COLLADA tree; no DTD or entity expansion, ADR-0048) | ADR-0043, ADR-0048 |
+| quick-xml | 0.41.0 (default features in fmt_3mf; none in fmt_dae) | MIT | fmt_3mf (streaming XML of 3MF model parts, relationships and vendor configs; no DTD or external entities, ADR-0043), fmt_dae (events into a bounded COLLADA tree; no DTD or entity expansion, ADR-0048), fmt_x3d (no default features; events into a bounded X3D tree, no entity expansion, ADR-0062) | ADR-0043, ADR-0048 |
+| flate2 | 1.1.11 (`default-features = false`, `rust_backend`; already locked through zip and png, with crc32fast, miniz_oxide, adler2 and simd-adler32) | MIT OR Apache-2.0 | fmt_x3d (`.x3dz` / `.x3dvz` / `.wrz` gzip, inflated size capped at 1 GiB, ADR-0062) | ADR-0062 |
+| encoding_rs | 0.8.35 (pinned `=0.8.35`; only dependency `cfg-if` 1.0.5, already locked; MSRV 1.36) | (Apache-2.0 OR MIT) AND BSD-3-Clause (the BSD-3-Clause part covers the WHATWG-derived index data) | fmt_pmx (Shift-JIS names in PMD and VMD, ADR-0061) | ADR-0061 |
 | image | 0.25.10 (default-features off; `png` + `jpeg` only) | MIT OR Apache-2.0 | bw_render (decodes PNG/JPEG material textures off the UI thread; size-bounded, ADR-0050) | ADR-0050 |
 | blake3 | 1.8.9 | CC0-1.0 OR Apache-2.0 | bw_project | M0 |
 | toml | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | bw_plugin_host (plugin.toml), bw_templates (rig templates, M5) | M0 |

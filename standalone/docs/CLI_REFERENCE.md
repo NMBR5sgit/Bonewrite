@@ -69,7 +69,14 @@ Notes:
   and `.usdz`, export `.usda` and `.usdz`, with UsdSkel skeletons, skins, blend shapes, clips and materials; binary
   USDC is rejected with `USD_USDC_UNSUPPORTED`, ADR-0058) and URDF / SDF (import `.urdf`, `.sdf` and
   `.world`, export `.urdf` and `.sdf`; links as bones, joints as constraints, visuals bound rigidly;
-  import option `package_paths`, export option `mesh_uri_prefix`, ADR-0059). `bonewrite --list-plugins` shows what is
+  import option `package_paths`, export option `mesh_uri_prefix`, ADR-0059) and Alembic (import only, Ogawa `.abc`:
+  transforms, meshes, UVs, normals, face sets, point caches as one sample or as blend shapes; import options `frame`,
+  `up_axis`, `point_cache`; HDF5 archives are rejected with `ABC_HDF5_UNSUPPORTED`, ADR-0063) and MMD (import only,
+  `.pmx` 2.0/2.1, `.pmd` and `.vmd`: skeleton, skin, morphs, IK as CCD, append bones as drivers, VMD motion as one clip;
+  import options `scale` (metres per unit, default 0.08) and `model` (the model a `.vmd` animates, relative to it), ADR-0061) and
+  X3D / VRML (import only, `.x3d`, `.x3dv`, `.x3dj`, `.wrl` and gzip `.x3dz`, `.x3dvz`, `.wrz`: meshes, materials, textures,
+  DEF/USE instances, Inline, HAnim skeletons and skins, interpolator animation; no import options; binary `.x3db` and VRML 1.0
+  are rejected with `X3D_BINARY_UNSUPPORTED` / `X3D_VRML1_UNSUPPORTED`, ADR-0062). `bonewrite --list-plugins` shows what is
   registered on your machine, including installed plugins. See
   `docs/FORMAT_CAPABILITY_MATRIX.md` for what each format carries.
 - A `.bonewrite` file as `--import` or `--export` is handled by the native project code,

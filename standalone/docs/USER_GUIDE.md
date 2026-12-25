@@ -747,6 +747,108 @@ bonewrite --import arm.urdf --export arm.sdf
   the most weight (`URDF_SKINNING_DROPPED`). Animation, blend shapes and PBR material values
   are dropped and reported.
 
+### Alembic caches
+
+Bonewrite opens Alembic `.abc` archives, the baked caches that Blender, Maya and Houdini
+write (ADR-0063). Alembic holds no skeletons or skin weights, so an Alembic file gives you
+meshes and animated transforms to rig, not a rig. It cannot be exported.
+
+```text
+bonewrite --import shot.abc --export shot.glb
+bonewrite --import shot.abc --import-options '{"up_axis":"z","frame":10}' --export shot.glb
+```
+
+- Each transform becomes a node, and its first sample is the rest pose. Animated transforms
+  become one animation clip, named after the file.
+- Polygon meshes and subdivision surfaces become meshes. A subdivision surface comes in as
+  its control cage, without smoothing (`ABC_SUBD_CAGE`). Normals, UV sets and vertex colours
+  are kept, and face sets become submeshes with a material named after each set.
+- A deforming mesh (a point cache) comes in at one sample. Set it with the `frame` import
+  option (sample index, default 0) (`ABC_POINT_CACHE_FIRST_SAMPLE`). With
+  `{"point_cache":"morphs"}` every sample becomes a blend shape with a weight track, which
+  plays the cache back exactly at its samples (`ABC_POINT_CACHE_MORPHS`).
+- Alembic does not record units or an up axis. Bonewrite assumes Y-up metres. For a Z-up
+  file, use `{"up_axis":"z"}`.
+- Curves, particles (points), cameras, lights, NURBS surfaces, materials and user properties
+  are not imported. The fidelity report lists them by name and count.
+- Only Ogawa archives (Alembic 1.5 and later, the default everywhere) are read. An old
+  HDF5 archive fails with `ABC_HDF5_UNSUPPORTED`. Re-export it, or convert it with
+  `abcconvert -toOgawa in.abc out.abc`.
+
+### MMD models and motions (PMX, PMD, VMD)
+
+Bonewrite opens MikuMikuDance models (`.pmx` 2.0/2.1 and the older `.pmd`) and motions
+(`.vmd`) (ADR-0061). They cannot be exported.
+
+```text
+bonewrite --import model.pmx --export model.glb
+bonewrite --import dance.vmd --import-options '{"model":"model.pmx"}' --export dance.glb
+bonewrite --import model.pmx --import-options '{"scale":0.1}' --export model.glb
+```
+
+- MMD is left-handed. Bonewrite converts it to its right-handed space (`PMX_AXES_CONVERTED`)
+  and scales it by `scale` metres per MMD unit, default 0.08 (a 20-unit character is 1.6 m).
+- Bones point along their tails. IK bones become CCD constraints, with their angle limits
+  where they fit the bone's axes. Fixed-axis bones become hinges, and most append (付与)
+  bones become drivers. A driver sets the channel where MMD adds to it, so check those
+  bones (`PMX_APPEND_APPROXIMATED`).
+- Vertex morphs become blend shapes. Group and bone morphs become expressions. UV,
+  material, flip and impulse morphs are kept in the file's extension data but do nothing.
+- SDEF and QDEF vertices are skinned as ordinary linear blends (`PMX_SDEF_APPROXIMATED`,
+  `PMX_QDEF_APPROXIMATED`).
+- Materials keep their diffuse colour, alpha, double-sidedness and main texture. The texture
+  must be in the model's folder or below it. Sphere maps, toon and edge settings are kept
+  but not shown.
+- Physics (rigid bodies, joints, soft bodies) and display frames are kept but not used
+  (`PMX_PHYSICS_KEPT`, `PMX_DISPLAY_FRAMES_KEPT`).
+- A VMD names bones and morphs, so give it the model with the `model` option. The path is
+  relative to the `.vmd` and must be in its folder or below. The result is the model with
+  one animation clip.
+  - Curved interpolation is sampled at every frame (`VMD_BEZIER_RESAMPLED`).
+  - Keys for names the model lacks are listed in the report (`VMD_BONE_UNMATCHED`,
+    `VMD_MORPH_UNMATCHED`).
+  - Without a model, every track gets its own bone (`VMD_NO_MODEL`).
+  - Camera, light and shadow keys are kept, not applied.
+
+### X3D and VRML files
+
+Bonewrite opens X3D scenes (versions 3.0 to 4.0) as XML `.x3d`, ClassicVRML `.x3dv` or
+JSON `.x3dj`, VRML97 `.wrl` files, and their gzip forms `.x3dz`, `.x3dvz` and `.wrz`
+(ADR-0062). They cannot be exported.
+
+```text
+bonewrite --import scene.x3d --export scene.glb
+bonewrite --import avatar.x3d --export avatar.vrm
+```
+
+- X3D is Y-up and in metres, like Bonewrite. A `UNIT length` statement scales the scene
+  to metres (`X3D_UNIT_CONVERTED`), and `UNIT angle` is applied to every angle.
+- Transforms become nodes. Shapes become meshes, and a DEF/USE instance shares one mesh.
+  IndexedFaceSet, the triangle, strip, fan and quad sets and ElevationGrid are read
+  exactly. Box, Sphere, Cylinder and Cone are turned into triangles (32 segments around)
+  (`X3D_PRIMITIVE_TESSELLATED`). Extrusion, Text, lines, points and NURBS are skipped
+  and reported (`X3D_GEOMETRY_UNSUPPORTED`).
+- Material becomes a PBR material (roughness = 1 − shininess, `X3D_MATERIAL_PHONG`).
+  PhysicalMaterial maps directly. An ImageTexture must be in the file's folder or below
+  it. A missing texture is reported (`X3D_TEXTURE_UNRESOLVED`), and nothing replaces it.
+  A TextureTransform is baked into the UVs.
+- Inline files are read when they are in the file's folder or below it, up to 8 levels
+  deep. Web addresses are never fetched (`X3D_INLINE_UNRESOLVED`).
+- An HAnim humanoid becomes a skeleton. Its skin keeps the file's joint weights, and
+  segment and site geometry is bound rigidly to its joint. The pose in the file is the
+  rest pose, and the HAnim default pose (all joints at rest) is the bind pose. Joints that
+  match a VRM humanoid bone are mapped, so the result can be exported as a VRM avatar.
+  Joint limits and sites are kept with the bone.
+- A TimeSensor that drives a PositionInterpolator or OrientationInterpolator on a
+  Transform or joint becomes an animation clip named after the TimeSensor
+  (`X3D_ANIMATION_CONVERTED`). Loops and start times are not kept, and other ROUTEs are
+  listed in the report (`X3D_ROUTE_IGNORED`).
+- Only the active Switch choice and the first LOD level are imported. Lights, viewpoints,
+  sensors, sounds, PROTO instances and Scripts are not, and the report lists them.
+- Binary `.x3db` files and VRML 1.0 fail (`X3D_BINARY_UNSUPPORTED`,
+  `X3D_VRML1_UNSUPPORTED`). Save or convert them as `.x3d`, `.x3dv` or VRML97 `.wrl` in
+  another X3D tool first.
+
 ### COLLADA files
 
 Bonewrite opens COLLADA 1.4.1 and 1.5 `.dae` files and exports COLLADA 1.4.1 (ADR-0048,

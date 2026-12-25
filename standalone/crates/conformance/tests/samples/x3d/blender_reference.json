@@ -1,0 +1,418 @@
+{
+ "generator": "blender_x3d_dump.py, Blender 5.3 with the Web3D X3D/VRML2 extension",
+ "addon": {
+  "addon": "bl_ext.blender_org.web3d_x3d_vrml2_format",
+  "version": [
+   2,
+   5,
+   2
+  ],
+  "import_scene.x3d": true
+ },
+ "files": {
+  "hanim_figure.x3d": {
+   "result": [
+    "FINISHED"
+   ],
+   "objects": [
+    {
+     "name": "Figure_SkinShape_IndexedFaceSet",
+     "mesh": "Figure_SkinShape_IndexedFaceSet",
+     "verts": 12,
+     "polys": 4,
+     "tris": 8,
+     "t": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "materials": [
+      "Figure_SkinShape"
+     ]
+    },
+    {
+     "name": "Shape_Box",
+     "mesh": "Shape_Box",
+     "verts": 8,
+     "polys": 6,
+     "tris": 12,
+     "t": [
+      0.0,
+      0.0,
+      0.95
+     ],
+     "materials": [
+      "Shape"
+     ]
+    },
+    {
+     "name": "Shape_Box.001",
+     "mesh": "Shape_Box",
+     "verts": 8,
+     "polys": 6,
+     "tris": 12,
+     "t": [
+      0.0,
+      0.0,
+      0.95
+     ],
+     "materials": [
+      "Shape"
+     ]
+    },
+    {
+     "name": "Shape_Box.002",
+     "mesh": "Shape_Box",
+     "verts": 8,
+     "polys": 6,
+     "tris": 12,
+     "t": [
+      0.0,
+      0.0,
+      0.95
+     ],
+     "materials": [
+      "Shape"
+     ]
+    },
+    {
+     "name": "Shape_Sphere",
+     "mesh": "Shape_Sphere",
+     "verts": 242,
+     "polys": 256,
+     "tris": 480,
+     "t": [
+      0.0,
+      0.0,
+      1.62
+     ],
+     "materials": [
+      "Shape.001"
+     ]
+    },
+    {
+     "name": "Shape_Sphere.001",
+     "mesh": "Shape_Sphere",
+     "verts": 242,
+     "polys": 256,
+     "tris": 480,
+     "t": [
+      0.0,
+      0.0,
+      1.62
+     ],
+     "materials": [
+      "Shape.001"
+     ]
+    },
+    {
+     "name": "Shape_Sphere.002",
+     "mesh": "Shape_Sphere",
+     "verts": 242,
+     "polys": 256,
+     "tris": 480,
+     "t": [
+      0.0,
+      0.0,
+      1.62
+     ],
+     "materials": [
+      "Shape.001"
+     ]
+    },
+    {
+     "name": "Shape_Sphere.003",
+     "mesh": "Shape_Sphere",
+     "verts": 242,
+     "polys": 256,
+     "tris": 480,
+     "t": [
+      0.0,
+      0.0,
+      1.62
+     ],
+     "materials": [
+      "Shape.001"
+     ]
+    },
+    {
+     "name": "Shape_Sphere.004",
+     "mesh": "Shape_Sphere",
+     "verts": 242,
+     "polys": 256,
+     "tris": 480,
+     "t": [
+      0.0,
+      0.0,
+      1.62
+     ],
+     "materials": [
+      "Shape.001"
+     ]
+    }
+   ],
+   "mesh_datablocks": 3,
+   "tris_total": 2444,
+   "images": [],
+   "actions": []
+  },
+  "primitives.wrl": {
+   "error": "RuntimeError: internal error setting the array"
+  },
+  "primitives_nogridcolor.wrl": {
+   "result": [
+    "FINISHED"
+   ],
+   "objects": [
+    {
+     "name": "DirectLight.002",
+     "type": "LIGHT"
+    },
+    {
+     "name": "RedBox_Box",
+     "mesh": "RedBox_Box",
+     "verts": 8,
+     "polys": 6,
+     "tris": 12,
+     "t": [
+      -4.0,
+      0.0,
+      0.0
+     ],
+     "materials": [
+      "RedBox"
+     ]
+    },
+    {
+     "name": "RedBox_Box.001",
+     "mesh": "RedBox_Box",
+     "verts": 8,
+     "polys": 6,
+     "tris": 12,
+     "t": [
+      4.0,
+      0.0,
+      0.0
+     ],
+     "materials": [
+      "RedBox"
+     ]
+    },
+    {
+     "name": "Shape_Box",
+     "mesh": "Shape_Box",
+     "verts": 8,
+     "polys": 6,
+     "tris": 12,
+     "t": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "materials": []
+    },
+    {
+     "name": "Shape_Cone",
+     "mesh": "Shape_Cone",
+     "verts": 17,
+     "polys": 17,
+     "tris": 30,
+     "t": [
+      2.0,
+      0.0,
+      0.0
+     ],
+     "materials": []
+    },
+    {
+     "name": "Shape_Cylinder",
+     "mesh": "Shape_Cylinder",
+     "verts": 32,
+     "polys": 17,
+     "tris": 46,
+     "t": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "materials": [
+      "Shape.001"
+     ]
+    },
+    {
+     "name": "Shape_ElevationGrid",
+     "mesh": "Shape_ElevationGrid",
+     "verts": 12,
+     "polys": 6,
+     "tris": 12,
+     "t": [
+      -2.0,
+      2.0,
+      -2.0
+     ],
+     "materials": [
+      "Shape.002"
+     ]
+    },
+    {
+     "name": "Shape_IndexedFaceSet",
+     "mesh": "Shape_IndexedFaceSet",
+     "verts": 4,
+     "polys": 1,
+     "tris": 2,
+     "t": [
+      0.0,
+      0.0,
+      -3.0
+     ],
+     "materials": [
+      "Shape.003"
+     ]
+    },
+    {
+     "name": "Shape_Sphere",
+     "mesh": "Shape_Sphere",
+     "verts": 242,
+     "polys": 256,
+     "tris": 480,
+     "t": [
+      -2.0,
+      0.0,
+      0.0
+     ],
+     "materials": [
+      "Shape"
+     ]
+    },
+    {
+     "name": "Shape_Sphere.001",
+     "mesh": "Shape_Sphere.001",
+     "verts": 242,
+     "polys": 256,
+     "tris": 480,
+     "t": [
+      0.0,
+      0.0,
+      3.0
+     ],
+     "materials": []
+    },
+    {
+     "name": "Viewpoint",
+     "type": "CAMERA"
+    }
+   ],
+   "mesh_datablocks": 8,
+   "tris_total": 1086,
+   "images": [],
+   "actions": []
+  },
+  "tetra.x3dv": {
+   "result": [
+    "FINISHED"
+   ],
+   "objects": [
+    {
+     "name": "Shape_IndexedTriangleFanSet",
+     "mesh": "Shape_IndexedTriangleFanSet",
+     "verts": 5,
+     "polys": 4,
+     "tris": 4,
+     "t": [
+      150.0,
+      0.0,
+      0.0
+     ],
+     "materials": [
+      "Shape.001"
+     ]
+    },
+    {
+     "name": "Shape_IndexedTriangleSet",
+     "mesh": "Shape_IndexedTriangleSet",
+     "verts": 4,
+     "polys": 4,
+     "tris": 4,
+     "t": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "materials": [
+      "Shape"
+     ]
+    }
+   ],
+   "mesh_datablocks": 2,
+   "tris_total": 8,
+   "images": [],
+   "actions": []
+  },
+  "textured_instances.x3d": {
+   "result": [
+    "FINISHED"
+   ],
+   "objects": [
+    {
+     "name": "Crate_IndexedFaceSet",
+     "mesh": "Crate_IndexedFaceSet",
+     "verts": 8,
+     "polys": 6,
+     "tris": 12,
+     "t": [
+      -1.5,
+      0.0,
+      0.0
+     ],
+     "materials": [
+      "Crate"
+     ]
+    },
+    {
+     "name": "Crate_IndexedFaceSet.001",
+     "mesh": "Crate_IndexedFaceSet",
+     "verts": 8,
+     "polys": 6,
+     "tris": 12,
+     "t": [
+      1.5,
+      0.0,
+      0.0
+     ],
+     "materials": [
+      "Crate"
+     ]
+    },
+    {
+     "name": "DirectLight",
+     "type": "LIGHT"
+    },
+    {
+     "name": "Ell_IndexedFaceSet",
+     "mesh": "Ell_IndexedFaceSet",
+     "verts": 6,
+     "polys": 1,
+     "tris": 4,
+     "t": [
+      0.0,
+      0.0,
+      2.0
+     ],
+     "materials": [
+      "GlassRed"
+     ]
+    },
+    {
+     "name": "Viewpoint",
+     "type": "CAMERA"
+    }
+   ],
+   "mesh_datablocks": 2,
+   "tris_total": 28,
+   "images": [
+    "checker.png"
+   ],
+   "actions": []
+  }
+ }
+}

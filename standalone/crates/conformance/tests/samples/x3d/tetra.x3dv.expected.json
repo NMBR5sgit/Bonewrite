@@ -1,0 +1,476 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [
+    {
+      "category": "read",
+      "code": "X3D_ENCODING"
+    },
+    {
+      "category": "approximated",
+      "code": "X3D_MATERIAL_PHONG"
+    },
+    {
+      "category": "converted",
+      "code": "X3D_NORMALS_GENERATED"
+    },
+    {
+      "category": "converted",
+      "code": "X3D_UNIT_CONVERTED"
+    }
+  ],
+  "scene": {
+    "animations": [],
+    "diagnostics": [],
+    "extensions": {
+      "data": {
+        "x3d:meta": {
+          "encoding": "X3D ClassicVRML encoding",
+          "meta": {
+            "license": "CC0-1.0",
+            "title": "tetra.x3dv"
+          },
+          "profile": "Interchange",
+          "units": [
+            {
+              "category": "length",
+              "conversionFactor": 0.01,
+              "name": "centimetre"
+            }
+          ],
+          "version": "3.3"
+        }
+      }
+    },
+    "materials": [
+      {
+        "base_color": [
+          0.20000000298023224,
+          0.6000000238418579,
+          1.0,
+          1.0
+        ],
+        "metallic": 0.0,
+        "name": "Material",
+        "roughness": 0.800000011920929
+      },
+      {
+        "base_color": [
+          1.0,
+          0.800000011920929,
+          0.20000000298023224,
+          1.0
+        ],
+        "metallic": 0.0,
+        "name": "Material",
+        "roughness": 0.800000011920929
+      }
+    ],
+    "meshes": [
+      {
+        "blend_shapes": [],
+        "colors": [],
+        "id": 0,
+        "indices": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "name": "Shape",
+        "normals": [
+          [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          [
+            0.5773502588272095,
+            0.5773502588272095,
+            0.5773502588272095
+          ],
+          [
+            0.5773502588272095,
+            0.5773502588272095,
+            0.5773502588272095
+          ],
+          [
+            0.5773502588272095,
+            0.5773502588272095,
+            0.5773502588272095
+          ],
+          [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          [
+            -1.0,
+            0.0,
+            0.0
+          ]
+        ],
+        "positions": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            100.0,
+            0.0
+          ],
+          [
+            100.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            100.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            100.0
+          ],
+          [
+            100.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            100.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            100.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            100.0
+          ],
+          [
+            0.0,
+            100.0,
+            0.0
+          ]
+        ],
+        "skin": null,
+        "submeshes": [
+          {
+            "count": 12,
+            "material": 0,
+            "start": 0
+          }
+        ],
+        "tangents": [],
+        "uvs": []
+      },
+      {
+        "blend_shapes": [],
+        "colors": [],
+        "id": 1,
+        "indices": [
+          0,
+          1,
+          2,
+          0,
+          2,
+          3,
+          0,
+          3,
+          4,
+          0,
+          4,
+          1
+        ],
+        "name": "Shape_2",
+        "normals": [
+          [
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            -0.40824830532073975,
+            0.8164966106414795,
+            0.40824830532073975
+          ],
+          [
+            0.40824830532073975,
+            0.8164966106414795,
+            0.40824830532073975
+          ],
+          [
+            0.40824830532073975,
+            0.8164966106414795,
+            -0.40824830532073975
+          ],
+          [
+            -0.40824830532073975,
+            0.8164966106414795,
+            -0.40824830532073975
+          ]
+        ],
+        "positions": [
+          [
+            0.0,
+            50.0,
+            0.0
+          ],
+          [
+            -50.0,
+            0.0,
+            50.0
+          ],
+          [
+            50.0,
+            0.0,
+            50.0
+          ],
+          [
+            50.0,
+            0.0,
+            -50.0
+          ],
+          [
+            -50.0,
+            0.0,
+            -50.0
+          ]
+        ],
+        "skin": null,
+        "submeshes": [
+          {
+            "count": 12,
+            "material": 1,
+            "start": 0
+          }
+        ],
+        "tangents": [],
+        "uvs": []
+      }
+    ],
+    "nodes": [
+      {
+        "id": 0,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            0.01,
+            0.01,
+            0.01
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": null,
+        "name": "X3D",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 1,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": null,
+        "name": "Tetra",
+        "parent": 0,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 2,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": 0,
+        "name": "Shape",
+        "parent": 1,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 3,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            150.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": null,
+        "name": "Transform",
+        "parent": 1,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 4,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": 1,
+        "name": "Shape",
+        "parent": 3,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      }
+    ],
+    "rig": {
+      "attributes": [],
+      "constraints": [],
+      "rigid": [],
+      "selection_sets": [],
+      "symmetry": {
+        "linked": false,
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "offset": 0.0,
+        "tolerance": 0.001
+      }
+    },
+    "schema_version": "1.4",
+    "skeletons": [],
+    "source_metadata": {
+      "adapter_id": "bonewrite.x3d",
+      "adapter_version": "0.1.0",
+      "format": "x3d",
+      "import_options": {},
+      "source_path": null,
+      "source_unit_scale_meters": 0.01,
+      "source_up_axis": "y"
+    },
+    "source_right_handed": true,
+    "unit_scale_meters": 1.0,
+    "up_axis": "y"
+  }
+}

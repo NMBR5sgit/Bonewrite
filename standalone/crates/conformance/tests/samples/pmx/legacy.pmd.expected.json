@@ -1,0 +1,1253 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [
+    {
+      "category": "dropped",
+      "code": "PMD_BONE_TYPE_UNSUPPORTED"
+    },
+    {
+      "category": "approximated",
+      "code": "PMD_KNEE_LIMIT_NOT_APPLIED"
+    },
+    {
+      "category": "converted",
+      "code": "PMX_AXES_CONVERTED"
+    },
+    {
+      "category": "converted",
+      "code": "PMX_BONE_LENGTH_DEFAULTED"
+    },
+    {
+      "category": "read",
+      "code": "PMX_DISPLAY_FRAMES_KEPT"
+    },
+    {
+      "category": "read",
+      "code": "PMX_EDGE_KEPT"
+    },
+    {
+      "category": "approximated",
+      "code": "PMX_IK_ANGLE_LIMIT_DROPPED"
+    },
+    {
+      "category": "converted",
+      "code": "PMX_IK_CCD"
+    },
+    {
+      "category": "approximated",
+      "code": "PMX_MATERIAL_APPROXIMATED"
+    },
+    {
+      "category": "dropped",
+      "code": "PMX_MATERIAL_APPROXIMATED"
+    },
+    {
+      "category": "dropped",
+      "code": "PMX_PHYSICS_KEPT"
+    },
+    {
+      "category": "converted",
+      "code": "PMX_UNITS_SCALED"
+    }
+  ],
+  "scene": {
+    "animations": [],
+    "diagnostics": [],
+    "extensions": {
+      "data": {
+        "pmx:display_frames": [
+          {
+            "items": [
+              {
+                "morph": {
+                  "index": 0,
+                  "name": "あ"
+                }
+              }
+            ],
+            "name": "表情",
+            "name_en": "Exp",
+            "special": 1
+          },
+          {
+            "items": [
+              {
+                "bone": {
+                  "index": 1,
+                  "name": "左足"
+                }
+              },
+              {
+                "bone": {
+                  "index": 4,
+                  "name": "左足ＩＫ"
+                }
+              }
+            ],
+            "name": "足",
+            "name_en": "Legs",
+            "special": 0
+          }
+        ],
+        "pmx:joints": [
+          {
+            "name": "関節",
+            "name_en": "",
+            "position": [
+              1.0,
+              1.0,
+              0.0
+            ],
+            "rigid_body_a": 0,
+            "rigid_body_b": 0,
+            "rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "rotation_max": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "rotation_min": [
+              -0.5,
+              -0.5,
+              -0.5
+            ],
+            "spring_rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "spring_translation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "translation_max": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "translation_min": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "type": 0
+          }
+        ],
+        "pmx:materials": [
+          {
+            "ambient": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "diffuse": [
+              1.0,
+              0.800000011920929,
+              0.6000000238418579,
+              1.0
+            ],
+            "edge_color": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "edge_size": 1.0,
+            "flags": 16,
+            "index_count": 6,
+            "memo": "",
+            "name": "material_0",
+            "name_en": "",
+            "pmd_texture_field": "tex\\skin.png*e.spa",
+            "specular": [
+              0.10000000149011612,
+              0.10000000149011612,
+              0.10000000149011612
+            ],
+            "specular_power": 5.0,
+            "sphere": {
+              "index": 1,
+              "path": "e.spa"
+            },
+            "sphere_mode": 2,
+            "texture": {
+              "index": 0,
+              "path": "tex\\skin.png"
+            },
+            "toon": {
+              "shared": 2
+            }
+          }
+        ],
+        "pmx:model": {
+          "additional_uv": 0,
+          "comment": "PMD 合成サンプル (CC0)",
+          "comment_en": "Synthetic PMD sample, CC0-1.0",
+          "encoding": "shift_jis",
+          "format": "pmd",
+          "index_sizes": [
+            2,
+            1,
+            1,
+            2,
+            2,
+            2
+          ],
+          "name": "旧モデル",
+          "name_en": "Legacy model",
+          "pmd": {
+            "bad_base_refs": 0,
+            "base_morph": {
+              "name": "base",
+              "vertices": 2
+            },
+            "bone_display_names": [
+              "足\n"
+            ],
+            "extra_ik": [],
+            "has_english": true,
+            "materials": [
+              {
+                "edge_flag": 1,
+                "texture_field": "tex\\skin.png*e.spa",
+                "toon_index": 2
+              }
+            ],
+            "toon_textures": [
+              "toon01.bmp",
+              "toon02.bmp",
+              "toon03.bmp",
+              "toon04.bmp",
+              "toon05.bmp",
+              "toon06.bmp",
+              "toon07.bmp",
+              "toon08.bmp",
+              "toon09.bmp",
+              "toon10.bmp"
+            ]
+          },
+          "scale": 0.08,
+          "textures": [
+            "tex\\skin.png",
+            "e.spa"
+          ],
+          "version": 1.0
+        },
+        "pmx:morphs": [
+          {
+            "blend_shape": 0,
+            "index": 0,
+            "name": "あ",
+            "name_en": "a",
+            "panel": 3,
+            "type": "vertex"
+          }
+        ],
+        "pmx:pmd_edge_flag": [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ],
+        "pmx:rigid_bodies": [
+          {
+            "angular_damping": 0.5,
+            "bone": {
+              "index": 3,
+              "name": "左足首"
+            },
+            "friction": 0.5,
+            "group": 1,
+            "linear_damping": 0.5,
+            "mass": 1.0,
+            "mode": 0,
+            "name": "剛体",
+            "name_en": "",
+            "no_collision_mask": 65534,
+            "position": [
+              1.0,
+              0.5,
+              0.0
+            ],
+            "restitution": 0.0,
+            "rotation": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "shape": 0,
+            "size": [
+              0.5,
+              0.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    },
+    "images": [
+      {
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AP/Mmf8IlgNklZcOdAAAAABJRU5ErkJggg==",
+        "mime_type": "image/png",
+        "name": "skin.png",
+        "uri": "tex\\skin.png"
+      }
+    ],
+    "materials": [
+      {
+        "base_color": [
+          1.0,
+          0.6038274168968201,
+          0.3185468316078186,
+          1.0
+        ],
+        "base_color_texture": {
+          "image": 0,
+          "sampler": {
+            "wrap_u": "repeat",
+            "wrap_v": "repeat"
+          },
+          "uv_set": 0
+        },
+        "metallic": 0.0,
+        "name": "material_0",
+        "roughness": 1.0
+      }
+    ],
+    "meshes": [
+      {
+        "blend_shapes": [
+          {
+            "default_weight": 0.0,
+            "name": "あ",
+            "normal_deltas": null,
+            "position_deltas": [
+              [
+                0.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                0.0
+              ],
+              [
+                0.0,
+                0.03999999910593033,
+                0.0
+              ],
+              [
+                0.0,
+                0.0,
+                -0.019999999552965164
+              ]
+            ]
+          }
+        ],
+        "colors": [],
+        "id": 0,
+        "indices": [
+          2,
+          1,
+          0,
+          3,
+          1,
+          2
+        ],
+        "name": "旧モデル",
+        "normals": [
+          [
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "positions": [
+          [
+            -0.07999999821186066,
+            0.0,
+            -0.0
+          ],
+          [
+            0.07999999821186066,
+            0.0,
+            -0.0
+          ],
+          [
+            -0.07999999821186066,
+            0.47999998927116394,
+            -0.0
+          ],
+          [
+            0.07999999821186066,
+            0.47999998927116394,
+            -0.0
+          ]
+        ],
+        "skin": {
+          "influences_per_vertex": [
+            [
+              {
+                "bone_index": 3,
+                "weight": 1.0
+              }
+            ],
+            [
+              {
+                "bone_index": 3,
+                "weight": 0.5
+              },
+              {
+                "bone_index": 2,
+                "weight": 0.5
+              }
+            ],
+            [
+              {
+                "bone_index": 2,
+                "weight": 0.800000011920929
+              },
+              {
+                "bone_index": 1,
+                "weight": 0.19999998807907104
+              }
+            ],
+            [
+              {
+                "bone_index": 2,
+                "weight": 1.0
+              }
+            ]
+          ],
+          "inverse_bind_matrices": [
+            [
+              2.220446049250314e-16,
+              1.0000000000000002,
+              0.0,
+              0.0,
+              -1.0000000000000002,
+              2.220446049250314e-16,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.6400000000000002,
+              -1.4210854715202011e-16,
+              0.0,
+              1.0
+            ],
+            [
+              -1.0,
+              1.2246467991473532e-16,
+              0.0,
+              0.0,
+              -1.2246467991473532e-16,
+              -1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.08000000000000008,
+              0.64,
+              0.0,
+              1.0
+            ],
+            [
+              -1.0,
+              1.2246467991473532e-16,
+              0.0,
+              0.0,
+              -1.2246467991473532e-16,
+              -1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.08000000000000004,
+              0.32,
+              0.0,
+              1.0
+            ],
+            [
+              0.9912279006826347,
+              -0.13216372009101796,
+              0.0,
+              0.0,
+              0.13216372009101796,
+              0.9912279006826347,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              -0.0845847808582515,
+              -0.029076018420023948,
+              0.0,
+              1.0
+            ],
+            [
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              -0.08,
+              -0.04,
+              0.0,
+              1.0
+            ],
+            [
+              -1.0,
+              1.2246467991473532e-16,
+              0.0,
+              0.0,
+              -1.2246467991473532e-16,
+              -1.0,
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.08000000000000006,
+              0.48,
+              0.0,
+              1.0
+            ]
+          ],
+          "skeleton": 0
+        },
+        "submeshes": [
+          {
+            "count": 6,
+            "material": 0,
+            "start": 0
+          }
+        ],
+        "tangents": [],
+        "uvs": [
+          [
+            [
+              0.0,
+              1.0
+            ],
+            [
+              1.0,
+              1.0
+            ],
+            [
+              0.0,
+              0.0
+            ],
+            [
+              1.0,
+              0.0
+            ]
+          ]
+        ]
+      }
+    ],
+    "nodes": [
+      {
+        "id": 0,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": 0,
+        "name": "旧モデル",
+        "parent": null,
+        "skeleton": 0,
+        "tags": [],
+        "visible": true
+      }
+    ],
+    "rig": {
+      "attributes": [],
+      "constraints": [
+        {
+          "enabled": true,
+          "id": 0,
+          "influence": 1.0,
+          "kind": {
+            "chain_len": 2,
+            "iterations": 15,
+            "target": {
+              "bone": 4,
+              "kind": "bone",
+              "skeleton": 0
+            },
+            "tolerance": 0.0001,
+            "type": "ccd"
+          },
+          "name": "左足ＩＫ IK",
+          "owner": {
+            "bone": 2,
+            "skeleton": 0
+          },
+          "properties": {
+            "pmx:limit_angle": 1.0,
+            "pmx:target": "左足首"
+          }
+        }
+      ],
+      "rigid": [],
+      "selection_sets": [],
+      "symmetry": {
+        "linked": false,
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "offset": 0.0,
+        "tolerance": 0.001
+      }
+    },
+    "schema_version": "1.4",
+    "skeletons": [
+      {
+        "bones": [
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                -0.7071067811865475,
+                0.7071067811865475
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.64,
+                -0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "extensions": {
+              "pmx:bone": {
+                "flag_names": [
+                  "tail_is_bone",
+                  "rotatable",
+                  "translatable"
+                ],
+                "flags": 7,
+                "index": 0,
+                "layer": 0,
+                "parent": {
+                  "index": -1,
+                  "name": null
+                },
+                "pmd": {
+                  "ik_parent": {
+                    "index": 0,
+                    "name": "センター"
+                  },
+                  "type": 1
+                },
+                "position": [
+                  0.0,
+                  8.0,
+                  0.0
+                ],
+                "tail": {
+                  "bone": {
+                    "index": 1,
+                    "name": "左足"
+                  }
+                }
+              },
+              "pmx:name_en": "center"
+            },
+            "id": 0,
+            "length": 0.08,
+            "limits": null,
+            "name": "センター",
+            "parent_index": -1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                -0.7071067811865475,
+                0.7071067811865475
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.64,
+                -0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                -0.7071067811865475,
+                0.7071067811865475
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                1.3877787807814457e-17,
+                0.07999999999999999,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "extensions": {
+              "pmx:bone": {
+                "flag_names": [
+                  "tail_is_bone",
+                  "rotatable"
+                ],
+                "flags": 3,
+                "index": 1,
+                "layer": 0,
+                "parent": {
+                  "index": 0,
+                  "name": "センター"
+                },
+                "pmd": {
+                  "ik_parent": {
+                    "index": 0,
+                    "name": "センター"
+                  },
+                  "type": 0
+                },
+                "position": [
+                  1.0,
+                  8.0,
+                  0.0
+                ],
+                "tail": {
+                  "bone": {
+                    "index": 2,
+                    "name": "左ひざ"
+                  }
+                }
+              },
+              "pmx:name_en": "leg_L"
+            },
+            "id": 1,
+            "length": 0.32,
+            "limits": null,
+            "name": "左足",
+            "parent_index": 0,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                -0.7071067811865475,
+                0.7071067811865475
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                1.3877787807814457e-17,
+                0.07999999999999999,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                3.91886975727153e-17,
+                0.32,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "extensions": {
+              "pmx:bone": {
+                "flag_names": [
+                  "tail_is_bone",
+                  "rotatable"
+                ],
+                "flags": 3,
+                "index": 2,
+                "layer": 0,
+                "parent": {
+                  "index": 1,
+                  "name": "左足"
+                },
+                "pmd": {
+                  "ik_parent": {
+                    "index": 0,
+                    "name": "センター"
+                  },
+                  "type": 0
+                },
+                "position": [
+                  1.0,
+                  4.0,
+                  0.0
+                ],
+                "tail": {
+                  "bone": {
+                    "index": 3,
+                    "name": "左足首"
+                  }
+                }
+              },
+              "pmx:name_en": "knee_L"
+            },
+            "id": 2,
+            "length": 0.28,
+            "limits": null,
+            "name": "左ひざ",
+            "parent_index": 1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                3.91886975727153e-17,
+                0.32,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.9978045652036862,
+                -0.0662272576714653
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                3.4290110376125894e-17,
+                0.28,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "extensions": {
+              "pmx:bone": {
+                "flag_names": [
+                  "tail_is_bone",
+                  "rotatable"
+                ],
+                "flags": 3,
+                "index": 3,
+                "layer": 0,
+                "parent": {
+                  "index": 2,
+                  "name": "左ひざ"
+                },
+                "pmd": {
+                  "ik_parent": {
+                    "index": 0,
+                    "name": "センター"
+                  },
+                  "type": 0
+                },
+                "position": [
+                  1.0,
+                  0.5,
+                  0.0
+                ],
+                "tail": {
+                  "bone": {
+                    "index": 0,
+                    "name": "センター"
+                  }
+                }
+              },
+              "pmx:name_en": "ankle_L"
+            },
+            "id": 3,
+            "length": 0.6053098380168622,
+            "limits": null,
+            "name": "左足首",
+            "parent_index": 2,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.9978045652036862,
+                -0.0662272576714653
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                3.4290110376125894e-17,
+                0.28,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.08,
+                0.04,
+                -0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "extensions": {
+              "pmx:bone": {
+                "flag_names": [
+                  "tail_is_bone",
+                  "rotatable",
+                  "translatable",
+                  "ik"
+                ],
+                "flags": 39,
+                "ik": {
+                  "limit_angle": 1.0,
+                  "links": [
+                    {
+                      "bone": {
+                        "index": 2,
+                        "name": "左ひざ"
+                      }
+                    },
+                    {
+                      "bone": {
+                        "index": 1,
+                        "name": "左足"
+                      }
+                    }
+                  ],
+                  "loops": 15,
+                  "target": {
+                    "index": 3,
+                    "name": "左足首"
+                  }
+                },
+                "index": 4,
+                "layer": 0,
+                "parent": {
+                  "index": -1,
+                  "name": null
+                },
+                "pmd": {
+                  "ik_parent": {
+                    "index": 0,
+                    "name": "センター"
+                  },
+                  "type": 2
+                },
+                "position": [
+                  1.0,
+                  0.5,
+                  0.0
+                ],
+                "tail": {
+                  "bone": {
+                    "index": 3,
+                    "name": "左足首"
+                  }
+                }
+              },
+              "pmx:name_en": "leg IK_L"
+            },
+            "id": 4,
+            "length": 0.08,
+            "limits": null,
+            "name": "左足ＩＫ",
+            "parent_index": -1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.08,
+                0.04,
+                -0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                1.9594348786357654e-17,
+                0.16000000000000003,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "extensions": {
+              "pmx:bone": {
+                "flag_names": [
+                  "tail_is_bone",
+                  "rotatable"
+                ],
+                "flags": 3,
+                "index": 5,
+                "layer": 0,
+                "parent": {
+                  "index": 1,
+                  "name": "左足"
+                },
+                "pmd": {
+                  "ik_parent": {
+                    "index": 0,
+                    "name": "センター"
+                  },
+                  "type": 8
+                },
+                "position": [
+                  1.0,
+                  6.0,
+                  0.0
+                ],
+                "tail": {
+                  "bone": {
+                    "index": -1,
+                    "name": null
+                  }
+                }
+              },
+              "pmx:name_en": "twist"
+            },
+            "id": 5,
+            "length": 0.08,
+            "limits": null,
+            "name": "左腕捩",
+            "parent_index": 1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                1.9594348786357654e-17,
+                0.16000000000000003,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          }
+        ],
+        "id": 0,
+        "name": "旧モデル",
+        "root_count": 2
+      }
+    ],
+    "source_metadata": {
+      "adapter_id": "bonewrite.pmx",
+      "adapter_version": "0.1.0",
+      "format": "pmd",
+      "import_options": {
+        "model": "",
+        "scale": 0.08
+      },
+      "source_path": null,
+      "source_unit_scale_meters": 0.08,
+      "source_up_axis": "y"
+    },
+    "source_right_handed": false,
+    "unit_scale_meters": 1.0,
+    "up_axis": "y"
+  }
+}

@@ -1,0 +1,28 @@
+[package]
+name = "fmt_x3d"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite X3D / VRML importer: X3D XML, ClassicVRML, VRML97 and X3D JSON scenes with HAnim skeletons and skins, as a RIG_API_VERSION 3 plugin."
+
+[dependencies]
+bw_plugin_abi = { path = "../../crates/plugin-abi" }
+bw_math = { path = "../../crates/math" }
+serde_json = { workspace = true }
+# Ordered JSON objects for the X3D JSON encoding (a Visitor; no new crate).
+serde = { workspace = true }
+# XML reader (already used by the COLLADA and URDF adapters; no new dependency).
+quick-xml = { version = "0.41.0", default-features = false }
+# .x3dz / .wrz gzip (already in Cargo.lock through zip and png; ADR-0062).
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+
+[dev-dependencies]
+bw_plugin_host = { path = "../../crates/plugin-host" }
+bw_ir = { path = "../../crates/ir" }
+bw_core = { path = "../../crates/core" }
+bw_rig_engine = { path = "../../crates/rig-engine" }
+
+[lints]
+workspace = true

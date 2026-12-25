@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<!-- Bonewrite X3D importer sample: a minimal skinned HAnim 2.0 figure. CC0-1.0: dedicated to the public domain. -->
+<X3D profile='Immersive' version='4.0'>
+  <head>
+    <component level='1' name='HAnim'/>
+    <meta name='title' content='hanim_figure.x3d'/>
+    <meta name='license' content='CC0-1.0'/>
+  </head>
+  <Scene>
+    <WorldInfo title='HAnimHumanoid with skinCoord weights, segments, a site and joint animation'/>
+    <HAnimHumanoid DEF='Figure_Humanoid' name='Figure' version='2.0' skeletalConfiguration='BASIC' loa='1'>
+      <HAnimJoint DEF='Figure_humanoid_root' containerField='skeleton' name='humanoid_root' center='0 0.9 0'>
+        <HAnimSegment DEF='Figure_pelvis' name='pelvis'>
+          <Transform translation='0 0.95 0'>
+            <Shape>
+              <Appearance>
+                <Material diffuseColor='0.3 0.3 0.8'/>
+              </Appearance>
+              <Box size='0.3 0.1 0.1'/>
+            </Shape>
+          </Transform>
+        </HAnimSegment>
+        <HAnimJoint DEF='Figure_l_hip' name='l_hip' center='0.1 0.9 0' llimit='-1.5 0 0' ulimit='1.5 0 0'
+            skinCoordIndex='0 1 2 3' skinCoordWeight='1 1 0.5 0.5'>
+          <HAnimJoint DEF='Figure_l_knee' name='l_knee' center='0.1 0.5 0' rotation='1 0 0 0.3'
+              skinCoordIndex='2 3 4 5' skinCoordWeight='0.5 0.5 1 1'/>
+        </HAnimJoint>
+        <HAnimJoint DEF='Figure_r_hip' name='r_hip' center='-0.1 0.9 0'
+            skinCoordIndex='6 7 8 9' skinCoordWeight='1 1 0.5 0.5'>
+          <HAnimJoint DEF='Figure_r_knee' name='r_knee' center='-0.1 0.5 0'
+              skinCoordIndex='8 9 10 11' skinCoordWeight='0.5 0.5 1 1'/>
+        </HAnimJoint>
+        <HAnimJoint DEF='Figure_vl5' name='vl5' center='0 1.1 0'>
+          <HAnimJoint DEF='Figure_skullbase' name='skullbase' center='0 1.5 0'>
+            <HAnimSegment DEF='Figure_skull' name='skull'>
+              <Transform translation='0 1.62 0'>
+                <Shape>
+                  <Appearance>
+                    <Material diffuseColor='0.9 0.7 0.6'/>
+                  </Appearance>
+                  <Sphere radius='0.1'/>
+                </Shape>
+              </Transform>
+            </HAnimSegment>
+            <HAnimSite DEF='Figure_skull_tip_pt' name='skull_tip_pt' translation='0 1.72 0'/>
+          </HAnimJoint>
+        </HAnimJoint>
+      </HAnimJoint>
+      <HAnimJoint USE='Figure_humanoid_root' containerField='joints'/>
+      <HAnimJoint USE='Figure_l_hip' containerField='joints'/>
+      <HAnimJoint USE='Figure_l_knee' containerField='joints'/>
+      <HAnimJoint USE='Figure_r_hip' containerField='joints'/>
+      <HAnimJoint USE='Figure_r_knee' containerField='joints'/>
+      <HAnimJoint USE='Figure_vl5' containerField='joints'/>
+      <HAnimJoint USE='Figure_skullbase' containerField='joints'/>
+      <HAnimSegment USE='Figure_pelvis' containerField='segments'/>
+      <HAnimSegment USE='Figure_skull' containerField='segments'/>
+      <HAnimSite USE='Figure_skull_tip_pt' containerField='sites'/>
+      <Coordinate DEF='Figure_SkinCoord' containerField='skinCoord'
+          point='0.05 0.9 0, 0.15 0.9 0, 0.05 0.5 0, 0.15 0.5 0, 0.05 0.1 0, 0.15 0.1 0, -0.15 0.9 0, -0.05 0.9 0, -0.15 0.5 0, -0.05 0.5 0, -0.15 0.1 0, -0.05 0.1 0'/>
+      <Shape DEF='Figure_SkinShape' containerField='skin'>
+        <Appearance>
+          <Material diffuseColor='0.8 0.6 0.5'/>
+        </Appearance>
+        <IndexedFaceSet solid='false' coordIndex='0 2 3 1 -1 2 4 5 3 -1 6 8 9 7 -1 8 10 11 9 -1'>
+          <Coordinate USE='Figure_SkinCoord'/>
+        </IndexedFaceSet>
+      </Shape>
+    </HAnimHumanoid>
+    <TimeSensor DEF='WalkClock' cycleInterval='1' loop='true'/>
+    <OrientationInterpolator DEF='KneeBend' key='0 0.5 1' keyValue='1 0 0 0.3, 1 0 0 1.2, 1 0 0 0.3'/>
+    <PositionInterpolator DEF='RootBob' key='0 0.5 1' keyValue='0 0 0, 0 0.05 0, 0 0 0'/>
+    <ROUTE fromNode='WalkClock' fromField='fraction_changed' toNode='KneeBend' toField='set_fraction'/>
+    <ROUTE fromNode='WalkClock' fromField='fraction_changed' toNode='RootBob' toField='set_fraction'/>
+    <ROUTE fromNode='KneeBend' fromField='value_changed' toNode='Figure_l_knee' toField='set_rotation'/>
+    <ROUTE fromNode='RootBob' fromField='value_changed' toNode='Figure_humanoid_root' toField='set_translation'/>
+  </Scene>
+</X3D>

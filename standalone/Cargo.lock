@@ -598,15 +598,18 @@ dependencies = [
  "bw_plugin_wasm",
  "bw_worker",
  "fmt_3mf",
+ "fmt_abc",
  "fmt_bvh",
  "fmt_dae",
  "fmt_fbx",
  "fmt_gltf",
  "fmt_obj",
  "fmt_ply",
+ "fmt_pmx",
  "fmt_stl",
  "fmt_urdf",
  "fmt_usd",
+ "fmt_x3d",
 ]
 
 [[package]]
@@ -641,10 +644,13 @@ dependencies = [
  "bw_roundtrip",
  "bw_templates",
  "fmt_3mf",
+ "fmt_abc",
  "fmt_dae",
+ "fmt_pmx",
  "fmt_stl",
  "fmt_urdf",
  "fmt_usd",
+ "fmt_x3d",
  "serde_json",
 ]
 
@@ -1559,6 +1565,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
+name = "encoding_rs"
+version = "0.8.35"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75030f3c4f45dafd7586dd6780965a8c7e8e285a5ecb86713e63a79c5b2766f3"
+dependencies = [
+ "cfg-if",
+]
+
+[[package]]
 name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1850,6 +1865,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "fmt_abc"
+version = "1.2.0"
+dependencies = [
+ "bw_ir",
+ "bw_math",
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "fmt_obj",
+ "serde_json",
+]
+
+[[package]]
+name = "fmt_abc_plugin"
+version = "1.2.0"
+dependencies = [
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "fmt_abc",
+]
+
+[[package]]
 name = "fmt_bvh"
 version = "1.2.0"
 dependencies = [
@@ -1982,6 +2018,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "fmt_pmx"
+version = "1.2.0"
+dependencies = [
+ "bw_core",
+ "bw_ir",
+ "bw_math",
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "bw_rig_engine",
+ "encoding_rs",
+ "serde_json",
+]
+
+[[package]]
+name = "fmt_pmx_plugin"
+version = "1.2.0"
+dependencies = [
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "fmt_pmx",
+]
+
+[[package]]
 name = "fmt_stl"
 version = "1.2.0"
 dependencies = [
@@ -2053,6 +2112,31 @@ dependencies = [
  "bw_plugin_host",
  "fmt_gltf",
  "fmt_usd",
+]
+
+[[package]]
+name = "fmt_x3d"
+version = "1.2.0"
+dependencies = [
+ "bw_core",
+ "bw_ir",
+ "bw_math",
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "bw_rig_engine",
+ "flate2",
+ "quick-xml",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "fmt_x3d_plugin"
+version = "1.2.0"
+dependencies = [
+ "bw_plugin_abi",
+ "bw_plugin_host",
+ "fmt_x3d",
 ]
 
 [[package]]

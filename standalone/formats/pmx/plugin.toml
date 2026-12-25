@@ -1,0 +1,28 @@
+id = "bonewrite.pmx"
+name = "MikuMikuDance PMX / PMD / VMD (read only)"
+version = "0.1.0"
+api_version = "3"
+kinds = ["importer"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files"]
+library = "fmt_pmx_plugin"
+description = "Imports PMX 2.0/2.1 and PMD models (mesh, BDEF1/2/4 skin with SDEF/QDEF approximated, bones, IK as CCD with limits, fixed axes as hinges, append as drivers, vertex morphs as blend shapes, group/bone morphs as expressions, materials with base-colour textures) and VMD motion (bone keys resampled from the Bezier curves at 30 fps, morph keys as weights; matched to a model given by the 'model' option, or to a motion-only skeleton). Left-handed MMD units are converted to right-handed metres (default 0.08 m per unit). Physics, display frames, sphere/toon data, UV/material/flip/impulse morphs and camera/light keys are kept in extensions. Mapping: ADR-0061."
+
+[importer]
+extensions = ["pmx", "pmd", "vmd"]
+mime = ["application/octet-stream"]
+sniff_bytes = 32
+
+[features]
+skeleton = "full (one skeleton per model; bones reordered parent-first)"
+multi_root = "yes"
+skin_weights = "BDEF1/2/4; SDEF as BDEF2, QDEF as BDEF4 (reported)"
+influences_per_vertex = "4"
+inverse_bind_matrices = "from the rest pose"
+bind_vs_rest = "bind = rest"
+morph_targets = "vertex morphs; group and bone morphs as expressions"
+materials = "diffuse colour + base-colour texture; sphere/toon in extensions"
+textures = "sibling-files below the model's folder"
+animations = "VMD bone and morph keys"
+extension_bag = "bone pmx:bone/pmx:name_en; scene pmx:model, pmx:materials, pmx:morphs, pmx:display_frames, pmx:rigid_bodies, pmx:joints, pmx:soft_bodies, pmx:sdef, pmx:qdef, pmx:edge_scale, pmx:additional_uv, vmd:*"
+constraints = "ccd (IK), limit_rotation / hinge (IK limits), hinge (fixed axis), driver (append)"

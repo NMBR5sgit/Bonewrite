@@ -1,0 +1,28 @@
+id = "bonewrite.x3d"
+name = "X3D / VRML (scenes and HAnim humanoids; read only)"
+version = "0.1.0"
+api_version = "3"
+kinds = ["importer"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files"]
+library = "fmt_x3d_plugin"
+description = "Imports X3D 3.x/4.0 scenes in the XML (.x3d), ClassicVRML (.x3dv) and JSON (.x3dj) encodings, VRML97 (.wrl) and their gzip forms (.x3dz, .x3dvz, .wrz): the Transform hierarchy becomes nodes, polygon and triangle sets, ElevationGrid and the Box/Sphere/Cylinder/Cone primitives become meshes (DEF/USE shares them), Material/PhysicalMaterial/UnlitMaterial and ImageTexture become materials (textures and Inline files read below the file's folder), HAnimHumanoid joints become a skeleton with HAnim names and a humanoid map, skinCoordIndex/skinCoordWeight become skin weights, and TimeSensor-driven Position/OrientationInterpolator ROUTEs become clips. PROTO, Script, sensors, lights and viewpoints are reported, not expanded. X3D binary (.x3db) and VRML 1.0 are reported as unsupported. Mapping: ADR-0062."
+
+[importer]
+extensions = ["x3d", "x3dv", "wrl", "x3dz", "x3dvz", "wrz", "x3dj", "x3db"]
+mime = ["model/x3d+xml", "model/x3d-vrml", "model/vrml", "model/x3d+fastinfoset", "application/json"]
+sniff_bytes = 512
+
+[features]
+skeleton = "partial (HAnimHumanoid joint tree, one skeleton per humanoid)"
+multi_root = "yes (one skeleton per humanoid)"
+skin_weights = "partial (HAnim skinCoordIndex/skinCoordWeight; segment geometry rigid)"
+influences_per_vertex = "unlimited"
+inverse_bind_matrices = "from joint centres (bind = all joints at identity)"
+bind_vs_rest = "rest = file pose, bind = HAnim default pose"
+morph_targets = "none (HAnimDisplacer reported)"
+materials = "Material, PhysicalMaterial, UnlitMaterial (base colour, emissive, transparency, metallic/roughness)"
+textures = "sibling-files (ImageTexture)"
+animations = "TimeSensor -> Position/OrientationInterpolator -> Transform/HAnimJoint routes"
+extension_bag = "bone extension x3d:hanim; scene x3d:meta"
+constraints = "none"

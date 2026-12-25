@@ -1,0 +1,22 @@
+[package]
+name = "fmt_abc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite Alembic (.abc) importer: in-house Ogawa reader (HDF5 detected and rejected) mapping xforms, polymeshes and SubD cages to the IR, as a RIG_API_VERSION 3 plugin."
+
+[dependencies]
+bw_plugin_abi = { path = "../../crates/plugin-abi" }
+bw_math = { path = "../../crates/math" }
+# Ear-clip triangulation of n-gon faces.
+fmt_obj = { path = "../obj" }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+bw_plugin_host = { path = "../../crates/plugin-host" }
+bw_ir = { path = "../../crates/ir" }
+
+[lints]
+workspace = true

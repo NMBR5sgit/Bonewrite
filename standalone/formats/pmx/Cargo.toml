@@ -1,0 +1,26 @@
+[package]
+name = "fmt_pmx"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite MikuMikuDance adapter: PMX 2.0/2.1 and PMD models and VMD motion, import only, as a RIG_API_VERSION 3 plugin."
+
+[dependencies]
+bw_plugin_abi = { path = "../../crates/plugin-abi" }
+bw_math = { path = "../../crates/math" }
+serde_json = { workspace = true }
+# Shift-JIS text of PMD and VMD (ADR-0061). Pinned to 0.8.35: its only
+# dependency is cfg-if (already locked); 0.8.36+ adds core_detect and
+# multiversion_no_op. No default features to disable.
+encoding_rs = "=0.8.35"
+
+[dev-dependencies]
+bw_plugin_host = { path = "../../crates/plugin-host" }
+bw_ir = { path = "../../crates/ir" }
+bw_core = { path = "../../crates/core" }
+bw_rig_engine = { path = "../../crates/rig-engine" }
+
+[lints]
+workspace = true

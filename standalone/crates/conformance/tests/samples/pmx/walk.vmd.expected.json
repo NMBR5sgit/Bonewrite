@@ -1,0 +1,705 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [
+    {
+      "category": "converted",
+      "code": "PMX_AXES_CONVERTED"
+    },
+    {
+      "category": "converted",
+      "code": "PMX_UNITS_SCALED"
+    },
+    {
+      "category": "converted",
+      "code": "VMD_BEZIER_RESAMPLED"
+    },
+    {
+      "category": "dropped",
+      "code": "VMD_DUPLICATE_KEY"
+    },
+    {
+      "category": "dropped",
+      "code": "VMD_KEYS_KEPT"
+    },
+    {
+      "category": "warning",
+      "code": "VMD_NO_MODEL"
+    }
+  ],
+  "scene": {
+    "animations": [
+      {
+        "channels": [
+          {
+            "interpolation": "linear",
+            "path": "rotation",
+            "target": {
+              "bone_id": 0,
+              "kind": "bone",
+              "skeleton": 0
+            },
+            "times": [
+              0.0
+            ],
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          },
+          {
+            "interpolation": "linear",
+            "path": "translation",
+            "target": {
+              "bone_id": 0,
+              "kind": "bone",
+              "skeleton": 0
+            },
+            "times": [
+              0.0
+            ],
+            "values": [
+              0.0,
+              -0.07999999821186066,
+              0.0
+            ]
+          },
+          {
+            "interpolation": "linear",
+            "path": "rotation",
+            "target": {
+              "bone_id": 1,
+              "kind": "bone",
+              "skeleton": 0
+            },
+            "times": [
+              0.0,
+              1.0
+            ],
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          },
+          {
+            "interpolation": "linear",
+            "path": "translation",
+            "target": {
+              "bone_id": 1,
+              "kind": "bone",
+              "skeleton": 0
+            },
+            "times": [
+              0.0,
+              1.0
+            ],
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              0.0,
+              0.1599999964237213,
+              0.07999999821186066
+            ]
+          },
+          {
+            "interpolation": "linear",
+            "path": "rotation",
+            "target": {
+              "bone_id": 2,
+              "kind": "bone",
+              "skeleton": 0
+            },
+            "times": [
+              0.0,
+              0.03333333507180214,
+              0.06666667014360428,
+              0.10000000149011612,
+              0.13333334028720856,
+              0.1666666716337204,
+              0.20000000298023224,
+              0.23333333432674408,
+              0.2666666805744171,
+              0.30000001192092896,
+              0.3333333432674408,
+              1.0
+            ],
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0.0,
+              0.0,
+              0.006997921969741583,
+              0.9999755024909973,
+              0.0,
+              0.0,
+              0.021038426086306572,
+              0.999778687953949,
+              0.0,
+              0.0,
+              0.04685515537858009,
+              0.9989016652107239,
+              0.0,
+              0.0,
+              0.09614681452512741,
+              0.995367169380188,
+              0.0,
+              0.0,
+              0.19509033858776093,
+              0.9807852506637573,
+              0.0,
+              0.0,
+              0.2920824885368347,
+              0.9563931226730347,
+              0.0,
+              0.0,
+              0.33897465467453003,
+              0.9407954812049866,
+              0.0,
+              0.0,
+              0.3631618022918701,
+              0.9317260980606079,
+              0.0,
+              0.0,
+              0.3762088418006897,
+              0.92653489112854,
+              0.0,
+              0.0,
+              0.3826834559440613,
+              0.9238795042037964,
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          },
+          {
+            "interpolation": "linear",
+            "path": "rotation",
+            "target": {
+              "bone_id": 3,
+              "kind": "bone",
+              "skeleton": 0
+            },
+            "times": [
+              0.0
+            ],
+            "values": [
+              -0.3826834559440613,
+              0.0,
+              0.0,
+              0.9238795042037964
+            ]
+          },
+          {
+            "interpolation": "linear",
+            "path": "rotation",
+            "target": {
+              "bone_id": 4,
+              "kind": "bone",
+              "skeleton": 0
+            },
+            "times": [
+              0.0
+            ],
+            "values": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ]
+          }
+        ],
+        "name": "walk"
+      }
+    ],
+    "diagnostics": [],
+    "extensions": {
+      "data": {
+        "vmd:camera": [
+          {
+            "distance": -45.0,
+            "fov": 30,
+            "frame": 0,
+            "interpolation": [
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20,
+              20
+            ],
+            "perspective": 0,
+            "position": [
+              0.0,
+              10.0,
+              0.0
+            ],
+            "rotation": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "vmd:ik": [
+          {
+            "frame": 0,
+            "ik": [
+              {
+                "enabled": 1,
+                "name": "左足ＩＫ"
+              }
+            ],
+            "show": 1
+          }
+        ],
+        "vmd:light": [
+          {
+            "color": [
+              0.6000000238418579,
+              0.6000000238418579,
+              0.6000000238418579
+            ],
+            "frame": 0,
+            "position": [
+              -0.5,
+              -1.0,
+              0.5
+            ]
+          }
+        ],
+        "vmd:motion": {
+          "bone_keys": 9,
+          "camera_keys": 1,
+          "clip": "walk",
+          "fps": 30.0,
+          "ik_keys": 1,
+          "light_keys": 1,
+          "model_name": "テストモデル",
+          "morph_keys": 5,
+          "scale": 0.08,
+          "self_shadow_keys": 1
+        },
+        "vmd:self_shadow": [
+          {
+            "distance": 0.008799999952316284,
+            "frame": 0,
+            "mode": 1
+          }
+        ],
+        "vmd:unmatched_morph_keys": [
+          {
+            "frame": 0,
+            "name": "あ",
+            "weight": 0.0
+          },
+          {
+            "frame": 10,
+            "name": "あ",
+            "weight": 1.0
+          },
+          {
+            "frame": 20,
+            "name": "笑い",
+            "weight": 1.0
+          },
+          {
+            "frame": 0,
+            "name": "腕上げ",
+            "weight": 1.0
+          },
+          {
+            "frame": 5,
+            "name": "無い",
+            "weight": 0.5
+          }
+        ]
+      }
+    },
+    "materials": [],
+    "meshes": [],
+    "nodes": [
+      {
+        "id": 0,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": null,
+        "name": "テストモデル",
+        "parent": null,
+        "skeleton": 0,
+        "tags": [],
+        "visible": true
+      }
+    ],
+    "rig": {
+      "attributes": [],
+      "constraints": [],
+      "rigid": [],
+      "selection_sets": [],
+      "symmetry": {
+        "linked": false,
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "offset": 0.0,
+        "tolerance": 0.001
+      }
+    },
+    "schema_version": "1.4",
+    "skeletons": [
+      {
+        "bones": [
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 0,
+            "length": 0.08,
+            "limits": null,
+            "name": "センター",
+            "parent_index": -1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 1,
+            "length": 0.08,
+            "limits": null,
+            "name": "左足ＩＫ",
+            "parent_index": -1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 2,
+            "length": 0.08,
+            "limits": null,
+            "name": "左腕",
+            "parent_index": -1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 3,
+            "length": 0.08,
+            "limits": null,
+            "name": "左腕捩れ補助ボ",
+            "parent_index": -1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          },
+          {
+            "bind_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "deform": true,
+            "display": {
+              "collections": [],
+              "color": null,
+              "hidden": false,
+              "shape": "octahedral",
+              "size": 1.0
+            },
+            "id": 4,
+            "length": 0.08,
+            "limits": null,
+            "name": "存在しない骨",
+            "parent_index": -1,
+            "rest_local": {
+              "r": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+              ],
+              "s": [
+                1.0,
+                1.0,
+                1.0
+              ],
+              "t": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "role": "free",
+            "roll": 0.0,
+            "semantic_tags": [],
+            "side": "none",
+            "standard_map": {},
+            "symmetry_partner": null
+          }
+        ],
+        "id": 0,
+        "name": "テストモデル",
+        "root_count": 5
+      }
+    ],
+    "source_metadata": {
+      "adapter_id": "bonewrite.pmx",
+      "adapter_version": "0.1.0",
+      "format": "vmd",
+      "import_options": {
+        "model": "",
+        "scale": 0.08
+      },
+      "source_path": null,
+      "source_unit_scale_meters": 0.08,
+      "source_up_axis": "y"
+    },
+    "source_right_handed": false,
+    "unit_scale_meters": 1.0,
+    "up_axis": "y"
+  }
+}

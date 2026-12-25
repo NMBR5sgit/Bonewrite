@@ -1,0 +1,247 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [
+    {
+      "category": "read",
+      "code": "ABC_ARCHIVE_INFO"
+    },
+    {
+      "category": "dropped",
+      "code": "ABC_POINT_CACHE_FIRST_SAMPLE"
+    },
+    {
+      "category": "read",
+      "code": "ABC_SPACE_ASSUMED"
+    },
+    {
+      "category": "dropped",
+      "code": "ABC_USER_PROPERTIES_DROPPED"
+    },
+    {
+      "category": "converted",
+      "code": "ABC_WINDING_REVERSED"
+    }
+  ],
+  "scene": {
+    "animations": [],
+    "diagnostics": [],
+    "extensions": {
+      "data": {}
+    },
+    "materials": [],
+    "meshes": [
+      {
+        "blend_shapes": [],
+        "colors": [],
+        "id": 0,
+        "indices": [
+          4,
+          0,
+          1,
+          1,
+          5,
+          4,
+          5,
+          1,
+          2,
+          2,
+          6,
+          5,
+          6,
+          2,
+          3,
+          3,
+          7,
+          6,
+          8,
+          4,
+          5,
+          5,
+          9,
+          8,
+          9,
+          5,
+          6,
+          6,
+          10,
+          9,
+          10,
+          6,
+          7,
+          7,
+          11,
+          10,
+          12,
+          8,
+          9,
+          9,
+          13,
+          12,
+          13,
+          9,
+          10,
+          10,
+          14,
+          13,
+          14,
+          10,
+          11,
+          11,
+          15,
+          14
+        ],
+        "name": "WaveMesh",
+        "normals": [],
+        "positions": [
+          [
+            -1.0,
+            0.0,
+            1.0
+          ],
+          [
+            -0.3333333134651184,
+            0.032013654708862305,
+            1.0
+          ],
+          [
+            0.3333333730697632,
+            0.032013654708862305,
+            1.0
+          ],
+          [
+            1.0,
+            0.0,
+            1.0
+          ],
+          [
+            -1.0,
+            0.032013654708862305,
+            0.3333333134651184
+          ],
+          [
+            -0.3333333134651184,
+            0.1975426822900772,
+            0.3333333134651184
+          ],
+          [
+            0.3333333730697632,
+            0.1975426822900772,
+            0.3333333134651184
+          ],
+          [
+            1.0,
+            0.032013654708862305,
+            0.3333333134651184
+          ],
+          [
+            -1.0,
+            0.032013654708862305,
+            -0.3333333730697632
+          ],
+          [
+            -0.3333333134651184,
+            0.1975426822900772,
+            -0.3333333730697632
+          ],
+          [
+            0.3333333730697632,
+            0.1975426822900772,
+            -0.3333333730697632
+          ],
+          [
+            1.0,
+            0.032013654708862305,
+            -0.3333333730697632
+          ],
+          [
+            -1.0,
+            0.0,
+            -1.0
+          ],
+          [
+            -0.3333333134651184,
+            0.032013654708862305,
+            -1.0
+          ],
+          [
+            0.3333333730697632,
+            0.032013654708862305,
+            -1.0
+          ],
+          [
+            1.0,
+            0.0,
+            -1.0
+          ]
+        ],
+        "skin": null,
+        "submeshes": [],
+        "tangents": [],
+        "uvs": []
+      }
+    ],
+    "nodes": [
+      {
+        "id": 0,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": 0,
+        "name": "Wave",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      }
+    ],
+    "rig": {
+      "attributes": [],
+      "constraints": [],
+      "rigid": [],
+      "selection_sets": [],
+      "symmetry": {
+        "linked": false,
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "offset": 0.0,
+        "tolerance": 0.001
+      }
+    },
+    "schema_version": "1.4",
+    "skeletons": [],
+    "source_metadata": {
+      "adapter_id": "bonewrite.abc",
+      "adapter_version": "0.1.0",
+      "format": "abc",
+      "import_options": {
+        "frame": 0,
+        "point_cache": "first_sample",
+        "up_axis": "y"
+      },
+      "source_path": null,
+      "source_unit_scale_meters": 1.0,
+      "source_up_axis": "y"
+    },
+    "source_right_handed": true,
+    "unit_scale_meters": 1.0,
+    "up_axis": "y"
+  }
+}

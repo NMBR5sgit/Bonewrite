@@ -46,6 +46,12 @@ members = [
     "formats/usd/plugin",
     "formats/urdf",
     "formats/urdf/plugin",
+    "formats/x3d",
+    "formats/x3d/plugin",
+    "formats/pmx",
+    "formats/pmx/plugin",
+    "formats/abc",
+    "formats/abc/plugin",
     "platform",
 ]
 # Third-party-style plugins and author templates are their own workspaces.

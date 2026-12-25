@@ -22,6 +22,9 @@ fmt_bvh = { path = "../../formats/bvh" }
 fmt_dae = { path = "../../formats/dae" }
 fmt_usd = { path = "../../formats/usd" }
 fmt_urdf = { path = "../../formats/urdf" }
+fmt_abc = { path = "../../formats/abc" }
+fmt_pmx = { path = "../../formats/pmx" }
+fmt_x3d = { path = "../../formats/x3d" }
 
 [lints]
 workspace = true

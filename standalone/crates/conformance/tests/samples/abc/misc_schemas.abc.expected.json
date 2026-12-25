@@ -1,0 +1,278 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [
+    {
+      "category": "read",
+      "code": "ABC_ARCHIVE_INFO"
+    },
+    {
+      "category": "dropped",
+      "code": "ABC_CAMERA_DROPPED"
+    },
+    {
+      "category": "dropped",
+      "code": "ABC_CURVES_DROPPED"
+    },
+    {
+      "category": "read",
+      "code": "ABC_SPACE_ASSUMED"
+    },
+    {
+      "category": "approximated",
+      "code": "ABC_SUBD_CAGE"
+    },
+    {
+      "category": "dropped",
+      "code": "ABC_USER_PROPERTIES_DROPPED"
+    },
+    {
+      "category": "converted",
+      "code": "ABC_WINDING_REVERSED"
+    }
+  ],
+  "scene": {
+    "animations": [],
+    "diagnostics": [],
+    "extensions": {
+      "data": {}
+    },
+    "materials": [],
+    "meshes": [
+      {
+        "blend_shapes": [],
+        "colors": [],
+        "id": 0,
+        "indices": [
+          2,
+          0,
+          1,
+          1,
+          3,
+          2,
+          6,
+          2,
+          3,
+          3,
+          7,
+          6,
+          4,
+          6,
+          7,
+          7,
+          5,
+          4,
+          0,
+          4,
+          5,
+          5,
+          1,
+          0,
+          0,
+          2,
+          6,
+          6,
+          4,
+          0,
+          5,
+          7,
+          3,
+          3,
+          1,
+          5
+        ],
+        "name": "SmoothMesh",
+        "normals": [],
+        "positions": [
+          [
+            -0.5,
+            -0.5,
+            0.5
+          ],
+          [
+            -0.5,
+            0.5,
+            0.5
+          ],
+          [
+            -0.5,
+            -0.5,
+            -0.5
+          ],
+          [
+            -0.5,
+            0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            -0.5,
+            0.5
+          ],
+          [
+            0.5,
+            0.5,
+            0.5
+          ],
+          [
+            0.5,
+            -0.5,
+            -0.5
+          ],
+          [
+            0.5,
+            0.5,
+            -0.5
+          ]
+        ],
+        "skin": null,
+        "submeshes": [],
+        "tangents": [],
+        "uvs": []
+      }
+    ],
+    "nodes": [
+      {
+        "id": 0,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": 0,
+        "name": "Smooth",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 1,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            -2.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": null,
+        "name": "Locator",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 2,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            2.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": null,
+        "name": "Path",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 3,
+        "local": {
+          "r": [
+            -0.0871557869115908,
+            0.0,
+            0.0,
+            0.9961946942279012
+          ],
+          "s": [
+            1.0,
+            0.9999999314594965,
+            0.9999999314594965
+          ],
+          "t": [
+            0.0,
+            1.0,
+            5.0
+          ]
+        },
+        "mesh": null,
+        "name": "Cam",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      }
+    ],
+    "rig": {
+      "attributes": [],
+      "constraints": [],
+      "rigid": [],
+      "selection_sets": [],
+      "symmetry": {
+        "linked": false,
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "offset": 0.0,
+        "tolerance": 0.001
+      }
+    },
+    "schema_version": "1.4",
+    "skeletons": [],
+    "source_metadata": {
+      "adapter_id": "bonewrite.abc",
+      "adapter_version": "0.1.0",
+      "format": "abc",
+      "import_options": {
+        "frame": 0,
+        "point_cache": "first_sample",
+        "up_axis": "y"
+      },
+      "source_path": null,
+      "source_unit_scale_meters": 1.0,
+      "source_up_axis": "y"
+    },
+    "source_right_handed": true,
+    "unit_scale_meters": 1.0,
+    "up_axis": "y"
+  }
+}

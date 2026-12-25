@@ -501,3 +501,10 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Fixed during testing: 3MF writer reordered vertices silently; original order kept, parts_plate.3mf round trip now lossless.
 - Validated: lib3mf 2.5.0 strict reader on 41 exports, no warnings; COLLADA exports pass the 1.4.1 XSD and load in pycollada strict mode. Blender 5.3 has no COLLADA importer.
 - Gate: check/test/clippy exit 0, 1,300 tests passed; golden matrix verified in the CI Linux container.
+## 2026-12-25: M11g Tier 3 imports (PMX/PMD + VMD, X3D/VRML, Alembic): DONE
+
+- ADR-0061 PMX 2.0/2.1, PMD, VMD import (fmt_pmx; encoding_rs added): bones, CCD IK with limits, hinges, append drivers, BDEF weights (SDEF/QDEF linear, reported), vertex morphs, group/bone morphs as expressions, materials; physics/display frames/camera kept in extensions. Facts cross-checked between the PMX 2.1 spec text, saba and three.js; three.js cross-check matches.
+- ADR-0062 X3D (XML, ClassicVRML, JSON, gzip) and VRML97 import (fmt_x3d): geometry nodes, primitives, DEF/USE, materials, textures, Inline, UNIT, HAnim skins and VRM humanoid mapping, interpolator clips. Validated with x3d.py and Blender's Web3D extension.
+- ADR-0063 Alembic (Ogawa) import (fmt_abc, in-house reader): xforms and animation, PolyMesh/SubD cage, normals/UVs/colours, face sets, point caches as one frame or exact blend-shape playback; HDF5 rejected. Compared against Blender 5.3's Alembic importer on five generated fixtures; fuzzed truncation/corruption.
+- Spec rows also list PMX and Alembic writers: not done (follow-up gaps).
+- Gate: check/test/clippy exit 0, 1,371 tests passed; conformance and new crates verified in the CI Linux container.
