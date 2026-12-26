@@ -547,3 +547,11 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Verified on Blender 2.78-4.4 Khronos scenes (tests skip when the downloaded files are absent; not committed) and 10 committed CC0 fixtures from Blender 5.3 with Blender's own .glb next to each: max error <= 7.2e-6 (RobotExpressive 2.4e-4). Owner's GirlsInAction.blend (read-only): 15 meshes, 15 skeletons, 15 clips, 280,770 vertices; error vs Blender's glTF 1.1e-5 (1.1e-3 only on 4,755 vertices with up to 7 influences, which glTF caps at 4).
 - Gaps: encoded custom normals, IK bend/pole matching, modifier/driver evaluation, easing modes read as linear, no export.
 - Gate v58: check/test/clippy exit 0, 1,498 tests passed; round-trip table unchanged (714 cells); changed crates pass in the CI Linux container.
+## 2026-12-26: Batch export (ADR-0069)
+
+- Spec Export & Validate: batch export of several characters/variants and one rig to N formats. Before: one input per run; CLI, Studio and MCP each had their own profile+export+report code.
+- crates/builtins/src/batch.rs: export_one is now the single export path (Studio Document::export, CLI, MCP); target lists, presets, name patterns ({name}_{profile}.{ext}), input collection, stepped BatchRun with a combined BatchReport; one failing input or target does not stop the rest.
+- CLI: repeatable --import (files, folders, wildcards in the file name), --target with --export-profile/--exporter/--export-options, --targets, --out-dir, --name-pattern, --overwrite (--force keeps its meaning). Studio: Export targets section and Export all; File > Batch export... with progress and cancel (one step per frame). Target list saved in the project under bonewrite:export_targets (schema bonewrite.export-targets/1), not written to other outputs. MCP batch_export under the server's path rules (no wildcards).
+- No scene variants exist in the IR; none invented (several inputs x targets cover it).
+- Gaps: no recursive folder scan, sequential outputs, Studio file pickers untested by the harness.
+- Gate v59: check/test/clippy exit 0, 1,524 tests passed; round-trip table unchanged; changed crates pass in the CI Linux container.

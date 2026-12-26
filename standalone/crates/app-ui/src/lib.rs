@@ -105,6 +105,8 @@ mod tests_suggester_panel;
 #[cfg(test)]
 mod tests_export_panel;
 #[cfg(test)]
+mod tests_batch_export_panel;
+#[cfg(test)]
 mod tests_place_on_grid;
 #[cfg(test)]
 mod tests_viewport_gpu;

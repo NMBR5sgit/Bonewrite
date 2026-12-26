@@ -1,5 +1,11 @@
 //! The one place that names concrete format plugins (ADR-0013). Core, rig
 //! engine and UI code never do; binaries get their registry from here.
+//!
+//! [`batch`] is the export orchestration every front end shares (one
+//! export path, export target lists, batch runs; ADR-0069). It is
+//! format-agnostic: the registry picks formats by extension.
+
+pub mod batch;
 
 use bw_plugin_abi::PluginEntry;
 use bw_plugin_host::{Registry, Trust};

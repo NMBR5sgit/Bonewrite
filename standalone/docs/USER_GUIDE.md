@@ -607,6 +607,52 @@ role.
 The command line (`bonewrite --profile unity --export out.fbx`, `--list-profiles`) and the
 MCP tools (`profile` argument, `list_profiles`) use the same profiles and presets.
 
+### Batch export
+
+One scene often has to go to several engines, and several files often go to the same
+engines. Batch export writes each input to every **export target**: a format plus an
+optional export profile. Each output goes through the same export path and profile as
+**Export**, and each gets its own fidelity report. One failing target never stops the others.
+
+**Export targets (Export panel).** Under **Export targets**:
+
+- **Add target** adds the selected profile with its format.
+- Each target has a **format** (any exporter's extension, or `bonewrite` for a project copy)
+  and a **profile** (`none` or any profile or preset).
+- Set the **Output folder** (empty means next to the source file; a relative folder is
+  relative to it) and the **File name pattern**. The pattern uses `{name}` (the file name
+  without extension; `untitled` for a new scene), `{profile}` (`none` without one) and
+  `{ext}`. The default is `{name}_{profile}.{ext}`, and sub-folders such as
+  `{profile}/{name}.{ext}` are allowed.
+
+The list is **saved with the project** (`.bonewrite`), and every change to it can be undone.
+A list written by a newer Bonewrite is shown read-only and kept as it is. Under **Target list
+presets**, **Save target list** stores the list as `<name>.json` in the `export-targets`
+folder of your user data folder, and **Load target list** brings one back.
+
+**Export all** writes the open scene to every target. A progress bar and **Cancel** show
+while it runs. Each result then lists its status, file and report entries:
+
+- written;
+- failed: the error is shown;
+- blocked by profile errors: tick **Write despite errors** to write anyway;
+- exists, not replaced: tick **Replace existing files** to replace it;
+- cancelled.
+
+All reports also go to the Fidelity report window. Other formats do not carry the target
+list, and their reports say so (`EXPORT_TARGETS_NOT_WRITTEN`).
+
+**File → Batch export…** writes many files to the project's targets. List input files or
+folders, one per line, or use **Add files…** and **Add folder…**. A folder brings in every
+file Bonewrite can open, in name order, and a `*` or `?` in the file name selects matching
+files. Each input is read into a fresh scene; the open document does not change. Press
+**Start**, and press **Cancel** to stop between files.
+
+The command line does the same with `--import` (repeatable, folders and patterns),
+`--target <format>` with `--export-profile`, `--targets <preset|file|project>`, `--out-dir`,
+`--name-pattern` and `--overwrite` (see the CLI reference). The MCP tool `batch_export` does
+it under the server's path rules.
+
 ### VRM avatars
 
 The glTF plugin opens `.vrm` files, both VRM 1.0 and the older VRM 0.x, and writes VRM 1.0.

@@ -11,7 +11,11 @@
 //! | `animate_model` | `output` | Import a rigged file, bake procedural motions into clips, export |
 //! | `retarget` | `output` | Import a character and a motion file, retarget a clip onto the character (ADR-0055), export |
 //! | `convert_model` | `output` | Import and export, with both fidelity reports |
+//! | `batch_export` | `output_dir` | Many inputs to many formats/profiles, one report per output (ADR-0069) |
 //! | `check_round_trip` | temp file | Export to a format, import back, list what changed |
+//!
+//! Every export goes through `bw_builtins::batch::export_one`, the export
+//! path the CLI and Studio use.
 //!
 //! Tool execution problems (bad arguments, unreadable files, failed
 //! imports, nothing to propose) are results with `isError: true` and a
@@ -22,6 +26,7 @@ use crate::{Config, resolve_path};
 use bw_autorig::learned::{LearnedSettings, SuggestionInput};
 use bw_autorig::suite::{KINDS, SuiteOutput, parse_kinds, propose_with};
 use bw_autorig::{Limits, Proposal, ProposalKind};
+use bw_builtins::batch;
 use bw_core::FidelityReport;
 use bw_core::export_profile::{self as xp, ExportProfile};
 use bw_core::naming::{PROJECT_EXTENSION, PROJECT_FORMAT_ID};
@@ -274,6 +279,42 @@ pub fn definitions() -> Vec<Value> {
             "annotations": writes,
         }),
         json!({
+            "name": "batch_export",
+            "title": "Batch export",
+            "description": "Export one or more 3D files, each imported into a fresh scene, to every target format in one call (ADR-0069), through the same export path, export profiles and fidelity reports as convert_model. Each target is a format (file extension) with an optional export profile, exporter and export_options. Output files go into output_dir, named by pattern ({name} = input file stem, {profile} = profile name or none, {ext} = the format; default {name}_{profile}.{ext}); the pattern must be a plain file name ending in .{ext}. One failing input or target never stops the others; every input x target is reported with its status (written, failed, blocked by profile errors, exists, skipped because the input failed) and report counts. An existing output is never replaced unless overwrite is true. The result is an error when any output was not written; the full report is in its detail.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "inputs": string_array_schema("Absolute paths of files to read, or of folders: a folder gives the files directly in it that an importer reads. Processed sorted by path"),
+                    "targets": {
+                        "type": "array",
+                        "minItems": 1,
+                        "description": "Formats to write every input to",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "format": { "type": "string", "description": "File extension without the dot: glb, fbx, usda, bonewrite, ... (see list_formats)" },
+                                "profile": profile.clone(),
+                                "exporter": exporter.clone(),
+                                "export_options": { "type": "object", "description": "Exporter options (JSON object)" },
+                            },
+                            "required": ["format"],
+                            "additionalProperties": false,
+                        },
+                    },
+                    "output_dir": path("Absolute path of an existing folder for the outputs"),
+                    "pattern": { "type": "string", "default": "{name}_{profile}.{ext}", "description": "Output file name: {name}, {profile}, {ext}" },
+                    "overwrite": flag("Replace output files that exist"),
+                    "force": flag("Export even when an export profile or the pre-flight report has errors"),
+                    "importer": importer.clone(),
+                    "import_options": options_schema("Importer options (JSON object), for every input"),
+                },
+                "required": ["inputs", "targets", "output_dir"],
+                "additionalProperties": false,
+            },
+            "annotations": writes,
+        }),
+        json!({
             "name": "check_round_trip",
             "title": "Check a round trip",
             "description": "Import a file, export it to the given format in a temporary file, import that back and list every difference, and whether any change was not mentioned by a report (silent loss). Use it to check what a target format keeps before converting. The temporary file is deleted.",
@@ -516,6 +557,7 @@ impl Tools {
             "animate_model" => self.animate(&a),
             "retarget" => self.retarget(&a),
             "convert_model" => self.convert(&a),
+            "batch_export" => self.batch_export(&a),
             "check_round_trip" => self.round_trip(&a),
             other => Err(ToolFailure::new(format!("unknown tool {other}"))),
         });
@@ -580,6 +622,12 @@ impl Tools {
     /// (which must pass the `allow_dirs` check like every other path).
     fn profile(&self, a: &Args) -> Result<Option<ExportProfile>, ToolFailure> {
         let Some(spec) = a.str_opt("profile")? else { return Ok(None) };
+        self.profile_spec(spec).map(Some)
+    }
+
+    /// A profile spec: a built-in or preset name, or a preset file that
+    /// must pass the `allow_dirs` check.
+    fn profile_spec(&self, spec: &str) -> Result<ExportProfile, ToolFailure> {
         let spec = spec.trim();
         let is_file = spec.ends_with(".json") || spec.contains('/') || spec.contains('\\');
         let resolved = if is_file && xp::builtin(spec).is_none() {
@@ -588,7 +636,7 @@ impl Tools {
         } else {
             xp::resolve(spec, bw_cli::profiles_dir().as_deref())
         };
-        resolved.map(Some).map_err(|e| ToolFailure::new(format!("profile: {e}")))
+        resolved.map_err(|e| ToolFailure::new(format!("profile: {e}")))
     }
 
     fn input(&self, a: &Args, key: &str) -> Result<PathBuf, ToolFailure> {
@@ -608,17 +656,13 @@ impl Tools {
     }
 
     fn import(&self, a: &Args, path: &Path) -> Result<(IrScene, Value), ToolFailure> {
-        let (scene, report, plugin) = if is_project(path) {
-            let (s, r) = bw_project::load(path).map_err(|e| ToolFailure::new(format!("cannot open project {}: {e}", path.display())))?;
-            (s, r, PROJECT_FORMAT_ID.to_string())
-        } else {
-            let op = OpOptions { plugin_id: a.str_opt("importer")?.map(str::to_string), options_json: a.options("import_options")?, ..Default::default() };
-            match self.registry.import(path, op) {
-                Ok(o) => (o.scene, o.report, o.plugin_id),
-                Err(e) => {
-                    let detail = json!({ "report": error_report(&e).map(report_json) });
-                    return Err(ToolFailure::with(format!("import of {} failed: {e}", path.display()), detail));
-                }
+        let (importer, options) = (a.str_opt("importer")?, a.options("import_options")?);
+        let (scene, report, plugin) = match batch::import_one(&self.registry, path, importer, options.as_deref()) {
+            Ok(got) => got,
+            Err((e, _)) if is_project(path) => return Err(ToolFailure::new(format!("cannot open project {}: {e}", path.display()))),
+            Err((e, report)) => {
+                let detail = json!({ "report": report.as_ref().map(report_json) });
+                return Err(ToolFailure::with(format!("import of {} failed: {e}", path.display()), detail));
             }
         };
         let rep = json!({ "path": path, "plugin": plugin, "fidelity": report_json(&report) });
@@ -633,39 +677,94 @@ impl Tools {
     /// exporter and options apply when the caller names none.
     fn export(&self, a: &Args, scene: &IrScene, path: &Path) -> Result<Value, ToolFailure> {
         let force = a.flag("force")?;
-        let mut exporter = a.str_opt("exporter")?.map(str::to_string);
-        let mut options = a.options("export_options")?;
-        let Some(profile) = self.profile(a)? else { return self.write(scene, path, exporter, options, force) };
-        let prepared = xp::prepare(scene, &profile, Some(path));
-        let record = json!({ "name": profile.name, "engine": profile.engine.id(), "fidelity": report_json(&prepared.report), "changes": prepared.changes });
-        if prepared.report.has_errors() && !force {
-            return Err(ToolFailure::with(format!("export profile '{}' reported errors; nothing was written (pass force: true to write anyway)", profile.name), json!({ "profile": record })));
+        let exporter = a.str_opt("exporter")?;
+        let options = a.options("export_options")?;
+        let profile = self.profile(a)?;
+        if is_project(path) && exporter.is_none() && options.is_some() {
+            return Err(ToolFailure::new("the native project writer takes no export_options"));
         }
-        exporter = exporter.or_else(|| profile.exporter.clone());
-        options = options.or_else(|| profile.export_options.as_ref().map(Value::to_string));
-        let mut v = self.write(&prepared.scene, path, exporter, options, force)?;
-        v["profile"] = record;
+        // The one export path (ADR-0069), shared with the CLI and Studio.
+        let req = batch::ExportRequest { path, exporter, options_json: options.as_deref(), profile: profile.as_ref(), force };
+        let ex = batch::export_one(&self.registry, scene, req);
+        let record = ex.profile.as_ref().map(|p| json!({ "name": p.name, "engine": p.engine, "fidelity": report_json(&p.report), "changes": p.changes }));
+        if ex.blocked {
+            let name = ex.profile.as_ref().map_or("", |p| p.name.as_str());
+            return Err(ToolFailure::with(format!("export profile '{name}' reported errors; nothing was written (pass force: true to write anyway)"), json!({ "profile": record })));
+        }
+        if let Some(e) = &ex.error {
+            let detail = json!({ "report": ex.report.as_ref().map(report_json) });
+            return Err(ToolFailure::with(format!("export to {} failed: {e}", path.display()), detail));
+        }
+        let report = ex.report.unwrap_or_else(|| FidelityReport::new("export", PROJECT_FORMAT_ID));
+        let mut v = json!({ "path": path, "plugin": ex.plugin, "fidelity": report_json(&report) });
+        if let Some(r) = record {
+            v["profile"] = r;
+        }
         Ok(v)
     }
 
-    fn write(&self, scene: &IrScene, path: &Path, exporter: Option<String>, options: Option<String>, force: bool) -> Result<Value, ToolFailure> {
-        let (report, plugin) = if is_project(path) && exporter.is_none() {
-            if options.is_some() {
-                return Err(ToolFailure::new("the native project writer takes no export_options"));
+    /// `batch_export`: every input to every target through
+    /// `bw_builtins::batch`. Every input, every file found in an input
+    /// folder, the output folder and every planned output pass the same
+    /// `allow_dirs` checks as the single-file tools, before anything is read.
+    fn batch_export(&self, a: &Args) -> Outcome {
+        let specs = a.list("inputs")?.ok_or_else(|| ToolFailure::new("'inputs' is required"))?;
+        if specs.is_empty() {
+            return Err(ToolFailure::new("'inputs' must name at least one file or folder"));
+        }
+        let mut roots = Vec::new();
+        for s in &specs {
+            if s.contains(['*', '?']) {
+                return Err(ToolFailure::new(format!("'{s}': wildcards are not accepted here; give a folder")));
             }
-            bw_project::save(scene, path).map_err(|e| ToolFailure::new(format!("cannot write {}: {e}", path.display())))?;
-            (FidelityReport::new("export", PROJECT_FORMAT_ID), PROJECT_FORMAT_ID.to_string())
-        } else {
-            let op = OpOptions { plugin_id: exporter, options_json: options, force, ..Default::default() };
-            match self.registry.export(scene, path, op) {
-                Ok(o) => (o.report, o.plugin_id),
-                Err(e) => {
-                    let detail = json!({ "report": error_report(&e).map(report_json) });
-                    return Err(ToolFailure::with(format!("export to {} failed: {e}", path.display()), detail));
+            roots.push(resolve_path(&self.config, s, false).map_err(ToolFailure::new)?);
+        }
+        let mut inputs = Vec::new();
+        for p in batch::collect_inputs(&self.registry, &roots).map_err(ToolFailure::new)? {
+            inputs.push(resolve_path(&self.config, &p.to_string_lossy(), false).map_err(ToolFailure::new)?);
+        }
+        inputs.sort();
+        inputs.dedup();
+        let out_dir = resolve_path(&self.config, a.str("output_dir")?, false).map_err(ToolFailure::new)?;
+        if !out_dir.is_dir() {
+            return Err(ToolFailure::new(format!("{} is not a folder", out_dir.display())));
+        }
+        let pattern = a.str_opt("pattern")?.unwrap_or(batch::DEFAULT_PATTERN);
+        batch::check_pattern(pattern).map_err(ToolFailure::new)?;
+        if pattern.contains(['/', '\\']) {
+            return Err(ToolFailure::new(format!("pattern '{pattern}' must be a file name (no folders)")));
+        }
+        let raw = match a.map.get("targets") {
+            Some(v @ Value::Array(t)) if !t.is_empty() => v.clone(),
+            _ => return Err(ToolFailure::new("'targets' must be a non-empty array of { format, profile?, exporter?, export_options? }")),
+        };
+        let (list, _) = batch::TargetList::from_value(&json!({ "schema": batch::TARGETS_SCHEMA, "targets": raw })).map_err(|e| ToolFailure::new(e.replace("export target list", "targets")))?;
+        if let Some(t) = list.targets.iter().find(|t| !t.extra.is_empty()) {
+            return Err(ToolFailure::new(format!("target '{}': unknown field(s) {}", t.format, t.extra.keys().cloned().collect::<Vec<_>>().join(", "))));
+        }
+        let mut targets = Vec::new();
+        for t in &list.targets {
+            let profile = t.profile.as_deref().map(|s| self.profile_spec(s)).transpose()?;
+            targets.push(batch::ResolvedTarget { target: t.clone(), profile: Ok(profile) });
+        }
+        let opts = batch::BatchOptions { overwrite: a.flag("overwrite")?, force: a.flag("force")?, importer: a.str_opt("importer")?.map(str::to_string), import_options: a.options("import_options")? };
+        let n_inputs = inputs.len();
+        let run = batch::BatchRun::new(inputs.into_iter().map(batch::Source::File).collect(), targets, &out_dir, pattern, opts);
+        for i in 0..n_inputs {
+            for t in 0..list.targets.len() {
+                if let Some(Ok(p)) = run.planned(i, t) {
+                    resolve_path(&self.config, &p.to_string_lossy(), true).map_err(ToolFailure::new)?;
                 }
             }
-        };
-        Ok(json!({ "path": path, "plugin": plugin, "fidelity": report_json(&report) }))
+        }
+        let report = run.run_to_end(&self.registry);
+        let s = report.summary;
+        let data = serde_json::to_value(&report).unwrap_or(Value::Null);
+        let text = format!("{} input(s) ({} failed) x {} target(s): {} written, {} not written, in {}.", s.inputs, s.inputs_failed, s.targets, s.written, s.failed, out_dir.display());
+        if s.failed > 0 || s.inputs_failed > 0 {
+            return Err(ToolFailure::with(text, data));
+        }
+        Ok((text, data))
     }
 
     fn inspect(&self, a: &Args) -> Outcome {

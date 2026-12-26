@@ -595,9 +595,12 @@ dependencies = [
 name = "bw_builtins"
 version = "1.2.0"
 dependencies = [
+ "bw_core",
+ "bw_ir",
  "bw_plugin_abi",
  "bw_plugin_host",
  "bw_plugin_wasm",
+ "bw_project",
  "bw_worker",
  "fmt_3mf",
  "fmt_abc",
@@ -613,6 +616,8 @@ dependencies = [
  "fmt_urdf",
  "fmt_usd",
  "fmt_x3d",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -724,6 +729,7 @@ name = "bw_mcp"
 version = "1.2.0"
 dependencies = [
  "bw_autorig",
+ "bw_builtins",
  "bw_cli",
  "bw_core",
  "bw_ir",

@@ -68,7 +68,7 @@ fn legacy_handshake_then_tools() {
     assert!(s.handle_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
     let t = send(&mut s, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }));
     let names: Vec<&str> = t["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["list_formats", "list_profiles", "inspect_model", "analyse_model", "rig_model", "animate_model", "retarget", "convert_model", "check_round_trip"]);
+    assert_eq!(names, ["list_formats", "list_profiles", "inspect_model", "analyse_model", "rig_model", "animate_model", "retarget", "convert_model", "batch_export", "check_round_trip"]);
     assert!(t["result"].get("resultType").is_none(), "legacy results have no resultType");
     // Unknown legacy version: the newest legacy one is offered.
     let r = send(&mut s, json!({ "jsonrpc": "2.0", "id": 3, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } }));
@@ -326,6 +326,91 @@ fn profile_files_obey_allow_dirs() {
     let r = call(&mut s, "convert_model", json!({ "input": input, "output": inside.join("o.glb"), "profile": preset }));
     assert_eq!(r["isError"], true);
     assert!(r["structuredContent"]["error"].as_str().unwrap().contains("outside the allowed directories"), "{r}");
+}
+
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures").join(name)
+}
+
+#[test]
+fn batch_export_writes_every_input_to_every_target() {
+    let mut s = server();
+    let dir = temp_dir("batch");
+    let (inputs, out) = (dir.join("in"), dir.join("out"));
+    std::fs::create_dir_all(&inputs).unwrap();
+    std::fs::create_dir_all(&out).unwrap();
+    for f in ["chain_3bone.glb", "cylinder_2bone.glb"] {
+        std::fs::copy(fixture(f), inputs.join(f)).unwrap();
+    }
+    let project = dir.join("c.bonewrite");
+    bw_project::save(&skinned_scene(), &project).unwrap();
+    let targets = json!([{ "format": "glb", "profile": "godot" }, { "format": "fbx", "profile": "unity" }]);
+    let args = json!({ "inputs": [inputs, project], "targets": targets, "output_dir": out });
+    let r = call(&mut s, "batch_export", args.clone());
+    assert_eq!(r["isError"], false, "{r}");
+    let b = &r["structuredContent"];
+    assert_eq!(b["schema"], "bonewrite.batch-report/1");
+    assert_eq!(b["summary"]["written"], 6);
+    assert!(r["content"][0]["text"].as_str().unwrap().contains("6 written, 0 not written"));
+    assert_eq!(b["inputs"][2]["outputs"][1]["profile_step"]["name"], "unity");
+    assert!(out.join("chain_3bone_godot.glb").is_file() && out.join("c_unity.fbx").is_file());
+
+    // Nothing is replaced without overwrite; the report says which and why.
+    let again = call(&mut s, "batch_export", args.clone());
+    assert_eq!(again["isError"], true);
+    assert_eq!(again["structuredContent"]["detail"]["summary"]["failed"], 6);
+    assert_eq!(again["structuredContent"]["detail"]["inputs"][0]["outputs"][0]["status"], "exists");
+    let mut forced = args.clone();
+    forced["overwrite"] = json!(true);
+    assert_eq!(call(&mut s, "batch_export", forced)["isError"], false);
+
+    // One bad target fails alone.
+    let mixed = json!({ "inputs": [project], "targets": [{ "format": "xyz" }, { "format": "bonewrite" }], "output_dir": out, "pattern": "{name}-copy.{ext}" });
+    let m = call(&mut s, "batch_export", mixed);
+    assert_eq!(m["isError"], true);
+    let st: Vec<&str> = m["structuredContent"]["detail"]["inputs"][0]["outputs"].as_array().unwrap().iter().map(|o| o["status"].as_str().unwrap()).collect();
+    assert_eq!(st, ["failed", "written"]);
+    assert!(out.join("c-copy.bonewrite").is_file());
+
+    for (bad, why) in [
+        (json!({ "inputs": [], "targets": targets, "output_dir": out }), "at least one"),
+        (json!({ "inputs": [project], "targets": [], "output_dir": out }), "non-empty array"),
+        (json!({ "inputs": [project], "targets": [{ "format": "glb", "lod": 1 }], "output_dir": out }), "unknown field"),
+        (json!({ "inputs": [project], "targets": targets, "output_dir": out, "pattern": "sub/{name}.{ext}" }), "file name"),
+        (json!({ "inputs": [project], "targets": targets, "output_dir": project }), "not a folder"),
+        (json!({ "inputs": [inputs.join("*.glb")], "targets": targets, "output_dir": out }), "wildcards"),
+        (json!({ "inputs": [project], "targets": [{ "format": "glb", "profile": "cryengine" }], "output_dir": out }), "PROFILE_NOT_FOUND"),
+    ] {
+        let e = call(&mut s, "batch_export", bad);
+        assert_eq!(e["isError"], true);
+        assert!(e["structuredContent"]["error"].as_str().unwrap().contains(why), "{why}: {e}");
+    }
+}
+
+#[test]
+fn batch_export_obeys_allow_dirs() {
+    let inside = temp_dir("batch_in");
+    let outside = temp_dir("batch_out");
+    let mut s = Server::new(Config { allow_dirs: vec![inside.clone()], plugins_root: Some(temp_dir("batch_store")), ..Default::default() });
+    let input = inside.join("c.bonewrite");
+    bw_project::save(&skinned_scene(), &input).unwrap();
+    let foreign = outside.join("f.bonewrite");
+    bw_project::save(&skinned_scene(), &foreign).unwrap();
+    let preset = outside.join("mine.json");
+    std::fs::write(&preset, r#"{"name":"mine"}"#).unwrap();
+    let t = json!([{ "format": "glb" }]);
+    for args in [
+        json!({ "inputs": [input], "targets": t, "output_dir": outside }),
+        json!({ "inputs": [foreign], "targets": t, "output_dir": inside }),
+        json!({ "inputs": [outside], "targets": t, "output_dir": inside }),
+        json!({ "inputs": [input], "targets": [{ "format": "glb", "profile": preset }], "output_dir": inside }),
+    ] {
+        let r = call(&mut s, "batch_export", args);
+        assert_eq!(r["isError"], true);
+        assert!(r["structuredContent"]["error"].as_str().unwrap().contains("outside the allowed directories"), "{r}");
+    }
+    assert!(!outside.join("c_none.glb").exists() && !inside.join("f_none.glb").exists(), "nothing was written");
+    assert_eq!(call(&mut s, "batch_export", json!({ "inputs": [input], "targets": t, "output_dir": inside }))["isError"], false);
 }
 
 #[test]

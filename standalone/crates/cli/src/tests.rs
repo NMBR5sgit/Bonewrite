@@ -34,11 +34,44 @@ fn per_export_options_must_follow_an_export() {
 }
 
 #[test]
+fn batch_flags_parse() {
+    let a = p(&[
+        "--import", "a.glb", "--import", "dir", "--target", ".GLB", "--export-profile", "web", "--target", "fbx", "--exporter", "x.y", "--export-options", "{\"k\":1}",
+        "--out-dir", "out", "--name-pattern", "{profile}/{name}.{ext}", "--overwrite",
+    ])
+    .unwrap();
+    assert!(a.is_batch());
+    assert_eq!(a.import.as_deref(), Some(Path::new("a.glb")), "the first --import stays in `import`");
+    assert_eq!(a.imports, [PathBuf::from("a.glb"), PathBuf::from("dir")]);
+    assert_eq!((a.targets[0].format.as_str(), a.targets[0].profile.as_deref()), ("glb", Some("web")));
+    assert_eq!((a.targets[1].exporter.as_deref(), a.targets[1].export_options.clone()), (Some("x.y"), Some(serde_json::json!({ "k": 1 }))));
+    assert_eq!((a.out_dir.as_deref(), a.name_pattern.as_deref(), a.overwrite), (Some(Path::new("out")), Some("{profile}/{name}.{ext}"), true));
+    assert!(p(&["--import", "a", "--target", "glb", "--profile", "unity"]).is_ok(), "--profile is the default for every target");
+    let errs = [
+        (&["--import", "a", "--target", "glb", "--export", "b.fbx"][..], "--export writes one file"),
+        (&["--import", "a", "--target", "glb", "--round-trip", "b.fbx"], "not available in a batch"),
+        (&["--import", "a", "--export", "b.glb", "--overwrite"], "need --target"),
+        (&["--import", "a", "--export", "b.glb", "--out-dir", "o"], "need --target"),
+        (&["--import", "a", "--target", "gl.b"], "not a file extension"),
+        (&["--import", "a", "--target", "glb", "--name-pattern", "{nom}.{ext}"], "unknown placeholder"),
+        (&["--import", "a", "--target", "glb", "--export-profile", "a", "--export-profile", "b"], "twice for --target glb"),
+        (&["--import", "a", "--target", "glb", "--export-options", "[1]"], "JSON object"),
+        (&["--target", "glb", "--out-dir", "o"], "--import"),
+        (&["--list-plugins", "--target", "glb", "--out-dir", "o"], "need an --import"),
+        (&["--import", "a", "--targets", "x", "--targets", "y"], "more than once"),
+    ];
+    for (args, want) in errs {
+        let e = p(args).unwrap_err();
+        assert!(e.contains(want), "{args:?}: {e}");
+    }
+}
+
+#[test]
 fn usage_errors() {
     assert!(p(&[]).unwrap_err().contains("--import"));
     assert!(p(&["--import"]).unwrap_err().contains("needs a value"));
     assert!(p(&["--import", "--export"]).unwrap_err().contains("needs a value"));
-    assert!(p(&["--import", "a", "--import", "b"]).unwrap_err().contains("more than once"));
+    assert!(p(&["--import", "a", "--import", "b"]).unwrap_err().contains("batch export: add --target"));
     assert!(p(&["--import", "a", "--template", "humanoid"]).unwrap_err().contains("unknown argument"));
     assert!(p(&["--import", "a", "--report", "xml"]).unwrap_err().contains("text or json"));
     assert!(p(&["--import", "a", "--allow", "nocolon"]).unwrap_err().contains("<plugin-id>:<capability>"));

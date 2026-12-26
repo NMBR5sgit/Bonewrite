@@ -166,6 +166,8 @@ pub struct Studio {
     pub retarget: retarget_panel::RetargetUi,
     /// Export panel state (profile, output file, preview; ADR-0057).
     pub export: export_panel::ExportUi,
+    /// Export targets of the project, Export all and Batch export… (ADR-0069).
+    pub batch: batch_export_panel::BatchUi,
     /// The dockable panel layout (ADR-0033).
     pub dock: egui_dock::DockState<Tab>,
     layout_file: Option<dock::LayoutFile>,
@@ -240,6 +242,7 @@ impl Studio {
             vrm: vrm_panel::VrmUi::default(),
             retarget: retarget_panel::RetargetUi::default(),
             export: export_panel::ExportUi::default(),
+            batch: batch_export_panel::BatchUi::default(),
             dock: dock::default_layout(),
             layout_file: None,
             crash_dir: None,
@@ -585,6 +588,11 @@ impl Studio {
         // Before Settings, so that Esc closes one window at a time.
         self.help_windows(ui.ctx());
         self.settings_window(ui.ctx());
+        self.batch_window(ui.ctx());
+        // One batch-export step per frame, so progress shows and Cancel works.
+        if self.tick_batch() {
+            ui.ctx().request_repaint();
+        }
         self.settle_edit(ui.ctx());
         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(format!("{} - {PRODUCT} Studio", self.doc.title())));
     }
@@ -740,6 +748,10 @@ impl Studio {
                 if ui.button("Export…").clicked() {
                     ui.close();
                     self.export_dialog();
+                }
+                if ui.button("Batch export…").clicked() {
+                    ui.close();
+                    self.open_batch_dialog();
                 }
                 ui.separator();
                 let skeleton = self.doc.selected_bone().map(|b| b.skeleton).or((!self.doc.scene.skeletons.is_empty()).then_some(0));
@@ -1662,6 +1674,8 @@ mod vrm_panel;
 pub mod retarget_panel;
 #[path = "export_panel.rs"]
 pub mod export_panel;
+#[path = "batch_export_panel.rs"]
+pub mod batch_export_panel;
 #[path = "crash_notice.rs"]
 mod crash_notice;
 #[path = "grid_notice.rs"]

@@ -6,6 +6,10 @@ per-milestone log is `PROGRESS.md`.
 ## Unreleased
 
 ### Added
+- **Batch export** (ADR-0069): write one scene, or many files, to several targets (format + export profile) in one run, through the same export path, profiles and per-output fidelity report as a single export. One failing target never stops the others, and existing files are kept unless replacing is asked for.
+  - Studio: an **Export targets** section in the Export panel with **Export all**, per-target results, and target-list presets in `<user data>/export-targets`. The list is saved with the project (`bonewrite:export_targets`, schema `bonewrite.export-targets/1`) and every change can be undone. **File → Batch export…** writes many inputs with progress and Cancel.
+  - CLI: repeatable `--import` (files, folders, `*`/`?` patterns), `--target <format>` with `--export-profile`/`--exporter`/`--export-options`, and `--targets`, `--out-dir`, `--name-pattern` and `--overwrite`. Inputs are sorted, each is read into a fresh scene, and the run writes one combined `batch` JSON report. The exit code comes from the first failure.
+  - MCP: `batch_export` tool; every input, the output folder and every output path pass the server's path rules.
 - **Blender `.blend` import** (ADR-0068, built-in plugin `bonewrite.blend`, import only). An in-house reader parses each file through its own SDNA. Blender is never run, and no Blender code is used.
   - Reads Blender 2.80 to 5.x files: both file-header layouts, both block-header layouts, and files saved plain, gzip or zstd. The new dependency `ruzstd` 0.9.1 (MIT, pure Rust) handles zstd.
   - Imports objects as nodes (Z-up to Y-up, unit scale to metres) and meshes (old and new storage, n-gons, UV maps, colour attributes, plainly stored custom normals).

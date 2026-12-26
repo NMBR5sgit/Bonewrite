@@ -6,9 +6,10 @@
 
 use super::Studio;
 use crate::document::{Document, is_project};
-use bw_core::export_profile::{self as xp, ExportProfile, Prepared};
+use bw_builtins::batch;
+use bw_core::export_profile::{self as xp, Changes, ExportProfile, Prepared};
 use bw_core::report::Category;
-use bw_plugin_host::{OpOptions, Registry};
+use bw_plugin_host::Registry;
 use eframe::egui;
 use std::path::{Path, PathBuf};
 
@@ -68,7 +69,7 @@ impl ExportUi {
         self.preview_key = None;
     }
 
-    fn ensure_loaded(&mut self) {
+    pub(crate) fn ensure_loaded(&mut self) {
         if !self.loaded {
             self.reload();
         }
@@ -128,8 +129,7 @@ impl ExportUi {
 }
 
 /// What an export through a profile changed, for the status line.
-pub fn change_summary(p: &Prepared) -> String {
-    let c = &p.changes;
+pub fn change_summary(c: &Changes) -> String {
     let mut parts = Vec::new();
     if !c.removed_bones.is_empty() {
         parts.push(format!("{} bone(s) removed", c.removed_bones.len()));
@@ -153,27 +153,24 @@ impl Document {
     /// Write a copy of the scene prepared by `profile` (the document is not
     /// changed). The profile report and then the export report are kept in
     /// [`Document::reports`]. Profile errors block the write unless `force`.
-    pub fn export_with_profile(&mut self, reg: &Registry, path: &Path, profile: &ExportProfile, force: bool) -> Result<Prepared, String> {
+    pub fn export_with_profile(&mut self, reg: &Registry, path: &Path, profile: &ExportProfile, force: bool) -> Result<batch::ProfileStep, String> {
         if is_project(path) {
             return Err("export profiles prepare files for other programs; save the project itself without a profile".into());
         }
-        let prepared = xp::prepare(&self.scene, profile, Some(path));
-        self.reports.push(prepared.report.clone());
-        if prepared.report.has_errors() && !force {
+        // The one export path shared with the CLI and the MCP server (ADR-0069).
+        let req = batch::ExportRequest { path, exporter: None, options_json: None, profile: Some(profile), force };
+        let ex = batch::export_one(reg, &self.scene, req);
+        let step = ex.profile.expect("a profile was given");
+        self.reports.push(step.report.clone());
+        if ex.blocked {
             return Err(format!("export profile '{}' reported errors; nothing was written", profile.name));
         }
-        let op = OpOptions { plugin_id: profile.exporter.clone(), options_json: profile.export_options.as_ref().map(|v| v.to_string()), force, ..Default::default() };
-        match reg.export(&prepared.scene, path, op) {
-            Ok(o) => {
-                self.reports.push(o.report);
-                Ok(prepared)
-            }
-            Err(e) => {
-                if let bw_plugin_host::HostError::Plugin { report, .. } | bw_plugin_host::HostError::ExportBlocked { report } = &e {
-                    self.reports.push(report.clone());
-                }
-                Err(e.to_string())
-            }
+        if let Some(r) = ex.report {
+            self.reports.push(r);
+        }
+        match ex.error {
+            Some(e) => Err(e),
+            None => Ok(step),
         }
     }
 }
@@ -209,7 +206,7 @@ impl Studio {
         let profile = self.export.selected();
         match self.doc.export_with_profile(&self.registry, &path, &profile, self.export.force) {
             Ok(p) => {
-                let line = format!("Wrote {} with profile '{}': {}", path.display(), profile.name, change_summary(&p));
+                let line = format!("Wrote {} with profile '{}': {}", path.display(), profile.name, change_summary(&p.changes));
                 self.export.message = Some((true, line.clone()));
                 self.status = line;
                 true
@@ -281,7 +278,7 @@ impl Studio {
         let c = &prep.changes;
         let errors: Vec<String> = prep.report.entries.iter().filter(|e| e.category == Category::Error).map(|e| format!("{}: {}", e.code, e.message)).collect();
         let findings: Vec<String> = prep.report.entries.iter().filter(|e| e.category == Category::Warning).map(|e| format!("{}: {}", e.code, e.message)).collect();
-        let summary = format!("Preview: {}", change_summary(prep));
+        let summary = format!("Preview: {}", change_summary(&prep.changes));
         egui::CollapsingHeader::new("Preview").default_open(true).show(ui, |ui| {
             ui.label(&summary);
             if !c.removed_bones.is_empty() {
@@ -351,5 +348,8 @@ impl Studio {
                 }
             }
         });
+
+        ui.separator();
+        self.batch_section(ui);
     }
 }

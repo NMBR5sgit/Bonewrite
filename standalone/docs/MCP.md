@@ -55,11 +55,12 @@ steps, write a `.bonewrite` project (lossless) and pass it to the next call.
 | `animate_model` | `output` | Imports a rigged model, bakes procedural motions into animation clips, and exports. See [Animating](#animating). |
 | `retarget` | `output` | Imports a rigged character and a motion file (BVH, glTF, FBX or a project), transfers one clip onto the character's skeleton, and exports. See [Retargeting](#retargeting). |
 | `convert_model` | `output` | Imports and exports, with both fidelity reports. |
+| `batch_export` | files in `output_dir` | Exports several inputs (files or folders) to several formats and profiles in one call, with one fidelity report per output. See [Batch export](#batch-export). |
 | `check_round_trip` | temporary file | Exports to an extension, imports the result back, and lists every difference, including any silent loss. |
 
 Rules shared by the tools:
 
-- An output file is never replaced unless `overwrite: true` is passed.
+- An output file is never replaced unless `overwrite: true` is passed (also for each output of `batch_export`).
 - Export pre-flight errors block the write unless `force: true` is passed.
 - `profile` on `rig_model`, `animate_model`, `retarget` and `convert_model` prepares the written copy for a game engine or the web. See [Export profiles](#export-profiles).
 - The output format follows the extension. `.glb`, `.gltf` and `.fbx` keep skeletons, skins, textures and animation clips. `.bvh` keeps the skeleton and its motion only. `.obj`, `.stl` and `.ply` keep the mesh only. The report lists what was dropped.
@@ -90,6 +91,36 @@ its settings, `source` `built-in` or `preset` and readable `rules`), `preset_dir
   before anything is imported. A profile report with errors blocks the write unless
   `force: true` is passed.
 - The profile's `exporter` and `export_options` are used only when the call gives none.
+
+## Batch export
+
+`batch_export` imports every input into a fresh scene and writes it to every target, with
+the same export path, profiles and reports as `convert_model` and the CLI's
+[batch export](CLI_REFERENCE.md#batch-export---target) (ADR-0069):
+
+```json
+{ "inputs": ["D:\\models\\characters", "D:\\models\\hero.bonewrite"],
+  "targets": [{ "format": "glb", "profile": "godot" }, { "format": "fbx", "profile": "unity" }],
+  "output_dir": "D:\\models\\build", "pattern": "{name}_{profile}.{ext}" }
+```
+
+- `inputs` are absolute files or folders (a folder gives the files directly in it that an
+  importer reads; wildcards are not accepted). Inputs are processed sorted by path.
+- `targets` are `{ "format", "profile"?, "exporter"?, "export_options"? }`. `profile` takes
+  the same values as elsewhere, and a preset file is checked against `--allow-dir`.
+- `output_dir` must be an existing folder. `pattern` is a file name with `{name}` (input
+  file stem), `{profile}` (profile name, or `none`) and `{ext}`; it must end in `.{ext}` and
+  cannot contain folders.
+- Every input, every file found in an input folder, the output folder and every planned
+  output pass the same `--allow-dir` checks as the other tools before anything is read.
+- An existing output is never replaced unless `overwrite: true`; it is reported as
+  `exists`. `force: true` writes despite profile or pre-flight errors.
+- One failing input or target never stops the others. The result is the batch report
+  (`schema` `bonewrite.batch-report/1`, the same document as the CLI's `batch` key): every
+  input with its import report, and every output with `status` (`written`, `failed`,
+  `blocked`, `exists`, `skipped`), `path`, `plugin`, `counts`, `profile_step` and `report`,
+  then a `summary`. When any output was not written the result has `isError: true` and the
+  report is in `detail`.
 
 ## Typical session
 

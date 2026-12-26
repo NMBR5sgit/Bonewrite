@@ -103,17 +103,15 @@ impl Document {
         if is_project(path) {
             return self.save_project(path);
         }
-        match reg.export(&self.scene, path, OpOptions { force, ..Default::default() }) {
-            Ok(o) => {
-                self.reports.push(o.report);
-                Ok(())
-            }
-            Err(e) => {
-                if let bw_plugin_host::HostError::Plugin { report, .. } | bw_plugin_host::HostError::ExportBlocked { report } = &e {
-                    self.reports.push(report.clone());
-                }
-                Err(e.to_string())
-            }
+        // The one export path shared with the CLI and the MCP server (ADR-0069).
+        let req = bw_builtins::batch::ExportRequest { path, exporter: None, options_json: None, profile: None, force };
+        let ex = bw_builtins::batch::export_one(reg, &self.scene, req);
+        if let Some(r) = ex.report {
+            self.reports.push(r);
+        }
+        match ex.error {
+            Some(e) => Err(e),
+            None => Ok(()),
         }
     }
 

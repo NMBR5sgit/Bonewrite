@@ -1,0 +1,13 @@
+schema bonewrite.batch-report/1 pattern {profile}/{name}.{ext} summary {"cancelled":0,"failed":0,"inputs":3,"inputs_failed":0,"outputs":9,"targets":3,"written":9}
+input chain_3bone.glb ok=true plugin=bonewrite.gltf
+  target 1 .glb profile=godot written plugin=bonewrite.gltf counts={"approximated":0,"converted":1,"dropped":0,"error":0,"read":1,"warning":1} godot/chain_3bone.glb codes=[GLTF_BAG_IN_EXTRAS,PROFILE_APPLIED,PROFILE_HUMANOID_UNMAPPED]
+  target 2 .fbx profile=unity written plugin=bonewrite.fbx counts={"approximated":1,"converted":2,"dropped":1,"error":0,"read":1,"warning":2} unity/chain_3bone.fbx codes=[FBX_ANIMATION_STEP_HELD,FBX_EXTENSIONS_DROPPED,FBX_MATERIAL_EXTRAS_PRIVATE,FBX_SOURCE_REGENERATED,PROFILE_APPLIED,PROFILE_HUMANOID_UNMAPPED,PROFILE_IMPORT_SETTINGS]
+  target 3 .usda profile=none written plugin=bonewrite.usd counts={"approximated":0,"converted":2,"dropped":0,"error":0,"read":0,"warning":0} none/chain_3bone.usda codes=[USD_BAG_IN_CUSTOMDATA,USD_SCALE_HALF]
+input cylinder_2bone.glb ok=true plugin=bonewrite.gltf
+  target 1 .glb profile=godot written plugin=bonewrite.gltf counts={"approximated":0,"converted":1,"dropped":0,"error":0,"read":1,"warning":1} godot/cylinder_2bone.glb codes=[GLTF_BAG_IN_EXTRAS,PROFILE_APPLIED,PROFILE_HUMANOID_UNMAPPED]
+  target 2 .fbx profile=unity written plugin=bonewrite.fbx counts={"approximated":0,"converted":2,"dropped":1,"error":0,"read":1,"warning":2} unity/cylinder_2bone.fbx codes=[FBX_EXTENSIONS_DROPPED,FBX_MATERIAL_EXTRAS_PRIVATE,FBX_SOURCE_REGENERATED,PROFILE_APPLIED,PROFILE_HUMANOID_UNMAPPED,PROFILE_IMPORT_SETTINGS]
+  target 3 .usda profile=none written plugin=bonewrite.usd counts={"approximated":0,"converted":1,"dropped":0,"error":0,"read":0,"warning":0} none/cylinder_2bone.usda codes=[USD_BAG_IN_CUSTOMDATA]
+input quadruped_skeleton.glb ok=true plugin=bonewrite.gltf
+  target 1 .glb profile=godot written plugin=bonewrite.gltf counts={"approximated":0,"converted":1,"dropped":0,"error":0,"read":1,"warning":1} godot/quadruped_skeleton.glb codes=[GLTF_BAG_IN_EXTRAS,PROFILE_APPLIED,PROFILE_HUMANOID_UNMAPPED]
+  target 2 .fbx profile=unity written plugin=bonewrite.fbx counts={"approximated":1,"converted":2,"dropped":1,"error":0,"read":1,"warning":2} unity/quadruped_skeleton.fbx codes=[FBX_ANIMATION_STEP_HELD,FBX_EXTENSIONS_DROPPED,FBX_MATERIAL_EXTRAS_PRIVATE,FBX_SOURCE_REGENERATED,PROFILE_APPLIED,PROFILE_HUMANOID_UNMAPPED,PROFILE_IMPORT_SETTINGS]
+  target 3 .usda profile=none written plugin=bonewrite.usd counts={"approximated":0,"converted":3,"dropped":0,"error":0,"read":0,"warning":0} none/quadruped_skeleton.usda codes=[USD_ANIM_RESAMPLED,USD_BAG_IN_CUSTOMDATA,USD_SCALE_HALF]

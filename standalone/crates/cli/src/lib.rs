@@ -20,13 +20,20 @@
 //! proposal did not apply), or `--animate`, `--retarget` or `--resample`
 //! failed (ADR-0055), or `--place-on-grid` was refused (ADR-0067). The
 //! first failure decides.
+//!
+//! Batch mode (ADR-0069): several `--import` inputs (files, folders or
+//! `*`/`?` patterns) and/or `--target` formats export every input to every
+//! target under `--out-dir` with a `--name-pattern`, each input in a fresh
+//! scene with the same per-input steps, through `bw_builtins::batch` (the
+//! export path Studio and the MCP server use too).
 
+use bw_builtins::batch::{self, BatchOptions, BatchRun, Event, Source, Status, Target, TargetList};
 use bw_core::FidelityReport;
 use bw_core::export_profile::{self as xp, ExportProfile};
 use bw_core::naming::{CLI_BINARY, PRODUCT, PROJECT_EXTENSION, PROJECT_FORMAT_ID};
 use bw_ir::IrScene;
 use bw_plugin_host::store::PluginStore;
-use bw_plugin_host::{HostError, OpOptions, Registry, Trust};
+use bw_plugin_host::{HostError, Registry, Trust};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -63,7 +70,20 @@ pub enum ReportFormat {
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Args {
+    /// The first `--import`.
     pub import: Option<PathBuf>,
+    /// Every `--import`, in order (more than one = batch mode).
+    pub imports: Vec<PathBuf>,
+    /// `--target` formats (batch mode), with their trailing modifiers.
+    pub targets: Vec<Target>,
+    /// `--targets`: a target-list preset, `.json` file or `.bonewrite` project.
+    pub targets_from: Option<String>,
+    /// `--out-dir` for batch outputs.
+    pub out_dir: Option<PathBuf>,
+    /// `--name-pattern` for batch outputs (default `{name}_{profile}.{ext}`).
+    pub name_pattern: Option<String>,
+    /// Replace batch outputs that already exist.
+    pub overwrite: bool,
     pub importer: Option<String>,
     pub import_options: Option<String>,
     pub exports: Vec<ExportTarget>,
@@ -119,6 +139,7 @@ pub fn usage() -> String {
 
 USAGE:
     {CLI_BINARY} [--headless] --import <file> [--export <file> ...] [OPTIONS]
+    {CLI_BINARY} [--headless] --import <file|dir|glob> ... --target <format> ... --out-dir <dir> [OPTIONS]
     {CLI_BINARY} --list-plugins [--plugin-dir <dir> ...]
     {CLI_BINARY} --list-profiles
     {CLI_BINARY} plugin <list|inspect|install|uninstall|enable|disable|rollback|approve|revoke|pack|test> ...
@@ -136,6 +157,21 @@ OPTIONS:
                                  scene (deform bones, influences, root, names) and reports each change
     --export-profile <name|file> Export profile for the preceding --export (overrides --profile)
     --list-profiles              List the built-in profiles and saved presets and exit
+
+BATCH EXPORT (every input to every target; each input in a fresh scene):
+    --import <file|dir|glob>     Repeatable. A folder gives the files in it an importer reads; a file name
+                                 with * or ? matches files in its folder. Inputs are sorted by path
+    --target <format>            Export every input as this extension (glb, fbx, usda, ...); repeatable.
+                                 --exporter, --export-options and --export-profile after it apply to it
+    --targets <name|file>        Start from a saved target list: a preset in <user data>/export-targets,
+                                 a .json file, or the list stored in a .bonewrite project
+    --out-dir <dir>              Folder for the outputs (created if missing)
+    --name-pattern <pattern>     Output file name under --out-dir; {{name}} (input file stem), {{profile}}
+                                 (profile name, or none) and {{ext}}; default {{name}}_{{profile}}.{{ext}}
+    --overwrite                  Replace outputs that already exist (otherwise they are refused and reported)
+    Per-input steps (--place-on-grid, --propose, --apply, --animate, ...) run on each input the same way.
+    The JSON report has a batch section with every input x target, its status, report counts and path
+
     --round-trip <file>          Export to <file>, import it back and list what changed; repeatable
     --place-on-grid              Right after import, move the whole scene so its rest pose stands on the
                                  grid (lowest point at y = 0), centred in x and z. The offset is reported
@@ -190,6 +226,8 @@ EXIT CODES:
 pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, String> {
     let mut a = Args::default();
     let mut it = args.into_iter();
+    // Which list the trailing --exporter/--export-options/--export-profile modify.
+    let mut last_is_target = false;
     fn value(it: &mut impl Iterator<Item = String>, flag: &str) -> Result<String, String> {
         match it.next() {
             Some(v) if !v.starts_with("--") => Ok(v),
@@ -212,18 +250,60 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
                 a.profile = Some(value(&mut it, &arg)?);
             }
             "--import" => {
-                if a.import.is_some() {
-                    return Err("--import given more than once (one scene per run)".into());
-                }
-                a.import = Some(value(&mut it, &arg)?.into());
+                let p: PathBuf = value(&mut it, &arg)?.into();
+                a.import.get_or_insert_with(|| p.clone());
+                a.imports.push(p);
             }
             "--importer" => a.importer = Some(value(&mut it, &arg)?),
             "--import-options" => a.import_options = Some(value(&mut it, &arg)?),
-            "--export" => a.exports.push(ExportTarget { path: value(&mut it, &arg)?.into(), ..Default::default() }),
+            "--export" => {
+                a.exports.push(ExportTarget { path: value(&mut it, &arg)?.into(), ..Default::default() });
+                last_is_target = false;
+            }
+            "--target" => {
+                let v = value(&mut it, &arg)?;
+                let t = Target::new(&v, None);
+                if !batch::valid_format(&t.format) {
+                    return Err(format!("--target: '{v}' is not a file extension (glb, fbx, usda, ...)"));
+                }
+                a.targets.push(t);
+                last_is_target = true;
+            }
+            "--targets" => {
+                if a.targets_from.is_some() {
+                    return Err("--targets given more than once (add more with --target)".into());
+                }
+                a.targets_from = Some(value(&mut it, &arg)?);
+            }
+            "--out-dir" => a.out_dir = Some(value(&mut it, &arg)?.into()),
+            "--name-pattern" => {
+                let v = value(&mut it, &arg)?;
+                batch::check_pattern(&v).map_err(|e| format!("--name-pattern: {e}"))?;
+                a.name_pattern = Some(v);
+            }
+            "--overwrite" => a.overwrite = true,
+            "--exporter" | "--export-options" | "--export-profile" if last_is_target => {
+                let v = value(&mut it, &arg)?;
+                let t = a.targets.last_mut().expect("a --target was given");
+                let twice = match arg.as_str() {
+                    "--exporter" => t.exporter.replace(v).is_some(),
+                    "--export-options" => {
+                        let parsed: Value = serde_json::from_str(&v).map_err(|e| format!("--export-options for --target {}: not JSON: {e}", t.format))?;
+                        if !parsed.is_object() {
+                            return Err(format!("--export-options for --target {} must be a JSON object", t.format));
+                        }
+                        t.export_options.replace(parsed).is_some()
+                    }
+                    _ => t.profile.replace(v).is_some(),
+                };
+                if twice {
+                    return Err(format!("{arg} given twice for --target {}", t.format));
+                }
+            }
             "--exporter" | "--export-options" | "--export-profile" => {
                 let v = value(&mut it, &arg)?;
                 let Some(t) = a.exports.last_mut() else {
-                    return Err(format!("{arg} must follow an --export"));
+                    return Err(format!("{arg} must follow an --export or a --target"));
                 };
                 let slot = match arg.as_str() {
                     "--exporter" => &mut t.plugin_id,
@@ -351,10 +431,41 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     if a.retarget.is_none() && a.retarget_options.is_some() {
         return Err("--retarget-options needs --retarget".into());
     }
-    if a.profile.is_some() && a.exports.is_empty() {
-        return Err("--profile needs an --export".into());
+    let batch = a.is_batch();
+    if a.profile.is_some() && a.exports.is_empty() && !batch {
+        return Err("--profile needs an --export (or --target)".into());
+    }
+    if batch {
+        if a.imports.is_empty() {
+            return Err("--target and --targets need an --import (a file, folder or pattern)".into());
+        }
+        if a.targets.is_empty() && a.targets_from.is_none() {
+            return Err("several --import inputs are a batch export: add --target <format> (or --targets <list>) and --out-dir <dir>".into());
+        }
+        if !a.exports.is_empty() {
+            return Err("--export writes one file; in a batch export use --target <format> with --out-dir and --name-pattern".into());
+        }
+        if !a.round_trips.is_empty() {
+            return Err("--round-trip is not available in a batch export".into());
+        }
+    } else {
+        if a.out_dir.is_some() || a.name_pattern.is_some() || a.overwrite {
+            return Err("--out-dir, --name-pattern and --overwrite need --target or --targets (batch export)".into());
+        }
+        if let Some(p) = &a.import
+            && (p.is_dir() || p.file_name().is_some_and(|n| n.to_string_lossy().contains(['*', '?'])))
+        {
+            return Err(format!("--import {}: a folder or pattern is a batch export: add --target <format> and --out-dir <dir>", p.display()));
+        }
     }
     Ok(a)
+}
+
+impl Args {
+    /// Batch mode: a `--target`, a `--targets` list, or several `--import`.
+    pub fn is_batch(&self) -> bool {
+        !self.targets.is_empty() || self.targets_from.is_some() || self.imports.len() > 1
+    }
 }
 
 /// `auto` (empty list) or a comma list of motion ids, no duplicates.
@@ -438,10 +549,7 @@ fn run_place_on_grid(scene: &mut IrScene, out: &mut dyn Write, err: &mut dyn Wri
 
 /// Read a motion file: a native project, or any registered importer.
 fn import_motion(reg: &Registry, path: &Path) -> Result<(IrScene, FidelityReport, String), (String, Option<FidelityReport>)> {
-    if is_project(path) {
-        return bw_project::load(path).map(|(s, r)| (s, r, PROJECT_FORMAT_ID.to_string())).map_err(|e| (e.to_string(), None));
-    }
-    reg.import(path, OpOptions::default()).map(|o| (o.scene, o.report, o.plugin_id)).map_err(|e| (e.to_string(), error_report(&e).cloned()))
+    batch::import_one(reg, path, None, None)
 }
 
 /// Retarget a clip of the motion file `motion` onto `scene` (ADR-0055);
@@ -527,10 +635,7 @@ fn is_project(p: &Path) -> bool {
 
 /// Report attached to a host error, if the error carries one.
 pub(crate) fn error_report(e: &HostError) -> Option<&FidelityReport> {
-    match e {
-        HostError::Plugin { report, .. } | HostError::ExportBlocked { report } => Some(report),
-        _ => None,
-    }
+    batch::error_report(e)
 }
 
 struct Run {
@@ -547,13 +652,7 @@ impl Run {
 }
 
 fn import(reg: &Registry, a: &Args, path: &Path, run: &mut Run, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> Option<IrScene> {
-    let result: Result<(IrScene, FidelityReport, String), (String, Option<FidelityReport>)> = if is_project(path) {
-        bw_project::load(path).map(|(s, r)| (s, r, PROJECT_FORMAT_ID.to_string())).map_err(|e| (e.to_string(), None))
-    } else {
-        let op = OpOptions { plugin_id: a.importer.clone(), options_json: a.import_options.clone(), ..Default::default() };
-        reg.import(path, op).map(|o| (o.scene, o.report, o.plugin_id)).map_err(|e| (e.to_string(), error_report(&e).cloned()))
-    };
-    match result {
+    match batch::import_one(reg, path, a.importer.as_deref(), a.import_options.as_deref()) {
         Ok((scene, report, plugin)) => {
             if text {
                 let _ = write!(out, "{}", report.to_text());
@@ -626,57 +725,208 @@ fn list_profiles(run: &mut Run, out: &mut dyn Write, err: &mut dyn Write, text: 
 /// One `--export`, through its export profile when it has one.
 fn export(reg: &Registry, a: &Args, scene: &IrScene, job: (&ExportTarget, Option<&ExportProfile>), out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
     let (t, profile) = job;
-    let Some(profile) = profile else { return export_scene(reg, a, scene, t, out, err, text) };
-    let prepared = xp::prepare(scene, profile, Some(&t.path));
-    if text {
-        let _ = write!(out, "{}", prepared.report.to_text());
+    let req = batch::ExportRequest { path: &t.path, exporter: t.plugin_id.as_deref(), options_json: t.options_json.as_deref(), profile, force: a.force };
+    let ex = batch::export_one(reg, scene, req);
+    if text && let Some(p) = &ex.profile {
+        let _ = write!(out, "{}", p.report.to_text());
     }
-    let record = prepared.to_json(profile);
-    if prepared.report.has_errors() && !a.force {
-        let _ = writeln!(err, "error: export profile '{}' reported errors for {}; nothing was written (use --force to write anyway)", profile.name, t.path.display());
+    let record = ex.profile.as_ref().map(|p| serde_json::to_value(p).unwrap_or(Value::Null));
+    if ex.blocked {
+        let name = ex.profile.as_ref().map_or("", |p| p.name.as_str());
+        let _ = writeln!(err, "error: export profile '{name}' reported errors for {}; nothing was written (use --force to write anyway)", t.path.display());
         return (json!({ "path": t.path, "ok": false, "error": "the export profile reported errors", "profile": record }), false);
     }
-    let options = t.options_json.clone().or_else(|| profile.export_options.as_ref().map(Value::to_string));
-    let target = ExportTarget { plugin_id: t.plugin_id.clone().or_else(|| profile.exporter.clone()), options_json: options, ..t.clone() };
-    let (mut v, ok) = export_scene(reg, a, &prepared.scene, &target, out, err, text);
-    v["profile"] = record;
-    (v, ok)
-}
-
-fn export_scene(reg: &Registry, a: &Args, scene: &IrScene, t: &ExportTarget, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
-    let result: Result<(FidelityReport, String), (String, Option<FidelityReport>)> = if is_project(&t.path) && t.plugin_id.is_none() {
-        if t.options_json.is_some() {
-            Err(("the native project writer takes no options".into(), None))
-        } else {
-            bw_project::save(scene, &t.path)
-                .map(|()| (FidelityReport::new("export", PROJECT_FORMAT_ID), PROJECT_FORMAT_ID.to_string()))
-                .map_err(|e| (e.to_string(), None))
-        }
-    } else {
-        let op = OpOptions { plugin_id: t.plugin_id.clone(), options_json: t.options_json.clone(), force: a.force, ..Default::default() };
-        reg.export(scene, &t.path, op).map(|o| (o.report, o.plugin_id)).map_err(|e| (e.to_string(), error_report(&e).cloned()))
-    };
-    match result {
-        Ok((report, plugin)) => {
-            if text {
-                let _ = write!(out, "{}", report.to_text());
-            }
-            // With --force, errors were accepted explicitly; without it the
-            // host blocks such an export before anything is written.
-            let ok = !report.has_errors() || a.force;
-            if !ok {
-                let _ = writeln!(err, "error: export to {} reported errors", t.path.display());
-            }
-            (json!({ "path": t.path, "plugin": plugin, "ok": ok, "report": report }), ok)
-        }
-        Err((msg, report)) => {
-            let _ = writeln!(err, "error: export to {} failed: {msg}", t.path.display());
-            if text && let Some(r) = &report {
+    let mut v = match &ex.error {
+        None => {
+            let report = ex.report.as_ref();
+            if text && let Some(r) = report {
                 let _ = write!(out, "{}", r.to_text());
             }
-            (json!({ "path": t.path, "ok": false, "error": msg, "report": report }), false)
+            if !ex.ok {
+                let _ = writeln!(err, "error: export to {} reported errors", t.path.display());
+            }
+            json!({ "path": t.path, "plugin": ex.plugin, "ok": ex.ok, "report": report })
+        }
+        Some(msg) => {
+            let _ = writeln!(err, "error: export to {} failed: {msg}", t.path.display());
+            if text && let Some(r) = &ex.report {
+                let _ = write!(out, "{}", r.to_text());
+            }
+            json!({ "path": t.path, "ok": false, "error": msg, "report": ex.report })
+        }
+    };
+    if let Some(r) = record {
+        v["profile"] = r;
+    }
+    (v, ex.ok)
+}
+
+/// The per-input steps after import, in order: `--place-on-grid`, then
+/// automation, `--animate`, `--retarget`, `--resample`. Records go into
+/// `doc`; returns false when a step failed (the rest still run).
+fn run_steps(reg: &Registry, a: &Args, scene: &mut IrScene, doc: &mut Value, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> bool {
+    let mut all_ok = true;
+    if a.place_on_grid {
+        let (v, ok) = run_place_on_grid(scene, out, err, text);
+        doc["place_on_grid"] = v;
+        all_ok &= ok;
+    }
+    if let Some(kinds) = &a.propose {
+        let input = match &a.suggester {
+            Some(id) => {
+                let (got, record) = propose_cmd::run_suggester(reg, scene, id, a.suggester_options.as_deref(), a.use_suggested_weights, out, text);
+                doc["suggester"] = record;
+                got.map(|(s, mesh)| (Some(s), Some(mesh)))
+            }
+            None => propose_cmd::read_suggestion(a.suggest.as_deref(), a.use_suggested_weights).map(|s| (s, None)),
+        };
+        match input {
+            Ok((suggestion, mesh)) => {
+                let (v, ok) = propose_cmd::run_propose(scene, mesh, kinds, suggestion.as_ref(), &a.apply, out, err, text);
+                doc["automation"] = v;
+                all_ok &= ok;
+            }
+            Err(msg) => {
+                let _ = writeln!(err, "error: {msg}");
+                doc["automation"] = json!({ "ok": false, "error": msg, "runs": [], "applied": [] });
+                all_ok = false;
+            }
         }
     }
+    if let Some(motions) = &a.animate {
+        let (v, ok) = run_animate(scene, motions, a, out, err, text);
+        doc["animation"] = v;
+        all_ok &= ok;
+    }
+    if let Some(motion) = &a.retarget {
+        let (v, ok) = run_retarget(reg, scene, motion, a, out, err, text);
+        doc["retarget"] = v;
+        all_ok &= ok;
+    }
+    if let Some(fps) = a.resample {
+        let (v, ok) = run_resample(scene, fps, out, err, text);
+        doc["resample"] = v;
+        all_ok &= ok;
+    }
+    all_ok
+}
+
+/// Directory of saved target lists (`<user data>/export-targets`).
+pub fn target_presets_dir() -> Option<PathBuf> {
+    bw_platform::user_data_dir().map(|d| d.join(batch::PRESET_DIR))
+}
+
+/// Everything a batch run needs, resolved before anything is read.
+struct BatchPlan {
+    inputs: Vec<PathBuf>,
+    targets: Vec<batch::ResolvedTarget>,
+    out_dir: PathBuf,
+    pattern: String,
+}
+
+/// Build the target list (`--targets`, then each `--target`; `--profile`
+/// fills targets without a profile), resolve every profile and expand the
+/// inputs. Any problem is a usage error.
+fn plan_batch(reg: &Registry, a: &Args, err: &mut dyn Write) -> Result<BatchPlan, String> {
+    let mut list = match &a.targets_from {
+        Some(spec) => {
+            let (l, notes) = batch::resolve_list(spec, target_presets_dir().as_deref()).map_err(|e| format!("--targets: {e}"))?;
+            for n in notes {
+                let _ = writeln!(err, "warning: --targets: {n}");
+            }
+            l
+        }
+        None => TargetList::default(),
+    };
+    list.targets.extend(a.targets.iter().cloned());
+    if list.targets.is_empty() {
+        return Err("the batch export has no target (add --target <format>)".into());
+    }
+    if let Some(p) = &a.profile {
+        for t in list.targets.iter_mut().filter(|t| t.profile.is_none()) {
+            t.profile = Some(p.clone());
+        }
+    }
+    let pattern = a.name_pattern.clone().unwrap_or(list.pattern);
+    batch::check_pattern(&pattern).map_err(|e| format!("name pattern: {e}"))?;
+    let out_dir = a.out_dir.clone().or(list.output_dir.map(PathBuf::from)).ok_or("a batch export needs --out-dir <dir>")?;
+    let targets = batch::resolve_targets(&list.targets, profiles_dir().as_deref());
+    for (i, t) in targets.iter().enumerate() {
+        if let Err(e) = &t.profile {
+            return Err(format!("export profile for --target {} (target {}): {e}", t.target.format, i + 1));
+        }
+    }
+    let inputs = batch::collect_inputs(reg, &a.imports)?;
+    Ok(BatchPlan { inputs, targets, out_dir, pattern })
+}
+
+/// Batch mode: every input x target through [`BatchRun`], printing as it
+/// goes. Exit code (first failure, in input order): an input that did not
+/// import 3, a failed per-input step 10, an output not written 4.
+fn run_batch(reg: &Registry, a: &Args, plan: BatchPlan, run: &mut Run, out: &mut dyn Write, err: &mut dyn Write, text: bool) {
+    let n = plan.inputs.len();
+    let opts = BatchOptions { overwrite: a.overwrite, force: a.force, importer: a.importer.clone(), import_options: a.import_options.clone() };
+    let mut br = BatchRun::new(plan.inputs.into_iter().map(Source::File).collect(), plan.targets, &plan.out_dir, &plan.pattern, opts);
+    let has_steps = a.place_on_grid || a.propose.is_some() || a.animate.is_some() || a.retarget.is_some() || a.resample.is_some();
+    loop {
+        match br.step(reg) {
+            Event::Imported(i) => {
+                let r = &br.results()[i];
+                let shown = r.path.as_deref().map_or_else(String::new, |p| p.display().to_string());
+                if text {
+                    let _ = writeln!(out, "input {}/{n}: {shown}", i + 1);
+                    if let Some(rep) = &r.import_report {
+                        let _ = write!(out, "{}", rep.to_text());
+                    }
+                }
+                if !r.ok {
+                    let _ = writeln!(err, "error: import of {shown} failed: {}; its outputs were skipped", r.error.as_deref().unwrap_or("unknown error"));
+                    continue;
+                }
+                if has_steps && let Some(scene) = br.scene_mut() {
+                    let mut doc = json!({});
+                    let ok = run_steps(reg, a, scene, &mut doc, out, err, text);
+                    br.set_steps(doc, ok);
+                }
+            }
+            Event::Exported(i, t) => {
+                let r = &br.results()[i];
+                let o = &r.outputs[t];
+                let path = o.path.as_deref().map_or_else(|| "(no output path)".to_string(), |p| p.display().to_string());
+                if text {
+                    for rep in o.reports() {
+                        let _ = write!(out, "{}", rep.to_text());
+                    }
+                    let _ = writeln!(out, "  target {} (.{}, profile {}): {} {path}", o.target, o.format, o.profile, o.status.label());
+                }
+                if o.status != Status::Written {
+                    let hint = match o.status {
+                        Status::Exists => " (use --overwrite to replace it)",
+                        Status::Blocked => " (use --force to write anyway)",
+                        _ => "",
+                    };
+                    let _ = writeln!(err, "error: {} target {} (.{}): {}{hint}", r.name, o.target, o.format, o.error.as_deref().unwrap_or("not written"));
+                }
+            }
+            Event::Done => break,
+        }
+    }
+    let report = br.finish();
+    for r in &report.inputs {
+        if !r.ok {
+            run.fail(EXIT_IMPORT);
+        } else if !r.steps_ok {
+            run.fail(EXIT_AUTOMATION);
+        }
+        if r.ok && r.outputs.iter().any(|o| o.status != Status::Written) {
+            run.fail(EXIT_EXPORT);
+        }
+    }
+    let s = report.summary;
+    if text {
+        let _ = writeln!(out, "batch: {} input(s) ({} failed), {} target(s): {} written, {} not written", s.inputs, s.inputs_failed, s.targets, s.written, s.failed);
+    }
+    run.doc["batch"] = serde_json::to_value(&report).unwrap_or(Value::Null);
 }
 
 /// Export + re-import + diff. Native projects go through `bw_project`.
@@ -795,60 +1045,19 @@ pub fn run<I: IntoIterator<Item = String>>(args: I, out: &mut dyn Write, err: &m
         list_profiles(&mut run, out, err, text);
     }
 
-    if let Some(path) = &a.import
+    if a.is_batch() {
+        match plan_batch(&reg, &a, err) {
+            Ok(plan) => run_batch(&reg, &a, plan, &mut run, out, err, text),
+            Err(m) => {
+                let _ = writeln!(err, "error: {m}");
+                return EXIT_USAGE;
+            }
+        }
+    } else if let Some(path) = &a.import
         && let Some(mut scene) = import(&reg, &a, path, &mut run, out, err, text)
     {
-        if a.place_on_grid {
-            let (v, ok) = run_place_on_grid(&mut scene, out, err, text);
-            run.doc["place_on_grid"] = v;
-            if !ok {
-                run.fail(EXIT_AUTOMATION);
-            }
-        }
-        if let Some(kinds) = &a.propose {
-            let input = match &a.suggester {
-                Some(id) => {
-                    let (got, record) = propose_cmd::run_suggester(&reg, &scene, id, a.suggester_options.as_deref(), a.use_suggested_weights, out, text);
-                    run.doc["suggester"] = record;
-                    got.map(|(s, mesh)| (Some(s), Some(mesh)))
-                }
-                None => propose_cmd::read_suggestion(a.suggest.as_deref(), a.use_suggested_weights).map(|s| (s, None)),
-            };
-            match input {
-                Ok((suggestion, mesh)) => {
-                    let (v, ok) = propose_cmd::run_propose(&mut scene, mesh, kinds, suggestion.as_ref(), &a.apply, out, err, text);
-                    run.doc["automation"] = v;
-                    if !ok {
-                        run.fail(EXIT_AUTOMATION);
-                    }
-                }
-                Err(msg) => {
-                    let _ = writeln!(err, "error: {msg}");
-                    run.doc["automation"] = json!({ "ok": false, "error": msg, "runs": [], "applied": [] });
-                    run.fail(EXIT_AUTOMATION);
-                }
-            }
-        }
-        if let Some(motions) = &a.animate {
-            let (v, ok) = run_animate(&mut scene, motions, &a, out, err, text);
-            run.doc["animation"] = v;
-            if !ok {
-                run.fail(EXIT_AUTOMATION);
-            }
-        }
-        if let Some(motion) = &a.retarget {
-            let (v, ok) = run_retarget(&reg, &mut scene, motion, &a, out, err, text);
-            run.doc["retarget"] = v;
-            if !ok {
-                run.fail(EXIT_AUTOMATION);
-            }
-        }
-        if let Some(fps) = a.resample {
-            let (v, ok) = run_resample(&mut scene, fps, out, err, text);
-            run.doc["resample"] = v;
-            if !ok {
-                run.fail(EXIT_AUTOMATION);
-            }
+        if !run_steps(&reg, &a, &mut scene, &mut run.doc, out, err, text) {
+            run.fail(EXIT_AUTOMATION);
         }
         let mut results = Vec::new();
         for (t, profile) in a.exports.iter().zip(&profiles) {

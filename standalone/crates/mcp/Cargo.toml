@@ -21,6 +21,8 @@ bw_autorig = { path = "../autorig" }
 bw_rig_engine = { path = "../rig-engine" }
 bw_roundtrip = { path = "../roundtrip" }
 bw_cli = { path = "../cli" }
+# The shared export / batch orchestration (ADR-0069).
+bw_builtins = { path = "../builtins" }
 serde_json = { workspace = true }
 
 [lints]

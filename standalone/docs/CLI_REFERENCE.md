@@ -22,6 +22,7 @@ The text of `bonewrite --help` is the source of truth for flags. A test
 
 ```
 bonewrite [--headless] --import <file> [--export <file> ...] [OPTIONS]
+bonewrite [--headless] --import <file|dir|glob> ... --target <format> ... --out-dir <dir> [OPTIONS]
 bonewrite --list-plugins [--plugin-dir <dir> ...]
 bonewrite --list-profiles
 bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve|revoke|pack|test> ...
@@ -29,7 +30,9 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 
 - `bonewrite plugin` must be the first argument. Its flags are listed
   [below](#bonewrite-plugin).
-- A run reads exactly one scene (`--import`). Giving `--import` twice is a usage error.
+- A run reads one scene (`--import`), unless it is a [batch export](#batch-export---target): more than one
+  `--import`, a folder or `*`/`?` pattern given to `--import`, or any `--target`/`--targets`.
+  Without `--target`, several `--import` values are a usage error.
 - Every flag that takes a value needs a value that does not start with `--`.
   A value such as a JSON string is fine; a path that begins with `--` is not.
 - Without `--import`, only `--help`, `--version`, `--list-plugins` and `--list-profiles` are accepted.
@@ -40,14 +43,14 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 
 | Flag | Argument | Meaning |
 |---|---|---|
-| `--import` | `<file>` | Asset to read. Any registered importer, or a `.bonewrite` project. Required for a conversion. Once per run. |
+| `--import` | `<file>` | Asset to read. Any registered importer, or a `.bonewrite` project. Required for a conversion. Once per run, except in a [batch export](#batch-export---target), where it is repeatable and also takes a folder or a `*`/`?` file-name pattern. |
 | `--importer` | `<plugin-id>` | Use this plugin instead of probing the file. |
 | `--import-options` | `<json>` | Importer options. Validated against the plugin's option schema. |
 | `--export` | `<file>` | Write the scene here. Repeatable. The format follows the file extension. A `.bonewrite` target writes a native project. |
-| `--exporter` | `<plugin-id>` | Plugin for the preceding `--export`. Must follow an `--export`. Once per `--export`. |
+| `--exporter` | `<plugin-id>` | Plugin for the preceding `--export` (or `--target`). Must follow an `--export` or `--target`. Once per `--export`. |
 | `--export-options` | `<json>` | Options for the preceding `--export`. Must follow an `--export`. Once per `--export`. The native project writer takes no options. The glTF/VRM exporter takes `{"meta":{...}}` (VRM 1.0 meta). The MMD exporter takes `scale`, `encoding`, `allow_pmx21`, `skeleton` and `clip` (ADR-0064). The Alembic exporter takes `clip` (index, `-1` = rest pose, default 0) and `fps` (default 0 = the clip's rate, else 30) (ADR-0065). |
 | `--profile` | `<name\|file>` | Export profile for every `--export`: `generic`, `unity`, `unreal`, `godot`, `web`, a saved preset name, or a `.json` preset file. Once per run; needs an `--export`. See [Export profiles](#export-profiles---profile). |
-| `--export-profile` | `<name\|file>` | Export profile for the preceding `--export`, instead of `--profile`. Must follow an `--export`. Once per `--export`. |
+| `--export-profile` | `<name\|file>` | Export profile for the preceding `--export` (or `--target`), instead of `--profile`. Must follow an `--export` or `--target`. Once per `--export`. |
 | `--list-profiles` | none | List the built-in profiles and the saved presets with their rules, and exit. |
 | `--round-trip` | `<file>` | Export to `<file>`, import it back and list what changed. Repeatable. |
 | `--force` | none | Export even when the pre-flight report has errors. Without it, the host blocks such an export before anything is written. |
@@ -261,6 +264,62 @@ The `profile` record of an export has `changes`: `removed_bones` (`{ "skeleton",
 `removed_constraints`, `dropped_channels`, `trimmed_vertices`, `normalized_vertices` and
 `resampled_clips`.
 
+## Batch export: `--target`
+
+A batch export writes every input to every target in one run (ADR-0069). Each input is
+imported into a fresh scene, the per-input steps run on it exactly as in a single run
+(`--place-on-grid`, `--propose`/`--apply`/`--suggest`/`--suggester`, `--animate`,
+`--retarget`, `--resample`), and each target is exported through the same export path,
+export profiles and fidelity reports as `--export`. Studio's "Export all" and the MCP
+`batch_export` tool use the same code.
+
+```
+bonewrite --import characters/ --target glb --export-profile godot --target fbx --export-profile unity --out-dir build --report json
+bonewrite --import "scans/*.glb" --import extra/robot.fbx --target usda --profile web --out-dir out --name-pattern "{profile}/{name}.{ext}"
+bonewrite --import hero.glb --targets engines --out-dir out --overwrite
+```
+
+| Flag | Argument | Meaning |
+|---|---|---|
+| `--import` | `<file\|dir\|glob>` | Repeatable. A folder gives the files directly in it that an importer reads (by extension, plus `.bonewrite`); a file name with `*` or `?` (only in the last part of the path) matches files in its folder. A folder or pattern that matches nothing is a usage error. Inputs are processed sorted by path, each once. |
+| `--target` | `<format>` | Export every input as this file extension (`glb`, `fbx`, `usda`, `bonewrite`, ...). Repeatable. `--exporter`, `--export-options` (a JSON object) and `--export-profile` after a `--target` apply to that target. `--profile` is the profile of every target that has none. |
+| `--targets` | `<name\|file>` | Start from a saved target list: a preset name in `<user data>/export-targets`, a `.json` file (`bonewrite.export-targets/1`), or the list stored in a `.bonewrite` project (the one Studio's Export panel edits). `--target` adds to it; `--out-dir` and `--name-pattern` replace its folder and pattern. Once per run. |
+| `--out-dir` | `<dir>` | Folder for the outputs; created if missing. Required unless the `--targets` list has one. |
+| `--name-pattern` | `<pattern>` | Output path under `--out-dir`. Placeholders: `{name}` (input file stem), `{profile}` (export profile name, or `none`), `{ext}` (the target format). Default `{name}_{profile}.{ext}`. Sub-folders are allowed (`{profile}/{name}.{ext}`) and created; an absolute path, `..`, an unknown placeholder or a name that does not end in `.{ext}` is a usage error. |
+| `--overwrite` | none | Replace outputs that already exist. Without it an existing output is not touched: it is reported as `exists` and the exit code is 4. (`--export` in a single run always replaces its file, as before.) |
+
+Rules:
+
+- `--export` and `--round-trip` are usage errors in a batch export; `--out-dir`,
+  `--name-pattern` and `--overwrite` are usage errors outside one.
+- An unknown export profile, target-list preset or pattern is a usage error (exit code 2)
+  before anything is read.
+- One failing input or target never stops the others. Every input x target is reported
+  with one of the statuses `written`, `failed` (the export failed, or its path collides
+  with an earlier output), `blocked` (the export profile reported errors; `--force` writes
+  anyway), `exists` (not replaced without `--overwrite`), `skipped` (the input did not
+  import) or `cancelled` (Studio only).
+- Two outputs that would get the same path (for example the same input to two `glb`
+  targets with `{name}.{ext}`): the later one fails, the earlier one is written.
+- A project's export target list is Bonewrite project data: it is written only into
+  `.bonewrite` outputs. Other formats report `EXPORT_TARGETS_NOT_WRITTEN` (Dropped, Info).
+- Exit code: inputs are checked in order; the first input that did not import gives 3, a
+  failed per-input step 10, an output that was not written 4. Then a plugin package that
+  failed to load gives 5 and an unwritable `--report-file` 6.
+- Text mode prints `input <n>/<total>: <path>`, the import report, each output's profile and
+  export reports with a line `target <n> (.<format>, profile <name>): <status> <path>`, and a
+  final line `batch: <inputs> input(s) (<failed> failed), <targets> target(s): <written> written, <not written> not written`.
+
+The JSON report has a `batch` object instead of `import` and `exports`:
+
+| Key | Content |
+|---|---|
+| `schema` | `bonewrite.batch-report/1` |
+| `output_dir`, `pattern`, `overwrite`, `force`, `cancelled` | The run's settings |
+| `inputs` | One per input: `{ "path", "name", "ok", "plugin", "error", "import_report", "steps", "steps_ok", "outputs" }`. `steps` holds the per-input step records (`place_on_grid`, `automation`, `suggester`, `animation`, `retarget`, `resample`) when any ran. |
+| `inputs[].outputs` | One per target: `{ "target" (1-based), "format", "profile", "path", "status", "plugin", "counts", "error", "profile_step", "report" }`. `counts` = `{ "read", "converted", "approximated", "dropped", "warning", "error" }` over the profile and export reports; `profile_step` = `{ "name", "engine", "report", "changes" }`. |
+| `summary` | `{ "inputs", "inputs_failed", "targets", "outputs", "written", "failed", "cancelled" }` |
+
 ## Reports and JSON output
 
 ### Text (default)
@@ -295,6 +354,7 @@ Top-level keys of a conversion run:
 | `resample` | object | Only with `--resample`: `{ "ok", "fps", "clips" }`. |
 | `exports` | array | One per `--export`: `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }`. With an export profile also `"profile": { "name", "engine", "report", "changes" }`. |
 | `round_trips` | array | One per `--round-trip`. See below. |
+| `batch` | object | Only in a batch export, which has no `import`, `exports` or `round_trips`. See [Batch export](#batch-export---target). |
 | `exit_code` | number | The exit code of the run |
 
 Only a failed or skipped step omits its keys: if the import fails, `exports` and
@@ -400,7 +460,7 @@ The first failure decides the exit code. Later failures do not replace it.
 | `0` | `EXIT_OK` | Success. |
 | `2` | `EXIT_USAGE` | Usage error: unknown or malformed argument, missing `--import`. The usage text is printed on stderr. |
 | `3` | `EXIT_IMPORT` | The import failed, or its report has errors. |
-| `4` | `EXIT_EXPORT` | An export failed or was blocked, or a `--round-trip` could not run. |
+| `4` | `EXIT_EXPORT` | An export failed or was blocked, or a `--round-trip` could not run. In a batch export: an output was not written (including an existing output without `--overwrite`). |
 | `5` | `EXIT_PLUGIN_LOAD` | A plugin package failed to load. All requested work still ran. For `plugin install` or `enable`: the plugin failed to load and the store rolled back. |
 | `6` | `EXIT_REPORT_FILE` | The `--report-file` could not be written. |
 | `7` | `EXIT_SILENT_LOSS` | A `--round-trip` changed data that no report entry mentions. |
@@ -415,7 +475,7 @@ A panic writes a local crash report and says where on stderr
 
 | Variable | Effect |
 |---|---|
-| `BONEWRITE_DATA_DIR` | Overrides the per-user data directory. The plugin store is `<that directory>/plugins`; export presets are `<that directory>/export-profiles/*.json`. |
+| `BONEWRITE_DATA_DIR` | Overrides the per-user data directory. The plugin store is `<that directory>/plugins`; export presets are `<that directory>/export-profiles/*.json`; export target lists are `<that directory>/export-targets/*.json`. |
 | `BW_BLESS` | `BW_BLESS=1` makes `plugin test` rewrite golden files, like `--bless`. |
 
 ## Examples
