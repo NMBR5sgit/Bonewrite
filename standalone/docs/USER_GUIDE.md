@@ -205,8 +205,8 @@ Cancel first. The import report is kept: see **View → Fidelity report**.
 Downloads from Sketchfab, CGTrader and similar sites are often a `.zip` holding the model
 and its textures. Open the `.zip` itself, with **File → Open…**, by dropping it on the
 window or on the command line; there is no need to extract it first. Bonewrite finds the
-model files in the archive, including one level of archive inside it, such as
-`source/model.zip`.
+model files in the archive, including archives inside it, down to two levels (for example
+`source/model.zip`, which itself holds `source/scene.zip`).
 
 - **One model file:** it opens directly.
 - **Several model files:** an **Open from archive** window lists them. The suggested one is

@@ -798,6 +798,40 @@ fn textured_doc(t: &Tmp) -> PathBuf {
     t.write("m.gltf", text)
 }
 
+/// Rewrites the textured document's `extensionsRequired` in place.
+fn require_extensions(p: &Path, required: &[&str]) {
+    let mut root: Value = serde_json::from_slice(&std::fs::read(p).unwrap()).unwrap();
+    root["extensionsRequired"] = json!(required);
+    std::fs::write(p, serde_json::to_vec(&root).unwrap()).unwrap();
+}
+
+#[test]
+fn a_required_texture_transform_imports_with_its_transform() {
+    use bw_ir::IrUvTransform;
+    // Blender writes KHR_texture_transform into extensionsRequired as well as
+    // extensionsUsed; the gltf crate alone rejects that.
+    let t = Tmp::new("req_tt");
+    let p = textured_doc(&t);
+    require_extensions(&p, &["KHR_texture_transform"]);
+    let out = import(&p);
+    let bc = out.scene.materials[0].base_color_texture.unwrap();
+    assert_eq!(bc.transform, Some(IrUvTransform { offset: [0.5, 0.25], rotation: 0.5, scale: [2.0, 2.0] }), "{}", out.report.to_text());
+    assert!(!out.report.has_errors(), "{}", out.report.to_text());
+}
+
+#[test]
+fn a_required_extension_the_reader_does_not_handle_still_fails() {
+    let t = Tmp::new("req_unknown");
+    for required in [&["KHR_materials_unobtainium"][..], &["KHR_texture_transform", "KHR_materials_unobtainium"]] {
+        let p = textured_doc(&t);
+        require_extensions(&p, required);
+        let (code, report) = plugin_err(reg().import(&p, OpOptions::default()));
+        assert_eq!(code, RIG_ERR_FORMAT);
+        let e = report.entries.iter().find(|e| e.code == "GLTF_PARSE").unwrap_or_else(|| panic!("{}", report.to_text()));
+        assert!(e.message.contains("KHR_materials_unobtainium") && e.message.contains("Unsupported extension"), "{}", e.message);
+        assert!(!e.message.contains("\"KHR_texture_transform\""), "only the unhandled one is named: {}", e.message);
+    }
+}
 #[test]
 fn textures_samplers_and_material_extras_import() {
     use bw_ir::{AlphaMode, IrTextureRef, IrUvTransform, MagFilter, MinFilter, WrapMode};

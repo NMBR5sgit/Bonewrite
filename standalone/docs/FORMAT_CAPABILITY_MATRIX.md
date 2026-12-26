@@ -27,7 +27,7 @@ Rules applied everywhere:
 - `.zip` model archives (ADR-0070) are a container, not a format, and so have no row. One model file in the archive is imported by the importer of its own row, with the capabilities above.
   - The model is the rule's choice, or the caller's (`--zip-entry` or the Studio picker). The report starts with `ZIP_ENTRY_IMPORTED` and lists the other models as `ZIP_OTHER_MODELS`.
   - Sidecars (`.bin`, `.mtl`, textures) resolve as next to a file on disk. Images the importer did not find are taken from elsewhere in the archive by file name (`ZIP_IMAGES_FROM_ARCHIVE`, Converted).
-  - One level of nested `.zip` is opened. RAR/7z and other archive formats are not read (`ZIP_SKIPPED_ARCHIVE_FORMAT`).
+  - Up to two levels of nested `.zip` are opened. RAR/7z and other archive formats are not read (`ZIP_SKIPPED_ARCHIVE_FORMAT`).
   - Encrypted entries are never read (`ZIP_ENTRY_ENCRYPTED`).
   - Unsafe paths refuse the archive (`ZIP_UNSAFE_PATH`). Skipped entries and limits are reported (`ZIP_SKIPPED_*`, `ZIP_LIMIT_*`).
   - Archives are import only: an export writes the model format, never a `.zip`. `.usdz` and `.3mf` packages are formats with their own rows and are not treated as archives.

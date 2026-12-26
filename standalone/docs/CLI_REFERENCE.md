@@ -365,8 +365,8 @@ bonewrite --import robot.zip --zip-entry source/robot_rigged.fbx --report json
   importer still did not find are taken from anywhere in the archive by file name (ignoring
   case; `ZIP_IMAGES_FROM_ARCHIVE`). The folder is deleted when the import ends; image bytes
   are kept in the scene, so a saved project does not need the archive.
-- **Nested archives.** One level of `.zip` inside the archive is opened (entries shown as
-  `outer/inner.zip!/path`); deeper ones, and `.rar`/`.7z`/`.tar`/... are skipped and reported.
+- **Nested archives.** Up to two levels of `.zip` inside the archive are opened (entries shown as
+  `outer.zip!/inner.zip!/path`); deeper ones (`ZIP_SKIPPED_NESTED_DEPTH`), and `.rar`/`.7z`/`.tar`/... are skipped and reported.
 - **Safety.** An entry with `..`, an absolute path or a drive letter refuses the whole archive
   (`ZIP_UNSAFE_PATH`, nothing extracted). Symbolic links, hidden and `__MACOSX` entries,
   programs and scripts (`.exe`, `.dll`, `.bat`, `.ps1`, `.sh`, `.py`, `.js`, ...), encrypted
@@ -374,7 +374,7 @@ bonewrite --import robot.zip --zip-entry source/robot_rigged.fbx --report json
   names (ignoring case; the first one wins) are skipped and reported (`ZIP_SKIPPED_*`).
   Nothing from an archive is ever run.
 - **Limits.** At most 20,000 entries, 2 GiB uncompressed in total, 1 GiB per entry, 512 MiB per
-  nested archive and a 200:1 compression ratio for entries over 1 MiB (`ZIP_LIMIT_*`). The
+  nested archive (1 GiB for all nested archives held in memory, `ZIP_LIMIT_NESTED_MEMORY`) and a 200:1 compression ratio for entries over 1 MiB (`ZIP_LIMIT_*`). The
   inflated bytes are counted too, so a header that lies does not help.
 - **Errors.** An encrypted model (`ZIP_ENTRY_ENCRYPTED`), an archive without a model file
   (`ZIP_NO_MODEL`), an unknown `--zip-entry` (`ZIP_ENTRY_NOT_FOUND`, the models are listed) and

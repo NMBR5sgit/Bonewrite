@@ -1,6 +1,6 @@
 # ADR-0070: Importing `.zip` model archives
 
-Status: ACCEPTED (2026-12-26). The owner asked for downloads such as Sketchfab or CGTrader archives (a model, its textures and sidecars, sometimes a second archive inside) to open directly from the Studio (Open, drop, command line), the CLI and MCP, and for a folder of them to be importable for inspection.
+Status: ACCEPTED (2026-12-26); amended 2026-12-26 (two nesting levels, see the end). The owner asked for downloads such as Sketchfab or CGTrader archives (a model, its textures and sidecars, sometimes a second archive inside) to open directly from the Studio (Open, drop, command line), the CLI and MCP, and for a folder of them to be importable for inspection.
 
 ## Context
 
@@ -22,7 +22,7 @@ Status: ACCEPTED (2026-12-26). The owner asked for downloads such as Sketchfab o
 
 - `list(reg, path, &Limits) -> Listing`: the ranked model `candidates` (entry, format, size), the `skipped` entries with a reason, the nested archives opened, non-UTF-8 names, file and byte counts.
 - `import_zip(reg, path, &ZipOptions { entry, limits, temp_parent }, importer, options_json)`: same result type as `batch::import_one`.
-- `batch::import_one` sends every `.zip` to `import_zip` with the rule's choice, and `batch::importable_extensions` includes `zip`. So the CLI (single run, batch export, inspection), MCP (`tools.rs` imports through `import_one`), Studio's Batch export… and the retarget panel's motion reader all read archives with no code of their own.
+- `batch::import_one` sends every `.zip` to `import_zip` with the rule's choice, and `batch::importable_extensions` includes `zip`. So the CLI (single run, batch export, inspection), MCP (`tools.rs` imports through `import_one`), Studio's Batch exportâ€¦ and the retarget panel's motion reader all read archives with no code of their own.
 - The CLI adds `--zip-entry`; Studio's `Document::open_entry` takes the picked entry.
 
 ### Temporary folder, not a virtual file system
@@ -59,7 +59,7 @@ The report always starts with `ZIP_ENTRY_IMPORTED` (entry, format, size, and who
 
 ### Nested archives
 
-One level of `.zip` inside the archive is opened in memory (at most 512 MiB) inside the same limits. Its entries are shown as `outer/inner.zip!/path`, and only the chosen model's level is extracted. Deeper `.zip` files are skipped (`ZIP_SKIPPED_NESTED_DEPTH`). RAR, 7z, tar, gzip and similar archives are skipped with a hint to extract them first (`ZIP_SKIPPED_ARCHIVE_FORMAT`).
+One level of `.zip` inside the archive is opened in memory (two since the amendment below) (at most 512 MiB) inside the same limits. Its entries are shown as `outer/inner.zip!/path`, and only the chosen model's level is extracted. Deeper `.zip` files are skipped (`ZIP_SKIPPED_NESTED_DEPTH`). RAR, 7z, tar, gzip and similar archives are skipped with a hint to extract them first (`ZIP_SKIPPED_ARCHIVE_FORMAT`).
 
 ### Safety and limits
 
@@ -109,5 +109,14 @@ ADR-0069's batch run already supports a run with no target ("the input was only 
 - The image fallback matches by file name only. Two different textures with the same name in different folders resolve to the first by the rule above. The report says when more than one file had that name.
 - MCP tools import the rule's choice. There is no `zip_entry` argument yet.
 - Studio has no recent-files list, so "recent files" for archives does not apply.
-- A nested archive is read into memory (at most 512 MiB).
+- A nested archive is read into memory (at most 512 MiB each, 1 GiB together; see the amendment).
 - Encrypted (ZipCrypto/AES) entries are never decrypted, by design.
+
+## Amendment: two levels of nested archives
+
+The first version opened one level of `.zip` inside the archive. An owner archive (`bom39-vivi.zip`) holds `source/bom39-vivi.zip`, which holds `source/bom39_vivi.zip`, which holds the glTF, so it had no model (`ZIP_NO_MODEL`, `ZIP_SKIPPED_NESTED_DEPTH`).
+
+- `archive::MAX_NESTING` is now 2. Nested archives are opened breadth-first, and entries are named `a.zip!/b.zip!/path`. A `.zip` at the third level is skipped and reported as before (`ZIP_SKIPPED_NESTED_DEPTH`).
+- Each nested archive is still capped at 512 MiB (`Limits::max_nested_bytes`). New: `Limits::max_nested_total_bytes` (1 GiB by default) caps the nested archives held in memory at once. Every opened nested archive stays in memory until the import ends, so the cap is the sum of their sizes over all levels. A nested archive that would pass it is skipped and reported (`ZIP_LIMIT_NESTED_MEMORY`, Warning), and the others are still read.
+- Nested archives still count in the entry, total-size and ratio limits. Only the chosen model's level is extracted, and its sidecars are read from that level.
+- The same gap as before applies: a `.bin` or `.mtl` kept in another level is not found; images are, by name.

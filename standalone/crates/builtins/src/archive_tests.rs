@@ -235,29 +235,101 @@ fn fbx_with_textures_elsewhere_in_the_archive_gets_them_by_name() {
 }
 
 #[test]
-fn several_models_are_ranked_and_nested_archives_open_one_level() {
+fn a_model_two_archives_deep_imports_and_a_third_level_is_skipped() {
+    // bom39-vivi.zip layout: source/outer.zip holds source/inner.zip, which
+    // holds the model, its .bin and a texture.
+    let reg = reg();
+    let root = scratch("depth2");
+    let temp = root.join("temp");
+    let dir = root.join("model");
+    gltf_folder(&dir);
+    let gltf = dir.join("scene.gltf");
+    zip_dir(&dir, &root.join("inner.zip"));
+    let inner = std::fs::read(root.join("inner.zip")).unwrap();
+    let outer = zip_bytes(&[("source/inner.zip", &inner), ("license.txt", b"x")]);
+    let z = root.join("two.zip");
+    write_zip(&z, &[("source/outer.zip", &outer)]);
+    let l = list(&reg, &z, &Limits::default()).unwrap();
+    assert_eq!(l.candidates.iter().map(|c| c.entry.as_str()).collect::<Vec<_>>(), ["source/outer.zip!/source/inner.zip!/scene.gltf"]);
+    assert_eq!(l.nested, ["source/outer.zip", "source/outer.zip!/source/inner.zip"]);
+    assert!(l.skipped.iter().all(|s| s.reason != SkipReason::NestedTooDeep), "{:?}", l.skipped);
+    let (scene, rep, _) = import_zip(&reg, &z, &opts(&temp), None, None).unwrap();
+    let (direct, _, _) = batch::import_one(&reg, &gltf, None, None).unwrap();
+    assert_same(&scene, &direct);
+    assert!(!scene.images[0].data.is_empty(), "the texture and .bin came from the model's own level");
+    assert!(codes(&rep).contains(&"ZIP_NESTED_OPENED"), "{}", rep.to_text());
+    assert!(scene.source_metadata.source_path.unwrap().ends_with("two.zip!/source/outer.zip!/source/inner.zip!/scene.gltf"));
+    assert_empty(&temp);
+    // One more level is skipped and reported, the rest still imports.
+    let third = zip_bytes(&[("deep.glb", &std::fs::read(fixtures().join("chain_3bone.glb")).unwrap())]);
+    let inner3 = zip_bytes(&[("third.zip", &third)]);
+    let outer3 = zip_bytes(&[("inner.zip", &inner3)]);
+    let z3 = root.join("three.zip");
+    write_zip(&z3, &[("outer.zip", &outer3), ("readme.txt", b"x")]);
+    let l = list(&reg, &z3, &Limits::default()).unwrap();
+    assert!(l.candidates.is_empty(), "{:?}", l.candidates);
+    assert_eq!(l.nested, ["outer.zip", "outer.zip!/inner.zip"]);
+    assert_eq!(l.skipped.iter().map(|s| (s.entry.as_str(), s.reason)).collect::<Vec<_>>(), [("outer.zip!/inner.zip!/third.zip", SkipReason::NestedTooDeep)]);
+    let (msg, rep) = import_zip(&reg, &z3, &opts(&temp), None, None).unwrap_err();
+    assert!(msg.contains("no model"), "{msg}");
+    assert!(codes(&rep.unwrap()).contains(&"ZIP_SKIPPED_NESTED_DEPTH"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn nested_archives_held_in_memory_are_capped() {
+    let reg = reg();
+    let root = scratch("nestmem");
+    let glb = std::fs::read(fixtures().join("chain_3bone.glb")).unwrap();
+    let a = zip_bytes(&[("a.glb", &glb)]);
+    let b = zip_bytes(&[("b.glb", &glb)]);
+    let z = root.join("two_nested.zip");
+    write_zip(&z, &[("a.zip", &a), ("b.zip", &b)]);
+    // Both fit alone, not together.
+    let cap = Limits { max_nested_total_bytes: a.len().max(b.len()) as u64, ..Limits::default() };
+    let l = list(&reg, &z, &cap).unwrap();
+    assert_eq!(l.nested, ["a.zip"]);
+    assert_eq!(l.candidates.iter().map(|c| c.entry.as_str()).collect::<Vec<_>>(), ["a.zip!/a.glb"]);
+    assert_eq!(l.skipped.iter().map(|s| (s.entry.as_str(), s.reason)).collect::<Vec<_>>(), [("b.zip", SkipReason::NestedMemory)]);
+    assert_eq!(SkipReason::NestedMemory.code(), "ZIP_LIMIT_NESTED_MEMORY");
+    // The default cap holds both.
+    let l = list(&reg, &z, &Limits::default()).unwrap();
+    assert_eq!(l.nested, ["a.zip", "b.zip"]);
+    // A nested archive's own children count too: the cap is shared by all levels.
+    let outer = zip_bytes(&[("inner.zip", &a)]);
+    let z2 = root.join("chain.zip");
+    write_zip(&z2, &[("outer.zip", &outer)]);
+    let cap = Limits { max_nested_total_bytes: outer.len() as u64, ..Limits::default() };
+    let l = list(&reg, &z2, &cap).unwrap();
+    assert_eq!(l.nested, ["outer.zip"]);
+    assert_eq!(l.skipped.iter().map(|s| s.reason).collect::<Vec<_>>(), [SkipReason::NestedMemory]);
+    let _ = std::fs::remove_dir_all(&root);
+}
+#[test]
+fn several_models_are_ranked_and_nested_archives_open_two_levels() {
     let reg = reg();
     let root = scratch("many");
     let temp = root.join("temp");
     let glb = std::fs::read(fixtures().join("chain_3bone.glb")).unwrap();
     let obj = std::fs::read(fixtures().join("quad_ngon.obj")).unwrap();
     let stl = std::fs::read(fixtures().join("cube_ascii.stl")).unwrap();
-    let deeper = zip_bytes(&[("deep.glb", &glb)]);
+    let third = zip_bytes(&[("level3.glb", &glb)]);
+    let deeper = zip_bytes(&[("deep.glb", &glb), ("third.zip", &third)]);
     let inner = zip_bytes(&[("Chain.glb", &glb), ("deeper.zip", &deeper)]);
     let z = root.join("many.zip");
     write_zip(&z, &[("files/b.stl", &stl), ("files/a.obj", &obj), ("source/inner.zip", &inner), ("extra.rar", b"Rar!"), ("model.glb", &glb)]);
     let l = list(&reg, &z, &Limits::default()).unwrap();
     let names: Vec<&str> = l.candidates.iter().map(|c| c.entry.as_str()).collect();
-    assert_eq!(names, ["model.glb", "source/inner.zip!/Chain.glb", "files/a.obj", "files/b.stl"]);
-    assert_eq!(l.nested, ["source/inner.zip"]);
+    assert_eq!(names, ["model.glb", "source/inner.zip!/Chain.glb", "source/inner.zip!/deeper.zip!/deep.glb", "files/a.obj", "files/b.stl"]);
+    assert_eq!(l.nested, ["source/inner.zip", "source/inner.zip!/deeper.zip"]);
     let skipped: Vec<(&str, SkipReason)> = l.skipped.iter().map(|s| (s.entry.as_str(), s.reason)).collect();
-    assert!(skipped.contains(&("source/inner.zip!/deeper.zip", SkipReason::NestedTooDeep)), "{skipped:?}");
+    assert!(skipped.contains(&("source/inner.zip!/deeper.zip!/third.zip", SkipReason::NestedTooDeep)), "{skipped:?}");
     assert!(skipped.contains(&("extra.rar", SkipReason::UnsupportedArchive)), "{skipped:?}");
     // The rule's choice, with the others reported.
     let (_, rep, _) = import_zip(&reg, &z, &opts(&temp), None, None).unwrap();
     assert!(rep.entries[0].message.contains("'model.glb'"), "{}", rep.to_text());
     let others = rep.entries.iter().find(|e| e.code == "ZIP_OTHER_MODELS").expect("others reported");
-    assert!(others.message.contains("3 other") && others.message.contains("files/b.stl"), "{}", others.message);
+    assert!(others.message.contains("4 other") && others.message.contains("files/b.stl"), "{}", others.message);
     assert!(codes(&rep).contains(&"ZIP_NESTED_OPENED") && codes(&rep).contains(&"ZIP_SKIPPED_NESTED_DEPTH"));
     // The caller's choice, inside the nested archive (case-insensitive).
     let o = ZipOptions { entry: Some("SOURCE/inner.zip!/chain.glb".into()), ..opts(&temp) };

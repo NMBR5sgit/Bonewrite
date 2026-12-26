@@ -563,3 +563,9 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - CLI: a folder, a wildcard or several --import without --target is a batch inspection (reports, writes nothing).
 - Owner's 43 archives (read-only): 39 import. Failures: woman-pose-art.zip (glTF requiring KHR_texture_transform rejected by the gltf crate's validation: our bug, fix next), bom39-vivi.zip (model two zips deep), two archives holding only RAR5 files.
 - Gate v60: check/test/clippy exit 0, 1,540 tests passed; changed crates pass in the CI Linux container (347 tests).
+## 2026-12-26: glTF extensionsRequired fix; two-level nested zips
+
+- Fixed: glTF files listing KHR_texture_transform in extensionsRequired (valid, e.g. Blender 5.1 exports) were rejected by the gltf crate's validation before the reader, which handles the extension. The reader now loads without validation, runs the crate's own validation and ignores only extensionsRequired errors for extensions it reads (allow-list: KHR_texture_transform); other required extensions still fail with GLTF_PARSE. Enabling the crate feature was rejected: it moves the transform out of the raw map the reader uses and would silently drop it.
+- ZIP: two nesting levels (ADR-0070 amendment), all nested archives held in memory capped at 1 GiB (ZIP_LIMIT_NESTED_MEMORY); a third level is still skipped.
+- Owner's archives: 41 of 43 import; the other two contain only RAR5 files (not supported).
+- Gate v61: check/test/clippy exit 0, 1,544 tests passed; round-trip table unchanged; changed crates pass in the CI Linux container.

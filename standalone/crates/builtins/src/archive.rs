@@ -21,8 +21,9 @@
 //! * the entry count, the total uncompressed size, each entry's size and
 //!   its compression ratio are capped ([`Limits`]); the bytes actually
 //!   inflated are counted too, so a header that lies does not help;
-//! * one level of nested `.zip` is opened (in memory, inside the same
-//!   budget); deeper ones are skipped;
+//! * nested `.zip` archives are opened up to [`MAX_NESTING`] levels deep
+//!   (in memory, inside the same budget and the nested-memory cap); deeper
+//!   ones are skipped;
 //! * files are only ever created (never replaced) under the fresh folder,
 //!   which is removed on success, on error and on unwinding panics.
 
@@ -45,6 +46,9 @@ pub const ADAPTER: &str = "bonewrite.zip-archive";
 /// Separates a nested archive from an entry inside it in entry names
 /// (`source/model.zip!/model.fbx`).
 pub const NESTED_SEPARATOR: &str = "!/";
+
+/// How many levels of `.zip` inside `.zip` are opened (ADR-0070).
+pub const MAX_NESTING: usize = 2;
 
 /// Entries listed by name in a report entry before "and N more".
 const LIST_NAMES: usize = 20;
@@ -70,6 +74,9 @@ pub struct Limits {
     pub ratio_floor_bytes: u64,
     /// Size of a nested archive (it is read into memory).
     pub max_nested_bytes: u64,
+    /// Bytes of nested archives held in memory at once (every opened nested
+    /// archive stays in memory until the import ends).
+    pub max_nested_total_bytes: u64,
 }
 
 impl Default for Limits {
@@ -81,6 +88,7 @@ impl Default for Limits {
             max_ratio: 200,
             ratio_floor_bytes: 1 << 20,
             max_nested_bytes: 512 << 20,
+            max_nested_total_bytes: 1 << 30,
         }
     }
 }
@@ -131,8 +139,11 @@ pub enum SkipReason {
     CompressionRatio,
     /// RAR, 7z, tar, gzip ...: archive formats Bonewrite does not open.
     UnsupportedArchive,
-    /// A ZIP inside a nested ZIP (only one level is opened).
+    /// A ZIP nested deeper than [`MAX_NESTING`] levels.
     NestedTooDeep,
+    /// A nested ZIP that would take the archives held in memory over
+    /// [`Limits::max_nested_total_bytes`].
+    NestedMemory,
     /// A nested ZIP that could not be read.
     UnreadableArchive,
 }
@@ -151,6 +162,7 @@ impl SkipReason {
             Self::CompressionRatio => "ZIP_LIMIT_RATIO",
             Self::UnsupportedArchive => "ZIP_SKIPPED_ARCHIVE_FORMAT",
             Self::NestedTooDeep => "ZIP_SKIPPED_NESTED_DEPTH",
+            Self::NestedMemory => "ZIP_LIMIT_NESTED_MEMORY",
             Self::UnreadableArchive => "ZIP_SKIPPED_NESTED_UNREADABLE",
         }
     }
@@ -161,7 +173,7 @@ impl SkipReason {
             Self::Executable => (Category::Dropped, Severity::Info),
             Self::Symlink | Self::InvalidName | Self::Duplicate | Self::NestedTooDeep => (Category::Dropped, Severity::Low),
             Self::Encrypted | Self::UnsupportedCompression | Self::UnsupportedArchive | Self::UnreadableArchive => (Category::Dropped, Severity::Medium),
-            Self::TooLarge | Self::CompressionRatio => (Category::Warning, Severity::Medium),
+            Self::TooLarge | Self::CompressionRatio | Self::NestedMemory => (Category::Warning, Severity::Medium),
         }
     }
 
@@ -188,7 +200,10 @@ impl SkipReason {
                 format!("entries that compress more than {}:1 (likely zip bombs) were not read", limits.max_ratio)
             }
             Self::UnsupportedArchive => "archives in other formats (RAR, 7z, tar, gzip ...) were not opened; extract them first".into(),
-            Self::NestedTooDeep => "archives inside a nested archive were not opened (one level of nesting is opened)".into(),
+            Self::NestedTooDeep => format!("archives nested more than {MAX_NESTING} levels deep were not opened"),
+            Self::NestedMemory => {
+                format!("nested archives were not opened because the nested archives held in memory would pass {}", human(limits.max_nested_total_bytes))
+            }
             Self::UnreadableArchive => "nested archives that are not readable ZIP files were not opened".into(),
         }
     }
@@ -525,34 +540,49 @@ fn check_len(got: u64, declared: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// Open and scan `path` (and one level of nested archives).
+/// Open and scan `path` (and its nested archives, [`MAX_NESTING`] levels).
 fn open(path: &Path, exts: &BTreeSet<String>, limits: &Limits) -> Result<Opened, Refusal> {
     let file = std::fs::File::open(path).map_err(|e| Refusal { code: "ZIP_UNREADABLE", message: format!("{}: {e}", path.display()) })?;
     let mut top: Zip = ZipArchive::new(Box::new(file) as Box<dyn ReadSeek>)
         .map_err(|e| Refusal { code: "ZIP_UNREADABLE", message: format!("not a readable ZIP archive: {e}") })?;
     let mut scan = Scan { exts, limits, entries: 0, bytes: 0, files: 0, skipped: Vec::new(), non_utf8: Vec::new() };
-    let (entries, nested) = scan.level(&mut top, "", true)?;
+    let (entries, nested) = scan.level(&mut top, "", MAX_NESTING >= 1)?;
     let mut levels = vec![Level { prefix: String::new(), zip: top, entries }];
     let mut opened = Vec::new();
-    for (index, rel, size) in nested {
-        scan.add_bytes(size, &format!("nested archive '{rel}'"))?;
-        let bytes = match read_entry(&mut levels[0].zip, index, size) {
+    // Nested archives still to open: (parent level, entry index, path inside
+    // the parent, size, nesting depth of the archive). A queue, so every
+    // level is opened in the order its parent listed it.
+    let mut queue: std::collections::VecDeque<_> = nested.into_iter().map(|(i, rel, size)| (0usize, i, rel, size, 1usize)).collect();
+    // Bytes of the nested archives held in memory right now: every opened
+    // archive stays open until the import ends (models are extracted from it).
+    let mut held = 0u64;
+    while let Some((parent, index, rel, size, depth)) = queue.pop_front() {
+        let full = format!("{}{rel}", levels[parent].prefix);
+        if held.saturating_add(size) > limits.max_nested_total_bytes {
+            scan.skipped.push(Skipped { entry: full, reason: SkipReason::NestedMemory, detail: None });
+            continue;
+        }
+        scan.add_bytes(size, &format!("nested archive '{full}'"))?;
+        let bytes = match read_entry(&mut levels[parent].zip, index, size) {
             Ok(b) => b,
             Err(e) => {
-                scan.skipped.push(Skipped { entry: rel, reason: SkipReason::UnreadableArchive, detail: Some(e) });
+                scan.skipped.push(Skipped { entry: full, reason: SkipReason::UnreadableArchive, detail: Some(e) });
                 continue;
             }
         };
         let mut zip: Zip = match ZipArchive::new(Box::new(Cursor::new(bytes)) as Box<dyn ReadSeek>) {
             Ok(z) => z,
             Err(e) => {
-                scan.skipped.push(Skipped { entry: rel, reason: SkipReason::UnreadableArchive, detail: Some(e.to_string()) });
+                scan.skipped.push(Skipped { entry: full, reason: SkipReason::UnreadableArchive, detail: Some(e.to_string()) });
                 continue;
             }
         };
-        let prefix = format!("{rel}{NESTED_SEPARATOR}");
-        let (entries, _) = scan.level(&mut zip, &prefix, false)?;
-        opened.push(rel);
+        held += size;
+        let prefix = format!("{full}{NESTED_SEPARATOR}");
+        let (entries, deeper) = scan.level(&mut zip, &prefix, depth < MAX_NESTING)?;
+        let at = levels.len();
+        queue.extend(deeper.into_iter().map(|(i, rel, size)| (at, i, rel, size, depth + 1)));
+        opened.push(full);
         levels.push(Level { prefix, zip, entries });
     }
     let mut ranked: Vec<(_, Candidate, (usize, usize))> = Vec::new();
@@ -784,7 +814,7 @@ fn listing_entries(zip_name: &str, l: &Listing, chosen: Option<(&Candidate, Chos
             Category::Read,
             Severity::Info,
             "ZIP_NESTED_OPENED",
-            format!("{} archive(s) inside the archive were opened (one level deep): {}", l.nested.len(), names(&l.nested)),
+            format!("{} archive(s) inside the archive were opened (up to {MAX_NESTING} levels deep): {}", l.nested.len(), names(&l.nested)),
         );
     }
     let mut by_reason: BTreeMap<SkipReason, Vec<String>> = BTreeMap::new();

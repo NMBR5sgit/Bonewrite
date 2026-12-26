@@ -118,13 +118,38 @@ impl Imp<'_> {
     }
 }
 
+/// `extensionsRequired` entries the reader really reads. `gltf-json` accepts
+/// only the extensions of its own Cargo features, and the one that exists for
+/// `KHR_texture_transform` would move it out of the raw extension map this
+/// reader takes the transform from, so the check is done here instead.
+/// Anything else a file requires stays a hard error.
+const REQUIRED_EXTENSIONS_READ: &[&str] = &["KHR_texture_transform"];
+
+/// `gltf::Gltf::from_slice` with one change: an `extensionsRequired` entry in
+/// [`REQUIRED_EXTENSIONS_READ`] is not "Unsupported". Every other validation
+/// error, including any other unsupported required extension, is kept.
+fn parse(bytes: &[u8]) -> Result<gltf::Gltf, gltf::Error> {
+    use gltf::json::validation::{Error as Invalid, Validate};
+    let g = gltf::Gltf::from_slice_without_validation(bytes)?;
+    let root = g.document.as_json();
+    let allowed: Vec<String> =
+        root.extensions_required.iter().enumerate().filter(|(_, n)| REQUIRED_EXTENSIONS_READ.contains(&n.as_str())).map(|(i, n)| format!("extensionsRequired[{i}] = \"{n}\"")).collect();
+    let mut errors = Vec::new();
+    root.validate(root, gltf::json::Path::new, &mut |path, error| {
+        let path = path();
+        if !(error == Invalid::Unsupported && allowed.iter().any(|a| a == path.as_str())) {
+            errors.push((path, error));
+        }
+    });
+    if errors.is_empty() { Ok(g) } else { Err(gltf::Error::Validation(errors)) }
+}
 // ------------------------------------------------------------------ entry
 
 pub fn import(host: Host<'_>, path: &str, opts: &Value, scene: *mut RigScene) -> R<()> {
     let mut im = Imp { host, w: SceneWriter::new(host, scene), notes: BTreeMap::new(), deferred: Vec::new(), rig_extras: None };
     let bytes = host.read_file(path)?;
     host.checkpoint(0.05, "parsing glTF")?;
-    let gltf::Gltf { document: doc, blob } = gltf::Gltf::from_slice(&bytes).map_err(|e| im.fail("GLTF_PARSE", format!("not a valid glTF 2.0 file: {e}")))?;
+    let gltf::Gltf { document: doc, blob } = parse(&bytes).map_err(|e| im.fail("GLTF_PARSE", format!("not a valid glTF 2.0 file: {e}")))?;
     drop(bytes);
     let buffers = im.load_buffers(&doc, blob, path)?;
     check_accessors(&doc, &buffers).map_err(|m| im.fail("GLTF_ACCESSOR", m))?;
