@@ -10,8 +10,9 @@ slice 1).
 - Studio: **Assist → Load skeleton suggestion…**
 - CLI: `--suggest <file.json>` (see [CLI_REFERENCE.md](CLI_REFERENCE.md))
 - MCP: the optional `suggestion_json` argument of `analyse_model` and `rig_model` (see [MCP.md](MCP.md))
+- A **suggester plugin** (ABI v4, ADR-0066 slice 2) returns this document from code: CLI `--suggester <plugin-id>`, Studio **Assist → Run suggester**. It runs only in `bonewrite-worker`. Its `mesh` is the ABI mesh handle (a number), which the host replaces with the scene's mesh id before the intake. See PLUGIN_GUIDE.md, "Version 4: suggesters".
 
-The host implementation is `crates/autorig/src/learned.rs`.
+The host implementation is `crates/autorig/src/learned.rs`. Every source above goes through it.
 
 ## 1. Example
 

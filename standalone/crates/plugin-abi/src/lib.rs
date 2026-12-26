@@ -1,5 +1,5 @@
-//! Bonewrite plugin C ABI — `RIG_API_VERSION 3` (spec §9.7, plugin-abi
-//! contract, ADR-0010, ADR-0049, ADR-0053). Mirrors
+//! Bonewrite plugin C ABI — `RIG_API_VERSION 4` (spec §9.7, plugin-abi
+//! contract, ADR-0010, ADR-0049, ADR-0053, ADR-0066). Mirrors
 //! `include/bonewrite_plugin.h`.
 //!
 //! Only C types cross the boundary. The host owns `RigScene` and `RigReport`
@@ -15,6 +15,11 @@
 //! `RigHost::api_version` with the version the plugin declared, so a v1
 //! plugin sees exactly a v1 host. The v2 fields may be read only when
 //! `api_version >= 2`, the v3 fields only when `api_version >= 3`.
+//!
+//! v4 (ADR-0066 slice 2) leaves [`RigHost`] unchanged and adds one
+//! optional export, `rig_get_suggester` ([`RigSuggesterV1`]), for the
+//! `suggester` kind. The host looks it up only for plugins declaring
+//! `api_version >= 4`, and runs suggesters only inside `bonewrite-worker`.
 
 #![allow(non_camel_case_types)]
 
@@ -23,15 +28,18 @@ use std::ffi::{c_char, c_void};
 pub mod sdk;
 
 /// The version this crate defines (newest).
-pub const RIG_API_VERSION: u32 = 3;
+pub const RIG_API_VERSION: u32 = 4;
 /// Oldest version the host still loads.
 pub const RIG_API_VERSION_MIN: u32 = 1;
 pub const RIG_API_V1: u32 = 1;
 pub const RIG_API_V2: u32 = 2;
 pub const RIG_API_V3: u32 = 3;
+pub const RIG_API_V4: u32 = 4;
 
 /// v3: schema id of the rig data JSON (`"schema"` field, docs/RIG_DATA_JSON.md).
 pub const RIG_DATA_SCHEMA: &str = "bonewrite.rig/1";
+/// v4: schema id a suggester's output must carry (docs/SUGGESTION_JSON.md).
+pub const RIG_SUGGESTION_SCHEMA: &str = "bonewrite.suggestion/1";
 
 /// Whether a plugin declaring `v` can be loaded.
 pub fn api_version_supported(v: u32) -> bool {
@@ -482,6 +490,9 @@ pub struct RigHost {
 pub const RIG_HOST_V1_SIZE: usize = std::mem::offset_of!(RigHost, scene_add_image);
 /// Size of the v2 prefix of [`RigHost`] (fields up to `scene_get_anim_channel`).
 pub const RIG_HOST_V2_SIZE: usize = std::mem::offset_of!(RigHost, scene_get_rig_json);
+/// Size of the v3 [`RigHost`]. v4 appends no host function, so this is
+/// also the v4 size.
+pub const RIG_HOST_V3_SIZE: usize = std::mem::size_of::<RigHost>();
 
 #[repr(C)]
 pub struct RigImporterV1 {
@@ -498,18 +509,44 @@ pub struct RigExporterV1 {
     pub options_schema_json: extern "C" fn() -> *const c_char,
 }
 
+/// v4: a skeleton suggester (`suggester` kind, ADR-0066 slice 2).
+///
+/// `suggest` reads `scene` through `h` and proposes joints for the mesh
+/// with ABI handle `mesh` (index into the scene's meshes). On `RIG_OK` it
+/// sets `*out_suggestion_json` to one UTF-8, NUL-terminated
+/// `bonewrite.suggestion/1` document whose `"mesh"` field is that handle
+/// (or omitted). The string is plugin memory: it must stay valid until the
+/// next call into the plugin or `rig_plugin_shutdown`; the host copies it
+/// at once and never frees it. On failure the plugin returns `RIG_ERR_*`
+/// and may log why. `options_json` is a JSON object validated against
+/// `options_schema_json`, never null (`"{}"` when empty).
+#[repr(C)]
+pub struct RigSuggesterV1 {
+    pub suggest: extern "C" fn(
+        h: *mut RigHost,
+        scene: *const RigScene,
+        mesh: i32,
+        options_json: *const c_char,
+        out_suggestion_json: *mut *const c_char,
+    ) -> i32,
+    pub options_schema_json: extern "C" fn() -> *const c_char,
+}
+
 /// Exported symbol names (dynamic loading).
 pub const SYM_PLUGIN_INFO: &[u8] = b"rig_plugin_info\0";
 pub const SYM_PLUGIN_INIT: &[u8] = b"rig_plugin_init\0";
 pub const SYM_PLUGIN_SHUTDOWN: &[u8] = b"rig_plugin_shutdown\0";
 pub const SYM_GET_IMPORTER: &[u8] = b"rig_get_importer\0";
 pub const SYM_GET_EXPORTER: &[u8] = b"rig_get_exporter\0";
+/// v4, optional: looked up only for plugins declaring `api_version >= 4`.
+pub const SYM_GET_SUGGESTER: &[u8] = b"rig_get_suggester\0";
 
 pub type FnPluginInfo = extern "C" fn() -> *const RigPluginInfo;
 pub type FnPluginInit = extern "C" fn(host: *mut RigHost) -> i32;
 pub type FnPluginShutdown = extern "C" fn();
 pub type FnGetImporter = extern "C" fn() -> *const RigImporterV1;
 pub type FnGetExporter = extern "C" fn() -> *const RigExporterV1;
+pub type FnGetSuggester = extern "C" fn() -> *const RigSuggesterV1;
 
 /// A plugin's entry points as plain function pointers — used both for
 /// statically linked built-in plugins and by the `export_plugin!` macro.
@@ -559,6 +596,21 @@ macro_rules! export_plugin {
     };
 }
 
+/// v4: emit `rig_get_suggester` returning `$get()` (a `*const RigSuggesterV1`).
+/// Use next to [`export_plugin!`] in a suggester's `cdylib` crate. It is a
+/// separate macro so [`PluginEntry`] (and every existing plugin that builds
+/// one) stays source compatible; suggesters never link in-process, so the
+/// host never needs them in a `PluginEntry`.
+#[macro_export]
+macro_rules! export_suggester {
+    ($get:expr) => {
+        #[unsafe(no_mangle)]
+        pub extern "C" fn rig_get_suggester() -> *const $crate::RigSuggesterV1 {
+            ($get)()
+        }
+    };
+}
+
 #[cfg(test)]
 mod layout_tests {
     use super::*;
@@ -591,7 +643,11 @@ mod layout_tests {
         assert_eq!(std::mem::offset_of!(RigHost, scene_get_anim_channel), 8 + 47 * 8);
         assert_eq!(std::mem::offset_of!(RigHost, scene_set_rig_json), 8 + 49 * 8);
         assert_eq!(size_of::<RigHost>(), 8 + 50 * 8);
+        assert_eq!(RIG_HOST_V3_SIZE, 8 + 50 * 8);
         assert_eq!(align_of::<RigHost>(), 8);
+        // v4 appends no RigHost field, only the suggester vtable.
+        assert_eq!(size_of::<RigSuggesterV1>(), 16);
+        assert_eq!(std::mem::offset_of!(RigSuggesterV1, options_schema_json), 8);
         // v2 structs.
         assert_eq!(size_of::<RigImageDesc>(), 40);
         assert_eq!(size_of::<RigTextureDesc>(), 48);
@@ -602,8 +658,9 @@ mod layout_tests {
     #[test]
     fn versions() {
         assert!(api_version_supported(RIG_API_V1) && api_version_supported(RIG_API_V2) && api_version_supported(RIG_API_V3));
-        assert!(!api_version_supported(0) && !api_version_supported(4));
-        assert_eq!(RIG_API_VERSION, RIG_API_V3);
+        assert!(api_version_supported(RIG_API_V4));
+        assert!(!api_version_supported(0) && !api_version_supported(5));
+        assert_eq!(RIG_API_VERSION, RIG_API_V4);
         assert_eq!(RIG_TEX_SLOT_COUNT, RIG_TEX_EMISSIVE + 1);
     }
 

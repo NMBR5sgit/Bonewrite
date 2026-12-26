@@ -148,3 +148,34 @@ Slice 1 is implemented as specified above, with these concrete choices:
 - **Surfaces.** CLI `--suggest` and `--use-suggested-weights`. MCP `suggestion_json` (inline object or text, never a path) and `use_suggested_weights` on `analyse_model` and `rig_model`; with a suggestion, `merge_meshes: auto` does not merge. Studio: **Load skeleton suggestion…**, **Use suggested weights** and **Forget suggestion** in the Assist panel.
 - **Tests.** 1–8: `crates/cli/tests/learned_suggest.rs` (`t1_` … `t8_`, plus truncation fuzzing and the CLI flags). 9: `crates/cli/tests/propose_golden.rs`, recorded before the change. 10: `crates/mcp/tests/learned_parity.rs`. Studio: `crates/app-ui/src/tests_learned_panel.rs`. Unit tests are in `learned.rs`.
 - No new crate or dependency; THIRD_PARTY.md unchanged. Slice 2 is not started.
+
+## Implementation (slice 2)
+
+Slice 2 is implemented under this ADR rather than a new one: the outline above was already accepted as the design, and these are its concrete choices. Where they deviate from the outline, the reason is given.
+
+- **ABI v4** (append-only, as ADR-0053). `RIG_API_VERSION 4`, `RIG_API_V4`, `RIG_KIND_SUGGESTER (1u << 11)`, `RIG_SUGGESTION_SCHEMA "bonewrite.suggestion/1"`. `RigHost` is unchanged (still `RIG_HOST_V3_SIZE`). New:
+  ```c
+  typedef struct RigSuggesterV1 {
+      int32_t (*suggest)(RigHost *h, const RigScene *scene, int32_t mesh,
+                         const char *options_json, const char **out_suggestion_json);
+      const char *(*options_schema_json)(void);
+  } RigSuggesterV1;                                 /* 16 bytes on 64-bit */
+  RIG_EXPORT const RigSuggesterV1 *rig_get_suggester(void);   /* only when api_version >= 4 */
+  ```
+  - *Deviation: `RigHost *h`.* The outline's signature had no host. A suggester then could not read the scene (`scene_get_*` live in `RigHost`), poll cancellation, report progress or read its model through the capability-checked `read_file`. Importers and exporters already take `h`.
+  - *Deviation: `options_schema_json`.* Options are validated by the host against a schema for every other code kind (ADR-0011); a suggester's options (model path, thresholds) are no different.
+  - *Ownership.* The returned string is plugin memory, valid until the next call into the plugin; the host copies it immediately. The SDK's `SuggestionSlot` implements this.
+  - *Separate symbol.* The SDK's `PluginEntry` is not changed (that would break every v1–v3 Rust plugin's source); `export_suggester!` emits `rig_get_suggester`. Statically linked built-ins therefore cannot be suggesters, which matches "Bonewrite ships none".
+- **Compatibility.** v1–v3 plugins load unchanged on the v4 host. A v1–v3 manifest that lists `suggester` (accepted since v1) loads with the note "kind 'suggester' needs api_version 4" and is never run. A v3 host refuses a v4 plugin as an unsupported API version, before calling any function.
+- **Manifest.** Optional `[suggester]` table: `model_licence`, `model_sha256` (64 hex digits), `path_options` (options naming files; the host canonicalises them and grants `read_file` in their directories, as for an import file). Shown in the Studio install review and in `bonewrite plugin inspect` (text and `result.suggester`).
+- **Isolation.** The native loader refuses a suggester ("suggesters run only in bonewrite-worker") unless the registry called `allow_in_process_suggesters()`. Only the worker process itself and opted-in tests do. The WASM loader refuses the kind. No `network` capability is granted.
+- **Worker protocol** (additive; `PROTOCOL_VERSION` stays 1, because an older worker is never paired with a newer host: both ship together and are found side by side). Request `Suggest { id, mesh, options_json, granted, read_roots }` with the scene as the body; event `Suggested { id, report }` with the raw suggestion text as the body; `Info` gains `has_suggester` and `suggest_schema`. Crashes and timeouts are `WORKER_CRASHED` / `WORKER_TIMEOUT` report entries; the next call starts a new worker.
+- **Host API.** `Registry::suggest(scene, mesh_id, OpOptions)` validates options, resolves `path_options`, maps the IR mesh id to its handle, runs the plugin and replaces the answer's `mesh` handle with the IR id. The answer then goes to `learned::intake` unchanged: there is still exactly one parser.
+- **Surfaces.**
+  - CLI: `--suggester <plugin-id>` and `--suggester-options <json>` with `--propose` (exclusive with `--suggest`; `--use-suggested-weights` works with either). The run report gets a `suggester` record. The intake is told the mesh the suggester ran on and refuses a suggestion for another one.
+  - Studio: **Assist → Suggester / Options (JSON) / Run suggester**, shown only when a suggester is installed. The answer becomes the loaded suggestion; a failure keeps its report in the panel and changes nothing.
+  - MCP: not added. MCP's `suggestion_json` takes data; running a plugin on behalf of an MCP client is a new trust decision (which plugin, which files its options may name) that this slice does not take. An MCP client can run the CLI suggester and pass the result as `suggestion_json`.
+- **Reference suggester.** `plugins/examples/echo-suggester` returns the recorded file named by its `file` option (test directives `!CRASH`, `!PANIC`, `!HANG`, `!FAIL`). It is a workspace member for tests but is not shipped or bundled.
+- **Conformance.** For a suggester the suite runs `options.suggest`, and per `samples/<name>.suggest.json`: `suggest:`, `intake:`, `golden:`, `determinism:`, plus `cancel.suggest`. The fixed input is a column mesh with IR id 7 (handle 0), so a suggester that confuses the two fails.
+- **Tests.** `crates/plugin-host/src/tests_v4.rs`, `crates/worker/tests/suggester.rs` (worker equals in-process, capabilities, crash, panic, hang), `crates/conformance/tests/echo_suggester.rs`, `crates/cli/tests/suggester.rs` (golden `tests/golden/suggester_column.json` from recorded JSON), `crates/app-ui/src/tests_suggester_panel.rs`, and the C layout check.
+- No new crate or dependency; THIRD_PARTY.md unchanged. Spec §9.7 still describes ABI v3 and is now outdated.

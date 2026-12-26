@@ -9,7 +9,7 @@ use bw_ir::IrScene;
 use bw_plugin_abi::sdk::{c_string, cstr_owned};
 use bw_plugin_abi::*;
 
-use crate::adapter::{Adapter, Done, ExportCall, Failure, ImportCall, OpContext, PackageLoader, absorb_logs};
+use crate::adapter::{Adapter, Done, ExportCall, Failure, ImportCall, OpContext, PackageLoader, SuggestCall, absorb_logs};
 use crate::manifest::{self, PluginManifest};
 use crate::scene_api::{self, HostReport, HostScene};
 use crate::services::{self, OpCtx, OpScope};
@@ -34,17 +34,20 @@ pub(crate) struct Fns {
     pub shutdown: FnPluginShutdown,
     pub get_importer: Option<FnGetImporter>,
     pub get_exporter: Option<FnGetExporter>,
+    /// v4; only from a loaded library (statically linked plugins have none).
+    pub get_suggester: Option<FnGetSuggester>,
 }
 
 impl From<PluginEntry> for Fns {
     fn from(e: PluginEntry) -> Self {
-        Self { info: e.info, init: e.init, shutdown: e.shutdown, get_importer: e.get_importer, get_exporter: e.get_exporter }
+        Self { info: e.info, init: e.init, shutdown: e.shutdown, get_importer: e.get_importer, get_exporter: e.get_exporter, get_suggester: None }
     }
 }
 
 pub(crate) struct NativeAdapter {
     importer: Option<VPtr<RigImporterV1>>,
     exporter: Option<VPtr<RigExporterV1>>,
+    suggester: Option<VPtr<RigSuggesterV1>>,
     shutdown: FnPluginShutdown,
     host: Box<RigHostCell>,
     // Must drop after `shutdown` has been called (see Drop).
@@ -116,7 +119,7 @@ impl NativeAdapter {
             return Err(HostError::Abi(format!("{}: rig_plugin_init failed ({})", manifest.id, code_name(rc))));
         }
         // From here on, dropping the adapter calls shutdown.
-        let mut this = Self { importer: None, exporter: None, shutdown: fns.shutdown, host, lib };
+        let mut this = Self { importer: None, exporter: None, suggester: None, shutdown: fns.shutdown, host, lib };
         if info.kinds & RIG_KIND_IMPORTER != 0 {
             match fns.get_importer.map(|f| f()).filter(|p| !p.is_null()) {
                 Some(p) => this.importer = Some(VPtr(p)),
@@ -127,6 +130,14 @@ impl NativeAdapter {
             match fns.get_exporter.map(|f| f()).filter(|p| !p.is_null()) {
                 Some(p) => this.exporter = Some(VPtr(p)),
                 None => return Err(HostError::Abi(format!("{}: declares exporter but rig_get_exporter returned null", manifest.id))),
+            }
+        }
+        // v4 only: a v1-v3 plugin listing the kind never had an entry point
+        // for it, so it loads as before and the suggester is not used.
+        if info.kinds & RIG_KIND_SUGGESTER != 0 && info.api_version >= RIG_API_V4 {
+            match fns.get_suggester.map(|f| services::shield(std::ptr::null(), || f())).filter(|p| !p.is_null()) {
+                Some(p) => this.suggester = Some(VPtr(p)),
+                None => return Err(HostError::Abi(format!("{}: declares suggester but rig_get_suggester is missing or returned null", manifest.id))),
             }
         }
         Ok(this)
@@ -149,6 +160,8 @@ impl NativeAdapter {
                 shutdown: *lib.get::<FnPluginShutdown>(SYM_PLUGIN_SHUTDOWN).map_err(|e| missing(SYM_PLUGIN_SHUTDOWN, e))?,
                 get_importer: lib.get::<FnGetImporter>(SYM_GET_IMPORTER).ok().map(|s| *s),
                 get_exporter: lib.get::<FnGetExporter>(SYM_GET_EXPORTER).ok().map(|s| *s),
+                // Used only when the plugin declares api_version >= 4.
+                get_suggester: lib.get::<FnGetSuggester>(SYM_GET_SUGGESTER).ok().map(|s| *s),
             }
         };
         Self::new(manifest, fns, Some(lib))
@@ -250,6 +263,51 @@ impl Adapter for NativeAdapter {
             return Err(Failure::Plugin { code: rc, report });
         }
         Ok(Done { value: (), report, logs })
+    }
+
+    fn has_suggester(&self) -> bool {
+        self.suggester.is_some()
+    }
+    fn suggest_schema(&self) -> Option<String> {
+        // SAFETY: plugin returns a static C string or null.
+        self.suggester.as_ref().map(|s| unsafe { cstr_owned((s.get().options_schema_json)()) })
+    }
+
+    fn suggest(&self, scene: &IrScene, call: SuggestCall<'_>) -> Result<Done<String>, Failure> {
+        let Some(sug) = &self.suggester else { return Err(Failure::Plugin { code: RIG_ERR_UNSUPPORTED, report: call.report }) };
+        let opts_c = c_string(call.options_json);
+        let cancel = call.ctx.cancel.clone();
+        // Read-only scene; `scene_report` entries land in `hs.report`.
+        let mut hs = HostScene::new(scene.clone(), false, call.report);
+        let scope = OpScope::begin(op_ctx(call.ctx));
+        let mut out: *const std::ffi::c_char = std::ptr::null();
+        let rc = (sug.get().suggest)(self.host_ptr(), hs.as_raw(), call.mesh, opts_c.as_ptr(), &mut out);
+        // Copy at once: the string is plugin memory, valid only until the
+        // next call into the plugin (ABI v4 ownership rule).
+        let text = (rc == RIG_OK && !out.is_null()).then(|| {
+            // SAFETY: NUL-terminated plugin string, valid until the next plugin call.
+            unsafe { std::ffi::CStr::from_ptr(out) }.to_str().map(str::to_owned)
+        });
+        let (logs, denied) = scope.finish();
+        let mut report = std::mem::take(&mut hs.report);
+        absorb_logs(&mut report, &logs, &denied);
+        if rc == RIG_ERR_CANCELLED || cancel.load(Ordering::Relaxed) {
+            return Err(Failure::Cancelled);
+        }
+        if rc < 0 {
+            return Err(Failure::Plugin { code: rc, report });
+        }
+        match text {
+            Some(Ok(json)) => Ok(Done { value: json, report, logs }),
+            Some(Err(_)) => {
+                report.error("SUGGESTION_NOT_UTF8", "the suggester returned text that is not UTF-8");
+                Err(Failure::Plugin { code: RIG_ERR_FORMAT, report })
+            }
+            None => {
+                report.error("SUGGESTION_MISSING", "the suggester returned RIG_OK without a suggestion");
+                Err(Failure::Plugin { code: RIG_ERR_INVALID, report })
+            }
+        }
     }
 }
 

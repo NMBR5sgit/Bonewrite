@@ -1,0 +1,13 @@
+id = "bonewrite.example.echo-suggester"
+name = "Echo suggester (example)"
+version = "0.1.0"
+api_version = "4"
+kinds = ["suggester"]
+license = "MIT"
+capabilities = ["read_files"]
+library = "bw_example_echo_suggester"
+description = "SDK example of the suggester kind: returns the recorded bonewrite.suggestion/1 file named by its 'file' option. Runs no model."
+
+[suggester]
+model_licence = "none: no model (returns a recorded file)"
+path_options = ["file"]

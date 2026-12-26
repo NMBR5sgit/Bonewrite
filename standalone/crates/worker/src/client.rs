@@ -14,7 +14,9 @@ use bw_core::{Category, FidelityReport};
 use bw_ir::IrScene;
 use bw_plugin_abi::*;
 use bw_plugin_host::manifest::platform_dir;
-use bw_plugin_host::{Adapter, Done, ExportCall, Failure, HostError, ImportCall, OpContext, PackageLoader, PluginManifest, ProgressCallback, absorb_logs};
+use bw_plugin_host::{
+    Adapter, Done, ExportCall, Failure, HostError, ImportCall, OpContext, PackageLoader, PluginManifest, ProgressCallback, SuggestCall, absorb_logs,
+};
 
 use crate::protocol::{Event, FailKind, Noise, PROTOCOL_VERSION, Request, WireGranted, encode, read_frame, write_frame};
 
@@ -276,6 +278,8 @@ pub struct WorkerAdapter {
     has_exporter: bool,
     import_schema: Option<String>,
     export_schema: Option<String>,
+    has_suggester: bool,
+    suggest_schema: Option<String>,
     state: Mutex<State>,
 }
 
@@ -292,6 +296,8 @@ impl WorkerAdapter {
             has_exporter: false,
             import_schema: None,
             export_schema: None,
+            has_suggester: false,
+            suggest_schema: None,
             state: Mutex::new(State { proc: None, next_id: 1, last_granted: WireGranted::default(), incidents: vec![], spawns: 0 }),
         };
         let res = {
@@ -301,11 +307,13 @@ impl WorkerAdapter {
         };
         let load_err = |message: String| HostError::Load { path: pkg.to_path_buf(), message };
         match res {
-            Ok(Reply { event: Event::Info { has_importer, has_exporter, import_schema, export_schema, .. }, .. }) => {
+            Ok(Reply { event: Event::Info { has_importer, has_exporter, import_schema, export_schema, has_suggester, suggest_schema, .. }, .. }) => {
                 this.has_importer = has_importer;
                 this.has_exporter = has_exporter;
                 this.import_schema = import_schema;
                 this.export_schema = export_schema;
+                this.has_suggester = has_suggester;
+                this.suggest_schema = suggest_schema;
                 Ok(this)
             }
             Ok(Reply { event, .. }) => Err(load_err(format!("worker answered 'info' with {event:?}"))),
@@ -766,6 +774,53 @@ impl Adapter for WorkerAdapter {
             }
             Ok(Reply { event: Event::Failed { kind, code, message, report: wr, .. }, noise, .. }) => Err(self.failed(report, kind, code, message, wr, &noise)),
             Ok(Reply { event, .. }) => Err(self.unexpected(&mut st, report, &event, "export")),
+        };
+        drop(st);
+        with_incidents(out, incidents)
+    }
+
+    fn has_suggester(&self) -> bool {
+        self.has_suggester
+    }
+    fn suggest_schema(&self) -> Option<String> {
+        self.suggest_schema.clone()
+    }
+
+    /// v4 (ADR-0066 slice 2): the suggester runs only here, in the worker.
+    /// A crash, timeout or protocol error becomes the same `WORKER_*`
+    /// report entries as a failed import; the editor carries on.
+    fn suggest(&self, scene: &IrScene, call: SuggestCall<'_>) -> Result<Done<String>, Failure> {
+        let SuggestCall { mesh, options_json, mut report, ctx } = call;
+        let OpContext { granted, read_roots, cancel, mut progress, .. } = ctx;
+        let body = match serde_json::to_vec(scene) {
+            Ok(b) => b,
+            Err(e) => {
+                report.error("WORKER_SCENE_TRANSPORT", format!("the scene cannot be encoded for the worker: {e}"));
+                return Err(Failure::Plugin { code: RIG_ERR_INTERNAL, report });
+            }
+        };
+        let mut st = lock(&self.state);
+        let incidents = Self::take_incidents(&mut st);
+        let g = WireGranted::from(&granted);
+        let id = Self::next_id(&mut st);
+        let req = Request::Suggest { id, mesh, options_json: options_json.to_string(), granted: g, read_roots };
+        let reply = self.exchange(&mut st, Some(g), &req, &body, self.policy.op_timeout, Some(&cancel), progress.as_mut());
+        let out = match reply {
+            Err(inc) => Err(self.incident_failure(report, inc, "suggest")),
+            Ok(Reply { event: Event::Suggested { report: wr, .. }, body, logs, noise }) => {
+                let mut r = merge_reports(report, wr);
+                note_noise(&mut r, &noise);
+                match String::from_utf8(body) {
+                    Ok(json) => Ok(Done { value: json, report: r, logs }),
+                    Err(_) => {
+                        absorb_logs(&mut r, &logs, &[]);
+                        r.error("SUGGESTION_NOT_UTF8", "the suggestion from the worker is not UTF-8 text");
+                        Err(Failure::Plugin { code: RIG_ERR_FORMAT, report: r })
+                    }
+                }
+            }
+            Ok(Reply { event: Event::Failed { kind, code, message, report: wr, .. }, noise, .. }) => Err(self.failed(report, kind, code, message, wr, &noise)),
+            Ok(Reply { event, .. }) => Err(self.unexpected(&mut st, report, &event, "suggest")),
         };
         drop(st);
         with_incidents(out, incidents)

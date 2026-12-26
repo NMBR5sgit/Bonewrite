@@ -639,6 +639,7 @@ dependencies = [
 name = "bw_conformance"
 version = "1.2.0"
 dependencies = [
+ "bw_autorig",
  "bw_core",
  "bw_ir",
  "bw_math",
@@ -675,6 +676,14 @@ version = "1.2.0"
 dependencies = [
  "bw_core",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "bw_example_echo_suggester"
+version = "0.1.0"
+dependencies = [
+ "bw_plugin_abi",
  "serde_json",
 ]
 

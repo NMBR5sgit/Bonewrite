@@ -170,7 +170,21 @@ fn preview_json(p: &InstallPreview) -> Value {
         "contents": p.contents, "installed_version": p.installed_version, "archived_versions": p.archived_versions,
         "files": p.files.iter().map(|(f, n)| json!({ "path": f, "size": n })).collect::<Vec<_>>(),
         "notes": p.notes,
+        "suggester": p.manifest.suggester.as_ref().map(|s| json!({
+            "model_licence": s.model_licence, "model_sha256": s.model_sha256, "path_options": s.path_options,
+        })),
     })
+}
+
+/// The `[suggester]` lines shown before approval (ADR-0066 slice 2).
+fn suggester_text(out: &mut dyn Write, m: &bw_plugin_host::PluginManifest) {
+    if !m.kinds.iter().any(|k| k == "suggester") {
+        return;
+    }
+    let s = m.suggester.as_ref();
+    let _ = writeln!(out, "  suggester: runs only in bonewrite-worker{}", if m.runs_suggester() { "" } else { " (not used: needs api_version 4)" });
+    let _ = writeln!(out, "  model licence: {}", s.and_then(|s| s.model_licence.as_deref()).unwrap_or("not stated"));
+    let _ = writeln!(out, "  model sha256: {}", s.and_then(|s| s.model_sha256.as_deref()).unwrap_or("not stated"));
 }
 
 fn preview_text(out: &mut dyn Write, p: &InstallPreview) {
@@ -182,6 +196,7 @@ fn preview_text(out: &mut dyn Write, p: &InstallPreview) {
     let _ = writeln!(out, "  native binaries: {plats}; module.wasm: {}", if p.contents.wasm { "yes" } else { "no" });
     let caps = if p.capabilities.is_empty() { "none".to_string() } else { p.capabilities.join(", ") };
     let _ = writeln!(out, "  capabilities (need your approval): {caps}");
+    suggester_text(out, m);
     match &p.installed_version {
         Some(v) => {
             let _ = writeln!(out, "  installed: {v} (this would be an update)");

@@ -531,3 +531,12 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Johnny 5 after placing: y 0..124.259, centred; confirmed in Blender 5.3.
 - Test: the Open dialog filter lists every built-in import extension (glb, wrl, ...); the owner's missing-files report is still open.
 - Gate v55: check/test/clippy exit 0, 1,447 tests passed; core/app-ui/cli also pass in the CI Linux container.
+## 2026-12-26: Learned auto-rig slice 2: suggester plugins (ABI v4)
+
+- Owner approved slice 2. ADR-0066 gained "Implementation (slice 2)": RIG_API_VERSION 4 appends RigSuggesterV1 { suggest(RigHost*, const RigScene*, mesh, options_json, out_suggestion_json), options_schema_json } and rig_get_suggester, kind bit RIG_KIND_SUGGESTER (1 << 11). RigHost unchanged. The output goes through slice 1's bonewrite.suggestion/1 intake only.
+- Suggesters run only in bonewrite-worker (new Suggest request / Suggested event; protocol version unchanged, additive); the in-process loader and the wasm tier refuse them. Crash, panic and hang become WORKER_CRASHED / WORKER_TIMEOUT report entries. Manifest [suggester] model_licence / model_sha256 shown by plugin inspect and the Studio install review.
+- v3 plugins load unchanged; v4 plugins are refused by a v3 host before any call. No model shipped; reference echo suggester (plugins/examples/echo-suggester) is the SDK example and the conformance test. MCP unchanged (running plugins from MCP would be a new trust decision).
+- Surfaces: CLI suggester flags, Studio Assist "Run suggester", conformance checks for the kind.
+- Fixed before commit: the Studio and CLI suggester tests built the worker binary and the echo cdylib in one cargo command with --bin, which skips the cdylib; they passed only when another test had built it. Split into two builds; verified from a clean target in the CI container.
+- Spec section 9.7 still describes ABI v3 (not edited; needs the owner's go-ahead).
+- Gate v57: check/test/clippy exit 0, 1,474 tests passed; C header check OK (api 4); changed crates pass in the CI Linux container.

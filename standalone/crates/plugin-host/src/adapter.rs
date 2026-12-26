@@ -57,6 +57,17 @@ pub struct ExportCall<'a> {
     pub ctx: OpContext,
 }
 
+/// A v4 suggest request (ADR-0066 slice 2). `mesh` is the ABI mesh handle
+/// (index into `scene.meshes`); `options_json` is validated like import
+/// options. The adapter returns the plugin's JSON text unparsed: the only
+/// parser is the autorig intake.
+pub struct SuggestCall<'a> {
+    pub mesh: i32,
+    pub options_json: &'a str,
+    pub report: FidelityReport,
+    pub ctx: OpContext,
+}
+
 /// A finished operation: its value, the full report and the plugin logs.
 #[derive(Debug)]
 pub struct Done<T> {
@@ -91,6 +102,17 @@ pub trait Adapter: Send + Sync {
     fn probe(&self, path: &Path, head: &[u8]) -> u32;
     fn import(&self, call: ImportCall<'_>) -> Result<Done<IrScene>, Failure>;
     fn export(&self, scene: &IrScene, call: ExportCall<'_>) -> Result<Done<()>, Failure>;
+    /// v4: whether the plugin provides a suggester vtable.
+    fn has_suggester(&self) -> bool {
+        false
+    }
+    fn suggest_schema(&self) -> Option<String> {
+        None
+    }
+    /// v4: run the suggester; the value is its `bonewrite.suggestion/1` text.
+    fn suggest(&self, _scene: &IrScene, call: SuggestCall<'_>) -> Result<Done<String>, Failure> {
+        Err(Failure::Plugin { code: bw_plugin_abi::RIG_ERR_UNSUPPORTED, report: call.report })
+    }
 }
 
 /// Recognises and loads one kind of plugin package (spec §9.5 allows a

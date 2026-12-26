@@ -13,6 +13,7 @@ bw_ir = { path = "../ir" }
 bw_plugin_host = { path = "../plugin-host" }
 bw_roundtrip = { path = "../roundtrip" }
 bw_templates = { path = "../templates" }
+bw_autorig = { path = "../autorig" }
 serde_json = { workspace = true }
 
 [dev-dependencies]

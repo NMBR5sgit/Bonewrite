@@ -50,6 +50,14 @@ pub fn parse_kinds(list: &str) -> Result<Vec<&'static str>, String> {
     Ok(out)
 }
 
+/// The mesh [`propose`] analyses for `mesh`: that mesh if it has
+/// triangles, else (for `None`) the first mesh with triangles. Callers that
+/// must name the mesh before the run (a suggester plugin, ADR-0066 slice 2)
+/// use this so they pick exactly what the analysers pick.
+pub fn analysed_mesh(scene: &IrScene, mesh: Option<MeshId>) -> Result<MeshId, AutoError> {
+    pick_mesh(scene, mesh)
+}
+
 /// Run the analysers in `kinds` (names from [`KINDS`]) on `mesh`, or on the
 /// first mesh with triangles. Fails only when there is no such mesh, an
 /// analyser name is unknown, or the run is cancelled; every other failure

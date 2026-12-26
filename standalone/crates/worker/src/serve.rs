@@ -16,6 +16,9 @@
 //!   does not expose them on a registered plugin. The library is opened a
 //!   second time, which returns the module the registry already loaded and
 //!   initialised.
+//! * `suggest` (ABI v4, ADR-0066 slice 2) runs through
+//!   [`Registry::run_suggester`]. This is the only process that loads a
+//!   suggester ([`Registry::allow_in_process_suggesters`]).
 //! * A reader thread owns stdin: `cancel` frames set the running
 //!   operation's flag while the main thread is inside the plugin.
 
@@ -140,6 +143,8 @@ fn load(args: &Args) -> Result<Served, String> {
         trust.approve(&m.id, cap);
     }
     let mut reg = Registry::new(trust);
+    // This process is the isolation boundary suggesters must run behind.
+    reg.allow_in_process_suggesters();
     let p = reg.load_package(&args.package).map_err(|e| e.to_string())?;
     if p.backend() == "data" {
         return Err(format!("{}: a data-only package has no code to run in a worker", m.id));
@@ -248,7 +253,7 @@ fn failed_from(id: u64, e: HostError) -> Event {
         HostError::ExportBlocked { report } => failed(id, FailKind::Blocked, RIG_ERR_INVALID, message, Some(report)),
         HostError::Io(_) => failed(id, FailKind::Host, RIG_ERR_IO, message, None),
         HostError::Options(_) => failed(id, FailKind::Host, RIG_ERR_INVALID, message, None),
-        HostError::NoImporter(_) | HostError::NoExporter(_) => failed(id, FailKind::Host, RIG_ERR_UNSUPPORTED, message, None),
+        HostError::NoImporter(_) | HostError::NoExporter(_) | HostError::NoSuggester(_) => failed(id, FailKind::Host, RIG_ERR_UNSUPPORTED, message, None),
         _ => failed(id, FailKind::Host, RIG_ERR_INTERNAL, message, None),
     }
 }
@@ -317,6 +322,8 @@ fn serve_one(s: &Served, out: &Out, req: Request, body: Vec<u8>, cancel: Arc<Ato
             has_exporter: p.has_exporter(),
             import_schema: p.import_schema(),
             export_schema: p.export_schema(),
+            has_suggester: p.has_suggester(),
+            suggest_schema: p.suggest_schema(),
         },
         Request::CanRead { id, ext } => Event::CanRead { id, value: s.sniff.can_read(&body, &ext) },
         Request::Probe { id, path } => Event::Probe { id, value: s.sniff.probe(&path, &body) },
@@ -342,6 +349,15 @@ fn serve_one(s: &Served, out: &Out, req: Request, body: Vec<u8>, cancel: Arc<Ato
                 Err(ev) => ev,
             }
         }
+        Request::Suggest { id, mesh, options_json, granted, read_roots } => match suggest(s, out, id, mesh, options_json, granted, &read_roots, &body, cancel) {
+            Ok((report, json, logs)) => {
+                if !send_logs(out, id, &logs) {
+                    return false;
+                }
+                return send(out, &Event::Suggested { id, report }, json.as_bytes());
+            }
+            Err(ev) => ev,
+        },
         // Handled by the reader thread.
         Request::Cancel { .. } | Request::Shutdown => return true,
     };
@@ -413,6 +429,37 @@ fn export(
     let op = OpOptions { plugin_id: Some(s.id.clone()), options_json: Some(options_json), cancel: Some(cancel), progress: Some(progress_to(out, id)), force };
     let o = s.reg.export(&scene, path, op).map_err(|e| failed_from(id, e))?;
     Ok((o.report, o.logs))
+}
+
+type Suggested = (FidelityReport, String, Vec<(i32, String)>);
+
+/// `suggest`: the editor's registry has validated the options and resolved
+/// the file options to read roots; the worker's registry does the same and
+/// refuses roots that differ. The text goes back unchanged (the editor
+/// maps its mesh handle).
+#[allow(clippy::too_many_arguments)]
+fn suggest(
+    s: &Served,
+    out: &Out,
+    id: u64,
+    mesh: i32,
+    options_json: String,
+    granted: WireGranted,
+    read_roots: &[PathBuf],
+    scene_json: &[u8],
+    cancel: Arc<AtomicBool>,
+) -> Result<Suggested, Event> {
+    check_grants(s, id, granted)?;
+    let scene: IrScene = serde_json::from_slice(scene_json).map_err(|e| {
+        failed(id, FailKind::Request, RIG_ERR_INVALID, format!("the scene could not be decoded in the worker ({e}); NaN or infinite numbers cannot cross the worker protocol (JSON)"), None)
+    })?;
+    let (_, want) = s.reg.suggest_inputs(&s.id, Some(&options_json)).map_err(|e| failed_from(id, e))?;
+    if read_roots != want.as_slice() {
+        return Err(roots_mismatch(id, "read roots", &want, read_roots));
+    }
+    let op = OpOptions { plugin_id: Some(s.id.clone()), options_json: Some(options_json), cancel: Some(cancel), progress: Some(progress_to(out, id)), force: false };
+    let o = s.reg.run_suggester(&scene, mesh, op).map_err(|e| failed_from(id, e))?;
+    Ok((o.report, o.json, o.logs))
 }
 
 #[cfg(test)]

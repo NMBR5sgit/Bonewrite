@@ -12,6 +12,24 @@ use eframe::egui;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+/// What the install review says about a suggester (ADR-0066 slice 2):
+/// where it runs and its `[suggester]` model fields. Empty for other kinds.
+pub fn suggester_lines(m: &bw_plugin_host::PluginManifest) -> Vec<String> {
+    if !m.kinds.iter().any(|k| k == "suggester") {
+        return Vec::new();
+    }
+    let s = m.suggester.as_ref();
+    vec![
+        if m.runs_suggester() {
+            "Suggester: runs only in bonewrite-worker, never in the Studio process".to_string()
+        } else {
+            "Suggester: not used (needs plugin api_version 4)".to_string()
+        },
+        format!("model licence: {}", s.and_then(|s| s.model_licence.as_deref()).unwrap_or("not stated")),
+        format!("model sha256: {}", s.and_then(|s| s.model_sha256.as_deref()).unwrap_or("not stated")),
+    ]
+}
+
 /// A change chosen while drawing, applied after the grid is drawn.
 type StudioAction = Box<dyn FnOnce(&mut Studio)>;
 
@@ -355,6 +373,9 @@ impl Studio {
             ui.label(format!("code: {:?}", p.preview.backend));
             if let Some(l) = &m.license {
                 ui.label(format!("license: {l}"));
+            }
+            for line in suggester_lines(m) {
+                ui.label(line);
             }
             match &p.preview.installed_version {
                 Some(v) => ui.label(format!("Updates the installed version {v} (it is archived and can be rolled back)")),

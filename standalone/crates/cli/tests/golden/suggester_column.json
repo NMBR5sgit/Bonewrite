@@ -1,0 +1,11 @@
+{
+  "schema": "bonewrite.suggestion/1",
+  "mesh": 0,
+  "space": "world",
+  "joints": [
+    { "name": "base", "position": [0.0, 0.2, 0.0], "parent": null, "confidence": 0.9 },
+    { "name": "middle", "position": [0.0, 1.0, 0.0], "parent": 0, "confidence": 0.8 },
+    { "name": "top", "position": [0.0, 1.8, 0.0], "parent": 1, "confidence": 0.7 }
+  ],
+  "provenance": { "tool": "recorded-fixture", "model": "none", "model_licence": "none", "runtime": "none" }
+}

@@ -1653,6 +1653,7 @@ mod skin_panel;
 mod workflow_panel;
 #[path = "plugin_manager.rs"]
 mod plugin_manager;
+pub use plugin_manager::suggester_lines;
 #[path = "assist_panel.rs"]
 mod assist_panel;
 #[path = "vrm_panel.rs"]

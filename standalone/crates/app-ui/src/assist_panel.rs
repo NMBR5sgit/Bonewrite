@@ -34,14 +34,24 @@ pub struct AssistUi {
     /// A skeleton suggestion from an external rigger (ADR-0066), given to
     /// every Analyse run until it is forgotten.
     pub suggestion: Option<LoadedSuggestion>,
+    /// Suggester plugin chosen in the panel (ABI v4, ADR-0066 slice 2).
+    pub suggester: Option<String>,
+    /// Its options as JSON text (validated against its schema on Run).
+    pub suggester_options: String,
+    /// Report of the last suggester run (kept when it failed).
+    pub suggester_report: Option<bw_core::FidelityReport>,
 }
 
 /// A `bonewrite.suggestion/1` document loaded into the Assist panel.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoadedSuggestion {
-    /// File name shown in the panel.
+    /// File name (or suggester plugin) shown in the panel.
     pub name: String,
     pub input: SuggestionInput,
+    /// The mesh a suggester ran on: Analyse uses it when no mesh is
+    /// selected and the intake refuses the suggestion for any other mesh.
+    /// `None` for a loaded file.
+    pub mesh: Option<bw_ir::MeshId>,
 }
 
 /// An Analyse run on a worker thread: it analyses a copy of the scene, so
@@ -169,7 +179,7 @@ impl Studio {
             return false;
         }
         let scene = self.doc.scene.clone();
-        let mesh = self.selected_mesh();
+        let mesh = self.selected_mesh().or_else(|| self.assist.suggestion.as_ref().and_then(|s| s.mesh));
         let suggestion = self.assist.suggestion.as_ref().map(|s| s.input.clone());
         let limits = Limits { cancel: Some(cancel.clone()), ..Default::default() };
         let (tx, rx) = mpsc::channel();
@@ -255,10 +265,94 @@ impl Studio {
     /// document is listed under Not proposed as `learned`, with its JSON
     /// path; the other analysers still run. Nothing is fetched.
     pub fn load_suggestion(&mut self, name: &str, json: String) -> bool {
+        self.use_suggestion(name, json, None)
+    }
+
+    fn use_suggestion(&mut self, name: &str, json: String, mesh: Option<bw_ir::MeshId>) -> bool {
         let use_suggested_weights = self.assist.suggestion.as_ref().is_some_and(|s| s.input.settings.use_suggested_weights);
         let settings = LearnedSettings { use_suggested_weights, ..LearnedSettings::default() };
-        self.assist.suggestion = Some(LoadedSuggestion { name: name.to_string(), input: SuggestionInput { json, settings } });
+        self.assist.suggestion = Some(LoadedSuggestion { name: name.to_string(), input: SuggestionInput { json, settings }, mesh });
         self.start_analysis()
+    }
+
+    /// Installed suggester plugins the registry can run, as (id, name).
+    pub fn suggesters(&self) -> Vec<(String, String)> {
+        self.registry.plugins().iter().filter(|p| p.has_suggester()).map(|p| (p.id().to_string(), p.manifest.name.clone())).collect()
+    }
+
+    /// Run the chosen suggester (ADR-0066 slice 2) on the selected node's
+    /// mesh, or the first mesh with triangles, and use its answer exactly
+    /// like a loaded file. It runs in `bonewrite-worker` (the registry
+    /// never loads a suggester in this process), so a crash or timeout is a
+    /// report here and the Studio carries on.
+    pub fn run_suggester(&mut self) -> bool {
+        if self.analysis_running() {
+            self.status = "Analyse is already running".into();
+            return false;
+        }
+        let Some(id) = self.assist.suggester.clone() else {
+            self.status = "Choose a suggester first".into();
+            return false;
+        };
+        let mesh = match bw_autorig::suite::analysed_mesh(&self.doc.scene, self.selected_mesh()) {
+            Ok(m) => m,
+            Err(e) => {
+                self.status = format!("Cannot run {id}: {e}");
+                return false;
+            }
+        };
+        let options = Some(self.assist.suggester_options.trim().to_string()).filter(|o| !o.is_empty());
+        let op = bw_plugin_host::OpOptions { plugin_id: Some(id.clone()), options_json: options, ..Default::default() };
+        match self.registry.suggest(&self.doc.scene, mesh, op) {
+            Ok(o) => {
+                self.assist.suggester_report = Some(o.report);
+                self.use_suggestion(&id, o.json, Some(mesh))
+            }
+            Err(e) => {
+                self.assist.suggester_report = match &e {
+                    bw_plugin_host::HostError::Plugin { report, .. } => Some(report.clone()),
+                    _ => None,
+                };
+                self.status = format!("Suggester {id} failed: {e}; nothing changed");
+                false
+            }
+        }
+    }
+
+    fn suggester_row(&mut self, ui: &mut egui::Ui) {
+        let list = self.suggesters();
+        if list.is_empty() {
+            return;
+        }
+        if self.assist.suggester.as_ref().is_none_or(|s| !list.iter().any(|(id, _)| id == s)) {
+            self.assist.suggester = list.first().map(|(id, _)| id.clone());
+        }
+        let running = self.analysis_running();
+        ui.horizontal(|ui| {
+            ui.label("Suggester:");
+            let shown = self.assist.suggester.as_ref().and_then(|s| list.iter().find(|(id, _)| id == s)).map(|(_, n)| n.clone()).unwrap_or_default();
+            egui::ComboBox::from_id_salt("assist_suggester").width(200.0).truncate().selected_text(shown).show_ui(ui, |ui| {
+                for (id, name) in &list {
+                    ui.selectable_value(&mut self.assist.suggester, Some(id.clone()), format!("{name} ({id})"));
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            ui.label("Options (JSON):");
+            ui.add(egui::TextEdit::singleline(&mut self.assist.suggester_options).hint_text("{}").desired_width(200.0));
+        });
+        let run = ui
+            .add_enabled(!running, egui::Button::new("Run suggester"))
+            .on_hover_text("Run the chosen suggester plugin on the selected (or first) mesh, in bonewrite-worker, and propose its skeleton like a loaded suggestion")
+            .clicked();
+        if let Some(r) = &self.assist.suggester_report {
+            for e in r.entries.iter().filter(|e| matches!(e.category, bw_core::Category::Error | bw_core::Category::Warning)).take(6) {
+                ui.small(format!("{}: {}", e.code, e.message));
+            }
+        }
+        if run {
+            self.run_suggester();
+        }
     }
 
     /// [`Studio::load_suggestion`] from a local file.
@@ -328,6 +422,7 @@ impl Studio {
             ui.checkbox(&mut self.assist.show_preview, "Preview in viewport");
         });
         self.suggestion_row(ui);
+        self.suggester_row(ui);
         if let Some(job) = &self.assist.job {
             let secs = job.started.elapsed().as_secs();
             let mut cancel = false;

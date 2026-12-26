@@ -15,6 +15,7 @@ members = [
     "sdk/wasm-guest",
     "plugins/examples/wasm-ply",
     "plugins/examples/wasm-mirror-names",
+    "plugins/examples/echo-suggester",
     "crates/builtins",
     "crates/roundtrip",
     "crates/cli",

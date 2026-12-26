@@ -1,0 +1,47 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [],
+  "suggestion": {
+    "joints": [
+      {
+        "confidence": 0.9,
+        "name": "base",
+        "parent": null,
+        "position": [
+          0.0,
+          0.2,
+          0.0
+        ]
+      },
+      {
+        "confidence": 0.8,
+        "name": "middle",
+        "parent": 0,
+        "position": [
+          0.0,
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "confidence": 0.7,
+        "name": "top",
+        "parent": 1,
+        "position": [
+          0.0,
+          1.8,
+          0.0
+        ]
+      }
+    ],
+    "mesh": 7,
+    "provenance": {
+      "model": "none",
+      "model_licence": "none",
+      "runtime": "none",
+      "tool": "recorded-fixture"
+    },
+    "schema": "bonewrite.suggestion/1",
+    "space": "mesh"
+  }
+}

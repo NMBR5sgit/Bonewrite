@@ -84,6 +84,11 @@ pub struct Args {
     pub apply: Vec<String>,
     /// `bonewrite.suggestion/1` file for the `learned` analyser (ADR-0066).
     pub suggest: Option<PathBuf>,
+    /// Suggester plugin (ABI v4, ADR-0066 slice 2) whose output replaces
+    /// the `--suggest` file; runs in `bonewrite-worker`.
+    pub suggester: Option<String>,
+    /// JSON options for `--suggester` (validated against its schema).
+    pub suggester_options: Option<String>,
     /// Propose the suggestion's own weights (`weights.learned`).
     pub use_suggested_weights: bool,
     /// Motions to bake into clips after automation; `Some(empty)` = the
@@ -141,7 +146,11 @@ OPTIONS:
     --suggest <file.json>        Add a skeleton suggestion from an external rigger (bonewrite.suggestion/1,
                                  see SUGGESTION_JSON.md) as proposal skeleton.learned, measured by
                                  Bonewrite (implies --propose all). Read locally; nothing is fetched
-    --use-suggested-weights      With --suggest: after --apply skeleton.learned, propose the suggestion's
+    --suggester <plugin-id>      Get the suggestion from this installed suggester plugin instead of a file
+                                 (plugin api_version 4). It runs only in bonewrite-worker, on the mesh the
+                                 analysers use; its JSON goes through the same checks as --suggest
+    --suggester-options <json>   Options for --suggester (validated against the plugin's schema)
+    --use-suggested-weights      With --suggest or --suggester: after --apply skeleton.learned, propose the suggestion's
                                  own weights as weights.learned (checked; rejected ones fall back to
                                  weights.auto with LEARNED_WEIGHTS_REJECTED)
     --animate <list>             Bake procedural motions into animation clips after --apply:
@@ -253,6 +262,18 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
                 }
                 a.suggest = Some(value(&mut it, &arg)?.into());
             }
+            "--suggester" => {
+                if a.suggester.is_some() {
+                    return Err("--suggester given more than once (one suggestion per run)".into());
+                }
+                a.suggester = Some(value(&mut it, &arg)?);
+            }
+            "--suggester-options" => {
+                if a.suggester_options.is_some() {
+                    return Err("--suggester-options given more than once".into());
+                }
+                a.suggester_options = Some(value(&mut it, &arg)?);
+            }
             "--use-suggested-weights" => a.use_suggested_weights = true,
             "--animate" => a.animate = Some(parse_motions(&value(&mut it, &arg)?)?),
             "--fps" => {
@@ -297,10 +318,16 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     if a.import.is_none() && !a.exports.is_empty() {
         return Err("--export needs an --import".into());
     }
-    if a.use_suggested_weights && a.suggest.is_none() {
-        return Err("--use-suggested-weights needs --suggest".into());
+    if a.suggest.is_some() && a.suggester.is_some() {
+        return Err("--suggest and --suggester both give the suggestion; use one".into());
     }
-    if a.propose.is_none() && (!a.apply.is_empty() || a.suggest.is_some()) {
+    if a.suggester_options.is_some() && a.suggester.is_none() {
+        return Err("--suggester-options needs --suggester".into());
+    }
+    if a.use_suggested_weights && a.suggest.is_none() && a.suggester.is_none() {
+        return Err("--use-suggested-weights needs --suggest or --suggester".into());
+    }
+    if a.propose.is_none() && (!a.apply.is_empty() || a.suggest.is_some() || a.suggester.is_some()) {
         a.propose = Some(bw_autorig::suite::KINDS.to_vec());
     }
     if a.import.is_none() && a.propose.is_some() {
@@ -499,7 +526,7 @@ fn is_project(p: &Path) -> bool {
 }
 
 /// Report attached to a host error, if the error carries one.
-fn error_report(e: &HostError) -> Option<&FidelityReport> {
+pub(crate) fn error_report(e: &HostError) -> Option<&FidelityReport> {
     match e {
         HostError::Plugin { report, .. } | HostError::ExportBlocked { report } => Some(report),
         _ => None,
@@ -779,9 +806,17 @@ pub fn run<I: IntoIterator<Item = String>>(args: I, out: &mut dyn Write, err: &m
             }
         }
         if let Some(kinds) = &a.propose {
-            match propose_cmd::read_suggestion(a.suggest.as_deref(), a.use_suggested_weights) {
-                Ok(suggestion) => {
-                    let (v, ok) = propose_cmd::run_propose(&mut scene, kinds, suggestion.as_ref(), &a.apply, out, err, text);
+            let input = match &a.suggester {
+                Some(id) => {
+                    let (got, record) = propose_cmd::run_suggester(&reg, &scene, id, a.suggester_options.as_deref(), a.use_suggested_weights, out, text);
+                    run.doc["suggester"] = record;
+                    got.map(|(s, mesh)| (Some(s), Some(mesh)))
+                }
+                None => propose_cmd::read_suggestion(a.suggest.as_deref(), a.use_suggested_weights).map(|s| (s, None)),
+            };
+            match input {
+                Ok((suggestion, mesh)) => {
+                    let (v, ok) = propose_cmd::run_propose(&mut scene, mesh, kinds, suggestion.as_ref(), &a.apply, out, err, text);
                     run.doc["automation"] = v;
                     if !ok {
                         run.fail(EXIT_AUTOMATION);

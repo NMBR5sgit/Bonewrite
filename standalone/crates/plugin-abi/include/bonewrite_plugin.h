@@ -1,15 +1,20 @@
 /* SPDX-License-Identifier: MIT
  *
- * Bonewrite plugin C ABI — RIG_API_VERSION 3 (spec §9.7, ADR-0010, ADR-0049,
- * ADR-0053). Mirrors crates/plugin-abi/src/lib.rs; layout pinned by tests.
+ * Bonewrite plugin C ABI — RIG_API_VERSION 4 (spec §9.7, ADR-0010, ADR-0049,
+ * ADR-0053, ADR-0066). Mirrors crates/plugin-abi/src/lib.rs; layout pinned
+ * by tests.
  *
  * Versions: v2 (ADR-0049) appends image, texture, material-extra and
  * animation functions to the END of RigHost; v3 (ADR-0053) appends the rig
  * data JSON channel after them (docs/RIG_DATA_JSON.md). Every earlier field
- * keeps its offset. The host loads v1, v2 and v3 plugins and sets
+ * keeps its offset. The host loads v1 to v4 plugins and sets
  * RigHost.api_version to the version the plugin declared in RigPluginInfo.
  * Read the v2 fields only when host->api_version >= 2 and the v3 fields
- * only when it is >= 3. v1 and v2 plugins are unchanged.
+ * only when it is >= 3. v1, v2 and v3 plugins are unchanged.
+ * v4 (ADR-0066 slice 2) leaves RigHost as in v3 and adds the optional
+ * export rig_get_suggester (RigSuggesterV1, kind RIG_KIND_SUGGESTER). The
+ * host looks it up only for plugins declaring api_version >= 4 and runs
+ * suggesters only out of process, in bonewrite-worker.
  *
  * Ownership: the host owns RigScene / RigReport. Plugins mutate and read
  * them only through RigHost functions. Pointers returned by host read
@@ -33,14 +38,17 @@ extern "C" {
 #  define RIG_EXPORT __attribute__((visibility("default")))
 #endif
 
-#define RIG_API_VERSION     3u  /* newest version this header defines */
+#define RIG_API_VERSION     4u  /* newest version this header defines */
 #define RIG_API_VERSION_MIN 1u  /* oldest version the host still loads */
 #define RIG_API_V1          1u
 #define RIG_API_V2          2u
 #define RIG_API_V3          3u
+#define RIG_API_V4          4u
 
 /* v3: value of the "schema" field of the rig data JSON */
 #define RIG_DATA_SCHEMA "bonewrite.rig/1"
+/* v4: value of the "schema" field a suggester returns (docs/SUGGESTION_JSON.md) */
+#define RIG_SUGGESTION_SCHEMA "bonewrite.suggestion/1"
 
 /* Plugin kinds (bitmask, spec §9.4) */
 #define RIG_KIND_IMPORTER         (1u << 0)
@@ -356,6 +364,19 @@ typedef struct RigExporterV1 {
     const char *(*options_schema_json)(void);
 } RigExporterV1;
 
+/* v4: a skeleton suggester (RIG_KIND_SUGGESTER). `mesh` is the ABI mesh
+ * handle (index for scene_get_mesh). On RIG_OK, *out_suggestion_json is one
+ * UTF-8 NUL-terminated "bonewrite.suggestion/1" document whose "mesh" field
+ * is that handle (or omitted). It is PLUGIN memory: valid until the next
+ * call into the plugin or rig_plugin_shutdown; the host copies it at once
+ * and never frees it. options_json is a JSON object checked against
+ * options_schema_json, never NULL ("{}" when empty). */
+typedef struct RigSuggesterV1 {
+    int32_t (*suggest)(RigHost *h, const RigScene *scene, int32_t mesh,
+                       const char *options_json, const char **out_suggestion_json);
+    const char *(*options_schema_json)(void);
+} RigSuggesterV1;
+
 /* Required exports */
 RIG_EXPORT const RigPluginInfo *rig_plugin_info(void);
 RIG_EXPORT int32_t              rig_plugin_init(RigHost *host);
@@ -363,6 +384,8 @@ RIG_EXPORT void                 rig_plugin_shutdown(void);
 /* Optional exports (return NULL when the kind is not provided) */
 RIG_EXPORT const RigImporterV1 *rig_get_importer(void);
 RIG_EXPORT const RigExporterV1 *rig_get_exporter(void);
+/* v4, optional: looked up only when RigPluginInfo.api_version >= 4 */
+RIG_EXPORT const RigSuggesterV1 *rig_get_suggester(void);
 
 #ifdef __cplusplus
 }

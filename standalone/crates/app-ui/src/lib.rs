@@ -101,6 +101,8 @@ mod tests_retarget_panel;
 #[cfg(test)]
 mod tests_learned_panel;
 #[cfg(test)]
+mod tests_suggester_panel;
+#[cfg(test)]
 mod tests_export_panel;
 #[cfg(test)]
 mod tests_place_on_grid;

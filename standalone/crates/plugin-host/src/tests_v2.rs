@@ -201,8 +201,8 @@ fn v1_tables_gate_v2_calls_in_the_sdk() {
     assert_eq!((r.image_count(), r.animation_count()), (0, 0), "a v1 plugin sees no v2 data");
     assert!(r.image(0).is_none() && r.material_ext(0).is_none() && r.anim_channel(0, 0).is_none());
 
-    // Versions outside 1..=3 are refused by the SDK.
-    for v in [0, 4] {
+    // Versions outside 1..=4 are refused by the SDK.
+    for v in [0, 5] {
         let bad = RigHost { api_version: v, ..host_table(RIG_API_V2) };
         // SAFETY: valid table for this scope.
         assert!(unsafe { Host::from_raw(&bad) }.is_none(), "version {v}");
@@ -235,9 +235,9 @@ fn export_drop_report_depends_on_the_exporter_version() {
 }
 
 #[test]
-fn registry_loads_v1_v2_and_v3_manifests() {
+fn registry_loads_v1_to_v4_manifests() {
     let pack = |v: &str| format!("id = \"test.pack{v}\"\nname = \"P\"\nversion = \"1.0.0\"\napi_version = \"{v}\"\nkinds = [\"template_pack\"]\n");
-    for (v, ok) in [("1", true), ("2", true), ("3", true), ("4", false), ("0", false)] {
+    for (v, ok) in [("1", true), ("2", true), ("3", true), ("4", true), ("5", false), ("0", false)] {
         let d = std::env::temp_dir().join(format!("bw_v2_pack_{}_{v}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("plugin.toml"), pack(v)).unwrap();

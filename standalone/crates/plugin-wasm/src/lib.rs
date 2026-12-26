@@ -155,7 +155,9 @@ impl WasmLoader {
         let shared = self.shared.as_ref().map_err(|e| HostError::Abi(e.clone()))?;
         let data_mask = DATA_KINDS.iter().filter_map(|k| manifest::kind_bit(k)).fold(0, |a, b| a | b);
         if let Some(k) = manifest.kinds.iter().find(|k| !WASM_KINDS.contains(&k.as_str()) && manifest::kind_bit(k).is_some_and(|b| b & data_mask == 0)) {
-            return Err(HostError::Abi(format!("{id}: kind '{k}' is not supported by the WASM tier (supported: {})", WASM_KINDS.join(", "))));
+            // Suggesters (ADR-0066 slice 2) are native libraries run only in bonewrite-worker.
+            let why = if k == "suggester" { "; suggesters are native plugins that run only in bonewrite-worker" } else { "" };
+            return Err(HostError::Abi(format!("{id}: kind '{k}' is not supported by the WASM tier (supported: {}){why}", WASM_KINDS.join(", "))));
         }
         let module = Module::new(&shared.engine, wasm).map_err(|e| HostError::Abi(format!("{id}: not a valid WASM module: {e}")))?;
         runtime::check_imports(&module).map_err(|e| HostError::Abi(format!("{id}: {e}")))?;

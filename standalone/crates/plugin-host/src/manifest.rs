@@ -37,6 +37,29 @@ pub struct PluginManifest {
     pub exporter: Option<ExporterSection>,
     #[serde(default)]
     pub features: BTreeMap<String, String>,
+    /// v4 suggester details (ADR-0066 slice 2); optional even for the kind.
+    #[serde(default)]
+    pub suggester: Option<SuggesterSection>,
+    #[serde(flatten)]
+    extra: BTreeMap<String, toml::Value>,
+}
+
+/// `[suggester]`: what the user is shown before approving a suggester, and
+/// which options name files.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct SuggesterSection {
+    /// Licence of the model the plugin runs (shown at approval and in
+    /// `bonewrite plugin inspect`; Bonewrite does not check it).
+    #[serde(default)]
+    pub model_licence: Option<String>,
+    /// SHA-256 of the model file, 64 hex digits.
+    #[serde(default)]
+    pub model_sha256: Option<String>,
+    /// Option names whose string values are file paths. The host
+    /// canonicalises each one and lets the plugin read its directory
+    /// (with the `read_files` capability), as it does for an import file.
+    #[serde(default)]
+    pub path_options: Vec<String>,
     #[serde(flatten)]
     extra: BTreeMap<String, toml::Value>,
 }
@@ -210,7 +233,27 @@ impl PluginManifest {
                 return bad(format!("[exporter] unknown requirement '{r}'"));
             }
         }
+        if let Some(s) = &self.suggester {
+            if !has(RIG_KIND_SUGGESTER) {
+                return bad("a [suggester] table needs kind 'suggester'".into());
+            }
+            if let Some(h) = &s.model_sha256
+                && !(h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()))
+            {
+                return bad(format!("[suggester] model_sha256 '{h}' must be 64 hexadecimal digits"));
+            }
+            if let Some(p) = s.path_options.iter().find(|p| p.trim().is_empty()) {
+                return bad(format!("[suggester] path_options entry '{p}' is empty"));
+            }
+        }
         Ok(())
+    }
+
+    /// True when the manifest declares a suggester the host can run: kind
+    /// `suggester` and `api_version >= 4`. A v1–v3 manifest may list the
+    /// kind (it was accepted with no entry points); it is then not used.
+    pub fn runs_suggester(&self) -> bool {
+        self.kind_mask() & RIG_KIND_SUGGESTER != 0 && self.api_version.major().is_some_and(|v| v >= RIG_API_V4)
     }
 
     pub fn kind_mask(&self) -> u32 {
@@ -240,6 +283,9 @@ impl PluginManifest {
         }
         if let Some(x) = &self.exporter {
             v.extend(x.extra.keys().map(|k| format!("exporter.{k}")));
+        }
+        if let Some(s) = &self.suggester {
+            v.extend(s.extra.keys().map(|k| format!("suggester.{k}")));
         }
         v
     }
@@ -344,6 +390,39 @@ options_schema = "schema/exporter.json"
     fn library_stem_must_be_bare() {
         assert!(with("license", "library = \"../evil\"\nlicense").is_err());
         assert!(with("license", "library = \"fmt_pmx\"\nlicense").is_ok());
+    }
+
+    const SUGGESTER: &str = r#"
+id = "com.example.suggest"
+name = "Example suggester"
+version = "1.0.0"
+api_version = "4"
+kinds = ["suggester"]
+capabilities = ["read_files"]
+
+[suggester]
+model_licence = "CC-BY-4.0"
+model_sha256 = "0123456789abcdef0123456789ABCDEF0123456789abcdef0123456789abcdef"
+path_options = ["file"]
+"#;
+
+    #[test]
+    fn suggester_section() {
+        let m = PluginManifest::parse(SUGGESTER).unwrap();
+        assert!(m.runs_suggester());
+        let s = m.suggester.as_ref().unwrap();
+        assert_eq!(s.model_licence.as_deref(), Some("CC-BY-4.0"));
+        assert_eq!(s.path_options, ["file"]);
+        assert!(m.unknown_keys().is_empty());
+        let bad = |from: &str, to: &str| PluginManifest::parse(&SUGGESTER.replacen(from, to, 1)).unwrap_err().0;
+        assert!(bad("0123456789abcdef0123", "xyz").contains("64 hexadecimal"));
+        assert!(bad(r#"["suggester"]"#, r#"["tool"]"#).contains("needs kind 'suggester'"));
+        assert!(bad(r#"["file"]"#, r#"[" "]"#).contains("empty"));
+        // A v3 manifest may still list the kind (accepted since v1, no entry points).
+        let v3 = PluginManifest::parse(&SUGGESTER.replacen(r#"api_version = "4""#, r#"api_version = "3""#, 1)).unwrap();
+        assert!(!v3.runs_suggester());
+        let m = PluginManifest::parse(&SUGGESTER.replacen("path_options", "future = 1\npath_options", 1)).unwrap();
+        assert_eq!(m.unknown_keys(), ["suggester.future"]);
     }
 
     #[test]

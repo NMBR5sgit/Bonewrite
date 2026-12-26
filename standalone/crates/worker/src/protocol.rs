@@ -16,6 +16,12 @@
 //! the reader skips to the next magic and keeps them as [`Noise`], which the
 //! editor reports. A frame with a valid magic but an impossible length or
 //! an undecodable header is a protocol error.
+//!
+//! ADR-0066 slice 2 added `suggest` / `suggested` and the `has_suggester` /
+//! `suggest_schema` fields of `info` without bumping [`PROTOCOL_VERSION`]:
+//! the change is additive. The new `info` fields default when absent, an
+//! older editor ignores them, and an older worker answers `suggest` with a
+//! `failed` event of kind `request` (the header does not decode).
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
@@ -73,6 +79,10 @@ pub enum Request {
         read_roots: Vec<PathBuf>,
         write_roots: Vec<PathBuf>,
     },
+    /// v4 suggester (ADR-0066 slice 2). Body: the scene as JSON. `mesh` is
+    /// the ABI mesh handle; `read_roots` are the directories of the
+    /// manifest's `path_options` files.
+    Suggest { id: u64, mesh: i32, options_json: String, granted: WireGranted, read_roots: Vec<PathBuf> },
     Cancel { id: u64 },
     Shutdown,
 }
@@ -85,6 +95,7 @@ impl Request {
             | Self::Probe { id, .. }
             | Self::Import { id, .. }
             | Self::Export { id, .. }
+            | Self::Suggest { id, .. }
             | Self::Cancel { id } => Some(*id),
             Self::Shutdown => None,
         }
@@ -118,13 +129,27 @@ pub enum Event {
     Progress { id: u64, fraction: f32, message: String },
     /// A plugin log line (sent before the operation's final event).
     Log { id: u64, level: i32, message: String },
-    Info { id: u64, has_importer: bool, has_exporter: bool, import_schema: Option<String>, export_schema: Option<String> },
+    Info {
+        id: u64,
+        has_importer: bool,
+        has_exporter: bool,
+        import_schema: Option<String>,
+        export_schema: Option<String>,
+        /// v4 suggester vtable present (absent from older workers: false).
+        #[serde(default)]
+        has_suggester: bool,
+        #[serde(default)]
+        suggest_schema: Option<String>,
+    },
     CanRead { id: u64, value: bool },
     Probe { id: u64, value: u32 },
     /// Body: the scene as JSON. The report has no `bw_ir::validate`
     /// entries: the editor's registry adds them.
     Imported { id: u64, report: FidelityReport },
     Exported { id: u64, report: FidelityReport },
+    /// Body: the suggester's `bonewrite.suggestion/1` text, unchanged (its
+    /// `mesh` is still the ABI handle; the editor's registry maps it).
+    Suggested { id: u64, report: FidelityReport },
     Failed { id: u64, kind: FailKind, code: i32, message: String, report: Option<FidelityReport> },
 }
 
@@ -140,6 +165,7 @@ impl Event {
             | Self::Probe { id, .. }
             | Self::Imported { id, .. }
             | Self::Exported { id, .. }
+            | Self::Suggested { id, .. }
             | Self::Failed { id, .. } => Some(*id),
         }
     }
@@ -338,5 +364,21 @@ mod tests {
         assert_eq!(Request::Shutdown.id(), None);
         assert!(Event::Imported { id: 1, report: FidelityReport::default() }.is_final());
         assert!(!Event::Progress { id: 1, fraction: 0.5, message: String::new() }.is_final());
+    }
+
+    #[test]
+    fn suggest_is_an_additive_change() {
+        let r = Request::Suggest { id: 9, mesh: 2, options_json: "{}".into(), granted: WireGranted::default(), read_roots: vec![] };
+        let j = serde_json::to_string(&r).unwrap();
+        assert!(j.starts_with("{\"op\":\"suggest\""), "{j}");
+        assert_eq!(serde_json::from_str::<Request>(&j).unwrap(), r);
+        assert_eq!(r.id(), Some(9));
+        assert!(Event::Suggested { id: 9, report: FidelityReport::default() }.is_final());
+        // An info event from a slice-1 worker (no suggester fields) still decodes.
+        let old = r#"{"ev":"info","id":1,"has_importer":true,"has_exporter":false,"import_schema":null,"export_schema":null}"#;
+        match serde_json::from_str::<Event>(old).unwrap() {
+            Event::Info { has_suggester, suggest_schema, .. } => assert!(!has_suggester && suggest_schema.is_none()),
+            e => panic!("{e:?}"),
+        }
     }
 }

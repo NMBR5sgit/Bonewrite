@@ -258,6 +258,10 @@ fn manifest_binary_mismatch_is_refused() {
     // A kind the WASM tier does not implement.
     let m = PluginManifest::parse(&manifest_text(ID, &["validator"], &[])).unwrap();
     assert!(compile(&m, &Wat::importer()).contains("kind 'validator' is not supported"));
+    // ADR-0066 slice 2: suggesters are native and worker-only, never WASM.
+    let m = PluginManifest::parse(&manifest_text(ID, &["importer", "suggester"], &[]).replace("api_version = \"1\"", "api_version = \"4\"")).unwrap();
+    let e = compile(&m, &Wat::importer());
+    assert!(e.contains("kind 'suggester' is not supported by the WASM tier") && e.contains("bonewrite-worker"), "{e}");
 }
 
 #[test]

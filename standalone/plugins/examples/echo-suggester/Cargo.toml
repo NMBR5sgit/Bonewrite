@@ -1,0 +1,22 @@
+# Reference suggester (ABI v4, ADR-0066 slice 2): the SDK example of the
+# `suggester` kind and the plugin the conformance and isolation tests run.
+# It runs no model; it returns the recorded suggestion file it is given.
+# Build: cargo build --release -p bw_example_echo_suggester
+[package]
+name = "bw_example_echo_suggester"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+publish = false
+description = "Example Bonewrite suggester plugin (RIG_API_VERSION 4): echoes a recorded bonewrite.suggestion/1 file. No model."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bw_plugin_abi = { path = "../../../crates/plugin-abi" }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

@@ -16,6 +16,24 @@ use std::sync::mpsc;
 /// Differences listed per failing check before "... and N more".
 const MAX_LISTED: usize = 12;
 
+/// Suffix of a suggester sample (its options for one run).
+const SUGGEST_SAMPLE: &str = ".suggest.json";
+
+/// IR id of the mesh suggesters run on: ABI handle 0, a different number,
+/// so a suggester that answers with the id instead of the handle fails.
+const SUGGEST_MESH: bw_ir::MeshId = 7;
+
+/// The scene every suggester sample runs on: a 0.2 x 2 x 0.2 box column
+/// standing on y = 0 (12 triangles), mesh id [`SUGGEST_MESH`].
+fn suggest_scene() -> IrScene {
+    let (a, b) = (0.1f32, 2.0f32);
+    let positions = vec![[-a, 0.0, -a], [a, 0.0, -a], [a, 0.0, a], [-a, 0.0, a], [-a, b, -a], [a, b, -a], [a, b, a], [-a, b, a]];
+    let indices = vec![0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+    let mut s = IrScene::default();
+    s.meshes.push(bw_ir::IrMesh { id: SUGGEST_MESH, name: "column".into(), positions, indices, ..Default::default() });
+    s
+}
+
 /// Run the conformance suite on the package at `package_dir`.
 ///
 /// The package is loaded into `registry` (with its declared capabilities
@@ -82,6 +100,9 @@ pub fn run(registry: &mut Registry, package_dir: &Path, opts: &ConformanceOption
     }
     if suite.has_kind("template_pack") {
         suite.template_checks(package_dir, &mut checks);
+    }
+    if suite.has_suggester() {
+        suite.suggest_checks(&samples, &mut checks);
     }
     report.checks.extend(checks);
     registry.unload(&manifest.id);
@@ -248,6 +269,9 @@ impl Suite<'_> {
     }
     fn has_kind(&self, k: &str) -> bool {
         self.plugin().is_some_and(|p| p.has_kind(k))
+    }
+    fn has_suggester(&self) -> bool {
+        self.plugin().is_some_and(|p| p.has_suggester())
     }
     fn import_exts(&self) -> Vec<String> {
         self.m.importer.as_ref().map(|s| s.extensions.iter().map(|e| e.to_ascii_lowercase()).collect()).unwrap_or_default()
@@ -575,6 +599,150 @@ impl Suite<'_> {
         match d {
             Ok(d) => Check::pass(id, vec![self.scrub.one(&d)]),
             Err(d) => Check::fail(id, vec![self.scrub.one(&d)]),
+        }
+    }
+
+    // ------------------------------------------------------------ suggest (ABI v4)
+
+    /// Suggester checks (ADR-0066 slice 2). Each `<samples>/<name>.suggest.json`
+    /// holds the options of one run; relative values of the manifest's
+    /// `[suggester] path_options` are resolved against `<samples>`. Every
+    /// run is on [`suggest_scene`]; the text must pass the autorig intake
+    /// (the only parser of suggestions) and equal its golden.
+    fn suggest_checks(&self, dir: &Path, out: &mut Vec<Check>) {
+        let Some(p) = self.plugin() else { return };
+        out.push(match p.suggest_schema().filter(|s| !s.trim().is_empty()) {
+            None => Check::pass("options.suggest", vec!["no options schema (any object accepted)".into()]),
+            Some(schema) => match serde_json::from_str::<Value>(&schema) {
+                Err(e) => Check::fail("options.suggest", vec![format!("the options schema is not JSON: {e}")]),
+                Ok(s) if s.get("type").and_then(Value::as_str) != Some("object") => Check::fail("options.suggest", vec!["the options schema root must be {\"type\":\"object\"}".into()]),
+                // Suggesters may require options (a model or input file), so '{}' need not be valid.
+                Ok(_) => Check::pass("options.suggest", vec![match validate_options(&schema, "{}") {
+                    Ok(d) => format!("'{{}}' accepted; defaults {d}"),
+                    Err(e) => format!("'{{}}' rejected ({e}); the samples give the options"),
+                }]),
+            },
+        });
+        let mut samples: Vec<PathBuf> = std::fs::read_dir(dir)
+            .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file() && p.file_name().is_some_and(|n| n.to_string_lossy().ends_with(SUGGEST_SAMPLE))).collect())
+            .unwrap_or_default();
+        samples.sort();
+        if samples.is_empty() {
+            out.push(Check::fail("samples", vec![format!("no <name>{SUGGEST_SAMPLE} options files in <samples>; ship at least one")]));
+            out.push(Check::skip("cancel.suggest", "no sample to run"));
+            return;
+        }
+        let scene = suggest_scene();
+        for s in &samples {
+            let name = s.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let opts = match self.sample_options(s, dir) {
+                Ok(o) => o,
+                Err(e) => {
+                    out.push(Check::fail(format!("suggest:{name}"), vec![self.scrub.one(&e)]));
+                    for k in ["intake", "golden", "determinism"] {
+                        out.push(Check::skip(format!("{k}:{name}"), "the sample options are unusable"));
+                    }
+                    continue;
+                }
+            };
+            let first = self.suggest(&scene, &opts, false);
+            let a = match first {
+                Run::Done(Ok(a)) => a,
+                other => {
+                    out.push(self.outcome_fail(format!("suggest:{name}"), other));
+                    for k in ["intake", "golden", "determinism"] {
+                        out.push(Check::skip(format!("{k}:{name}"), "the suggester failed"));
+                    }
+                    continue;
+                }
+            };
+            let errors: Vec<String> = a.report.entries.iter().filter(|e| e.category == Category::Error).map(|e| format!("{}: {}", e.code, e.message)).collect();
+            let summary = format!("{} byte(s) of suggestion, {} report entr(ies)", a.json.len(), a.report.entries.len());
+            out.push(if errors.is_empty() {
+                Check::pass(format!("suggest:{name}"), self.scrub.all(limited([vec![summary], entry_lines(&a.report)].concat())))
+            } else {
+                Check::fail(format!("suggest:{name}"), self.scrub.all(limited([vec![format!("{} error entr(ies)", errors.len())], errors].concat())))
+            });
+            out.push(match bw_autorig::learned::intake(&scene, Some(SUGGEST_MESH), &a.json, &Default::default(), &Default::default()) {
+                Ok(p) => Check::pass(format!("intake:{name}"), vec![format!("accepted: {} ({:.0}% measured)", p.label, p.confidence * 100.0)]),
+                Err(e) => Check::fail(format!("intake:{name}"), vec![self.scrub.one(&format!("the intake refuses the suggestion: {e}"))]),
+            });
+            out.push(self.suggest_golden(s, &name, &a));
+            out.push(match self.suggest(&scene, &opts, false) {
+                Run::Done(Ok(b)) if b.json == a.json && b.report == a.report => Check::pass(format!("determinism:{name}"), vec!["two runs are identical".into()]),
+                Run::Done(Ok(b)) => {
+                    let mut d = Vec::new();
+                    if b.json != a.json {
+                        d.push("two runs gave different suggestions".to_string());
+                    }
+                    if b.report != a.report {
+                        d.push("two runs gave different reports".into());
+                    }
+                    Check::fail(format!("determinism:{name}"), d)
+                }
+                other => self.outcome_fail(format!("determinism:{name}"), other),
+            });
+        }
+        let opts = self.sample_options(&samples[0], dir).unwrap_or_default();
+        out.push(match self.suggest(&scene, &opts, true) {
+            Run::Done(Err(HostError::Cancelled)) => Check::pass("cancel.suggest", vec!["a pre-set cancel flag ends the suggestion as cancelled".into()]),
+            Run::Done(Ok(_)) => Check::fail("cancel.suggest", vec!["the suggestion succeeded although the cancel flag was set".into()]),
+            other => self.outcome_fail("cancel.suggest".into(), other),
+        });
+    }
+
+    fn suggest(&self, scene: &IrScene, options: &str, pre_cancelled: bool) -> Run<bw_plugin_host::SuggestOutcome> {
+        self.guarded(pre_cancelled, |op| self.reg.suggest(scene, SUGGEST_MESH, OpOptions { options_json: Some(options.to_string()), ..op }))
+    }
+
+    /// A sample's options with its relative file options made absolute.
+    fn sample_options(&self, sample: &Path, dir: &Path) -> Result<String, String> {
+        let text = std::fs::read_to_string(sample).map_err(|e| format!("cannot read the sample: {e}"))?;
+        let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("the sample options are not JSON: {e}"))?;
+        let Some(map) = v.as_object_mut() else { return Err("the sample options are not a JSON object".into()) };
+        for key in self.m.suggester.as_ref().map(|s| s.path_options.as_slice()).unwrap_or_default() {
+            if let Some(Value::String(p)) = map.get_mut(key.as_str())
+                && !p.is_empty()
+                && Path::new(p.as_str()).is_relative()
+            {
+                *p = dir.join(&*p).display().to_string();
+            }
+        }
+        Ok(v.to_string())
+    }
+
+    fn suggest_golden(&self, sample: &Path, name: &str, a: &bw_plugin_host::SuggestOutcome) -> Check {
+        let id = format!("golden:{name}");
+        let path = sample.with_file_name(format!("{name}.expected.json"));
+        let suggestion = serde_json::from_str::<Value>(&a.json).unwrap_or_else(|_| Value::String(a.json.clone()));
+        let doc = json!({ "format": GOLDEN_FORMAT, "suggestion": suggestion, "report": codes(&a.report) });
+        if self.opts.bless {
+            let mut text = serde_json::to_string_pretty(&doc).unwrap_or_default();
+            text.push('\n');
+            return match std::fs::write(&path, text) {
+                Ok(()) => Check::pass(id, vec![format!("blessed <samples>/{name}.expected.json")]),
+                Err(e) => Check::fail(id, vec![format!("cannot write the golden: {e}")]),
+            };
+        }
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return Check::fail(id, vec![format!("no golden <samples>/{name}.expected.json; run with BW_BLESS=1 to create it")]);
+        };
+        match serde_json::from_str::<Value>(&text) {
+            Err(e) => Check::fail(id, vec![format!("the golden is not JSON: {e}")]),
+            Ok(want) if want == doc => Check::pass(id, vec![format!("matches <samples>/{name}.expected.json")]),
+            Ok(want) => {
+                let mut d = vec![format!("differs from <samples>/{name}.expected.json (BW_BLESS=1 rewrites it)")];
+                if want.get("suggestion") != doc.get("suggestion") {
+                    d.push("the suggestion differs".into());
+                }
+                if want.get("report") != doc.get("report") {
+                    d.push(format!("report codes differ: expected {}, got {}", want.get("report").unwrap_or(&Value::Null), doc["report"]));
+                }
+                if want.get("format") != doc.get("format") {
+                    d.push(format!("the golden's format is not '{GOLDEN_FORMAT}'"));
+                }
+                Check::fail(id, d)
+            }
         }
     }
 

@@ -28,6 +28,10 @@ CHECK(RigImageDesc, 40);
 CHECK(RigTextureDesc, 48);
 CHECK(RigMaterialExt, 32);
 CHECK(RigAnimChannelDesc, 56);
+/* v4: RigHost unchanged; one new vtable. */
+CHECK(RigSuggesterV1, 16);
+_Static_assert(offsetof(RigSuggesterV1, options_schema_json) == 8, "RigSuggesterV1 drift");
+_Static_assert(RIG_API_VERSION == RIG_API_V4, "RIG_API_VERSION drift");
 
 int main(void) {
     printf("bonewrite_plugin.h layout OK (api %u, min %u)\n", RIG_API_VERSION, RIG_API_VERSION_MIN);

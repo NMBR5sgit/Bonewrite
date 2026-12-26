@@ -36,7 +36,7 @@ mod scene_api;
 mod services;
 pub mod store;
 
-pub use adapter::{Adapter, DATA_KINDS, Done, ExportCall, Failure, ImportCall, OpContext, PackageLoader, absorb_logs};
+pub use adapter::{Adapter, DATA_KINDS, Done, ExportCall, Failure, ImportCall, OpContext, PackageLoader, SuggestCall, absorb_logs};
 pub use manifest::PluginManifest;
 pub use services::{Granted, ProgressCallback};
 
@@ -50,6 +50,8 @@ pub enum HostError {
     Duplicate(String),
     NoImporter(String),
     NoExporter(String),
+    /// v4: the plugin is not registered or has no runnable suggester.
+    NoSuggester(String),
     Options(String),
     Io(String),
     /// The plugin returned a negative code. Everything it reported so far
@@ -69,6 +71,7 @@ impl std::fmt::Display for HostError {
             Self::Duplicate(id) => write!(f, "plugin '{id}' is already registered"),
             Self::NoImporter(m) => write!(f, "no importer for {m}"),
             Self::NoExporter(m) => write!(f, "no exporter for {m}"),
+            Self::NoSuggester(m) => write!(f, "no suggester: {m}"),
             Self::Options(m) => write!(f, "{m}"),
             Self::Io(m) => write!(f, "io: {m}"),
             Self::Plugin { plugin_id, code, report } => {
@@ -171,6 +174,13 @@ impl LoadedPlugin {
     pub fn export_schema(&self) -> Option<String> {
         self.adapter.as_ref().and_then(|a| a.export_schema())
     }
+    /// v4: a suggester that [`Registry::suggest`] can run.
+    pub fn has_suggester(&self) -> bool {
+        self.adapter.as_ref().is_some_and(|a| a.has_suggester())
+    }
+    pub fn suggest_schema(&self) -> Option<String> {
+        self.adapter.as_ref().and_then(|a| a.suggest_schema())
+    }
     /// True when the manifest declares `kind` (e.g. "template_pack").
     pub fn has_kind(&self, kind: &str) -> bool {
         manifest::kind_bit(kind).is_some_and(|b| self.manifest.kind_mask() & b != 0)
@@ -204,11 +214,24 @@ pub struct ExportOutcome {
     pub plugin_id: String,
 }
 
+/// A suggester's result (ADR-0066 slice 2): `json` is its
+/// `bonewrite.suggestion/1` text for the autorig intake, the only parser.
+#[derive(Debug)]
+pub struct SuggestOutcome {
+    pub json: String,
+    pub report: FidelityReport,
+    pub logs: Vec<(i32, String)>,
+    pub plugin_id: String,
+}
+
 pub struct Registry {
     plugins: Vec<LoadedPlugin>,
     trust: Trust,
     /// Package loaders tried in order before the native one.
     loaders: Vec<Box<dyn PackageLoader>>,
+    /// Whether the native loader may load a v4 suggester into this
+    /// process. Only `bonewrite-worker` and the conformance suite set it.
+    in_process_suggesters: bool,
 }
 
 impl Default for Registry {
@@ -250,7 +273,16 @@ fn failure(plugin_id: &str, f: Failure) -> HostError {
 
 impl Registry {
     pub fn new(trust: Trust) -> Self {
-        Self { plugins: Vec::new(), trust, loaders: Vec::new() }
+        Self { plugins: Vec::new(), trust, loaders: Vec::new(), in_process_suggesters: false }
+    }
+
+    /// Let the native loader load v4 suggesters into this process. Editor
+    /// processes never call this: there a suggester package loads only
+    /// through the worker loader (ADR-0029, ADR-0066 slice 2). The worker
+    /// itself and the conformance suite (which runs any plugin in-process)
+    /// do.
+    pub fn allow_in_process_suggesters(&mut self) {
+        self.in_process_suggesters = true;
     }
 
     pub fn plugins(&self) -> &[LoadedPlugin] {
@@ -321,6 +353,12 @@ impl Registry {
         let Some(loader) = loader else {
             return Err(load_err(format!("no code for this platform: expected bin/{}/ or a format another loader understands", manifest::platform_dir())));
         };
+        if loader.name() == "native" && manifest.runs_suggester() && !self.in_process_suggesters {
+            return Err(load_err(format!(
+                "{} is a suggester; suggesters run only in bonewrite-worker, never in the editor process, and the worker is not available (or isolation is off)",
+                manifest.id
+            )));
+        }
         let adapter = loader.load(pkg, &manifest)?;
         let code = match loader.name() {
             // A worker runs the same library in another process.
@@ -390,6 +428,12 @@ impl Registry {
             if manifest.declares(cap) {
                 notes.push(format!("capability '{cap}' is not provided by this host version"));
             }
+        }
+        if manifest.kind_mask() & RIG_KIND_SUGGESTER != 0 && !manifest.runs_suggester() {
+            notes.push(format!(
+                "kind 'suggester' needs api_version {RIG_API_V4}; this plugin declares {}, so its suggester is not used",
+                manifest.api_version.major().unwrap_or(0)
+            ));
         }
         self.plugins.push(LoadedPlugin { manifest, origin, granted, package, notes, adapter });
         self.plugins.last().expect("just pushed")
@@ -508,6 +552,115 @@ impl Registry {
         let Done { report, logs, .. } = adapter.export(scene, call).map_err(|f| failure(plugin.id(), f))?;
         Ok(ExportOutcome { report, logs, plugin_id: plugin.id().to_string() })
     }
+
+    // ------------------------------------------------------------ suggest (v4)
+
+    /// The registered plugin `id` and its runnable suggester.
+    fn suggester(&self, id: &str) -> Result<(&LoadedPlugin, &dyn Adapter), HostError> {
+        let p = self.get(id).ok_or_else(|| HostError::NoSuggester(format!("plugin id '{id}' is not registered (install and approve it first)")))?;
+        match p.adapter.as_deref().filter(|a| a.has_suggester()) {
+            Some(a) => Ok((p, a)),
+            None if p.has_kind("suggester") && !p.manifest.runs_suggester() => Err(HostError::NoSuggester(format!(
+                "plugin '{id}' declares api_version {}; suggesters need api_version {RIG_API_V4}",
+                p.manifest.api_version.major().unwrap_or(0)
+            ))),
+            None => Err(HostError::NoSuggester(format!("plugin '{id}' has no suggester"))),
+        }
+    }
+
+    /// Validate suggest options against the plugin's schema and resolve the
+    /// manifest's `path_options`: each named file is canonicalised, its
+    /// value replaced by the canonical path (so the worker sees the same
+    /// file whatever its working directory) and its directory becomes a
+    /// read root. Returns (options JSON, read roots).
+    pub fn suggest_inputs(&self, plugin_id: &str, options_json: Option<&str>) -> Result<(String, Vec<PathBuf>), HostError> {
+        let (plugin, _) = self.suggester(plugin_id)?;
+        let schema = plugin.suggest_schema().unwrap_or_default();
+        let opts = options::validate_options(&schema, options_json.unwrap_or("")).map_err(|e| HostError::Options(e.to_string()))?;
+        let path_options = plugin.manifest.suggester.as_ref().map(|s| s.path_options.as_slice()).unwrap_or_default();
+        if path_options.is_empty() {
+            return Ok((opts, vec![]));
+        }
+        let mut v: serde_json::Value = serde_json::from_str(&opts).map_err(|e| HostError::Options(format!("options: {e}")))?;
+        let mut roots: Vec<PathBuf> = Vec::new();
+        for key in path_options {
+            let Some(slot) = v.get_mut(key.as_str()) else { continue };
+            let Some(text) = slot.as_str().filter(|s| !s.is_empty()) else { continue };
+            let canon = std::fs::canonicalize(text).map_err(|e| HostError::Io(format!("option '{key}': {text}: {e}")))?;
+            if !canon.is_file() {
+                return Err(HostError::Io(format!("option '{key}': {text} is not a file")));
+            }
+            let root = canon.parent().map(Path::to_path_buf).unwrap_or_default();
+            *slot = serde_json::Value::String(display_path(&canon).to_string_lossy().into_owned());
+            if !roots.contains(&root) {
+                roots.push(root);
+            }
+        }
+        Ok((v.to_string(), roots))
+    }
+
+    /// Run the suggester of `op.plugin_id` (required: suggesters are never
+    /// picked by probing) on the mesh with ABI handle `mesh`, returning its
+    /// text unchanged. `bonewrite-worker` serves `suggest` with this; the
+    /// editor uses [`Registry::suggest`].
+    pub fn run_suggester(&self, scene: &IrScene, mesh: i32, op: OpOptions) -> Result<SuggestOutcome, HostError> {
+        let id = op.plugin_id.as_deref().ok_or_else(|| HostError::NoSuggester("no plugin id given (choose an installed suggester)".into()))?;
+        let (plugin, adapter) = self.suggester(id)?;
+        if usize::try_from(mesh).map_or(true, |m| m >= scene.meshes.len()) {
+            return Err(HostError::Options(format!("mesh handle {mesh} is out of range (the scene has {} mesh(es))", scene.meshes.len())));
+        }
+        let (opts, read_roots) = self.suggest_inputs(id, op.options_json.as_deref())?;
+        let ctx = OpContext { granted: plugin.granted.clone(), read_roots, write_roots: vec![], cancel: op.cancel.clone().unwrap_or_default(), progress: op.progress };
+        let call = SuggestCall { mesh, options_json: &opts, report: FidelityReport::new("suggest", plugin.adapter()), ctx };
+        let Done { value, report, logs } = adapter.suggest(scene, call).map_err(|f| failure(plugin.id(), f))?;
+        Ok(SuggestOutcome { json: value, report, logs, plugin_id: plugin.id().to_string() })
+    }
+
+    /// Run a suggester on the IR mesh `mesh` and return text ready for the
+    /// autorig intake: the plugin answers in ABI terms, so its `"mesh"`
+    /// handle is mapped to the IR mesh id here ([`map_suggestion_mesh`]).
+    /// Nothing else in the document is touched.
+    pub fn suggest(&self, scene: &IrScene, mesh: bw_ir::MeshId, op: OpOptions) -> Result<SuggestOutcome, HostError> {
+        let handle = scene.meshes.iter().position(|m| m.id == mesh).ok_or_else(|| HostError::Options(format!("no mesh has id {mesh}")))?;
+        let plugin_id = op.plugin_id.clone().unwrap_or_default();
+        let mut o = self.run_suggester(scene, i32::try_from(handle).map_err(|_| HostError::Options("too many meshes".into()))?, op)?;
+        match map_suggestion_mesh(&o.json, scene, handle, &mut o.report) {
+            Some(json) => o.json = json,
+            None => return Err(HostError::Plugin { plugin_id, code: RIG_ERR_INVALID, report: o.report }),
+        }
+        Ok(o)
+    }
+}
+
+/// Map a suggester's `"mesh"` from ABI terms to IR terms: a number is a
+/// mesh handle (index into `scene.meshes`) and becomes that mesh's id; no
+/// `"mesh"` (or null) means the mesh asked for (`handle`); a name is kept.
+/// Text that is not a JSON object is returned unchanged for the intake to
+/// reject with its own JSON paths. A handle out of range is an error entry
+/// in `report` (`SUGGESTION_MESH_INVALID`) and `None`, never guessed.
+/// `handle` must be a mesh of `scene`.
+pub fn map_suggestion_mesh(json: &str, scene: &IrScene, handle: usize, report: &mut FidelityReport) -> Option<String> {
+    let Ok(serde_json::Value::Object(mut doc)) = serde_json::from_str::<serde_json::Value>(json) else { return Some(json.to_string()) };
+    let id_of = |h: usize| scene.meshes.get(h).map(|m| m.id);
+    match doc.get("mesh") {
+        None | Some(serde_json::Value::Null) => {
+            let id = id_of(handle)?;
+            report.converted("SUGGESTION_MESH_SET", format!("the suggestion names no mesh; it is used for the selected mesh (id {id})"));
+            doc.insert("mesh".into(), id.into());
+        }
+        Some(serde_json::Value::Number(n)) => match n.as_u64().and_then(|h| usize::try_from(h).ok()).and_then(id_of) {
+            Some(id) => {
+                doc.insert("mesh".into(), id.into());
+            }
+            None => {
+                report.error("SUGGESTION_MESH_INVALID", format!("the suggestion's mesh handle {n} is not one of the scene's {} mesh(es)", scene.meshes.len()));
+                return None;
+            }
+        },
+        // A name, or a value the intake rejects with its JSON path.
+        Some(_) => return Some(json.to_string()),
+    }
+    Some(serde_json::Value::Object(doc).to_string())
 }
 
 /// [`report_unexposed_for`] a v1 exporter.
@@ -613,3 +766,5 @@ mod tests;
 mod tests_v2;
 #[cfg(test)]
 mod tests_v3;
+#[cfg(test)]
+mod tests_v4;

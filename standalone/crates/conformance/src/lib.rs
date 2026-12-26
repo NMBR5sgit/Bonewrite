@@ -17,7 +17,16 @@
 //! | `robust.truncated:<sample>`, `robust.empty`, `robust.random` | broken input fails cleanly: no panic, no hang, and failures carry a report entry |
 //! | `robust.export_empty` | exporting an empty scene fails or succeeds cleanly |
 //! | `cancel.import` / `cancel.export` | a set cancel flag ends the operation as cancelled |
+//! | `options.suggest` | a suggester's options schema is a JSON object schema (`{}` may be refused: suggesters may need options) |
+//! | `suggest:<name>.suggest.json` | the suggester runs with the sample's options (relative `[suggester] path_options` resolved against the samples) on a fixed column mesh (IR id 7, handle 0) with no `Error` entry |
+//! | `intake:<name>.suggest.json` | the autorig intake (the only suggestion parser) accepts the text |
+//! | `golden:<name>.suggest.json` / `determinism:<name>.suggest.json` | the suggestion and report codes equal the golden; two runs are identical |
+//! | `cancel.suggest` | a set cancel flag ends the suggestion as cancelled |
 //! | `templates` / `templates:<file>` | every template of a template pack loads, generates with default parameters and validates |
+//!
+//! A suggester (ABI v4) loads only where the registry allows it: through
+//! the worker loader (`bonewrite plugin test`), or in-process when the
+//! caller called [`Registry::allow_in_process_suggesters`].
 //!
 //! The suite never panics on a broken plugin: problems become `Fail` checks.
 //! It cannot contain a plugin that loops forever without polling the cancel

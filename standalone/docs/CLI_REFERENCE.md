@@ -33,7 +33,7 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 - Every flag that takes a value needs a value that does not start with `--`.
   A value such as a JSON string is fine; a path that begins with `--` is not.
 - Without `--import`, only `--help`, `--version`, `--list-plugins` and `--list-profiles` are accepted.
-  `--export`, `--round-trip`, `--place-on-grid`, `--propose`, `--apply`, `--suggest`, `--animate`,
+  `--export`, `--round-trip`, `--place-on-grid`, `--propose`, `--apply`, `--suggest`, `--suggester`, `--animate`,
   `--retarget` and `--resample` need an `--import`.
 
 ## Conversion options
@@ -126,10 +126,12 @@ Notes:
 | `--propose` | `<list>` | Run automation analysers and print the proposals. `all`, or a comma list of `symmetry`, `skeleton`, `humanoid`, `rigid`, `weights`. |
 | `--apply` | `<proposal-id>` | Apply this proposal before exporting. Repeatable, applied in order. The analysers run again after each one, so a later `--apply` can name a proposal that only exists once an earlier one is in place. Implies `--propose all` when `--propose` is absent. |
 | `--suggest` | `<file.json>` | Add a skeleton suggestion written by an external rigger you ran yourself (`bonewrite.suggestion/1`, see `SUGGESTION_JSON.md`) as the proposal `skeleton.learned`. Its confidence is measured by Bonewrite; the model's own is only recorded. The file is read locally, at most 64 MiB; nothing is fetched. Given once. Implies `--propose all` when `--propose` is absent. A problem with the document is listed as "not proposed: learned" with its JSON path and does not fail the run; a file that cannot be read is exit code 10. |
-| `--use-suggested-weights` | | With `--suggest`: once `skeleton.learned` is applied, also propose the file's own weights as `weights.learned`. They are checked with `check_skin`; rejected ones are named with `LEARNED_WEIGHTS_REJECTED` on `weights.auto`. Needs `--suggest`. |
+| `--suggester` | `<plugin-id>` | Get the suggestion from an installed suggester plugin (plugin `api_version` 4, kind `suggester`, see `PLUGIN_GUIDE.md`) instead of a file. The plugin runs only in `bonewrite-worker`, never in this process, on the mesh the analysers use (the first mesh with triangles). Its JSON goes through exactly the same checks as a `--suggest` file, and a suggestion for another mesh is refused. A crash, timeout or error of the plugin is reported (`WORKER_CRASHED`, `WORKER_TIMEOUT`, ...) and gives exit code 10. Given once; cannot be combined with `--suggest`. Implies `--propose all`. |
+| `--suggester-options` | `<json>` | Options for `--suggester`, validated against the plugin's schema. File options the manifest lists in `[suggester] path_options` must exist; the plugin may read their folder (with its `read_files` approval). Needs `--suggester`. |
+| `--use-suggested-weights` | | With `--suggest` or `--suggester`: once `skeleton.learned` is applied, also propose the suggestion's own weights as `weights.learned`. They are checked with `check_skin`; rejected ones are named with `LEARNED_WEIGHTS_REJECTED` on `weights.auto`. Needs `--suggest` or `--suggester`. |
 
 Proposal ids in 1.2.0: `symmetry.plane`, `skeleton.curve`, `humanoid.biped`, `rigid.parts`,
-`weights.auto`, and with `--suggest`: `skeleton.learned`, `weights.learned`. An analyser that
+`weights.auto`, and with `--suggest` or `--suggester`: `skeleton.learned`, `weights.learned`. An analyser that
 has nothing to propose is listed as "not proposed" with its reason. Which proposals exist
 depends on the mesh, so read the printed ids first.
 
@@ -283,6 +285,7 @@ Top-level keys of a conversion run:
 | `plugin_load_failures` | array | `{ "path", "error" }` for each package that failed to load |
 | `import` | object | `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }` (`report` can be `null`). |
 | `place_on_grid` | object | Only with `--place-on-grid`. See [Placement](#placement---place-on-grid). |
+| `suggester` | object | Only with `--suggester`: `{ "plugin", "mesh", "ok", "bytes", "report" }`; on failure `{ "plugin", "mesh", "ok": false, "error", "report" }` (`report` can be `null`). `mesh` is the IR mesh id it ran on. |
 | `automation` | object | Only with `--propose` or `--apply`. See below. |
 | `animation` | object | Only with `--animate`: `{ "ok", "clips": [{ "name", "channels", "keys", "duration_seconds", "notes" }] }`, or `{ "ok": false, "error" }`. |
 | `retarget` | object | Only with `--retarget`. See [Retargeting](#retargeting---retarget-and---resample). |
@@ -352,7 +355,7 @@ bonewrite plugin test <package-dir> [--samples <dir>] [--bless]
 | Command | What it does |
 |---|---|
 | `list` | List installed plugins, their state, capabilities and archived versions. Does not create the store. |
-| `inspect` | Show what a folder or `.rigplugin` file contains and what it asks for. Installs nothing. |
+| `inspect` | Show what a folder or `.rigplugin` file contains and what it asks for. For a suggester also its model licence and model SHA-256 from `[suggester]` (JSON: `result.suggester`). Installs nothing. |
 | `install` | Install or update a package. Capabilities are approved only when you pass `--approve` or `--approve-all`. An update that fails to load is rolled back. |
 | `uninstall` | Remove a plugin. The previous version stays archived. |
 | `enable`, `disable` | Load or unload a plugin. No restart is needed. |
@@ -400,7 +403,7 @@ The first failure decides the exit code. Later failures do not replace it.
 | `7` | `EXIT_SILENT_LOSS` | A `--round-trip` changed data that no report entry mentions. |
 | `8` | `EXIT_STORE` | A `plugin` store command was refused or failed (invalid package, conflict, not installed, i/o). |
 | `9` | `EXIT_CONFORMANCE` | `plugin test` found failing conformance checks. |
-| `10` | `EXIT_AUTOMATION` | `--place-on-grid` was refused, or `--propose`, `--apply`, `--animate`, `--retarget` or `--resample` failed: no mesh to analyse, a `--suggest` file that cannot be read, unknown proposal id, the proposal did not apply, a motion could not be baked (no skeleton, or the rig lacks the bones it needs), or a clip could not be retargeted or resampled. |
+| `10` | `EXIT_AUTOMATION` | `--place-on-grid` was refused, or `--propose`, `--apply`, `--animate`, `--retarget` or `--resample` failed: no mesh to analyse, a `--suggest` file that cannot be read, a `--suggester` that is unknown, got invalid options, failed or crashed, unknown proposal id, the proposal did not apply, a motion could not be baked (no skeleton, or the rig lacks the bones it needs), or a clip could not be retargeted or resampled. |
 
 A panic writes a local crash report and says where on stderr
 (see the user guide, "Crash reports").
@@ -468,6 +471,12 @@ Use a skeleton suggestion from an external rigger, then classic weights:
 
 ```
 bonewrite --import model.glb --suggest suggestion.json --apply skeleton.learned --apply weights.auto --export rigged.glb
+```
+
+The same with an installed suggester plugin (here the echo example, which returns a recorded file):
+
+```
+bonewrite --import model.glb --suggester bonewrite.example.echo-suggester --suggester-options "{\"file\": \"suggestion.json\"}" --apply skeleton.learned --export rigged.glb
 ```
 
 Plugin store:

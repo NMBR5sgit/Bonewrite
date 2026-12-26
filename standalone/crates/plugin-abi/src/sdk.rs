@@ -712,6 +712,46 @@ impl<'a> SceneReader<'a> {
     }
 }
 
+// ------------------------------------------------------------------ v4 suggester
+
+/// Keeps a suggester's returned JSON alive as the v4 ownership rule needs:
+/// valid until the next call into the plugin. Use one `static` slot per
+/// plugin; [`SuggestionSlot::hand_out`] replaces the previous string.
+pub struct SuggestionSlot(std::sync::Mutex<Option<CString>>);
+
+impl SuggestionSlot {
+    pub const fn new() -> Self {
+        Self(std::sync::Mutex::new(None))
+    }
+
+    /// Store `json` and point `*out` at it. `RIG_ERR_INVALID` when `out` is null.
+    ///
+    /// # Safety
+    /// `out` is null or valid for writing one pointer (the host's
+    /// `out_suggestion_json` argument is).
+    pub unsafe fn hand_out(&self, json: &str, out: *mut *const c_char) -> i32 {
+        if out.is_null() {
+            return RIG_ERR_INVALID;
+        }
+        let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let c = g.insert(c_string(json));
+        // SAFETY: `out` is non-null and writable (caller contract).
+        unsafe { *out = c.as_ptr() };
+        RIG_OK
+    }
+
+    /// Release the string (call from `rig_plugin_shutdown`).
+    pub fn clear(&self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+}
+
+impl Default for SuggestionSlot {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -744,6 +784,22 @@ mod tests {
             let o = RigImportOptions { options_json: std::ptr::null() };
             assert_eq!(options_json(&o), "{}");
         }
+    }
+
+    #[test]
+    fn suggestion_slot_keeps_the_last_string() {
+        static SLOT: SuggestionSlot = SuggestionSlot::new();
+        let mut out: *const c_char = std::ptr::null();
+        // SAFETY: null, or a local pointer slot.
+        let give = |json: &str, out: *mut *const c_char| unsafe { SLOT.hand_out(json, out) };
+        assert_eq!(give("{\"a\":1}", std::ptr::null_mut()), RIG_ERR_INVALID);
+        assert_eq!(give("{\"a\":1}", &mut out), RIG_OK);
+        // SAFETY: the slot keeps the string alive until the next hand_out.
+        assert_eq!(unsafe { cstr_arg(out) }, Some("{\"a\":1}"));
+        assert_eq!(give("{}", &mut out), RIG_OK);
+        // SAFETY: as above.
+        assert_eq!(unsafe { cstr_arg(out) }, Some("{}"));
+        SLOT.clear();
     }
 
     #[test]

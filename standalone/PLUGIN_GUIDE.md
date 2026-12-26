@@ -14,6 +14,7 @@ Working examples, all exercised by tests:
 | `plugins/examples/bvh/` | a realistic third-party plugin: BVH skeletons, its own workspace |
 | `plugins/examples/creature-pack/` | a data-only template pack |
 | `plugins/examples/wasm-ply/`, `wasm-mirror-names/` | WASM-tier plugins |
+| `plugins/examples/echo-suggester/` | the reference `suggester` (ABI v4): returns a recorded suggestion file, runs no model |
 
 ## 1. Plugin kinds
 
@@ -24,7 +25,8 @@ Working examples, all exercised by tests:
 | `importer`, `exporter` | native library or `module.wasm` | in use: file import and export |
 | `script` | `module.wasm` | in use: WASM scripts (ADR-0027) |
 | `template_pack`, `rig_template`, `export_preset` | none (data) | loaded and listed; a template pack's `templates/*.toml` are rig templates |
-| `rig_generator`, `skinning_method`, `retargeter`, `validator`, `tool`, `integration`, `suggester` | native | accepted in manifests; no host entry points in ABI v1 yet |
+| `suggester` | native library, `api_version = "4"` | in use: skeleton suggestions, run only in `bonewrite-worker` (see "Version 4: suggesters") |
+| `rig_generator`, `skinning_method`, `retargeter`, `validator`, `tool`, `integration` | native | accepted in manifests; no host entry points yet |
 
 A package whose kinds are all data kinds needs no binary. A code kind
 without code for the running platform is refused at load, and the error
@@ -54,7 +56,7 @@ or `libmyformat.so`.
 id = "com.example.myformat"     # reverse-DNS: lowercase [a-z0-9._-], at least one '.'
 name = "My format"
 version = "0.1.0"
-api_version = "1"               # "1", "2" or "3"; the host accepts RIG_API_VERSION_MIN..=RIG_API_VERSION
+api_version = "1"               # "1" to "4"; the host accepts RIG_API_VERSION_MIN..=RIG_API_VERSION
 kinds = ["importer", "exporter"]
 license = "MIT"                 # optional
 description = "..."             # optional
@@ -71,6 +73,11 @@ requires = ["skeleton"]         # any of: mesh, skeleton, skin, materials, morph
 
 [features]                      # free-form strings shown in the plugin manager
 skeleton = "full"
+
+[suggester]                     # optional, only with kind "suggester" (api_version "4")
+model_licence = "CC-BY-4.0"     # shown at install and by `plugin inspect`
+model_sha256 = "<64 hex digits>"  # of the model file the plugin uses
+path_options = ["model"]        # options that name files (see "Version 4: suggesters")
 ```
 
 Unknown keys are kept and shown as notes, never treated as errors.
@@ -93,7 +100,7 @@ trusted code (ADR-0011). The WASM tier cannot bypass them.
 ## 5. The C ABI
 
 The header is `crates/plugin-abi/include/bonewrite_plugin.h` (MIT,
-`RIG_API_VERSION 3`; the host also loads version 1 and 2 plugins). A plugin exports:
+`RIG_API_VERSION 4`; the host also loads version 1 to 3 plugins). A plugin exports:
 
 ```c
 RIG_EXPORT const RigPluginInfo *rig_plugin_info(void);    /* api_version, id, kinds bitmask */
@@ -178,6 +185,28 @@ RIG_EXPORT const RigExporterV1 *rig_get_exporter(void);   /* NULL if not an expo
   - A v3 exporter receives it, so the host no longer reports it. **Report every part you cannot write yourself**, for example `report_add(report, RIG_CAT_DROPPED, ..., "MYFMT_CONSTRAINTS_DROPPED", ...)`.
   - The host still reports node tags, node visibility, stored diagnostics, and rig references it could not translate (`EXPORT_RIG_REFERENCES_UNRESOLVED`).
 - The built-in glTF plugin uses version 3 for VRM (ADR-0054; `formats/gltf/src/vrm.rs` reads the rig JSON, `vrm_export.rs` reports its own `EXPORT_*_DROPPED` losses). It is a worked example of a v3 plugin that still runs on a v2 host: there it reports `VRM_RIG_API_UNAVAILABLE` and keeps the data in the extension bag. The other built-in formats stay on version 2.
+
+### Version 4: suggesters
+
+Version 4 (ADR-0066 slice 2) leaves `RigHost` exactly as in v3 and adds one optional export for the kind `suggester` (`RIG_KIND_SUGGESTER`):
+
+```c
+typedef struct RigSuggesterV1 {
+    int32_t (*suggest)(RigHost *h, const RigScene *scene, int32_t mesh,
+                       const char *options_json, const char **out_suggestion_json);
+    const char *(*options_schema_json)(void);
+} RigSuggesterV1;
+RIG_EXPORT const RigSuggesterV1 *rig_get_suggester(void);   /* looked up only for api_version >= 4 */
+```
+
+- **What it does.** `suggest` reads the export-style scene (`scene_get_*`), looks at mesh handle `mesh` and, on `RIG_OK`, sets `*out_suggestion_json` to one `bonewrite.suggestion/1` document (`RIG_SUGGESTION_SCHEMA`, `docs/SUGGESTION_JSON.md`). Its `"mesh"` is the **ABI handle**; the host turns it into the scene's mesh id. Bonewrite's suggestion intake is the only reader: the answer is validated, measured and offered as the editable proposal `skeleton.learned`, never applied by itself.
+- **Ownership.** The returned string is plugin memory and must stay valid until your next call into the plugin; the host copies it at once. In Rust, keep it in a `static SuggestionSlot` and return `unsafe { SLOT.hand_out(&text, out) }` (`out` being the host's `out_suggestion_json`).
+- **Options.** `options_json` is never NULL (`"{}"` when empty) and is validated against `options_schema_json()` first. Options listed in `[suggester] path_options` name files: the host canonicalises each and allows `read_file` in its directory (with the `read_files` capability), as it does for an import file.
+- **Out of process only.** The host never loads a suggester into the editor or CLI process. It runs in `bonewrite-worker` (ADR-0029), so a crash, a panic or a hang is a report entry (`WORKER_CRASHED`, `WORKER_TIMEOUT`) and the editor carries on. Without the worker the load fails with "suggesters run only in bonewrite-worker". A suggester gets no `network` capability (ADR-0011).
+- **Not WASM.** The WASM tier refuses kind `suggester`.
+- **Compatibility.** A v1 to v3 manifest may still list `suggester` (it always could); it loads with the note "kind 'suggester' needs api_version 4" and is not run. A v3 host refuses a v4 plugin as an unsupported API version.
+- **Rust SDK.** Build `RigSuggesterV1` and export it with `bw_plugin_abi::export_suggester!(get_suggester)` next to `export_plugin!`; `plugins/examples/echo-suggester` is complete. Statically linked built-ins cannot be suggesters.
+- **Using it.** CLI `--suggester <plugin-id> [--suggester-options <json>]` with `--propose` (docs/CLI_REFERENCE.md), and **Assist → Run suggester** in the Studio.
 
 Report categories:
 
@@ -363,6 +392,12 @@ std::process::exit(report.exit_code());     // 0 = no check failed, 1 = a check 
 | `robust.export_empty` | exporting an empty scene ends cleanly |
 | `cancel.import` / `cancel.export` | a set cancel flag ends the operation as cancelled |
 | `templates`, `templates:<file>` | every template loads, generates with default parameters and validates |
+| `options.suggest` | a suggester's schema is a JSON object schema (`{}` may be refused) |
+| `samples` (suggester) | fails when there is no `samples/<name>.suggest.json` (the options of one run) |
+| `suggest:<name>.suggest.json` | the suggester runs on a fixed column mesh (IR id 7, handle 0) with no Error entry; relative `path_options` values are resolved against the samples directory |
+| `intake:<name>.suggest.json` | Bonewrite's suggestion intake accepts the answer |
+| `golden:` / `determinism:<name>.suggest.json` | the answer and report codes equal `<name>.suggest.json.expected.json`; two runs are identical |
+| `cancel.suggest` | a set cancel flag ends the suggestion as cancelled |
 
 - **Goldens.** Create or refresh them with `BW_BLESS=1`, then review the
   diff.
@@ -378,8 +413,9 @@ std::process::exit(report.exit_code());     // 0 = no check failed, 1 = a check 
 
 The repository tests run the suite on the STL package, the BVH example,
 both templates (the C one is compiled with MSVC or `cc` when available),
-the creature pack and on deliberately broken packages
-(`crates/conformance/tests/`). The M6 exit test
+the creature pack, the echo suggester and on deliberately broken packages
+(`crates/conformance/tests/`). `bonewrite plugin test` runs a suggester
+through `bonewrite-worker`. The M6 exit test
 (`crates/cli/tests/m6_exit.rs`) builds the BVH and WASM PLY examples outside
 the workspace, runs `bonewrite plugin test`, `pack` and `install` on them and
 converts files with the unchanged `bonewrite` binary.
