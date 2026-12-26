@@ -167,7 +167,7 @@ fn v3f(v: Vec3) -> [f32; 3] {
     v.map(|c| c as f32)
 }
 
-fn srgb_to_linear(c: f32) -> f32 {
+pub(crate) fn srgb_to_linear(c: f32) -> f32 {
     let c = c.clamp(0.0, 1.0);
     if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
 }
@@ -177,7 +177,7 @@ pub(crate) fn same_rot(a: Quat, b: Quat) -> bool {
 }
 
 /// Principal canonical axis of a vector: (index, sign).
-fn principal(a: Vec3) -> Option<(usize, f64)> {
+pub(crate) fn principal(a: Vec3) -> Option<(usize, f64)> {
     let i = (0..3).find(|&i| (a[i].abs() - 1.0).abs() < 1e-6)?;
     (0..3).filter(|&k| k != i).all(|k| a[k].abs() < 1e-6).then(|| (i, a[i].signum()))
 }
@@ -389,7 +389,7 @@ fn bone_json(m: &Model, i: usize) -> J {
 
 /// IK limits in IR terms (ADR-0061, Constraints): ranges about the IR world axes,
 /// then expressed in the link's local frame.
-fn ik_limit(lo: [f32; 3], hi: [f32; 3], a: Quat) -> Result<J, String> {
+pub(crate) fn ik_limit(lo: [f32; 3], hi: [f32; 3], a: Quat) -> Result<J, String> {
     let (lo, hi) = (lo.map(f64::from), hi.map(f64::from));
     // Handedness: X and Y angles change sign, Z keeps it.
     let world: [(f64, f64); 3] = [(-hi[0], -lo[0]), (-hi[1], -lo[1]), (lo[2], hi[2])];

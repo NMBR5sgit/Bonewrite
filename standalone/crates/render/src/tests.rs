@@ -20,7 +20,12 @@ fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
 
 /// Device, queue and whether the adapter is a software fallback.
 fn device_info() -> Option<(wgpu::Device, wgpu::Queue, bool)> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    // No debug labels: old Mesa lavapipe (the CI container) advertises
+    // VK_EXT_debug_utils but cannot load its command functions, and wgpu-hal
+    // panics on the first labelled render pass.
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    desc.flags.remove(wgpu::InstanceFlags::DEBUG);
+    let instance = wgpu::Instance::new(desc);
     let adapter = [false, true].into_iter().find_map(|fallback| {
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             force_fallback_adapter: fallback,
@@ -34,7 +39,15 @@ fn device_info() -> Option<(wgpu::Device, wgpu::Queue, bool)> {
     };
     let software = adapter.get_info().device_type == wgpu::DeviceType::Cpu;
     eprintln!("adapter: {:?} ({:?})", adapter.get_info().name, adapter.get_info().backend);
-    let (d, q) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
+    // The adapter's own limits: a software adapter (lavapipe, GL) may not
+    // reach wgpu's default limits, and the device request would then fail.
+    let (d, q) = match pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() })) {
+        Ok(dq) => dq,
+        Err(e) => {
+            eprintln!("SKIPPED: no wgpu device: {e}");
+            return None;
+        }
+    };
     Some((d, q, software))
 }
 

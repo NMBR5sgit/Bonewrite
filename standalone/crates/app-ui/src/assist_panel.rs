@@ -5,6 +5,7 @@
 
 use super::Studio;
 use bw_autorig::analysis::MeshAnalysis;
+use bw_autorig::learned::{LearnedSettings, SuggestionInput};
 use bw_autorig::suite::SuiteOutput;
 use bw_autorig::{AutoError, Confidence, Limits, Proposal};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +31,17 @@ pub struct AssistUi {
     pub analysis: Option<MeshAnalysis>,
     /// The Analyse run in progress (ADR-0041).
     pub job: Option<AnalysisJob>,
+    /// A skeleton suggestion from an external rigger (ADR-0066), given to
+    /// every Analyse run until it is forgotten.
+    pub suggestion: Option<LoadedSuggestion>,
+}
+
+/// A `bonewrite.suggestion/1` document loaded into the Assist panel.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadedSuggestion {
+    /// File name shown in the panel.
+    pub name: String,
+    pub input: SuggestionInput,
 }
 
 /// An Analyse run on a worker thread: it analyses a copy of the scene, so
@@ -158,10 +170,11 @@ impl Studio {
         }
         let scene = self.doc.scene.clone();
         let mesh = self.selected_mesh();
+        let suggestion = self.assist.suggestion.as_ref().map(|s| s.input.clone());
         let limits = Limits { cancel: Some(cancel.clone()), ..Default::default() };
         let (tx, rx) = mpsc::channel();
         let spawned = std::thread::Builder::new().name("bonewrite-analyse".into()).spawn(move || {
-            let _ = tx.send(bw_autorig::suite::propose(&scene, mesh, &bw_autorig::suite::KINDS, &limits));
+            let _ = tx.send(bw_autorig::suite::propose_with(&scene, mesh, &bw_autorig::suite::KINDS, suggestion.as_ref(), &limits));
         });
         if let Err(e) = spawned {
             self.status = format!("Could not start Analyse: {e}");
@@ -237,6 +250,64 @@ impl Studio {
         }
     }
 
+    /// Use `json` (a `bonewrite.suggestion/1` document named `name`) in
+    /// every Analyse run from now on, and start one. A problem with the
+    /// document is listed under Not proposed as `learned`, with its JSON
+    /// path; the other analysers still run. Nothing is fetched.
+    pub fn load_suggestion(&mut self, name: &str, json: String) -> bool {
+        let use_suggested_weights = self.assist.suggestion.as_ref().is_some_and(|s| s.input.settings.use_suggested_weights);
+        let settings = LearnedSettings { use_suggested_weights, ..LearnedSettings::default() };
+        self.assist.suggestion = Some(LoadedSuggestion { name: name.to_string(), input: SuggestionInput { json, settings } });
+        self.start_analysis()
+    }
+
+    /// [`Studio::load_suggestion`] from a local file.
+    pub fn load_suggestion_file(&mut self, path: &std::path::Path) -> bool {
+        match bw_autorig::learned::read_file(path, LearnedSettings::default().max_json_bytes) {
+            Ok(json) => {
+                let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+                self.load_suggestion(&name, json)
+            }
+            Err(e) => {
+                self.status = format!("Cannot load the skeleton suggestion: {e}");
+                false
+            }
+        }
+    }
+
+    /// Stop giving the suggestion to Analyse (proposals already shown stay).
+    pub fn forget_suggestion(&mut self) {
+        if let Some(s) = self.assist.suggestion.take() {
+            self.status = format!("Skeleton suggestion {} forgotten; Analyse runs without it", s.name);
+        }
+    }
+
+    fn suggestion_row(&mut self, ui: &mut egui::Ui) {
+        let running = self.analysis_running();
+        let mut load = false;
+        let mut forget = false;
+        ui.horizontal(|ui| {
+            load = ui
+                .add_enabled(!running, egui::Button::new("Load skeleton suggestion…"))
+                .on_hover_text("Read a bonewrite.suggestion/1 JSON file written by an external rigger you ran yourself, and propose it as an editable skeleton. Bonewrite measures it itself; nothing is downloaded")
+                .clicked();
+            if self.assist.suggestion.is_some() {
+                forget = ui.button("Forget suggestion").on_hover_text("Analyse without the suggestion from now on").clicked();
+            }
+        });
+        if let Some(s) = &mut self.assist.suggestion {
+            ui.label(format!("Suggestion: {}", s.name));
+            ui.checkbox(&mut s.input.settings.use_suggested_weights, "Use suggested weights")
+                .on_hover_text("After the suggested skeleton is accepted, Analyse proposes the suggestion's own weights (checked; rejected ones fall back to automatic weights)");
+            ui.small("Bonewrite did not produce or verify the model; its licence and training data are your responsibility.");
+        }
+        if forget {
+            self.forget_suggestion();
+        } else if load && let Some(p) = rfd::FileDialog::new().add_filter("Skeleton suggestion (JSON)", &["json"]).pick_file() {
+            self.load_suggestion_file(&p);
+        }
+    }
+
     /// True when the document changed after the proposals were computed.
     pub fn proposals_stale(&self) -> bool {
         self.assist.computed_for.is_some_and(|r| r != self.doc.history.revision())
@@ -256,6 +327,7 @@ impl Studio {
             }
             ui.checkbox(&mut self.assist.show_preview, "Preview in viewport");
         });
+        self.suggestion_row(ui);
         if let Some(job) = &self.assist.job {
             let secs = job.started.elapsed().as_secs();
             let mut cancel = false;

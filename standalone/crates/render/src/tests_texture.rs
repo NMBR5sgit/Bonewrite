@@ -335,7 +335,12 @@ fn cache_reports_failures_and_downscales() {
 // --------------------------------------------------------------- GPU renders
 
 fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    // No debug labels: old Mesa lavapipe (the CI container) advertises
+    // VK_EXT_debug_utils but cannot load its command functions, and wgpu-hal
+    // panics on the first labelled render pass.
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    desc.flags.remove(wgpu::InstanceFlags::DEBUG);
+    let instance = wgpu::Instance::new(desc);
     let adapter = [false, true].into_iter().find_map(|fallback| {
         pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions { force_fallback_adapter: fallback, ..Default::default() })).ok()
     });
@@ -343,7 +348,13 @@ fn device() -> Option<(wgpu::Device, wgpu::Queue)> {
         eprintln!("SKIPPED: no wgpu adapter available");
         return None;
     };
-    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()
+    match pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor { required_limits: adapter.limits(), ..Default::default() })) {
+        Ok(dq) => Some(dq),
+        Err(e) => {
+            eprintln!("SKIPPED: no wgpu device: {e}");
+            None
+        }
+    }
 }
 
 fn camera() -> OrbitCamera {

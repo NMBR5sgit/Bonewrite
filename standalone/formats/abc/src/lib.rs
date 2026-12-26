@@ -1,4 +1,5 @@
-//! Alembic (`.abc`) importer for Bonewrite (RIG_API_VERSION 3, ADR-0063).
+//! Alembic (`.abc`) importer and mesh-cache exporter for Bonewrite
+//! (RIG_API_VERSION 3, ADR-0063, ADR-0065).
 //!
 //! Reading: an in-house Ogawa container reader ([`ogawa`]) and Alembic
 //! archive layer ([`archive`]: objects, compound / scalar / array
@@ -7,19 +8,32 @@
 //! from `RigHost.read_file`, so the capability gate applies. Legacy HDF5
 //! archives are detected by their signature and rejected with a clear
 //! error. The schema mapping (xforms, polymeshes, SubD cages, face sets,
-//! point caches) is in `read`. There is no exporter: Alembic is a baked
-//! cache format, not a rig format (spec format table, tier 3). This rlib
-//! exposes [`ENTRY`] for built-in registration; `formats/abc/plugin` is the
-//! cdylib twin.
+//! point caches) is in `read`.
+//!
+//! Writing (`write`): Alembic is a baked cache format, not a rig format, so
+//! the exporter evaluates the scene with the rig engine (clip sampling,
+//! constraints, morph targets, skinning) and writes the deformed meshes as
+//! point-cache samples under their node transforms, through the
+//! deterministic Ogawa writer ([`ogawa_write`]); the skeleton and rig are
+//! not written and reported. Bytes go through `RigHost.write_file`.
+//!
+//! This rlib exposes [`ENTRY`] for built-in registration;
+//! `formats/abc/plugin` is the cdylib twin.
 
 pub mod archive;
 pub mod ogawa;
+pub mod ogawa_write;
 mod read;
+mod scene;
+mod write;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod write_tests;
 
 pub use read::{MAX_MORPH_VERTICES, Options, PointCache, floor_index, xform_matrix};
+pub use write::{Built, DEFAULT_FPS, EXPORT_SCHEMA, ExportOptions, GENERATOR, Issue, MAX_FRAMES, build, clip_fps, plan_issues};
 
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
@@ -31,7 +45,7 @@ pub const MANIFEST: &str = include_str!("../plugin.toml");
 /// Plugin id as declared in the manifest.
 pub const PLUGIN_ID: &str = "bonewrite.abc";
 
-static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_V3, plugin_id: c"bonewrite.abc".as_ptr(), kinds: RIG_KIND_IMPORTER };
+static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_V3, plugin_id: c"bonewrite.abc".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 
 extern "C" fn info() -> *const RigPluginInfo {
     &INFO
@@ -102,11 +116,46 @@ extern "C" fn import(h: *mut RigHost, path: *const c_char, opt: *const RigImport
     })
 }
 
+extern "C" fn export_schema() -> *const c_char {
+    EXPORT_SCHEMA.as_ptr().cast()
+}
+
+extern "C" fn validate(h: *mut RigHost, scene: *const RigScene, report: *mut RigReport) -> i32 {
+    guard(|| {
+        // SAFETY: host-provided pointers.
+        let Some(host) = (unsafe { Host::from_raw(h) }) else { return RIG_ERR_INVALID };
+        let reader = SceneReader::new(host, scene);
+        for i in write::validate_issues(&reader) {
+            host.report_add(report, i.category, i.severity, i.code, &i.message);
+        }
+        RIG_OK
+    })
+}
+
+extern "C" fn export(h: *mut RigHost, scene: *const RigScene, path: *const c_char, opt: *const RigExportOptions) -> i32 {
+    guard(|| {
+        // SAFETY: host-provided pointers; `RigExportOptions` has the layout
+        // of `RigImportOptions` (`options_json`).
+        let Some(host) = (unsafe { Host::from_raw(h) }) else { return RIG_ERR_INVALID };
+        let Some(path) = (unsafe { cstr_arg(path) }) else { return RIG_ERR_INVALID };
+        let options = unsafe { options_json(opt.cast()) };
+        match write::export(host, scene, path, options) {
+            Ok(()) => RIG_OK,
+            Err(e) => e,
+        }
+    })
+}
+
 static IMPORTER: RigImporterV1 = RigImporterV1 { can_read, probe, read: import, options_schema_json: import_schema };
+static EXPORTER: RigExporterV1 = RigExporterV1 { validate, write: export, options_schema_json: export_schema };
 
 extern "C" fn get_importer() -> *const RigImporterV1 {
     &IMPORTER
 }
+extern "C" fn get_exporter() -> *const RigExporterV1 {
+    &EXPORTER
+}
 
 /// Entry points for static registration and for `export_plugin!`.
-pub const ENTRY: PluginEntry = PluginEntry { info, init, shutdown, get_importer: Some(get_importer), get_exporter: None, manifest_toml: MANIFEST };
+pub const ENTRY: PluginEntry =
+    PluginEntry { info, init, shutdown, get_importer: Some(get_importer), get_exporter: Some(get_exporter), manifest_toml: MANIFEST };

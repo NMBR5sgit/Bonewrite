@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::analysis::{MeshAnalysis, analyze};
 use crate::humanoid::{HumanoidSettings, propose_humanoid};
+use crate::learned::{self, SuggestionInput};
 use crate::proposal::{AutoError, Limits, Proposal, rank};
 use crate::rigid::{RigidSettings, pick_mesh, propose_rigid};
 use crate::skeleton::{SkeletonSettings, propose_skeleton};
@@ -26,7 +27,8 @@ pub struct SuiteOutput {
     pub analysis: Option<MeshAnalysis>,
     /// Best first ([`rank`]).
     pub proposals: Vec<Proposal>,
-    /// `(analyser, why it produced nothing)`, in [`KINDS`] order.
+    /// `(analyser, why it produced nothing)`, in [`KINDS`] order, then
+    /// `learned` when a suggestion was given.
     pub failures: Vec<(String, String)>,
 }
 
@@ -53,9 +55,19 @@ pub fn parse_kinds(list: &str) -> Result<Vec<&'static str>, String> {
 /// analyser name is unknown, or the run is cancelled; every other failure
 /// is recorded in [`SuiteOutput::failures`].
 pub fn propose(scene: &IrScene, mesh: Option<MeshId>, kinds: &[&str], limits: &Limits) -> Result<SuiteOutput, AutoError> {
+    propose_with(scene, mesh, kinds, None, limits)
+}
+
+/// [`propose`], plus the `learned` analyser ([`crate::learned::run`]) when a
+/// suggestion is given (ADR-0066). It runs after the others; an intake
+/// failure is recorded in `failures` as `("learned", reason)` and never
+/// stops the other analysers. With `None` the result is exactly
+/// [`propose`]'s.
+pub fn propose_with(scene: &IrScene, mesh: Option<MeshId>, kinds: &[&str], suggestion: Option<&SuggestionInput>, limits: &Limits) -> Result<SuiteOutput, AutoError> {
     if let Some(k) = kinds.iter().find(|k| !KINDS.contains(k)) {
         return Err(AutoError::Unsuitable(format!("unknown analyser '{k}' (known: {})", KINDS.join(", "))));
     }
+    let wanted = mesh;
     let mesh = pick_mesh(scene, mesh)?;
     let only = [mesh];
     let mut proposals = Vec::new();
@@ -80,6 +92,18 @@ pub fn propose(scene: &IrScene, mesh: Option<MeshId>, kinds: &[&str], limits: &L
             Ok(p) => proposals.push(p),
             Err(AutoError::Cancelled) => return Err(AutoError::Cancelled),
             Err(e) => failures.push((k.to_string(), e.to_string())),
+        }
+    }
+    if let Some(input) = suggestion {
+        let out = learned::run(scene, wanted, input, limits)?;
+        if let Some(w) = out.weights_rejected
+            && let Some(classic) = proposals.iter_mut().find(|p| p.id == "weights.auto")
+        {
+            classic.warnings.push(w);
+        }
+        proposals.extend(out.proposals);
+        if let Some(why) = out.failure {
+            failures.push((learned::ANALYSER.to_string(), why));
         }
     }
     rank(&mut proposals);

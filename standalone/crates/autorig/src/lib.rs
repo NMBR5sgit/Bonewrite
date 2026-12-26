@@ -31,6 +31,7 @@ pub mod skeleton;
 pub mod classify;
 pub mod humanoid;
 pub mod fit_region;
+pub mod learned;
 pub mod suite;
 
 pub use proposal::{AutoError, Confidence, Limits, Metric, Preview, PreviewBone, PreviewPlane, PreviewRegion, Proposal, ProposalKind, rank};

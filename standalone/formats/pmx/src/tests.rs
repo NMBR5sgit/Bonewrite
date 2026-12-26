@@ -596,9 +596,11 @@ fn sniffing() {
 }
 
 #[test]
-fn manifest_is_import_only() {
+fn manifest_imports_and_exports() {
     let reg = registry();
     let p = reg.get(crate::PLUGIN_ID).unwrap();
-    assert!(p.has_importer() && !p.has_exporter());
+    assert!(p.has_importer() && p.has_exporter());
     let _: J = serde_json::from_str(p.import_schema().unwrap().as_str()).unwrap();
+    let e: J = serde_json::from_str(p.export_schema().unwrap().as_str()).unwrap();
+    assert_eq!(e["additionalProperties"], J::Bool(false));
 }

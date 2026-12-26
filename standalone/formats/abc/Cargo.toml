@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Bonewrite Alembic (.abc) importer: in-house Ogawa reader (HDF5 detected and rejected) mapping xforms, polymeshes and SubD cages to the IR, as a RIG_API_VERSION 3 plugin."
+description = "Bonewrite Alembic (.abc) importer and mesh-cache exporter: in-house Ogawa reader (HDF5 detected and rejected) and deterministic Ogawa writer; xforms, polymeshes, SubD cages and face sets; skinned and morphed meshes baked to point caches, as a RIG_API_VERSION 3 plugin."
 
 [dependencies]
 bw_plugin_abi = { path = "../../crates/plugin-abi" }
@@ -13,10 +13,13 @@ bw_math = { path = "../../crates/math" }
 # Ear-clip triangulation of n-gon faces.
 fmt_obj = { path = "../obj" }
 serde_json = { workspace = true }
-
-[dev-dependencies]
-bw_plugin_host = { path = "../../crates/plugin-host" }
+# Export bakes the deformation with the rig engine on the IR (ADR-0065):
+# the IR model, CPU skinning / clip sampling / constraints, and the host's
+# rig data JSON parser (`rig_json::apply`, with its `FidelityReport`).
 bw_ir = { path = "../../crates/ir" }
+bw_rig_engine = { path = "../../crates/rig-engine" }
+bw_core = { path = "../../crates/core" }
+bw_plugin_host = { path = "../../crates/plugin-host" }
 
 [lints]
 workspace = true

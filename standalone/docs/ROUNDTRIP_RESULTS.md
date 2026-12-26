@@ -7,50 +7,50 @@ the first import (tolerance 1e-5 absolute / 1e-6 relative; `source_metadata` and
 `diagnostics` are provenance and not compared). Report lines list the non-Read codes of
 the export and re-import reports; a difference no report mentions fails the test.
 
-| source | 3mf | bvh | dae | fbx | glb | gltf | obj | ply | sdf | stl | urdf | usda | usdz | vrm |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| arm_2link.urdf | 3148 diff / 12 group(s) | 34 diff / 19 group(s) | 2939 diff / 27 group(s) | 2869 diff / 19 group(s) | 14 diff / 11 group(s) | 14 diff / 11 group(s) | 2931 diff / 21 group(s) | 12 diff / 12 group(s) | 9 diff / 5 group(s) | 12 diff / 12 group(s) | lossless | lossless | lossless | failed |
-| chain_3bone.fbx | 1915 diff / 11 group(s) | 34 diff / 16 group(s) | 2952 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2489 diff / 9 group(s) | 10 diff / 10 group(s) | 43 diff / 23 group(s) | 1863 diff / 13 group(s) | 42 diff / 23 group(s) | lossless | lossless | failed |
-| chain_3bone.glb | 1913 diff / 12 group(s) | 12 diff / 11 group(s) | 3008 diff / 14 group(s) | 21 diff / 6 group(s) | lossless | lossless | 2547 diff / 11 group(s) | 11 diff / 11 group(s) | 22 diff / 19 group(s) | 1864 diff / 14 group(s) | 21 diff / 18 group(s) | lossless | lossless | failed |
-| chain_3bone_demo.fbx | 1916 diff / 12 group(s) | 31 diff / 17 group(s) | 2954 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2490 diff / 10 group(s) | 11 diff / 11 group(s) | 42 diff / 24 group(s) | 1864 diff / 14 group(s) | 41 diff / 23 group(s) | lossless | lossless | failed |
-| cube_ascii.stl | lossless | failed | 1 diff / 1 group(s) | 1 diff / 1 group(s) | lossless | lossless | lossless | 3 diff / 3 group(s) | 6 diff / 6 group(s) | 3 diff / 3 group(s) | 6 diff / 6 group(s) | lossless | lossless | failed |
-| cylinder_2bone.fbx | 1435 diff / 11 group(s) | 20 diff / 15 group(s) | 2127 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1909 diff / 9 group(s) | 10 diff / 10 group(s) | 31 diff / 21 group(s) | 1371 diff / 13 group(s) | 30 diff / 20 group(s) | lossless | lossless | failed |
-| cylinder_2bone.glb | 1431 diff / 11 group(s) | 11 diff / 10 group(s) | 2194 diff / 13 group(s) | 3 diff / 3 group(s) | lossless | lossless | 1977 diff / 10 group(s) | 10 diff / 10 group(s) | 19 diff / 17 group(s) | 1375 diff / 13 group(s) | 18 diff / 16 group(s) | lossless | lossless | failed |
-| cylinder_2bone_demo.fbx | 1436 diff / 12 group(s) | 21 diff / 16 group(s) | 2129 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1910 diff / 10 group(s) | 11 diff / 11 group(s) | 32 diff / 22 group(s) | 1372 diff / 14 group(s) | 31 diff / 21 group(s) | lossless | lossless | failed |
-| extras_cube.glb | 45 diff / 11 group(s) | failed | 145 diff / 10 group(s) | 4 diff / 4 group(s) | lossless | lossless | 157 diff / 10 group(s) | 32 diff / 9 group(s) | 163 diff / 16 group(s) | 46 diff / 12 group(s) | 162 diff / 15 group(s) | lossless | lossless | failed |
-| morph_cube.glb | 333 diff / 11 group(s) | failed | 968 diff / 10 group(s) | 3 diff / 3 group(s) | lossless | lossless | 894 diff / 10 group(s) | 104 diff / 9 group(s) | 900 diff / 16 group(s) | 335 diff / 12 group(s) | 899 diff / 15 group(s) | lossless | lossless | failed |
-| morph_cube_blender_cm.usda | 262 diff / 13 group(s) | 12 diff / 12 group(s) | 7 diff / 7 group(s) | 586 diff / 11 group(s) | 7 diff / 5 group(s) | 7 diff / 5 group(s) | 407 diff / 12 group(s) | 410 diff / 15 group(s) | 415 diff / 20 group(s) | 267 diff / 18 group(s) | 411 diff / 16 group(s) | lossless | lossless | failed |
-| multiroot_skeleton.fbx | 261 diff / 12 group(s) | 87 diff / 20 group(s) | 660 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 651 diff / 10 group(s) | 11 diff / 11 group(s) | 118 diff / 31 group(s) | 262 diff / 14 group(s) | 24 diff / 20 group(s) | lossless | lossless | failed |
-| multiroot_skeleton.glb | 261 diff / 12 group(s) | 50 diff / 18 group(s) | 674 diff / 12 group(s) | 45 diff / 6 group(s) | lossless | lossless | 667 diff / 11 group(s) | 11 diff / 11 group(s) | 76 diff / 29 group(s) | 261 diff / 14 group(s) | 23 diff / 20 group(s) | lossless | lossless | failed |
-| multiroot_skeleton_demo.fbx | 262 diff / 13 group(s) | 83 diff / 21 group(s) | 662 diff / 14 group(s) | 2 diff / 2 group(s) | lossless | lossless | 652 diff / 11 group(s) | 12 diff / 12 group(s) | 114 diff / 32 group(s) | 263 diff / 15 group(s) | 25 diff / 21 group(s) | lossless | lossless | failed |
-| nonuniform_scale.fbx | 116 diff / 11 group(s) | 34 diff / 16 group(s) | 285 diff / 10 group(s) | 2 diff / 2 group(s) | lossless | lossless | 282 diff / 9 group(s) | 10 diff / 10 group(s) | 43 diff / 23 group(s) | 117 diff / 13 group(s) | 42 diff / 23 group(s) | lossless | lossless | failed |
-| nonuniform_scale.glb | 117 diff / 12 group(s) | 12 diff / 11 group(s) | 291 diff / 11 group(s) | 15 diff / 6 group(s) | lossless | lossless | 290 diff / 11 group(s) | 11 diff / 11 group(s) | 22 diff / 19 group(s) | 117 diff / 14 group(s) | 21 diff / 18 group(s) | lossless | lossless | failed |
-| nonuniform_scale_demo.fbx | 117 diff / 12 group(s) | 27 diff / 16 group(s) | 287 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 283 diff / 10 group(s) | 11 diff / 11 group(s) | 40 diff / 23 group(s) | 118 diff / 14 group(s) | 39 diff / 22 group(s) | lossless | lossless | failed |
-| parts_plate.3mf | lossless | failed | 43 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 13 diff / 10 group(s) | 8 diff / 8 group(s) | 14 diff / 14 group(s) | 8 diff / 8 group(s) | 14 diff / 14 group(s) | lossless | lossless | failed |
-| pendulum.sdf | 3310 diff / 11 group(s) | 17 diff / 13 group(s) | 3127 diff / 24 group(s) | 3057 diff / 16 group(s) | 11 diff / 9 group(s) | 11 diff / 9 group(s) | 3119 diff / 18 group(s) | 10 diff / 10 group(s) | lossless | 10 diff / 10 group(s) | 3081 diff / 11 group(s) | lossless | lossless | failed |
-| quad_ngon.obj | 5 diff / 5 group(s) | failed | 42 diff / 9 group(s) | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 34 diff / 3 group(s) | 6 diff / 6 group(s) | 13 diff / 11 group(s) | 32 diff / 10 group(s) | 11 diff / 10 group(s) | lossless | 1 diff / 1 group(s) | failed |
-| quadruped_skeleton.fbx | 836 diff / 11 group(s) | 258 diff / 19 group(s) | 2143 diff / 10 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2122 diff / 9 group(s) | 10 diff / 10 group(s) | 273 diff / 43 group(s) | 837 diff / 13 group(s) | 276 diff / 42 group(s) | lossless | lossless | failed |
-| quadruped_skeleton.glb | 837 diff / 12 group(s) | 233 diff / 17 group(s) | 2188 diff / 10 group(s) | 351 diff / 6 group(s) | lossless | lossless | 2170 diff / 11 group(s) | 11 diff / 11 group(s) | 229 diff / 41 group(s) | 837 diff / 14 group(s) | 232 diff / 40 group(s) | lossless | lossless | failed |
-| quadruped_skeleton_demo.fbx | 837 diff / 12 group(s) | 269 diff / 20 group(s) | 2145 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2123 diff / 10 group(s) | 11 diff / 11 group(s) | 276 diff / 44 group(s) | 838 diff / 14 group(s) | 279 diff / 43 group(s) | lossless | lossless | failed |
-| rigid_parts_piston.fbx | 1128 diff / 21 group(s) | 50 diff / 24 group(s) | 5037 diff / 23 group(s) | 4 diff / 4 group(s) | lossless | lossless | 5232 diff / 21 group(s) | 14 diff / 14 group(s) | 5274 diff / 34 group(s) | 14 diff / 14 group(s) | 5271 diff / 33 group(s) | lossless | lossless | failed |
-| rigid_parts_piston.glb | 1130 diff / 19 group(s) | 29 diff / 18 group(s) | 5145 diff / 20 group(s) | 78 diff / 7 group(s) | lossless | lossless | 5141 diff / 20 group(s) | 12 diff / 12 group(s) | 5116 diff / 27 group(s) | 12 diff / 12 group(s) | 5113 diff / 26 group(s) | lossless | lossless | failed |
-| robot_arm_hinges.fbx | 1220 diff / 12 group(s) | 44 diff / 16 group(s) | 4053 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3588 diff / 10 group(s) | 11 diff / 11 group(s) | 72 diff / 27 group(s) | 1225 diff / 14 group(s) | 64 diff / 25 group(s) | lossless | lossless | failed |
-| robot_arm_hinges.glb | 1220 diff / 12 group(s) | 16 diff / 11 group(s) | 3055 diff / 12 group(s) | 48 diff / 6 group(s) | lossless | lossless | 3048 diff / 11 group(s) | 11 diff / 11 group(s) | 43 diff / 23 group(s) | 1222 diff / 14 group(s) | 35 diff / 21 group(s) | lossless | lossless | failed |
-| robot_arm_hinges_demo.fbx | 1221 diff / 13 group(s) | 45 diff / 17 group(s) | 4055 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3589 diff / 11 group(s) | 12 diff / 12 group(s) | 73 diff / 28 group(s) | 1226 diff / 15 group(s) | 65 diff / 26 group(s) | lossless | lossless | failed |
-| rover_4wheel.urdf | 1034 diff / 11 group(s) | 26 diff / 16 group(s) | 195 diff / 25 group(s) | 22 diff / 17 group(s) | 20 diff / 15 group(s) | 20 diff / 15 group(s) | 182 diff / 21 group(s) | 13 diff / 13 group(s) | 10 diff / 4 group(s) | 13 diff / 13 group(s) | lossless | lossless | lossless | failed |
-| shear_node.glb | 6 diff / 6 group(s) | failed | 3 diff / 3 group(s) | 3 diff / 3 group(s) | lossless | lossless | 8 diff / 8 group(s) | 9 diff / 9 group(s) | 11 diff / 11 group(s) | 9 diff / 9 group(s) | 11 diff / 11 group(s) | lossless | lossless | failed |
-| skinned_2bone.dae | 8 diff / 8 group(s) | 9 diff / 9 group(s) | 1 diff / 1 group(s) | 3 diff / 3 group(s) | lossless | lossless | 6 diff / 6 group(s) | 10 diff / 10 group(s) | 14 diff / 13 group(s) | 10 diff / 10 group(s) | 13 diff / 12 group(s) | lossless | lossless | failed |
-| skinned_blend4.fbx | 1316 diff / 12 group(s) | 47 diff / 17 group(s) | 2436 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1750 diff / 10 group(s) | 11 diff / 11 group(s) | 58 diff / 26 group(s) | 1264 diff / 14 group(s) | 57 diff / 25 group(s) | lossless | lossless | failed |
-| skinned_blend4.glb | 1313 diff / 12 group(s) | 14 diff / 11 group(s) | 2490 diff / 14 group(s) | 33 diff / 6 group(s) | lossless | lossless | 1807 diff / 11 group(s) | 11 diff / 11 group(s) | 28 diff / 21 group(s) | 1264 diff / 14 group(s) | 27 diff / 20 group(s) | lossless | lossless | failed |
-| skinned_blend6.fbx | 2036 diff / 12 group(s) | 71 diff / 17 group(s) | 4447 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2638 diff / 10 group(s) | 11 diff / 11 group(s) | 82 diff / 29 group(s) | 1984 diff / 14 group(s) | 81 diff / 28 group(s) | lossless | lossless | failed |
-| skinned_blend6.glb | 2033 diff / 12 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | failed |
-| skinned_blend6_inf6.glb | 2033 diff / 12 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | failed |
-| skinned_blend6_inf8.glb | 2033 diff / 12 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | failed |
-| snake_16bone.fbx | 45 diff / 12 group(s) | 271 diff / 18 group(s) | 118 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 99 diff / 10 group(s) | 11 diff / 11 group(s) | 177 diff / 36 group(s) | 46 diff / 14 group(s) | 182 diff / 37 group(s) | lossless | lossless | failed |
-| snake_16bone.glb | 45 diff / 12 group(s) | 246 diff / 15 group(s) | 116 diff / 10 group(s) | 108 diff / 6 group(s) | lossless | lossless | 102 diff / 11 group(s) | 11 diff / 11 group(s) | 61 diff / 31 group(s) | 45 diff / 14 group(s) | 64 diff / 32 group(s) | lossless | lossless | failed |
-| snake_16bone_demo.fbx | 46 diff / 13 group(s) | 272 diff / 19 group(s) | 120 diff / 14 group(s) | 2 diff / 2 group(s) | lossless | lossless | 100 diff / 11 group(s) | 12 diff / 12 group(s) | 178 diff / 37 group(s) | 47 diff / 15 group(s) | 183 diff / 38 group(s) | lossless | lossless | failed |
-| vertex_colors.ply | 3 diff / 3 group(s) | failed | 1 diff / 1 group(s) | 1 diff / 1 group(s) | lossless | lossless | 1 diff / 1 group(s) | 3 diff / 3 group(s) | 7 diff / 7 group(s) | 6 diff / 6 group(s) | 7 diff / 7 group(s) | lossless | lossless | failed |
-| walk_cycle.bvh | failed | 1 diff / 1 group(s) | 100 diff / 9 group(s) | 114 diff / 9 group(s) | 111 diff / 6 group(s) | 111 diff / 6 group(s) | failed | failed | 26 diff / 7 group(s) | failed | 26 diff / 7 group(s) | lossless | lossless | failed |
+| source | 3mf | abc | bvh | dae | fbx | glb | gltf | obj | ply | pmx | sdf | stl | urdf | usda | usdz | vmd | vrm |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| arm_2link.urdf | 3148 diff / 12 group(s) | 2863 diff / 12 group(s) | 34 diff / 19 group(s) | 2939 diff / 27 group(s) | 2869 diff / 19 group(s) | 14 diff / 11 group(s) | 14 diff / 11 group(s) | 2931 diff / 21 group(s) | 12 diff / 12 group(s) | 42 diff / 22 group(s) | 9 diff / 5 group(s) | 12 diff / 12 group(s) | lossless | lossless | lossless | 14 diff / 14 group(s) | failed |
+| chain_3bone.fbx | 1915 diff / 11 group(s) | 1537 diff / 9 group(s) | 34 diff / 16 group(s) | 2952 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2489 diff / 9 group(s) | 10 diff / 10 group(s) | 1586 diff / 24 group(s) | 43 diff / 23 group(s) | 1863 diff / 13 group(s) | 42 diff / 23 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
+| chain_3bone.glb | 1913 diff / 12 group(s) | 1236 diff / 12 group(s) | 12 diff / 11 group(s) | 3008 diff / 14 group(s) | 21 diff / 6 group(s) | lossless | lossless | 2547 diff / 11 group(s) | 11 diff / 11 group(s) | 19 diff / 16 group(s) | 22 diff / 19 group(s) | 1864 diff / 14 group(s) | 21 diff / 18 group(s) | lossless | lossless | 22 diff / 16 group(s) | failed |
+| chain_3bone_demo.fbx | 1916 diff / 12 group(s) | 1234 diff / 10 group(s) | 31 diff / 17 group(s) | 2954 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2490 diff / 10 group(s) | 11 diff / 11 group(s) | 1279 diff / 25 group(s) | 42 diff / 24 group(s) | 1864 diff / 14 group(s) | 41 diff / 23 group(s) | lossless | lossless | 38 diff / 21 group(s) | failed |
+| cube_ascii.stl | lossless | 2 diff / 2 group(s) | failed | 1 diff / 1 group(s) | 1 diff / 1 group(s) | lossless | lossless | lossless | 3 diff / 3 group(s) | 11 diff / 11 group(s) | 6 diff / 6 group(s) | 3 diff / 3 group(s) | 6 diff / 6 group(s) | lossless | lossless | 5 diff / 5 group(s) | failed |
+| cylinder_2bone.fbx | 1435 diff / 11 group(s) | 9 diff / 7 group(s) | 20 diff / 15 group(s) | 2127 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1909 diff / 9 group(s) | 10 diff / 10 group(s) | 36 diff / 21 group(s) | 31 diff / 21 group(s) | 1371 diff / 13 group(s) | 30 diff / 20 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
+| cylinder_2bone.glb | 1431 diff / 11 group(s) | 11 diff / 9 group(s) | 11 diff / 10 group(s) | 2194 diff / 13 group(s) | 3 diff / 3 group(s) | lossless | lossless | 1977 diff / 10 group(s) | 10 diff / 10 group(s) | 17 diff / 15 group(s) | 19 diff / 17 group(s) | 1375 diff / 13 group(s) | 18 diff / 16 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
+| cylinder_2bone_demo.fbx | 1436 diff / 12 group(s) | 10 diff / 8 group(s) | 21 diff / 16 group(s) | 2129 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1910 diff / 10 group(s) | 11 diff / 11 group(s) | 37 diff / 22 group(s) | 32 diff / 22 group(s) | 1372 diff / 14 group(s) | 31 diff / 21 group(s) | lossless | lossless | 29 diff / 20 group(s) | failed |
+| extras_cube.glb | 45 diff / 11 group(s) | 7 diff / 5 group(s) | failed | 145 diff / 10 group(s) | 4 diff / 4 group(s) | lossless | lossless | 157 diff / 10 group(s) | 32 diff / 9 group(s) | 36 diff / 13 group(s) | 163 diff / 16 group(s) | 46 diff / 12 group(s) | 162 diff / 15 group(s) | lossless | lossless | 9 diff / 9 group(s) | failed |
+| morph_cube.glb | 333 diff / 11 group(s) | 6 diff / 5 group(s) | failed | 968 diff / 10 group(s) | 3 diff / 3 group(s) | lossless | lossless | 894 diff / 10 group(s) | 104 diff / 9 group(s) | 110 diff / 14 group(s) | 900 diff / 16 group(s) | 335 diff / 12 group(s) | 899 diff / 15 group(s) | lossless | lossless | 8 diff / 8 group(s) | failed |
+| morph_cube_blender_cm.usda | 262 diff / 13 group(s) | 7 diff / 6 group(s) | 12 diff / 12 group(s) | 7 diff / 7 group(s) | 586 diff / 11 group(s) | 7 diff / 5 group(s) | 7 diff / 5 group(s) | 407 diff / 12 group(s) | 410 diff / 15 group(s) | 590 diff / 22 group(s) | 415 diff / 20 group(s) | 267 diff / 18 group(s) | 411 diff / 16 group(s) | lossless | lossless | 13 diff / 13 group(s) | failed |
+| multiroot_skeleton.fbx | 261 diff / 12 group(s) | 574 diff / 10 group(s) | 87 diff / 20 group(s) | 660 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 651 diff / 10 group(s) | 11 diff / 11 group(s) | 672 diff / 26 group(s) | 118 diff / 31 group(s) | 262 diff / 14 group(s) | 24 diff / 20 group(s) | lossless | lossless | 11 diff / 11 group(s) | failed |
+| multiroot_skeleton.glb | 261 diff / 12 group(s) | 418 diff / 12 group(s) | 50 diff / 18 group(s) | 674 diff / 12 group(s) | 45 diff / 6 group(s) | lossless | lossless | 667 diff / 11 group(s) | 11 diff / 11 group(s) | 42 diff / 19 group(s) | 76 diff / 29 group(s) | 261 diff / 14 group(s) | 23 diff / 20 group(s) | lossless | lossless | 49 diff / 20 group(s) | failed |
+| multiroot_skeleton_demo.fbx | 262 diff / 13 group(s) | 415 diff / 11 group(s) | 83 diff / 21 group(s) | 662 diff / 14 group(s) | 2 diff / 2 group(s) | lossless | lossless | 652 diff / 11 group(s) | 12 diff / 12 group(s) | 509 diff / 27 group(s) | 114 diff / 32 group(s) | 263 diff / 15 group(s) | 25 diff / 21 group(s) | lossless | lossless | 73 diff / 23 group(s) | failed |
+| nonuniform_scale.fbx | 116 diff / 11 group(s) | 240 diff / 8 group(s) | 34 diff / 16 group(s) | 285 diff / 10 group(s) | 2 diff / 2 group(s) | lossless | lossless | 282 diff / 9 group(s) | 10 diff / 10 group(s) | 287 diff / 24 group(s) | 43 diff / 23 group(s) | 117 diff / 13 group(s) | 42 diff / 23 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
+| nonuniform_scale.glb | 117 diff / 12 group(s) | 47 diff / 10 group(s) | 12 diff / 11 group(s) | 291 diff / 11 group(s) | 15 diff / 6 group(s) | lossless | lossless | 290 diff / 11 group(s) | 11 diff / 11 group(s) | 19 diff / 16 group(s) | 22 diff / 19 group(s) | 117 diff / 14 group(s) | 21 diff / 18 group(s) | lossless | lossless | 22 diff / 16 group(s) | failed |
+| nonuniform_scale_demo.fbx | 117 diff / 12 group(s) | 45 diff / 8 group(s) | 27 diff / 16 group(s) | 287 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 283 diff / 10 group(s) | 11 diff / 11 group(s) | 83 diff / 23 group(s) | 40 diff / 23 group(s) | 118 diff / 14 group(s) | 39 diff / 22 group(s) | lossless | lossless | 36 diff / 20 group(s) | failed |
+| parts_plate.3mf | lossless | 6 diff / 6 group(s) | failed | 43 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 13 diff / 10 group(s) | 8 diff / 8 group(s) | 13 diff / 13 group(s) | 14 diff / 14 group(s) | 8 diff / 8 group(s) | 14 diff / 14 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
+| pendulum.sdf | 3310 diff / 11 group(s) | 3050 diff / 11 group(s) | 17 diff / 13 group(s) | 3127 diff / 24 group(s) | 3057 diff / 16 group(s) | 11 diff / 9 group(s) | 11 diff / 9 group(s) | 3119 diff / 18 group(s) | 10 diff / 10 group(s) | 28 diff / 18 group(s) | lossless | 10 diff / 10 group(s) | 3081 diff / 11 group(s) | lossless | lossless | 12 diff / 12 group(s) | failed |
+| quad_ngon.obj | 5 diff / 5 group(s) | 9 diff / 3 group(s) | failed | 42 diff / 9 group(s) | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 34 diff / 3 group(s) | 6 diff / 6 group(s) | 12 diff / 11 group(s) | 13 diff / 11 group(s) | 32 diff / 10 group(s) | 11 diff / 10 group(s) | lossless | 1 diff / 1 group(s) | 7 diff / 7 group(s) | failed |
+| quadruped_skeleton.fbx | 836 diff / 11 group(s) | 9 diff / 7 group(s) | 258 diff / 19 group(s) | 2143 diff / 10 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2122 diff / 9 group(s) | 10 diff / 10 group(s) | 326 diff / 23 group(s) | 273 diff / 43 group(s) | 837 diff / 13 group(s) | 276 diff / 42 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
+| quadruped_skeleton.glb | 837 diff / 12 group(s) | 11 diff / 9 group(s) | 233 diff / 17 group(s) | 2188 diff / 10 group(s) | 351 diff / 6 group(s) | lossless | lossless | 2170 diff / 11 group(s) | 11 diff / 11 group(s) | 134 diff / 18 group(s) | 229 diff / 41 group(s) | 837 diff / 14 group(s) | 232 diff / 40 group(s) | lossless | lossless | 205 diff / 19 group(s) | failed |
+| quadruped_skeleton_demo.fbx | 837 diff / 12 group(s) | 10 diff / 8 group(s) | 269 diff / 20 group(s) | 2145 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2123 diff / 10 group(s) | 11 diff / 11 group(s) | 2129 diff / 25 group(s) | 276 diff / 44 group(s) | 838 diff / 14 group(s) | 279 diff / 43 group(s) | lossless | lossless | 215 diff / 22 group(s) | failed |
+| rigid_parts_piston.fbx | 1128 diff / 21 group(s) | 1382 diff / 16 group(s) | 50 diff / 24 group(s) | 5037 diff / 23 group(s) | 4 diff / 4 group(s) | lossless | lossless | 5232 diff / 21 group(s) | 14 diff / 14 group(s) | 50 diff / 26 group(s) | 5274 diff / 34 group(s) | 14 diff / 14 group(s) | 5271 diff / 33 group(s) | lossless | lossless | 55 diff / 28 group(s) | failed |
+| rigid_parts_piston.glb | 1130 diff / 19 group(s) | 1666 diff / 16 group(s) | 29 diff / 18 group(s) | 5145 diff / 20 group(s) | 78 diff / 7 group(s) | lossless | lossless | 5141 diff / 20 group(s) | 12 diff / 12 group(s) | 28 diff / 18 group(s) | 5116 diff / 27 group(s) | 12 diff / 12 group(s) | 5113 diff / 26 group(s) | lossless | lossless | 43 diff / 23 group(s) | failed |
+| robot_arm_hinges.fbx | 1220 diff / 12 group(s) | 13 diff / 8 group(s) | 44 diff / 16 group(s) | 4053 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3588 diff / 10 group(s) | 11 diff / 11 group(s) | 84 diff / 22 group(s) | 72 diff / 27 group(s) | 1225 diff / 14 group(s) | 64 diff / 25 group(s) | lossless | lossless | 11 diff / 11 group(s) | failed |
+| robot_arm_hinges.glb | 1220 diff / 12 group(s) | 17 diff / 10 group(s) | 16 diff / 11 group(s) | 3055 diff / 12 group(s) | 48 diff / 6 group(s) | lossless | lossless | 3048 diff / 11 group(s) | 11 diff / 11 group(s) | 29 diff / 16 group(s) | 43 diff / 23 group(s) | 1222 diff / 14 group(s) | 35 diff / 21 group(s) | lossless | lossless | 46 diff / 16 group(s) | failed |
+| robot_arm_hinges_demo.fbx | 1221 diff / 13 group(s) | 14 diff / 9 group(s) | 45 diff / 17 group(s) | 4055 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3589 diff / 11 group(s) | 12 diff / 12 group(s) | 85 diff / 23 group(s) | 73 diff / 28 group(s) | 1226 diff / 15 group(s) | 65 diff / 26 group(s) | lossless | lossless | 59 diff / 21 group(s) | failed |
+| rover_4wheel.urdf | 1034 diff / 11 group(s) | 18 diff / 7 group(s) | 26 diff / 16 group(s) | 195 diff / 25 group(s) | 22 diff / 17 group(s) | 20 diff / 15 group(s) | 20 diff / 15 group(s) | 182 diff / 21 group(s) | 13 diff / 13 group(s) | 45 diff / 21 group(s) | 10 diff / 4 group(s) | 13 diff / 13 group(s) | lossless | lossless | lossless | 15 diff / 15 group(s) | failed |
+| shear_node.glb | 6 diff / 6 group(s) | 5 diff / 5 group(s) | failed | 3 diff / 3 group(s) | 3 diff / 3 group(s) | lossless | lossless | 8 diff / 8 group(s) | 9 diff / 9 group(s) | 23 diff / 17 group(s) | 11 diff / 11 group(s) | 9 diff / 9 group(s) | 11 diff / 11 group(s) | lossless | lossless | 9 diff / 9 group(s) | failed |
+| skinned_2bone.dae | 8 diff / 8 group(s) | 8 diff / 7 group(s) | 9 diff / 9 group(s) | 1 diff / 1 group(s) | 3 diff / 3 group(s) | lossless | lossless | 6 diff / 6 group(s) | 10 diff / 10 group(s) | 14 diff / 13 group(s) | 14 diff / 13 group(s) | 10 diff / 10 group(s) | 13 diff / 12 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
+| skinned_blend4.fbx | 1316 diff / 12 group(s) | 1181 diff / 9 group(s) | 47 diff / 17 group(s) | 2436 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1750 diff / 10 group(s) | 11 diff / 11 group(s) | 1253 diff / 25 group(s) | 58 diff / 26 group(s) | 1264 diff / 14 group(s) | 57 diff / 25 group(s) | lossless | lossless | 52 diff / 21 group(s) | failed |
+| skinned_blend4.glb | 1313 diff / 12 group(s) | 1183 diff / 11 group(s) | 14 diff / 11 group(s) | 2490 diff / 14 group(s) | 33 diff / 6 group(s) | lossless | lossless | 1807 diff / 11 group(s) | 11 diff / 11 group(s) | 23 diff / 16 group(s) | 28 diff / 21 group(s) | 1264 diff / 14 group(s) | 27 diff / 20 group(s) | lossless | lossless | 32 diff / 16 group(s) | failed |
+| skinned_blend6.fbx | 2036 diff / 12 group(s) | 1733 diff / 9 group(s) | 71 diff / 17 group(s) | 4447 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2638 diff / 10 group(s) | 11 diff / 11 group(s) | 2104 diff / 26 group(s) | 82 diff / 29 group(s) | 1984 diff / 14 group(s) | 81 diff / 28 group(s) | lossless | lossless | 73 diff / 21 group(s) | failed |
+| skinned_blend6.glb | 2033 diff / 12 group(s) | 1735 diff / 11 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 290 diff / 17 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | 48 diff / 16 group(s) | failed |
+| skinned_blend6_inf6.glb | 2033 diff / 12 group(s) | 1735 diff / 11 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 290 diff / 17 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | 48 diff / 16 group(s) | failed |
+| skinned_blend6_inf8.glb | 2033 diff / 12 group(s) | 1735 diff / 11 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 290 diff / 17 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | 48 diff / 16 group(s) | failed |
+| snake_16bone.fbx | 45 diff / 12 group(s) | 3449 diff / 9 group(s) | 271 diff / 18 group(s) | 118 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 99 diff / 10 group(s) | 11 diff / 11 group(s) | 3856 diff / 26 group(s) | 177 diff / 36 group(s) | 46 diff / 14 group(s) | 182 diff / 37 group(s) | lossless | lossless | 11 diff / 11 group(s) | failed |
+| snake_16bone.glb | 45 diff / 12 group(s) | 3454 diff / 11 group(s) | 246 diff / 15 group(s) | 116 diff / 10 group(s) | 108 diff / 6 group(s) | lossless | lossless | 102 diff / 11 group(s) | 11 diff / 11 group(s) | 296 diff / 18 group(s) | 61 diff / 31 group(s) | 45 diff / 14 group(s) | 64 diff / 32 group(s) | lossless | lossless | 218 diff / 18 group(s) | failed |
+| snake_16bone_demo.fbx | 46 diff / 13 group(s) | 3450 diff / 10 group(s) | 272 diff / 19 group(s) | 120 diff / 14 group(s) | 2 diff / 2 group(s) | lossless | lossless | 100 diff / 11 group(s) | 12 diff / 12 group(s) | 3857 diff / 27 group(s) | 178 diff / 37 group(s) | 47 diff / 15 group(s) | 183 diff / 38 group(s) | lossless | lossless | 233 diff / 23 group(s) | failed |
+| vertex_colors.ply | 3 diff / 3 group(s) | 2 diff / 2 group(s) | failed | 1 diff / 1 group(s) | 1 diff / 1 group(s) | lossless | lossless | 1 diff / 1 group(s) | 3 diff / 3 group(s) | 10 diff / 10 group(s) | 7 diff / 7 group(s) | 6 diff / 6 group(s) | 7 diff / 7 group(s) | lossless | lossless | 5 diff / 5 group(s) | failed |
+| walk_cycle.bvh | failed | 3 diff / 3 group(s) | 1 diff / 1 group(s) | 100 diff / 9 group(s) | 114 diff / 9 group(s) | 111 diff / 6 group(s) | 111 diff / 6 group(s) | failed | failed | 23 diff / 7 group(s) | 26 diff / 7 group(s) | failed | 26 diff / 7 group(s) | lossless | lossless | 116 diff / 13 group(s) | failed |
 
 ## Details
 
@@ -68,6 +68,21 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 3148 difference(s
   Changed meshes[*].skin x4 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
   Length meshes[*].submeshes x4 (e.g. meshes[0].submeshes: 1 -> 0)
   Length meshes[*].uvs x4 (e.g. meshes[0].uvs: 1 -> 0)
+  Changed nodes.arm_2link.skeleton x1 (e.g. nodes.arm_2link.skeleton: 0 -> null)
+  Length rig.constraints x1 (e.g. rig.constraints: 3 -> 0)
+  Length rig.rigid x1 (e.g. rig.rigid: 4 -> 0)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 2863 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_RIG_DATA_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_VERTICES_SPLIT, ABC_WINDING_REVERSED
+  Missing extensions.data["urdf:extra_xml"] x1 (e.g. extensions.data["urdf:extra_xml"]: [{"robot":"arm_2link","xml":"<transmission name=\"shoulde... -> null)
+  Changed materials[*].base_color[*] x9 max delta 7.000000e-1 (e.g. materials[0].base_color[0]: 0.600000024 -> 0.800000012)
+  Changed materials[*].roughness x3 max delta 5.000000e-1 (e.g. materials[0].roughness: 1.0 -> 0.5)
+  Changed meshes[*].skin x4 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed meshes[*].indices[*] x2839 max delta 3.400000e1 (e.g. meshes[3].indices[0]: 0 -> 2)
+  Length meshes[*].normals x1 (e.g. meshes[3].normals: 561 -> 559)
+  Length meshes[*].positions x1 (e.g. meshes[3].positions: 561 -> 559)
+  Length meshes[*].uvs[*] x1 (e.g. meshes[3].uvs[0]: 561 -> 559)
   Changed nodes.arm_2link.skeleton x1 (e.g. nodes.arm_2link.skeleton: 0 -> null)
   Length rig.constraints x1 (e.g. rig.constraints: 3 -> 0)
   Length rig.rigid x1 (e.g. rig.rigid: 4 -> 0)
@@ -213,6 +228,31 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 12 difference(s)
   Length rig.constraints x1 (e.g. rig.constraints: 3 -> 0)
   Length rig.rigid x1 (e.g. rig.rigid: 4 -> 0)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 42 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_FIXED_AXIS_WRITTEN, PMX_MESHES_MERGED, PMX_UNITS_SCALED; Approximated: PMX_BONE_ORIENTATION_DROPPED, PMX_FIXED_AXIS_LIMITS_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: EXPORT_BONE_PROPERTIES_DROPPED, EXPORT_CONSTRAINTS_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_FIXED_AXIS_HINGE, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"base"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.319095105,0.319095105,0.319095105],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Missing extensions.data["urdf:extra_xml"] x1 (e.g. extensions.data["urdf:extra_xml"]: [{"robot":"arm_2link","xml":"<transmission name=\"shoulde... -> null)
+  Length meshes x1 (e.g. meshes: 4 -> 1)
+  Changed nodes.arm_2link.mesh x1 (e.g. nodes.arm_2link.mesh: null -> 0)
+  Missing nodes["arm_2link/base_plate"] x1 (e.g. nodes["arm_2link/base_plate"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["arm_2link/forearm_visual0"] x1 (e.g. nodes["arm_2link/forearm_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["arm_2link/tool_tip"] x1 (e.g. nodes["arm_2link/tool_tip"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["arm_2link/upper_arm_visual0"] x1 (e.g. nodes["arm_2link/upper_arm_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length rig.constraints x1 (e.g. rig.constraints: 3 -> 2)
+  Length rig.rigid x1 (e.g. rig.rigid: 4 -> 0)
+  Added skeletons[*].bones[*].extensions["pmx:bone"] x4 (e.g. skeletons[0].bones[0].extensions["pmx:bone"]: null -> {"flag_names":["tail_is_bone","rotatable","translatable",...)
+  Added skeletons[*].bones[*].extensions["pmx:name_en"] x4 (e.g. skeletons[0].bones[0].extensions["pmx:name_en"]: null -> "base")
+  Missing skeletons[*].bones[*].extensions["urdf:collisions"] x2 (e.g. skeletons[0].bones[0].extensions["urdf:collisions"]: [{"geometry":{"cylinder":{"length":0.1,"radius":0.15}},"n... -> null)
+  Missing skeletons[*].bones[*].extensions["urdf:inertial"] x1 (e.g. skeletons[0].bones[0].extensions["urdf:inertial"]: {"inertia":[0.01,0.0,0.0,0.01,0.0,0.02],"mass":2.0,"origi... -> null)
+  Missing skeletons[*].bones[*].extensions["urdf:visuals"] x4 (e.g. skeletons[0].bones[0].extensions["urdf:visuals"]: [{"geometry":{"cylinder":{"length":0.1,"radius":0.15}},"h... -> null)
+  Changed skeletons[*].bones[*].role x3 (e.g. skeletons[0].bones[0].role: "root" -> "free")
+  Changed skeletons[*].bones[*].bind_local.r[*] x4 max delta 2.474040e-1 (e.g. skeletons[0].bones[1].bind_local.r[1]: 0.247403959 -> 0.0)
+  Missing skeletons[*].bones[*].extensions["urdf:joint"] x3 (e.g. skeletons[0].bones[1].extensions["urdf:joint"]: {"name":"shoulder","type":"revolute"} -> null)
+  Changed skeletons[*].bones[*].rest_local.r[*] x4 max delta 2.474040e-1 (e.g. skeletons[0].bones[1].rest_local.r[1]: 0.247403959 -> 0.0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 9 difference(s)
   export: Converted: URDF_SDF_NAMES_ADDED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_JOINT_DATA_DROPPED, URDF_EXTRA_XML_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_COLLISIONS_KEPT, URDF_INERTIALS_KEPT, URDF_VISUALS_RIGID
@@ -245,6 +285,23 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_RIG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 14 difference(s)
+  export: Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["urdf:extra_xml"] x1 (e.g. extensions.data["urdf:extra_xml"]: [{"robot":"arm_2link","xml":"<transmission name=\"shoulde... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 3 -> 0)
+  Length meshes x1 (e.g. meshes: 4 -> 0)
+  Missing nodes.arm_2link x1 (e.g. nodes.arm_2link: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["arm_2link/base_plate"] x1 (e.g. nodes["arm_2link/base_plate"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["arm_2link/forearm_visual0"] x1 (e.g. nodes["arm_2link/forearm_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["arm_2link/tool_tip"] x1 (e.g. nodes["arm_2link/tool_tip"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["arm_2link/upper_arm_visual0"] x1 (e.g. nodes["arm_2link/upper_arm_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length rig.constraints x1 (e.g. rig.constraints: 3 -> 0)
+  Length rig.rigid x1 (e.g. rig.rigid: 4 -> 0)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -264,6 +321,18 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1915 difference(s
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Changed nodes.chain_3bone.skeleton x1 (e.g. nodes.chain_3bone.skeleton: 0 -> null)
   Missing nodes.chain_3bone_rig x1 (e.g. nodes.chain_3bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 1537 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x3 max delta 2.800000e-1 (e.g. materials[0].base_color[0]: 0.519999981 -> 0.800000012)
+  Changed materials[*].roughness x1 max delta 1.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 0.5)
+  Changed meshes[*].normals[*][*] x816 max delta 7.063812e-1 (e.g. meshes[0].normals[1][1]: -1.0 -> -0.982999086)
+  Changed meshes[*].positions[*][*] x712 max delta 1.416556e0 (e.g. meshes[0].positions[2][1]: 0.0 -> -0.0124825388)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes.chain_3bone.skeleton x1 (e.g. nodes.chain_3bone.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 34 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -336,6 +405,33 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 10 difference(s)
   Missing nodes.chain_3bone_rig x1 (e.g. nodes.chain_3bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 1586 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_BIND_POSE_BAKED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"c1"}}],"name":"Root...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.299351633,0.301912248,0.314310759],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 6.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "chain_3bone" -> "chain_3bone_rig")
+  Changed meshes[*].normals[*][*] x816 max delta 7.063812e-1 (e.g. meshes[0].normals[1][1]: -1.0 -> -0.982999027)
+  Changed meshes[*].positions[*][*] x712 max delta 1.416556e0 (e.g. meshes[0].positions[2][1]: 0.0 -> -0.0124825379)
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x19 max delta 1.759704e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.chain_3bone x1 (e.g. nodes.chain_3bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.chain_3bone_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.chain_3bone_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.chain_3bone_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.chain_3bone_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.chain_3bone_rig.mesh x1 (e.g. nodes.chain_3bone_rig.mesh: null -> 0)
+  Changed nodes.chain_3bone_rig.skeleton x1 (e.g. nodes.chain_3bone_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x6 max delta 1.513163e-1 (e.g. skeletons[0].bones[0].bind_local.r[0]: 0.0 -> -0.0921980258)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x3 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x3 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x2 max delta 9.900000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.01 -> 0.99999999)
+  Changed skeletons[*].bones[*].rest_local.t[*] x2 max delta 9.900000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.01 -> 0.99999999)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 43 difference(s)
   export: Converted: URDF_ROOT_PLACEMENT_DROPPED, URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_BIND_POSE_DROPPED, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_SKINNING_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -410,6 +506,19 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 10 difference(s)
+  export: Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.chain_3bone x1 (e.g. nodes.chain_3bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.chain_3bone_rig x1 (e.g. nodes.chain_3bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -430,6 +539,21 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1913 difference(s
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Changed nodes.chain_3bone.skeleton x1 (e.g. nodes.chain_3bone.skeleton: 0 -> null)
   Missing nodes.chain_3bone_rig x1 (e.g. nodes.chain_3bone_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 1236 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x3 max delta 2.800000e-1 (e.g. materials[0].base_color[0]: 0.519999981 -> 0.800000012)
+  Missing materials[*].double_sided x1 (e.g. materials[0].double_sided: true -> null)
+  Changed materials[*].metallic x1 max delta 8.500000e-1 (e.g. materials[0].metallic: 0.850000024 -> 0.0)
+  Changed materials[*].roughness x1 max delta 1.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 0.5)
+  Changed meshes[*].normals[*][*] x668 max delta 4.530614e-1 (e.g. meshes[0].normals[81][0]: 0.95106566 -> 0.951193929)
+  Changed meshes[*].positions[*][*] x556 max delta 6.533948e-1 (e.g. meshes[0].positions[80][1]: 0.600000024 -> 0.60062772)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes.chain_3bone.skeleton x1 (e.g. nodes.chain_3bone.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 12 difference(s)
   export: Converted: BVH_CLIP_TIME_SHIFTED, BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_INTERPOLATION_APPROXIMATED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -505,6 +629,25 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.chain_3bone_rig x1 (e.g. nodes.chain_3bone_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 19 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"c1"}}],"name":"Root...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.299351633,0.301912248,0.314310759],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].metallic x1 max delta 8.500000e-1 (e.g. materials[0].metallic: 0.850000024 -> 0.0)
+  Changed materials[*].roughness x1 max delta 6.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "chain_3bone" -> "chain_3bone_rig")
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.chain_3bone x1 (e.g. nodes.chain_3bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.chain_3bone_rig.mesh x1 (e.g. nodes.chain_3bone_rig.mesh: null -> 0)
+  Changed nodes.chain_3bone_rig.skeleton x1 (e.g. nodes.chain_3bone_rig.skeleton: null -> 0)
+  Added skeletons[*].bones[*].extensions x3 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["tail_is_bone","rotatable","tr...)
+  Changed skeletons[*].bones[*].id x2 max delta 2.000000e0 (e.g. skeletons[0].bones[0].id: 2 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 22 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_SKINNING_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -571,6 +714,25 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 22 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_STEP_CONVERTED, VMD_UNITS_SCALED; Dropped: VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 9 -> 4)
+  Changed animations[*].name x1 (e.g. animations[0].name: "chain_3bone_rigAction" -> "roundtrip")
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":207,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.chain_3bone x1 (e.g. nodes.chain_3bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.chain_3bone_rig.skeleton x1 (e.g. nodes.chain_3bone_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].id x2 max delta 2.000000e0 (e.g. skeletons[0].bones[0].id: 2 -> 0)
+  Changed skeletons[*].bones[*].length x3 max delta 9.200000e-1 (e.g. skeletons[0].bones[0].length: 1.0 -> 0.08)
+  Changed skeletons[*].bones[*].bind_local.t[*] x2 max delta 1.000000e0 (e.g. skeletons[0].bones[1].bind_local.t[1]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x2 max delta 2.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x2 max delta 1.000000e0 (e.g. skeletons[0].bones[1].rest_local.t[1]: 1.0 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 2.000000e0 (e.g. skeletons[0].root_count: 1 -> 3)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -592,10 +754,23 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1916 difference(s
   Changed nodes.chain_3bone.skeleton x1 (e.g. nodes.chain_3bone.skeleton: 0 -> null)
   Missing nodes.chain_3bone_rig x1 (e.g. nodes.chain_3bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 1234 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x3 max delta 2.800000e-1 (e.g. materials[0].base_color[0]: 0.519999981 -> 0.800000012)
+  Changed materials[*].roughness x1 max delta 1.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 0.5)
+  Changed meshes[*].normals[*][*] x668 max delta 4.530613e-1 (e.g. meshes[0].normals[81][0]: 0.95105654 -> 0.951184869)
+  Changed meshes[*].positions[*][*] x556 max delta 6.533947e-1 (e.g. meshes[0].positions[80][1]: 0.600000024 -> 0.60062772)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes.chain_3bone.skeleton x1 (e.g. nodes.chain_3bone.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 31 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_ANIMATION_RESAMPLED, BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_ANIMATION_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
-  Length animations[*].channels x1 (e.g. animations[0].channels: 9 -> 4)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 12 -> 4)
   Changed animations[*].name x1 (e.g. animations[0].name: "chain_3bone_rig|chain_3bone_rigAction" -> "roundtrip")
   Added extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: null -> [{"channels":["Xposition","Yposition","Zposition","Zrotat...)
   Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
@@ -615,7 +790,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 31 difference(s)
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2954 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED, DAE_BONE_IDS_RENUMBERED, DAE_SKELETON_NAMES_DROPPED, DAE_ANIMATION_AS_MATRIX, DAE_NAMES_SANITIZED; Approximated: DAE_PBR_APPROXIMATED, DAE_ANIMATION_RESAMPLED; Dropped: DAE_EXTENSIONS_DROPPED
   import: Converted: BONE_LENGTH_DERIVED; Approximated: DAE_SHADING_TO_BASE_COLOR
-  Length animations[*].channels x1 (e.g. animations[0].channels: 9 -> 2)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 12 -> 3)
   Changed animations[*].name x1 (e.g. animations[0].name: "chain_3bone_rig|chain_3bone_rigAction" -> "chain_3bone_rig_chain_3bone_rigAction")
   Added extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: null -> {"contributors":[{"authoring_tool":"Bonewrite COLLADA exp...)
   Added extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: null -> {"effect":"steel-effect","params":{"diffuse":{"color":[0....)
@@ -668,6 +843,34 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.chain_3bone_rig x1 (e.g. nodes.chain_3bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 1279 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_BIND_POSE_BAKED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"c1"}}],"name":"Root...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.299351633,0.301912248,0.314310759],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 6.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "chain_3bone" -> "chain_3bone_rig")
+  Changed meshes[*].normals[*][*] x668 max delta 4.530614e-1 (e.g. meshes[0].normals[81][0]: 0.95105654 -> 0.951184809)
+  Changed meshes[*].positions[*][*] x556 max delta 6.533948e-1 (e.g. meshes[0].positions[80][1]: 0.600000024 -> 0.60062772)
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x17 max delta 1.828916e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.chain_3bone x1 (e.g. nodes.chain_3bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.chain_3bone_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.chain_3bone_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.chain_3bone_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.chain_3bone_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.chain_3bone_rig.mesh x1 (e.g. nodes.chain_3bone_rig.mesh: null -> 0)
+  Changed nodes.chain_3bone_rig.skeleton x1 (e.g. nodes.chain_3bone_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x3 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x3 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x4 max delta 1.458819e-1 (e.g. skeletons[0].bones[1].bind_local.r[0]: 0.0 -> -0.088577619)
+  Changed skeletons[*].bones[*].bind_local.t[*] x2 max delta 9.900000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.01 -> 1.0)
+  Changed skeletons[*].bones[*].rest_local.t[*] x2 max delta 9.900000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.01 -> 1.0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 42 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_BIND_POSE_DROPPED, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_SKINNING_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -744,6 +947,30 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 38 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_CHANNEL_DROPPED, VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 12 -> 5)
+  Changed animations[*].name x1 (e.g. animations[0].name: "chain_3bone_rig|chain_3bone_rigAction" -> "roundtrip")
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":207,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.chain_3bone x1 (e.g. nodes.chain_3bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.chain_3bone_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.chain_3bone_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.chain_3bone_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.chain_3bone_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.chain_3bone_rig.skeleton x1 (e.g. nodes.chain_3bone_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].id x3 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].length x3 max delta 7.000000e-2 (e.g. skeletons[0].bones[0].length: 0.01 -> 0.08)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x2 max delta 1.000000e-2 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.01 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x2 max delta 2.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.r[*] x4 max delta 1.458819e-1 (e.g. skeletons[0].bones[1].rest_local.r[0]: -0.0885776164 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.t[*] x2 max delta 1.000000e-2 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.01 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 2.000000e0 (e.g. skeletons[0].root_count: 1 -> 3)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -753,6 +980,11 @@ round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FO
 round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): lossless
   export: Converted: 3MF_UNITS_WRITTEN, 3MF_AXES_CONVERTED
   import: Converted: 3MF_UNITS, 3MF_AXES
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 2 difference(s)
+  export: Converted: ABC_AXES, ABC_FACESETS, ABC_REST_POSE
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Length materials x1 (e.g. materials: 0 -> 1)
+  Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 0 -> 1)
 round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPORT_REQUIREMENT: bonewrite.bvh requires skeleton, but the scene has none; BVH_NO_SKELETON: BVH holds a skeleton; the scene has none
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 1 difference(s)
   export: Converted: DAE_ASSET_REGENERATED
@@ -777,6 +1009,20 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 3 difference(s)
   Changed meshes[*].name x1 (e.g. meshes[0].name: "cube" -> "roundtrip")
   Missing nodes.cube x1 (e.g. nodes.cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 11 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DEFAULT_MATERIAL, PMX_DISPLAY_FRAMES_GENERATED, PMX_NORMALS_COMPUTED, PMX_ROOT_BONE_ADDED, PMX_UNITS_SCALED; Approximated: PMX_STATIC_MESH_BOUND
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"Root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.399999976,0.399999976,0.399999976],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Length materials x1 (e.g. materials: 0 -> 1)
+  Length meshes[*].normals x1 (e.g. meshes[0].normals: 0 -> 8)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: null -> {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]...)
+  Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 0 -> 1)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Changed nodes.cube.skeleton x1 (e.g. nodes.cube.skeleton: null -> 0)
+  Length skeletons x1 (e.g. skeletons: 0 -> 1)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 6 difference(s)
   export: Converted: URDF_NO_SKELETON, URDF_MESH_UNBOUND, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_NODES_FLATTENED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID; Warning: OBJ_NORMALS_MISSING
@@ -807,6 +1053,14 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: nothing converted, approximated or dropped
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 5 difference(s)
+  export: Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.cube x1 (e.g. nodes.cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -826,6 +1080,16 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1435 difference(s
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Changed nodes.cylinder_2bone.skeleton x1 (e.g. nodes.cylinder_2bone.skeleton: 0 -> null)
   Missing nodes.cylinder_2bone_rig x1 (e.g. nodes.cylinder_2bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 9 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x3 max delta 2.500000e-1 (e.g. materials[0].base_color[0]: 0.550000012 -> 0.800000012)
+  Changed materials[*].roughness x1 max delta 1.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 0.5)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes.cylinder_2bone.skeleton x1 (e.g. nodes.cylinder_2bone.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 20 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_BONE_LENGTH_DERIVED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -897,6 +1161,30 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 10 difference(s)
   Missing nodes.cylinder_2bone_rig x1 (e.g. nodes.cylinder_2bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 36 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"bone_01"}}],"name":...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.306950241,0.309429228,0.319095105],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 6.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "cylinder_2bone" -> "cylinder_2bone_rig")
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x7 max delta 9.900000e-1 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.cylinder_2bone x1 (e.g. nodes.cylinder_2bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.cylinder_2bone_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.cylinder_2bone_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.cylinder_2bone_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.cylinder_2bone_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.cylinder_2bone_rig.mesh x1 (e.g. nodes.cylinder_2bone_rig.mesh: null -> 0)
+  Changed nodes.cylinder_2bone_rig.skeleton x1 (e.g. nodes.cylinder_2bone_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x2 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x2 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x1 max delta 9.900000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.01 -> 1.0)
+  Changed skeletons[*].bones[*].rest_local.t[*] x1 max delta 9.900000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.01 -> 1.0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 31 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_SKINNING_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -966,6 +1254,19 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 10 difference(s)
+  export: Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.cylinder_2bone x1 (e.g. nodes.cylinder_2bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.cylinder_2bone_rig x1 (e.g. nodes.cylinder_2bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -985,6 +1286,18 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1431 difference(s
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Changed nodes.cylinder_2bone.skeleton x1 (e.g. nodes.cylinder_2bone.skeleton: 0 -> null)
   Missing nodes.cylinder_2bone_rig x1 (e.g. nodes.cylinder_2bone_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 11 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x3 max delta 2.500000e-1 (e.g. materials[0].base_color[0]: 0.550000012 -> 0.800000012)
+  Missing materials[*].double_sided x1 (e.g. materials[0].double_sided: true -> null)
+  Changed materials[*].metallic x1 max delta 8.500000e-1 (e.g. materials[0].metallic: 0.850000024 -> 0.0)
+  Changed materials[*].roughness x1 max delta 1.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 0.5)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes.cylinder_2bone.skeleton x1 (e.g. nodes.cylinder_2bone.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 11 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -1053,6 +1366,24 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 10 difference(s)
   Missing nodes.cylinder_2bone_rig x1 (e.g. nodes.cylinder_2bone_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 17 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED; Dropped: PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"bone_01"}}],"name":...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.306950241,0.309429228,0.319095105],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].metallic x1 max delta 8.500000e-1 (e.g. materials[0].metallic: 0.850000024 -> 0.0)
+  Changed materials[*].roughness x1 max delta 6.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "cylinder_2bone" -> "cylinder_2bone_rig")
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.cylinder_2bone x1 (e.g. nodes.cylinder_2bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.cylinder_2bone_rig.mesh x1 (e.g. nodes.cylinder_2bone_rig.mesh: null -> 0)
+  Changed nodes.cylinder_2bone_rig.skeleton x1 (e.g. nodes.cylinder_2bone_rig.skeleton: null -> 0)
+  Added skeletons[*].bones[*].extensions x2 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["tail_is_bone","rotatable","tr...)
+  Changed skeletons[*].bones[*].id x2 max delta 1.000000e0 (e.g. skeletons[0].bones[0].id: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 19 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_SKINNING_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -1114,6 +1445,19 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 10 difference(s)
+  export: Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.cylinder_2bone x1 (e.g. nodes.cylinder_2bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.cylinder_2bone_rig x1 (e.g. nodes.cylinder_2bone_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -1135,10 +1479,21 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1436 difference(s
   Changed nodes.cylinder_2bone.skeleton x1 (e.g. nodes.cylinder_2bone.skeleton: 0 -> null)
   Missing nodes.cylinder_2bone_rig x1 (e.g. nodes.cylinder_2bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 10 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x3 max delta 2.500000e-1 (e.g. materials[0].base_color[0]: 0.550000012 -> 0.800000012)
+  Changed materials[*].roughness x1 max delta 1.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 0.5)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes.cylinder_2bone.skeleton x1 (e.g. nodes.cylinder_2bone.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 21 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_BONE_LENGTH_DERIVED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_ANIMATION_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
-  Length animations[*].channels x1 (e.g. animations[0].channels: 6 -> 3)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 9 -> 3)
   Changed animations[*].name x1 (e.g. animations[0].name: "cylinder_2bone_rig|cylinder_2bone_rigAction" -> "roundtrip")
   Added extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: null -> [{"channels":["Xposition","Yposition","Zposition","Zrotat...)
   Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
@@ -1157,7 +1512,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 21 difference(s)
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2129 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED, DAE_BONE_IDS_RENUMBERED, DAE_SKELETON_NAMES_DROPPED, DAE_ANIMATION_AS_MATRIX, DAE_NAMES_SANITIZED; Approximated: DAE_PBR_APPROXIMATED, DAE_ANIMATION_RESAMPLED; Dropped: DAE_EXTENSIONS_DROPPED
   import: Converted: BONE_LENGTH_DERIVED; Approximated: DAE_SHADING_TO_BASE_COLOR
-  Length animations[*].channels x1 (e.g. animations[0].channels: 6 -> 1)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 9 -> 2)
   Changed animations[*].name x1 (e.g. animations[0].name: "cylinder_2bone_rig|cylinder_2bone_rigAction" -> "cylinder_2bone_rig_cylinder_2bone_rigAction")
   Added extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: null -> {"contributors":[{"authoring_tool":"Bonewrite COLLADA exp...)
   Added extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: null -> {"effect":"steel-effect","params":{"diffuse":{"color":[0....)
@@ -1210,6 +1565,31 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.cylinder_2bone_rig x1 (e.g. nodes.cylinder_2bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 37 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"bone_01"}}],"name":...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.306950241,0.309429228,0.319095105],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 6.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "cylinder_2bone" -> "cylinder_2bone_rig")
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x7 max delta 9.900000e-1 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.cylinder_2bone x1 (e.g. nodes.cylinder_2bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.cylinder_2bone_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.cylinder_2bone_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.cylinder_2bone_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.cylinder_2bone_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.cylinder_2bone_rig.mesh x1 (e.g. nodes.cylinder_2bone_rig.mesh: null -> 0)
+  Changed nodes.cylinder_2bone_rig.skeleton x1 (e.g. nodes.cylinder_2bone_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x2 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x2 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x1 max delta 9.900000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.01 -> 1.0)
+  Changed skeletons[*].bones[*].rest_local.t[*] x1 max delta 9.900000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.01 -> 1.0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 32 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_SKINNING_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -1277,11 +1657,34 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 31 difference(
   Changed skeletons[*].bones[*].bind_local.t[*] x1 max delta 9.900000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.01 -> 1.0)
   Changed skeletons[*].bones[*].rest_local.t[*] x1 max delta 9.900000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.01 -> 1.0)
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
-  export: Converted: USD_BAG_IN_CUSTOMDATA
+  export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
-  export: Converted: USD_BAG_IN_CUSTOMDATA
+  export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 29 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_CHANNEL_DROPPED, VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 9 -> 3)
+  Changed animations[*].name x1 (e.g. animations[0].name: "cylinder_2bone_rig|cylinder_2bone_rigAction" -> "roundtrip")
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":152,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.cylinder_2bone x1 (e.g. nodes.cylinder_2bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.cylinder_2bone_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.cylinder_2bone_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.cylinder_2bone_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.cylinder_2bone_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.cylinder_2bone_rig.skeleton x1 (e.g. nodes.cylinder_2bone_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].id x2 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].length x2 max delta 7.000000e-2 (e.g. skeletons[0].bones[0].length: 0.01 -> 0.08)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x1 max delta 1.000000e-2 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.01 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x1 max delta 1.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x1 max delta 1.000000e-2 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.01 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 1.000000e0 (e.g. skeletons[0].root_count: 1 -> 2)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -1302,6 +1705,14 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 45 difference(s)
   Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 1 -> 0)
   Added nodes.Cube x1 (e.g. nodes.Cube: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Missing nodes.extras_cube x1 (e.g. nodes.extras_cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 7 difference(s)
+  export: Converted: ABC_AXES, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:node:0:extras"] x1 (e.g. extensions.data["gltf:node:0:extras"]: {"confidence":0.85,"exported":true,"fixture_kind":"extras... -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x3 max delta 7.400000e-1 (e.g. materials[0].base_color[0]: 0.75 -> 0.800000012)
+  Missing materials[*].double_sided x1 (e.g. materials[0].double_sided: true -> null)
 round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPORT_REQUIREMENT: bonewrite.bvh requires skeleton, but the scene has none; BVH_NO_SKELETON: BVH holds a skeleton; the scene has none
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 145 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED; Approximated: DAE_PBR_APPROXIMATED; Dropped: DAE_EXTENSIONS_DROPPED
@@ -1354,6 +1765,22 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 32 difference(s)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Missing nodes.extras_cube x1 (e.g. nodes.extras_cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 36 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_ROOT_BONE_ADDED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED, PMX_STATIC_MESH_BOUND; Dropped: PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:node:0:extras"] x1 (e.g. extensions.data["gltf:node:0:extras"]: {"confidence":0.85,"exported":true,"fixture_kind":"extras... -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"Root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.352329999,0.125321671,0.108679906],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Changed meshes[*].positions[*][*] x24 max delta 5.000000e-1 (e.g. meshes[0].positions[0][1]: -0.5 -> 0.0)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: null -> {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]...)
+  Added nodes.Cube x1 (e.g. nodes.Cube: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Missing nodes.extras_cube x1 (e.g. nodes.extras_cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 0 -> 1)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 163 difference(s)
   export: Converted: URDF_NO_SKELETON, URDF_MESH_UNBOUND, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: OBJ_UV_FLIPPED, URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -1412,6 +1839,18 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 9 difference(s)
+  export: Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:node:0:extras"] x1 (e.g. extensions.data["gltf:node:0:extras"]: {"confidence":0.85,"exported":true,"fixture_kind":"extras... -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.extras_cube x1 (e.g. nodes.extras_cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -1432,6 +1871,14 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 333 difference(s)
   Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 1 -> 0)
   Added nodes.Cube x1 (e.g. nodes.Cube: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Missing nodes.morph_cube x1 (e.g. nodes.morph_cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 6 difference(s)
+  export: Converted: ABC_AXES, ABC_MORPHS_BAKED, ABC_FACESETS, ABC_REST_POSE; Approximated: ABC_MORPH_NORMALS_IGNORED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x2 max delta 7.500000e-1 (e.g. materials[0].base_color[1]: 0.349999994 -> 0.800000012)
+  Missing materials[*].double_sided x1 (e.g. materials[0].double_sided: true -> null)
+  Length meshes[*].blend_shapes x1 (e.g. meshes[0].blend_shapes: 2 -> 0)
 round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPORT_REQUIREMENT: bonewrite.bvh requires skeleton, but the scene has none; BVH_NO_SKELETON: BVH holds a skeleton; the scene has none
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 968 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED; Approximated: DAE_PBR_APPROXIMATED; Dropped: DAE_EXTENSIONS_DROPPED
@@ -1483,6 +1930,23 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 104 difference(s)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Missing nodes.morph_cube x1 (e.g. nodes.morph_cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 110 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_MORPHS_WRITTEN, PMX_ROOT_BONE_ADDED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED, PMX_STATIC_MESH_BOUND; Dropped: PMX_EXTENSION_DROPPED, PMX_MORPH_NORMALS_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"Root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.362532705,0.250483871,0.0991201997],"diffu...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Added extensions.data["pmx:morphs"] x1 (e.g. extensions.data["pmx:morphs"]: null -> [{"blend_shape":0,"index":0,"name":"top_raise","name_en":...)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Changed meshes[*].blend_shapes[*].normal_deltas x2 (e.g. meshes[0].blend_shapes[0].normal_deltas: [[0.0,0.0,0.0],[0.0,0.0,0.0],[0.0,0.0,0.0],[0.0,0.0,0.0],... -> null)
+  Changed meshes[*].positions[*][*] x96 max delta 5.000000e-1 (e.g. meshes[0].positions[0][1]: -0.5 -> 0.0)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: null -> {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]...)
+  Added nodes.Cube x1 (e.g. nodes.Cube: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Missing nodes.morph_cube x1 (e.g. nodes.morph_cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 0 -> 1)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 900 difference(s)
   export: Converted: URDF_NO_SKELETON, URDF_MESH_UNBOUND, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_MORPHS_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: OBJ_UV_FLIPPED, URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -1541,6 +2005,17 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 8 difference(s)
+  export: Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.morph_cube x1 (e.g. nodes.morph_cube: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -1562,6 +2037,15 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 262 difference(s)
   Missing nodes["root/_materials"] x1 (e.g. nodes["root/_materials"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes["root/env_light"] x1 (e.g. nodes["root/env_light"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes["root/morph_cube/Skel"] x1 (e.g. nodes["root/morph_cube/Skel"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 7 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_MORPHS_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Changed materials[*].base_color[*] x2 max delta 7.500000e-1 (e.g. materials[0].base_color[1]: 0.349999994 -> 0.800000012)
+  Length meshes[*].blend_shapes x1 (e.g. meshes[0].blend_shapes: 2 -> 0)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes["root/morph_cube/Skel"].skeleton x1 (e.g. nodes["root/morph_cube/Skel"].skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 12 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH; Dropped: BVH_ANIMATION_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MORPHS_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -1651,6 +2135,31 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 410 difference(s)
   Missing nodes["root/morph_cube/Skel"] x1 (e.g. nodes["root/morph_cube/Skel"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 590 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_MORPHS_WRITTEN, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"joint1"}}],"name":"...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.362532705,0.250483871,0.0991201997],"diffu...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Added extensions.data["pmx:morphs"] x1 (e.g. extensions.data["pmx:morphs"]: null -> [{"blend_shape":0,"index":0,"name":"top_raise","name_en":...)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Changed meshes[*].blend_shapes[*].position_deltas[*][*] x174 max delta 4.455000e-1 (e.g. meshes[0].blend_shapes[0].position_deltas[1][1]: 0.00449999981 -> 0.449999958)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "Cube_001" -> "Skel")
+  Changed meshes[*].positions[*][*] x396 max delta 9.950000e-1 (e.g. meshes[0].positions[0][0]: -0.00499999989 -> -0.5)
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x1 max delta 5.000000e-1 (e.g. meshes[0].skin.inverse_bind_matrices[0][13]: 0.0 -> -0.5)
+  Added nodes.Skel x1 (e.g. nodes.Skel: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Missing nodes.root x1 (e.g. nodes.root: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[100.0,100.0,100.0],"... -> null)
+  Missing nodes["root/_materials"] x1 (e.g. nodes["root/_materials"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["root/env_light"] x1 (e.g. nodes["root/env_light"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["root/morph_cube"] x1 (e.g. nodes["root/morph_cube"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["root/morph_cube/Cube_001"] x1 (e.g. nodes["root/morph_cube/Cube_001"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["root/morph_cube/Skel"] x1 (e.g. nodes["root/morph_cube/Skel"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed skeletons[*].bones[*].bind_local.t[*] x1 max delta 5.000000e-1 (e.g. skeletons[0].bones[0].bind_local.t[1]: 0.0 -> 0.5)
+  Added skeletons[*].bones[*].extensions x1 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].length x1 max delta 9.900000e0 (e.g. skeletons[0].bones[0].length: 0.1 -> 10.0)
+  Changed skeletons[*].bones[*].rest_local.t[*] x1 max delta 5.000000e-1 (e.g. skeletons[0].bones[0].rest_local.t[1]: 0.0 -> 0.5)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 415 difference(s)
   export: Converted: URDF_ROOT_PLACEMENT_DROPPED, URDF_BONE_FIELDS_DERIVED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_MORPHS_DROPPED, URDF_ANIMATION_DROPPED
   import: Converted: OBJ_UV_FLIPPED, URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -1720,6 +2229,22 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 13 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_UNITS_SCALED; Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 1 -> 0)
+  Changed animations[*].name x1 (e.g. animations[0].name: "Anim" -> "roundtrip")
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.root x1 (e.g. nodes.root: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[100.0,100.0,100.0],"... -> null)
+  Missing nodes["root/_materials"] x1 (e.g. nodes["root/_materials"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["root/env_light"] x1 (e.g. nodes["root/env_light"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["root/morph_cube"] x1 (e.g. nodes["root/morph_cube"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["root/morph_cube/Cube_001"] x1 (e.g. nodes["root/morph_cube/Cube_001"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["root/morph_cube/Skel"] x1 (e.g. nodes["root/morph_cube/Skel"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -1740,6 +2265,19 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 261 difference(s)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 2 -> 0)
   Changed nodes.multiroot_skeleton.skeleton x1 (e.g. nodes.multiroot_skeleton.skeleton: 0 -> null)
   Missing nodes.multiroot_skeleton_rig x1 (e.g. nodes.multiroot_skeleton_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 574 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x6 max delta 7.700000e-1 (e.g. materials[0].base_color[0]: 0.25 -> 0.800000012)
+  Changed materials[*].roughness x2 max delta 5.000001e-2 (e.g. materials[0].roughness: 0.449999988 -> 0.5)
+  Changed meshes[*].normals[*][*] x224 max delta 6.792535e-1 (e.g. meshes[0].normals[0][1]: -1.0 -> -0.994521916)
+  Changed meshes[*].positions[*][*] x336 max delta 8.891119e-1 (e.g. meshes[0].positions[0][1]: 0.0 -> 0.0177698601)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes.multiroot_skeleton.skeleton x1 (e.g. nodes.multiroot_skeleton.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 87 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -1817,6 +2355,35 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.multiroot_skeleton_rig x1 (e.g. nodes.multiroot_skeleton_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 672 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_BIND_POSE_BAKED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_ORIENTATION_DROPPED, PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root_a"}}],"name":"...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.214839488,0.250483871,0.330662817],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x2 max delta 5.500000e-1 (e.g. materials[0].roughness: 0.449999988 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "multiroot_skeleton" -> "multiroot_skeleton_rig")
+  Changed meshes[*].normals[*][*] x224 max delta 6.792535e-1 (e.g. meshes[0].normals[0][1]: -1.0 -> -0.994521856)
+  Changed meshes[*].positions[*][*] x336 max delta 8.891120e-1 (e.g. meshes[0].positions[0][1]: 0.0 -> 0.0177698601)
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x41 max delta 1.603388e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.multiroot_skeleton x1 (e.g. nodes.multiroot_skeleton: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.multiroot_skeleton_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.multiroot_skeleton_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.multiroot_skeleton_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.multiroot_skeleton_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.multiroot_skeleton_rig.mesh x1 (e.g. nodes.multiroot_skeleton_rig.mesh: null -> 0)
+  Changed nodes.multiroot_skeleton_rig.skeleton x1 (e.g. nodes.multiroot_skeleton_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x10 max delta 1.000000e0 (e.g. skeletons[0].bones[0].bind_local.r[0]: 0.0 -> -0.0523360217)
+  Changed skeletons[*].bones[*].bind_local.s[*] x6 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x7 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x7 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x6 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].rest_local.r[*] x6 max delta 9.822043e-1 (e.g. skeletons[0].bones[1].rest_local.r[0]: 0.982204349 -> 0.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x5 max delta 5.940001e-1 (e.g. skeletons[0].bones[2].bind_local.t[1]: 0.00600000038 -> 0.60000009)
+  Changed skeletons[*].bones[*].rest_local.t[*] x5 max delta 5.940001e-1 (e.g. skeletons[0].bones[2].rest_local.t[1]: 0.00600000083 -> 0.60000009)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 118 difference(s)
   export: Converted: URDF_ROOTS_JOINED, URDF_BONES_REORDERED, URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_BIND_POSE_DROPPED, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID; Warning: URDF_MULTIPLE_ROOTS
@@ -1897,6 +2464,20 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 11 difference(s)
+  export: Converted: VMD_NAME_TRUNCATED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 2 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.multiroot_skeleton x1 (e.g. nodes.multiroot_skeleton: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.multiroot_skeleton_rig x1 (e.g. nodes.multiroot_skeleton_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -1917,6 +2498,21 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 261 difference(s)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 2 -> 0)
   Changed nodes.multiroot_skeleton.skeleton x1 (e.g. nodes.multiroot_skeleton.skeleton: 0 -> null)
   Missing nodes.multiroot_skeleton_rig x1 (e.g. nodes.multiroot_skeleton_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 418 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x6 max delta 7.700000e-1 (e.g. materials[0].base_color[0]: 0.25 -> 0.800000012)
+  Missing materials[*].double_sided x2 (e.g. materials[0].double_sided: true -> null)
+  Changed materials[*].metallic x2 max delta 3.000000e-1 (e.g. materials[0].metallic: 0.300000012 -> 0.0)
+  Changed materials[*].roughness x2 max delta 5.000001e-2 (e.g. materials[0].roughness: 0.449999988 -> 0.5)
+  Changed meshes[*].normals[*][*] x160 max delta 4.967982e-1 (e.g. meshes[0].normals[24][1]: 0.0 -> 0.125184029)
+  Changed meshes[*].positions[*][*] x240 max delta 4.860851e-1 (e.g. meshes[0].positions[24][1]: 0.600000024 -> 0.618777633)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes.multiroot_skeleton.skeleton x1 (e.g. nodes.multiroot_skeleton.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 50 difference(s)
   export: Converted: BVH_CLIP_TIME_SHIFTED, BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_INTERPOLATION_APPROXIMATED, BVH_REST_ROTATIONS_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -1997,6 +2593,28 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.multiroot_skeleton_rig x1 (e.g. nodes.multiroot_skeleton_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 42 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_ORIENTATION_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root_a"}}],"name":"...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.214839488,0.250483871,0.330662817],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].metallic x2 max delta 3.000000e-1 (e.g. materials[0].metallic: 0.300000012 -> 0.0)
+  Changed materials[*].roughness x2 max delta 5.500000e-1 (e.g. materials[0].roughness: 0.449999988 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "multiroot_skeleton" -> "multiroot_skeleton_rig")
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x9 max delta 2.000000e0 (e.g. meshes[0].skin.inverse_bind_matrices[1][0]: 1.0 -> -1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.multiroot_skeleton x1 (e.g. nodes.multiroot_skeleton: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.multiroot_skeleton_rig.mesh x1 (e.g. nodes.multiroot_skeleton_rig.mesh: null -> 0)
+  Changed nodes.multiroot_skeleton_rig.skeleton x1 (e.g. nodes.multiroot_skeleton_rig.skeleton: null -> 0)
+  Added skeletons[*].bones[*].extensions x7 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["tail_is_bone","rotatable","tr...)
+  Changed skeletons[*].bones[*].id x6 max delta 6.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x2 max delta 1.000000e0 (e.g. skeletons[0].bones[1].bind_local.r[0]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.r[*] x2 max delta 1.000000e0 (e.g. skeletons[0].bones[1].rest_local.r[0]: 1.0 -> 0.0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 76 difference(s)
   export: Converted: URDF_ROOTS_JOINED, URDF_BONES_REORDERED, URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID; Warning: URDF_MULTIPLE_ROOTS
@@ -2075,6 +2693,29 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 49 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_NAME_TRUNCATED, VMD_RESAMPLED, VMD_STEP_CONVERTED, VMD_UNITS_SCALED; Dropped: VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 21 -> 11)
+  Changed animations[*].name x1 (e.g. animations[0].name: "multiroot_skeleton_rigAction" -> "roundtrip")
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":490,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 2 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.multiroot_skeleton x1 (e.g. nodes.multiroot_skeleton: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Added nodes.multiroot_skeleton_r x1 (e.g. nodes.multiroot_skeleton_r: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Missing nodes.multiroot_skeleton_rig x1 (e.g. nodes.multiroot_skeleton_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed skeletons[*].bones[*].id x6 max delta 6.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].length x7 max delta 5.200000e-1 (e.g. skeletons[0].bones[0].length: 0.600000024 -> 0.08)
+  Changed skeletons[*].bones[*].bind_local.r[*] x2 max delta 1.000000e0 (e.g. skeletons[0].bones[1].bind_local.r[0]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x7 max delta 1.500000e0 (e.g. skeletons[0].bones[1].bind_local.t[0]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.r[*] x2 max delta 1.000000e0 (e.g. skeletons[0].bones[1].rest_local.r[0]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.t[*] x7 max delta 1.500000e0 (e.g. skeletons[0].bones[1].rest_local.t[0]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x5 max delta 5.000000e0 (e.g. skeletons[0].bones[2].parent_index: 0 -> -1)
+  Changed skeletons[*].name x1 (e.g. skeletons[0].name: "multiroot_skeleton_rig" -> "multiroot_skeleton_r")
+  Changed skeletons[*].root_count x1 max delta 5.000000e0 (e.g. skeletons[0].root_count: 2 -> 7)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -2097,10 +2738,24 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 262 difference(s)
   Changed nodes.multiroot_skeleton.skeleton x1 (e.g. nodes.multiroot_skeleton.skeleton: 0 -> null)
   Missing nodes.multiroot_skeleton_rig x1 (e.g. nodes.multiroot_skeleton_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 415 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x6 max delta 7.700000e-1 (e.g. materials[0].base_color[0]: 0.25 -> 0.800000012)
+  Changed materials[*].roughness x2 max delta 5.000001e-2 (e.g. materials[0].roughness: 0.449999988 -> 0.5)
+  Changed meshes[*].normals[*][*] x160 max delta 4.967982e-1 (e.g. meshes[0].normals[24][1]: -1.0 -> -0.992133558)
+  Changed meshes[*].positions[*][*] x240 max delta 4.860851e-1 (e.g. meshes[0].positions[24][1]: 0.600000024 -> 0.618777573)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes.multiroot_skeleton.skeleton x1 (e.g. nodes.multiroot_skeleton.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 83 difference(s)
-  export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_ANIMATION_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
+  export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_ANIMATION_RESAMPLED, BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_ANIMATION_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
-  Length animations[*].channels x1 (e.g. animations[0].channels: 18 -> 9)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 24 -> 9)
   Changed animations[*].name x1 (e.g. animations[0].name: "multiroot_skeleton_rig|multiroot_skeleton_rigAction" -> "roundtrip")
   Added extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: null -> [{"channels":["Xposition","Yposition","Zposition","Zrotat...)
   Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
@@ -2124,7 +2779,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 83 difference(s)
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 662 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED, DAE_BONE_IDS_RENUMBERED, DAE_SKELETON_NAMES_DROPPED, DAE_ANIMATION_AS_MATRIX, DAE_NAMES_SANITIZED; Approximated: DAE_PBR_APPROXIMATED, DAE_ANIMATION_RESAMPLED; Dropped: DAE_EXTENSIONS_DROPPED
   import: Converted: BONE_LENGTH_DERIVED; Approximated: DAE_SHADING_TO_BASE_COLOR
-  Length animations[*].channels x1 (e.g. animations[0].channels: 18 -> 5)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 24 -> 7)
   Changed animations[*].name x1 (e.g. animations[0].name: "multiroot_skeleton_rig|multiroot_skeleton_rigAction" -> "multiroot_skeleton_rig_multiroot_skeleton_rigAction")
   Added extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: null -> {"contributors":[{"authoring_tool":"Bonewrite COLLADA exp...)
   Added extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: null -> {"effect":"tree_a-effect","params":{"diffuse":{"color":[0...)
@@ -2178,6 +2833,36 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 12 difference(s)
   Missing nodes.multiroot_skeleton_rig x1 (e.g. nodes.multiroot_skeleton_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 509 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_BIND_POSE_BAKED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_ORIENTATION_DROPPED, PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root_a"}}],"name":"...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.214839488,0.250483871,0.330662817],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x2 max delta 5.500000e-1 (e.g. materials[0].roughness: 0.449999988 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "multiroot_skeleton" -> "multiroot_skeleton_rig")
+  Changed meshes[*].normals[*][*] x160 max delta 4.967982e-1 (e.g. meshes[0].normals[24][1]: -1.0 -> -0.992133558)
+  Changed meshes[*].positions[*][*] x240 max delta 4.860851e-1 (e.g. meshes[0].positions[24][1]: 0.600000024 -> 0.618777573)
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x39 max delta 1.647588e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.multiroot_skeleton x1 (e.g. nodes.multiroot_skeleton: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.multiroot_skeleton_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.multiroot_skeleton_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.multiroot_skeleton_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.multiroot_skeleton_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.multiroot_skeleton_rig.mesh x1 (e.g. nodes.multiroot_skeleton_rig.mesh: null -> 0)
+  Changed nodes.multiroot_skeleton_rig.skeleton x1 (e.g. nodes.multiroot_skeleton_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x6 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x7 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x7 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x6 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x8 max delta 1.000000e0 (e.g. skeletons[0].bones[1].bind_local.r[0]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.r[*] x6 max delta 1.000000e0 (e.g. skeletons[0].bones[1].rest_local.r[0]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x5 max delta 5.940001e-1 (e.g. skeletons[0].bones[2].bind_local.t[1]: 0.00600000038 -> 0.600000038)
+  Changed skeletons[*].bones[*].rest_local.t[*] x5 max delta 5.940001e-1 (e.g. skeletons[0].bones[2].rest_local.t[1]: 0.00600000024 -> 0.600000038)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 114 difference(s)
   export: Converted: URDF_ROOTS_JOINED, URDF_BONES_REORDERED, URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_BIND_POSE_DROPPED, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID; Warning: URDF_MULTIPLE_ROOTS
@@ -2256,11 +2941,37 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 25 difference(
   Length skeletons[*].bones x1 (e.g. skeletons[0].bones: 7 -> 8)
   Changed skeletons[*].root_count x1 max delta 1.000000e0 (e.g. skeletons[0].root_count: 2 -> 1)
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
-  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
-  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 73 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_NAME_TRUNCATED, VMD_RESAMPLED, VMD_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_CHANNEL_DROPPED, VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 24 -> 13)
+  Changed animations[*].name x1 (e.g. animations[0].name: "multiroot_skeleton_rig|multiroot_skeleton_rigAction" -> "roundtrip")
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":490,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 2 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.multiroot_skeleton x1 (e.g. nodes.multiroot_skeleton: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Added nodes.multiroot_skeleton_r x1 (e.g. nodes.multiroot_skeleton_r: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Missing nodes.multiroot_skeleton_rig x1 (e.g. nodes.multiroot_skeleton_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Changed skeletons[*].bones[*].bind_local.s[*] x6 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].id x7 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].length x7 max delta 7.700000e-2 (e.g. skeletons[0].bones[0].length: 0.00600000024 -> 0.08)
+  Changed skeletons[*].bones[*].rest_local.s[*] x6 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x2 max delta 1.000000e0 (e.g. skeletons[0].bones[1].bind_local.r[0]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x7 max delta 1.500000e0 (e.g. skeletons[0].bones[1].bind_local.t[0]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.r[*] x12 max delta 1.000000e0 (e.g. skeletons[0].bones[1].rest_local.r[0]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.t[*] x7 max delta 1.500000e0 (e.g. skeletons[0].bones[1].rest_local.t[0]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x5 max delta 5.000000e0 (e.g. skeletons[0].bones[2].parent_index: 0 -> -1)
+  Changed skeletons[*].name x1 (e.g. skeletons[0].name: "multiroot_skeleton_rig" -> "multiroot_skeleton_r")
+  Changed skeletons[*].root_count x1 max delta 5.000000e0 (e.g. skeletons[0].root_count: 2 -> 7)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -2280,6 +2991,17 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 116 difference(s)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Changed nodes.nonuniform_scale.skeleton x1 (e.g. nodes.nonuniform_scale.skeleton: 0 -> null)
   Missing nodes.nonuniform_scale_rig x1 (e.g. nodes.nonuniform_scale_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 240 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x3 max delta 2.000000e-1 (e.g. materials[0].base_color[0]: 0.600000024 -> 0.800000012)
+  Changed meshes[*].normals[*][*] x64 max delta 1.719205e-1 (e.g. meshes[0].normals[0][1]: -1.0 -> -0.985110879)
+  Changed meshes[*].positions[*][*] x168 max delta 3.450321e-1 (e.g. meshes[0].positions[0][1]: 0.0 -> 0.0137536367)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes.nonuniform_scale.skeleton x1 (e.g. nodes.nonuniform_scale.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 34 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -2349,6 +3071,33 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 10 difference(s)
   Missing nodes.nonuniform_scale_rig x1 (e.g. nodes.nonuniform_scale_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 287 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_BIND_POSE_BAKED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"n1"}}],"name":"Root...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.319095105,0.319095105,0.330662817],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "nonuniform_scale" -> "nonuniform_scale_rig")
+  Changed meshes[*].normals[*][*] x64 max delta 1.719205e-1 (e.g. meshes[0].normals[0][1]: -1.0 -> -0.985110819)
+  Changed meshes[*].positions[*][*] x168 max delta 3.450321e-1 (e.g. meshes[0].positions[0][1]: 0.0 -> 0.0137536367)
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x16 max delta 1.950222e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.nonuniform_scale x1 (e.g. nodes.nonuniform_scale: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.nonuniform_scale_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.nonuniform_scale_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.nonuniform_scale_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.nonuniform_scale_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.nonuniform_scale_rig.mesh x1 (e.g. nodes.nonuniform_scale_rig.mesh: null -> 0)
+  Changed nodes.nonuniform_scale_rig.skeleton x1 (e.g. nodes.nonuniform_scale_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x4 max delta 8.628201e-2 (e.g. skeletons[0].bones[0].bind_local.r[0]: 0.0 -> -0.086282007)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x3 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x3 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x5 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x2 max delta 9.899999e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.01 -> 0.999999944)
+  Changed skeletons[*].bones[*].rest_local.t[*] x2 max delta 9.899999e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.01 -> 0.999999944)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 43 difference(s)
   export: Converted: URDF_ROOT_PLACEMENT_DROPPED, URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_BIND_POSE_DROPPED, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -2423,6 +3172,19 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 10 difference(s)
+  export: Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.nonuniform_scale x1 (e.g. nodes.nonuniform_scale: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.nonuniform_scale_rig x1 (e.g. nodes.nonuniform_scale_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -2443,6 +3205,19 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 117 difference(s)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Changed nodes.nonuniform_scale.skeleton x1 (e.g. nodes.nonuniform_scale.skeleton: 0 -> null)
   Missing nodes.nonuniform_scale_rig x1 (e.g. nodes.nonuniform_scale_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 47 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x3 max delta 2.000000e-1 (e.g. materials[0].base_color[0]: 0.600000024 -> 0.800000012)
+  Missing materials[*].double_sided x1 (e.g. materials[0].double_sided: true -> null)
+  Changed materials[*].metallic x1 max delta 2.000000e-1 (e.g. materials[0].metallic: 0.200000003 -> 0.0)
+  Changed meshes[*].positions[*][*] x36 max delta 2.992487e-1 (e.g. meshes[0].positions[48][0]: -0.209999993 -> -0.272842169)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes.nonuniform_scale.skeleton x1 (e.g. nodes.nonuniform_scale.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 12 difference(s)
   export: Converted: BVH_CLIP_TIME_SHIFTED, BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_INTERPOLATION_APPROXIMATED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -2515,6 +3290,25 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.nonuniform_scale_rig x1 (e.g. nodes.nonuniform_scale_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 19 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"n1"}}],"name":"Root...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.319095105,0.319095105,0.330662817],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].metallic x1 max delta 2.000000e-1 (e.g. materials[0].metallic: 0.200000003 -> 0.0)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "nonuniform_scale" -> "nonuniform_scale_rig")
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.nonuniform_scale x1 (e.g. nodes.nonuniform_scale: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.nonuniform_scale_rig.mesh x1 (e.g. nodes.nonuniform_scale_rig.mesh: null -> 0)
+  Changed nodes.nonuniform_scale_rig.skeleton x1 (e.g. nodes.nonuniform_scale_rig.skeleton: null -> 0)
+  Added skeletons[*].bones[*].extensions x3 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["tail_is_bone","rotatable","tr...)
+  Changed skeletons[*].bones[*].id x2 max delta 2.000000e0 (e.g. skeletons[0].bones[0].id: 2 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 22 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -2581,6 +3375,25 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 22 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_STEP_CONVERTED, VMD_UNITS_SCALED; Dropped: VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 9 -> 3)
+  Changed animations[*].name x1 (e.g. animations[0].name: "nonuniform_scale_rigAction" -> "roundtrip")
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":186,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.nonuniform_scale x1 (e.g. nodes.nonuniform_scale: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.nonuniform_scale_rig.skeleton x1 (e.g. nodes.nonuniform_scale_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].id x2 max delta 2.000000e0 (e.g. skeletons[0].bones[0].id: 2 -> 0)
+  Changed skeletons[*].bones[*].length x3 max delta 9.200000e-1 (e.g. skeletons[0].bones[0].length: 1.0 -> 0.08)
+  Changed skeletons[*].bones[*].bind_local.t[*] x2 max delta 1.000000e0 (e.g. skeletons[0].bones[1].bind_local.t[1]: 1.0 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x2 max delta 2.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x2 max delta 1.000000e0 (e.g. skeletons[0].bones[1].rest_local.t[1]: 1.0 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 2.000000e0 (e.g. skeletons[0].root_count: 1 -> 3)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -2602,10 +3415,21 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 117 difference(s)
   Changed nodes.nonuniform_scale.skeleton x1 (e.g. nodes.nonuniform_scale.skeleton: 0 -> null)
   Missing nodes.nonuniform_scale_rig x1 (e.g. nodes.nonuniform_scale_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 45 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x3 max delta 2.000000e-1 (e.g. materials[0].base_color[0]: 0.600000024 -> 0.800000012)
+  Changed meshes[*].positions[*][*] x36 max delta 2.992487e-1 (e.g. meshes[0].positions[48][0]: -0.209999993 -> -0.272842169)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed nodes.nonuniform_scale.skeleton x1 (e.g. nodes.nonuniform_scale.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 27 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_ANIMATION_RESAMPLED, BVH_BONE_LENGTH_DERIVED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_ANIMATION_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
-  Length animations[*].channels x1 (e.g. animations[0].channels: 9 -> 4)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 12 -> 4)
   Changed animations[*].name x1 (e.g. animations[0].name: "nonuniform_scale_rig|nonuniform_scale_rigAction" -> "roundtrip")
   Added extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: null -> [{"channels":["Xposition","Yposition","Zposition","Zrotat...)
   Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
@@ -2624,7 +3448,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 27 difference(s)
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 287 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED, DAE_BONE_IDS_RENUMBERED, DAE_SKELETON_NAMES_DROPPED, DAE_ANIMATION_AS_MATRIX, DAE_NAMES_SANITIZED; Approximated: DAE_PBR_APPROXIMATED, DAE_ANIMATION_RESAMPLED; Dropped: DAE_EXTENSIONS_DROPPED
   import: Converted: BONE_LENGTH_DERIVED; Approximated: DAE_SHADING_TO_BASE_COLOR
-  Length animations[*].channels x1 (e.g. animations[0].channels: 9 -> 4)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 12 -> 5)
   Changed animations[*].name x1 (e.g. animations[0].name: "nonuniform_scale_rig|nonuniform_scale_rigAction" -> "nonuniform_scale_rig_nonuniform_scale_rigAction")
   Added extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: null -> {"contributors":[{"authoring_tool":"Bonewrite COLLADA exp...)
   Added extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: null -> {"effect":"test_mat-effect","params":{"diffuse":{"color":...)
@@ -2674,6 +3498,32 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.nonuniform_scale_rig x1 (e.g. nodes.nonuniform_scale_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 83 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_BIND_POSE_BAKED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"n1"}}],"name":"Root...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.319095105,0.319095105,0.330662817],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "nonuniform_scale" -> "nonuniform_scale_rig")
+  Changed meshes[*].positions[*][*] x36 max delta 2.992487e-1 (e.g. meshes[0].positions[48][0]: -0.209999993 -> -0.272842169)
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x11 max delta 1.980000e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.nonuniform_scale x1 (e.g. nodes.nonuniform_scale: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.nonuniform_scale_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.nonuniform_scale_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.nonuniform_scale_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.nonuniform_scale_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.nonuniform_scale_rig.mesh x1 (e.g. nodes.nonuniform_scale_rig.mesh: null -> 0)
+  Changed nodes.nonuniform_scale_rig.skeleton x1 (e.g. nodes.nonuniform_scale_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x3 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x3 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x5 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x2 max delta 9.899999e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.01 -> 0.999999924)
+  Changed skeletons[*].bones[*].rest_local.t[*] x2 max delta 9.899999e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.01 -> 0.999999924)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 40 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_BIND_POSE_DROPPED, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -2748,6 +3598,29 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 36 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_CHANNEL_DROPPED, VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 12 -> 5)
+  Changed animations[*].name x1 (e.g. animations[0].name: "nonuniform_scale_rig|nonuniform_scale_rigAction" -> "roundtrip")
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":183,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.nonuniform_scale x1 (e.g. nodes.nonuniform_scale: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.nonuniform_scale_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.nonuniform_scale_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.nonuniform_scale_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.nonuniform_scale_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.nonuniform_scale_rig.skeleton x1 (e.g. nodes.nonuniform_scale_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].id x3 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].length x3 max delta 7.000000e-2 (e.g. skeletons[0].bones[0].length: 0.01 -> 0.08)
+  Changed skeletons[*].bones[*].rest_local.s[*] x5 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x2 max delta 1.000000e-2 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.01 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x2 max delta 2.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x2 max delta 1.000000e-2 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.01 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 2.000000e0 (e.g. skeletons[0].root_count: 1 -> 3)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -2757,6 +3630,15 @@ round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FO
 round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): lossless
   export: Converted: 3MF_UNITS_WRITTEN, 3MF_AXES_CONVERTED, 3MF_METADATA_WRITTEN
   import: Converted: 3MF_UNITS, 3MF_AXES, 3MF_METADATA
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 6 difference(s)
+  export: Converted: ABC_MESH_INSTANCES, ABC_NAMES_CHANGED, ABC_AXES, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["3mf:metadata"] x1 (e.g. extensions.data["3mf:metadata"]: {"Designer":"Bonewrite","LicenseTerms":"MIT OR Apache-2.0... -> null)
+  Length materials x1 (e.g. materials: 0 -> 1)
+  Length meshes x1 (e.g. meshes: 3 -> 4)
+  Missing nodes["peg pair/peg#2"] x1 (e.g. nodes["peg pair/peg#2"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Added nodes["peg pair/peg_1"] x1 (e.g. nodes["peg pair/peg_1"]: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Changed nodes.wedge.mesh x1 max delta 1.000000e0 (e.g. nodes.wedge.mesh: 2 -> 3)
 round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPORT_REQUIREMENT: bonewrite.bvh requires skeleton, but the scene has none; BVH_NO_SKELETON: BVH holds a skeleton; the scene has none
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 43 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED, DAE_NAMES_SANITIZED; Dropped: DAE_EXTENSIONS_DROPPED
@@ -2809,6 +3691,22 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 8 difference(s)
   Missing nodes["peg pair/peg#2"] x1 (e.g. nodes["peg pair/peg#2"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Missing nodes.wedge x1 (e.g. nodes.wedge: {"local":{"r":[0.0,0.707106781,0.0,0.707106781],"s":[1.0,... -> null)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 13 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DEFAULT_MATERIAL, PMX_DISPLAY_FRAMES_GENERATED, PMX_MESHES_MERGED, PMX_NORMALS_COMPUTED, PMX_ROOT_BONE_ADDED, PMX_UNITS_SCALED; Approximated: PMX_STATIC_MESH_BOUND; Dropped: PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["3mf:metadata"] x1 (e.g. extensions.data["3mf:metadata"]: {"Designer":"Bonewrite","LicenseTerms":"MIT OR Apache-2.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"Root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.399999976,0.399999976,0.399999976],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Length materials x1 (e.g. materials: 0 -> 1)
+  Length meshes x1 (e.g. meshes: 3 -> 1)
+  Changed nodes["base plate"].skeleton x1 (e.g. nodes["base plate"].skeleton: null -> 0)
+  Missing nodes["peg pair"] x1 (e.g. nodes["peg pair"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["peg pair/peg"] x1 (e.g. nodes["peg pair/peg"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["peg pair/peg#2"] x1 (e.g. nodes["peg pair/peg#2"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.wedge x1 (e.g. nodes.wedge: {"local":{"r":[0.0,0.707106781,0.0,0.707106781],"s":[1.0,... -> null)
+  Length skeletons x1 (e.g. skeletons: 0 -> 1)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 14 difference(s)
   export: Converted: URDF_NO_SKELETON, URDF_MESH_UNBOUND, URDF_VERTICES_REORDERED, URDF_MESH_SPLIT, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED; Dropped: URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID; Warning: OBJ_NORMALS_MISSING
@@ -2860,6 +3758,19 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_MESH_INSTANCED, USD_NAMES_SANITIZED, USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 10 difference(s)
+  export: Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["3mf:metadata"] x1 (e.g. extensions.data["3mf:metadata"]: {"Designer":"Bonewrite","LicenseTerms":"MIT OR Apache-2.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length meshes x1 (e.g. meshes: 3 -> 0)
+  Missing nodes["base plate"] x1 (e.g. nodes["base plate"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["peg pair"] x1 (e.g. nodes["peg pair"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["peg pair/peg"] x1 (e.g. nodes["peg pair/peg"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["peg pair/peg#2"] x1 (e.g. nodes["peg pair/peg#2"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.wedge x1 (e.g. nodes.wedge: {"local":{"r":[0.0,0.707106781,0.0,0.707106781],"s":[1.0,... -> null)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -2876,6 +3787,20 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 3310 difference(s
   Changed meshes[*].skin x3 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
   Length meshes[*].submeshes x3 (e.g. meshes[0].submeshes: 1 -> 0)
   Length meshes[*].uvs x3 (e.g. meshes[0].uvs: 1 -> 0)
+  Changed nodes.pendulum.skeleton x1 (e.g. nodes.pendulum.skeleton: 0 -> null)
+  Length rig.constraints x1 (e.g. rig.constraints: 3 -> 0)
+  Length rig.rigid x1 (e.g. rig.rigid: 3 -> 0)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 3050 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_RIG_DATA_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_VERTICES_SPLIT, ABC_WINDING_REVERSED
+  Changed materials[*].base_color[*] x9 max delta 6.000000e-1 (e.g. materials[0].base_color[0]: 0.699999988 -> 0.800000012)
+  Changed materials[*].roughness x3 max delta 5.000000e-1 (e.g. materials[0].roughness: 1.0 -> 0.5)
+  Changed meshes[*].skin x3 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
+  Changed meshes[*].indices[*] x3028 max delta 3.400000e1 (e.g. meshes[1].indices[0]: 0 -> 2)
+  Length meshes[*].normals x1 (e.g. meshes[1].normals: 594 -> 592)
+  Length meshes[*].positions x1 (e.g. meshes[1].positions: 594 -> 592)
+  Length meshes[*].uvs[*] x1 (e.g. meshes[1].uvs[0]: 594 -> 592)
   Changed nodes.pendulum.skeleton x1 (e.g. nodes.pendulum.skeleton: 0 -> null)
   Length rig.constraints x1 (e.g. rig.constraints: 3 -> 0)
   Length rig.rigid x1 (e.g. rig.rigid: 3 -> 0)
@@ -3000,6 +3925,27 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 10 difference(s)
   Length rig.constraints x1 (e.g. rig.constraints: 3 -> 0)
   Length rig.rigid x1 (e.g. rig.rigid: 3 -> 0)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 28 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_FIXED_AXIS_WRITTEN, PMX_MESHES_MERGED, PMX_UNITS_SCALED; Approximated: PMX_FIXED_AXIS_LIMITS_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: EXPORT_BONE_PROPERTIES_DROPPED, EXPORT_CONSTRAINTS_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_FIXED_AXIS_HINGE, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"post"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.341722339,0.341722339,0.341722339],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Length meshes x1 (e.g. meshes: 3 -> 1)
+  Changed nodes.pendulum.mesh x1 (e.g. nodes.pendulum.mesh: null -> 0)
+  Missing nodes["pendulum/arm1_visual"] x1 (e.g. nodes["pendulum/arm1_visual"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["pendulum/arm2_visual"] x1 (e.g. nodes["pendulum/arm2_visual"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["pendulum/post_visual"] x1 (e.g. nodes["pendulum/post_visual"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length rig.constraints x1 (e.g. rig.constraints: 3 -> 2)
+  Length rig.rigid x1 (e.g. rig.rigid: 3 -> 0)
+  Added skeletons[*].bones[*].extensions["pmx:bone"] x3 (e.g. skeletons[0].bones[0].extensions["pmx:bone"]: null -> {"flag_names":["rotatable","translatable","visible","oper...)
+  Added skeletons[*].bones[*].extensions["pmx:name_en"] x3 (e.g. skeletons[0].bones[0].extensions["pmx:name_en"]: null -> "post")
+  Missing skeletons[*].bones[*].extensions["urdf:collisions"] x1 (e.g. skeletons[0].bones[0].extensions["urdf:collisions"]: [{"geometry":{"cylinder":{"length":1.0,"radius":0.03}},"n... -> null)
+  Missing skeletons[*].bones[*].extensions["urdf:inertial"] x1 (e.g. skeletons[0].bones[0].extensions["urdf:inertial"]: {"inertia":[0.1,0.0,0.0,0.1,0.0,0.05],"mass":5.0,"origin"... -> null)
+  Missing skeletons[*].bones[*].extensions["urdf:joint"] x3 (e.g. skeletons[0].bones[0].extensions["urdf:joint"]: {"name":"post_to_world","parent_world":true,"type":"fixed"} -> null)
+  Missing skeletons[*].bones[*].extensions["urdf:visuals"] x3 (e.g. skeletons[0].bones[0].extensions["urdf:visuals"]: [{"geometry":{"cylinder":{"length":1.0,"radius":0.03}},"h... -> null)
+  Changed skeletons[*].bones[*].role x3 (e.g. skeletons[0].bones[0].role: "root" -> "free")
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): lossless
   export: Converted: URDF_LIMIT_UNBOUNDED, URDF_CONSTRAINTS_REBUILT, URDF_PRIMITIVE_AS_MESH, URDF_VERTICES_REORDERED, URDF_VISUALS_AS_OBJ, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_ROOT_JOINT_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_COLLISIONS_KEPT, URDF_INERTIALS_KEPT, URDF_VISUALS_RIGID
@@ -3036,6 +3982,21 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_RIG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 12 difference(s)
+  export: Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 3 -> 0)
+  Length meshes x1 (e.g. meshes: 3 -> 0)
+  Missing nodes.pendulum x1 (e.g. nodes.pendulum: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["pendulum/arm1_visual"] x1 (e.g. nodes["pendulum/arm1_visual"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["pendulum/arm2_visual"] x1 (e.g. nodes["pendulum/arm2_visual"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["pendulum/post_visual"] x1 (e.g. nodes["pendulum/post_visual"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length rig.constraints x1 (e.g. rig.constraints: 3 -> 0)
+  Length rig.rigid x1 (e.g. rig.rigid: 3 -> 0)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -3050,6 +4011,12 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 5 difference(s)
   Length meshes[*].normals x1 (e.g. meshes[0].normals: 9 -> 0)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 2 -> 0)
   Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 9 difference(s)
+  export: Converted: ABC_AXES, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing images x1 (e.g. images: [{"mime_type":"image/png","name":"blue.png","uri":"blue.p... -> null)
+  Changed materials[*].base_color[*] x7 max delta 8.000000e-1 (e.g. materials[0].base_color[0]: 1.0 -> 0.800000012)
+  Missing materials[*].base_color_texture x1 (e.g. materials[1].base_color_texture: {"image":0,"sampler":{"wrap_u":"repeat","wrap_v":"repeat"... -> null)
 round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPORT_REQUIREMENT: bonewrite.bvh requires skeleton, but the scene has none; BVH_NO_SKELETON: BVH holds a skeleton; the scene has none
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 42 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED; Approximated: DAE_PBR_APPROXIMATED, DAE_MATERIAL_EXTRAS_APPROXIMATED; Warning: DAE_IMAGE_REFERENCE_KEPT
@@ -3090,6 +4057,20 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 6 difference(s)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 2 -> 0)
   Missing nodes.quad_ngon x1 (e.g. nodes.quad_ngon: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 12 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_ROOT_BONE_ADDED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED, PMX_STATIC_MESH_BOUND; Warning: PMX_TEXTURE_REFERENCE_KEPT
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED; Dropped: PMX_TEXTURE_UNRESOLVED
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"Root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.399999976,0.0,0.0],"diffuse":[0.99999994,0...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Missing images x1 (e.g. images: [{"mime_type":"image/png","name":"blue.png","uri":"blue.p... -> null)
+  Changed materials[*].roughness x2 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Added materials[*].alpha_mode x1 (e.g. materials[1].alpha_mode: null -> "blend")
+  Missing materials[*].base_color_texture x1 (e.g. materials[1].base_color_texture: {"image":0,"sampler":{"wrap_u":"repeat","wrap_v":"repeat"... -> null)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: null -> {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]...)
+  Changed nodes.quad_ngon.skeleton x1 (e.g. nodes.quad_ngon.skeleton: null -> 0)
+  Length skeletons x1 (e.g. skeletons: 0 -> 1)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 13 difference(s)
   export: Converted: URDF_NO_SKELETON, URDF_MESH_UNBOUND, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_TEXTURES_DROPPED, URDF_IMAGES_DROPPED
   import: Converted: OBJ_UV_FLIPPED, URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -3137,6 +4118,16 @@ round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): 1 difference(s)
   export: Converted: USD_UV_FLIPPED; Approximated: USD_IMAGE_EXTERNAL; Dropped: USD_IMAGE_EMPTY, USD_TEXTURES_DROPPED
   import: Converted: USD_UV_FLIPPED; Warning: IMAGE_DATA_MISSING
   Missing materials[*].base_color_texture x1 (e.g. materials[1].base_color_texture: {"image":0,"sampler":{"wrap_u":"repeat","wrap_v":"repeat"... -> null)
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 7 difference(s)
+  export: Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Missing images x1 (e.g. images: [{"mime_type":"image/png","name":"blue.png","uri":"blue.p... -> null)
+  Length materials x1 (e.g. materials: 2 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.quad_ngon x1 (e.g. nodes.quad_ngon: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -3156,6 +4147,16 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 836 difference(s)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Changed nodes.quadruped_skeleton.skeleton x1 (e.g. nodes.quadruped_skeleton.skeleton: 0 -> null)
   Missing nodes.quadruped_skeleton_rig x1 (e.g. nodes.quadruped_skeleton_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 9 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x3 max delta 1.800000e-1 (e.g. materials[0].base_color[0]: 0.720000029 -> 0.800000012)
+  Changed materials[*].roughness x1 max delta 5.000001e-2 (e.g. materials[0].roughness: 0.449999988 -> 0.5)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":1,"weight":1.0}]... -> null)
+  Changed nodes.quadruped_skeleton.skeleton x1 (e.g. nodes.quadruped_skeleton.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 258 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -3228,6 +4229,32 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 10 difference(s)
   Missing nodes.quadruped_skeleton_rig x1 (e.g. nodes.quadruped_skeleton_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 326 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_ORIENTATION_DROPPED, PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.346016794,0.3395482,0.323787242],"diffuse"...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 5.500000e-1 (e.g. materials[0].roughness: 0.449999988 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "quadruped_skeleton" -> "quadruped_skeleton_rig")
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x145 max delta 1.010000e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.quadruped_skeleton x1 (e.g. nodes.quadruped_skeleton: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.quadruped_skeleton_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.quadruped_skeleton_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.quadruped_skeleton_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.quadruped_skeleton_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.quadruped_skeleton_rig.mesh x1 (e.g. nodes.quadruped_skeleton_rig.mesh: null -> 0)
+  Changed nodes.quadruped_skeleton_rig.skeleton x1 (e.g. nodes.quadruped_skeleton_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x21 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x21 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x26 max delta 4.158000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: -0.000599999857 -> -0.0599999874)
+  Changed skeletons[*].bones[*].rest_local.t[*] x26 max delta 4.158000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: -0.000599999875 -> -0.0599999874)
+  Changed skeletons[*].bones[*].bind_local.r[*] x32 max delta 9.808203e-1 (e.g. skeletons[0].bones[4].bind_local.r[0]: -0.707106781 -> 4.32978063e-17)
+  Changed skeletons[*].bones[*].rest_local.r[*] x32 max delta 9.808203e-1 (e.g. skeletons[0].bones[4].rest_local.r[0]: -0.707106839 -> 4.32978063e-17)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 273 difference(s)
   export: Converted: URDF_ROOT_PLACEMENT_DROPPED, URDF_BONES_REORDERED, URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -3341,6 +4368,19 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 10 difference(s)
+  export: Converted: VMD_NAME_TRUNCATED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.quadruped_skeleton x1 (e.g. nodes.quadruped_skeleton: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.quadruped_skeleton_rig x1 (e.g. nodes.quadruped_skeleton_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -3361,6 +4401,18 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 837 difference(s)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Changed nodes.quadruped_skeleton.skeleton x1 (e.g. nodes.quadruped_skeleton.skeleton: 0 -> null)
   Missing nodes.quadruped_skeleton_rig x1 (e.g. nodes.quadruped_skeleton_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 11 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED, ABC_CLIPS_NOT_EXPORTED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 2 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x3 max delta 1.800000e-1 (e.g. materials[0].base_color[0]: 0.720000029 -> 0.800000012)
+  Missing materials[*].double_sided x1 (e.g. materials[0].double_sided: true -> null)
+  Changed materials[*].roughness x1 max delta 5.000001e-2 (e.g. materials[0].roughness: 0.449999988 -> 0.5)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":1,"weight":1.0}]... -> null)
+  Changed nodes.quadruped_skeleton.skeleton x1 (e.g. nodes.quadruped_skeleton.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 233 difference(s)
   export: Converted: BVH_CLIP_TIME_SHIFTED, BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_INTERPOLATION_APPROXIMATED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_ANIMATION_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -3438,6 +4490,27 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.quadruped_skeleton_rig x1 (e.g. nodes.quadruped_skeleton_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 134 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_ORIENTATION_DROPPED, PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 2 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.346016794,0.3395482,0.323787242],"diffuse"...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 5.500000e-1 (e.g. materials[0].roughness: 0.449999988 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "quadruped_skeleton" -> "quadruped_skeleton_rig")
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x16 max delta 2.000000e0 (e.g. meshes[0].skin.inverse_bind_matrices[2][0]: 1.0 -> -1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.quadruped_skeleton x1 (e.g. nodes.quadruped_skeleton: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.quadruped_skeleton_rig.mesh x1 (e.g. nodes.quadruped_skeleton_rig.mesh: null -> 0)
+  Changed nodes.quadruped_skeleton_rig.skeleton x1 (e.g. nodes.quadruped_skeleton_rig.skeleton: null -> 0)
+  Added skeletons[*].bones[*].extensions x21 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x20 max delta 2.000000e1 (e.g. skeletons[0].bones[0].id: 20 -> 0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x32 max delta 9.808203e-1 (e.g. skeletons[0].bones[2].bind_local.r[0]: -0.707106781 -> 4.32978028e-17)
+  Changed skeletons[*].bones[*].rest_local.r[*] x32 max delta 9.808203e-1 (e.g. skeletons[0].bones[2].rest_local.r[0]: -0.707106781 -> 4.32978028e-17)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 229 difference(s)
   export: Converted: URDF_ROOT_PLACEMENT_DROPPED, URDF_BONES_REORDERED, URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -3548,6 +4621,28 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 205 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_NAME_TRUNCATED, VMD_RESAMPLED, VMD_STEP_CONVERTED, VMD_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_CLIP_DROPPED, VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 2 -> 1)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":1092,"camera_keys":0,"clip":"roundtrip","fps...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.quadruped_skeleton x1 (e.g. nodes.quadruped_skeleton: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Added nodes.quadruped_skeleton_r x1 (e.g. nodes.quadruped_skeleton_r: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Missing nodes.quadruped_skeleton_rig x1 (e.g. nodes.quadruped_skeleton_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed skeletons[*].bones[*].bind_local.r[*] x40 max delta 9.870874e-1 (e.g. skeletons[0].bones[0].bind_local.r[0]: -0.707106781 -> 0.0)
+  Changed skeletons[*].bones[*].id x20 max delta 2.000000e1 (e.g. skeletons[0].bones[0].id: 20 -> 0)
+  Changed skeletons[*].bones[*].length x21 max delta 3.442641e-1 (e.g. skeletons[0].bones[0].length: 0.424264054 -> 0.08)
+  Changed skeletons[*].bones[*].rest_local.r[*] x40 max delta 9.870874e-1 (e.g. skeletons[0].bones[0].rest_local.r[0]: -0.707106781 -> 0.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x26 max delta 4.200000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: -0.0599999875 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x20 max delta 1.800000e1 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x26 max delta 4.200000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: -0.0599999875 -> 0.0)
+  Changed skeletons[*].name x1 (e.g. skeletons[0].name: "quadruped_skeleton_rig" -> "quadruped_skeleton_r")
+  Changed skeletons[*].root_count x1 max delta 2.000000e1 (e.g. skeletons[0].root_count: 1 -> 21)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -3569,10 +4664,21 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 837 difference(s)
   Changed nodes.quadruped_skeleton.skeleton x1 (e.g. nodes.quadruped_skeleton.skeleton: 0 -> null)
   Missing nodes.quadruped_skeleton_rig x1 (e.g. nodes.quadruped_skeleton_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 10 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x3 max delta 1.800000e-1 (e.g. materials[0].base_color[0]: 0.720000029 -> 0.800000012)
+  Changed materials[*].roughness x1 max delta 5.000001e-2 (e.g. materials[0].roughness: 0.449999988 -> 0.5)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":1,"weight":1.0}]... -> null)
+  Changed nodes.quadruped_skeleton.skeleton x1 (e.g. nodes.quadruped_skeleton.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 269 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_ANIMATION_RESAMPLED, BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_ANIMATION_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
-  Length animations[*].channels x1 (e.g. animations[0].channels: 63 -> 22)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 66 -> 22)
   Changed animations[*].name x1 (e.g. animations[0].name: "quadruped_skeleton_rig|quadruped_skeleton_rigAction" -> "roundtrip")
   Added extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: null -> [{"channels":["Xposition","Yposition","Zposition","Zrotat...)
   Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
@@ -3595,7 +4701,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 269 difference(s)
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2145 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED, DAE_BONE_IDS_RENUMBERED, DAE_SKELETON_NAMES_DROPPED, DAE_ANIMATION_AS_MATRIX, DAE_NAMES_SANITIZED; Approximated: DAE_PBR_APPROXIMATED, DAE_ANIMATION_RESAMPLED; Dropped: DAE_EXTENSIONS_DROPPED
   import: Converted: BONE_LENGTH_DERIVED; Approximated: DAE_SHADING_TO_BASE_COLOR
-  Length animations[*].channels x1 (e.g. animations[0].channels: 63 -> 10)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 66 -> 10)
   Changed animations[*].name x1 (e.g. animations[0].name: "quadruped_skeleton_rig|quadruped_skeleton_rigAction" -> "quadruped_skeleton_rig_quadruped_skeleton_rigAction")
   Added extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: null -> {"contributors":[{"authoring_tool":"Bonewrite COLLADA exp...)
   Added extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: null -> {"effect":"bone_white-effect","params":{"diffuse":{"color...)
@@ -3645,6 +4751,34 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.quadruped_skeleton_rig x1 (e.g. nodes.quadruped_skeleton_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 2129 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_BIND_POSE_BAKED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.346016794,0.3395482,0.323787242],"diffuse"...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 5.500000e-1 (e.g. materials[0].roughness: 0.449999988 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "quadruped_skeleton" -> "quadruped_skeleton_rig")
+  Changed meshes[*].normals[*][*] x736 max delta 4.525994e-1 (e.g. meshes[0].normals[0][1]: -1.0 -> -0.997858584)
+  Changed meshes[*].positions[*][*] x1104 max delta 2.037866e-1 (e.g. meshes[0].positions[0][1]: 0.305000007 -> 0.305246264)
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x155 max delta 9.900950e-1 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.quadruped_skeleton x1 (e.g. nodes.quadruped_skeleton: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.quadruped_skeleton_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.quadruped_skeleton_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.quadruped_skeleton_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.quadruped_skeleton_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.quadruped_skeleton_rig.mesh x1 (e.g. nodes.quadruped_skeleton_rig.mesh: null -> 0)
+  Changed nodes.quadruped_skeleton_rig.skeleton x1 (e.g. nodes.quadruped_skeleton_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x21 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x21 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x16 max delta 2.745405e-1 (e.g. skeletons[0].bones[1].bind_local.r[0]: 0.0 -> -0.0327217069)
+  Changed skeletons[*].bones[*].bind_local.t[*] x26 max delta 4.158000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: -0.000599999857 -> -0.0599999874)
+  Changed skeletons[*].bones[*].rest_local.t[*] x26 max delta 4.158000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: -0.000599999875 -> -0.0599999874)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 276 difference(s)
   export: Converted: URDF_ROOT_PLACEMENT_DROPPED, URDF_BONES_REORDERED, URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_BIND_POSE_DROPPED, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -3761,6 +4895,31 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 215 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_NAME_TRUNCATED, VMD_RESAMPLED, VMD_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_CHANNEL_DROPPED, VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 66 -> 41)
+  Changed animations[*].name x1 (e.g. animations[0].name: "quadruped_skeleton_rig|quadruped_skeleton_rigAction" -> "roundtrip")
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":532,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.quadruped_skeleton x1 (e.g. nodes.quadruped_skeleton: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Added nodes.quadruped_skeleton_r x1 (e.g. nodes.quadruped_skeleton_r: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Missing nodes.quadruped_skeleton_rig x1 (e.g. nodes.quadruped_skeleton_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Changed skeletons[*].bones[*].bind_local.r[*] x40 max delta 9.870874e-1 (e.g. skeletons[0].bones[0].bind_local.r[0]: -0.707106781 -> 0.0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].id x21 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].length x21 max delta 7.873509e-2 (e.g. skeletons[0].bones[0].length: 0.00424264054 -> 0.08)
+  Changed skeletons[*].bones[*].rest_local.r[*] x42 max delta 9.988869e-1 (e.g. skeletons[0].bones[0].rest_local.r[0]: -0.707106839 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x26 max delta 4.200000e-3 (e.g. skeletons[0].bones[1].bind_local.t[1]: -0.000599999857 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x20 max delta 1.900000e1 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x26 max delta 4.200000e-3 (e.g. skeletons[0].bones[1].rest_local.t[1]: -0.000599999875 -> 0.0)
+  Changed skeletons[*].name x1 (e.g. skeletons[0].name: "quadruped_skeleton_rig" -> "quadruped_skeleton_r")
+  Changed skeletons[*].root_count x1 max delta 2.000000e1 (e.g. skeletons[0].root_count: 1 -> 21)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -3791,10 +4950,29 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1128 difference(s
   Missing nodes.part_sleeve x1 (e.g. nodes.part_sleeve: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Missing nodes.rigid_parts_piston_rig x1 (e.g. nodes.rigid_parts_piston_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 1382 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:2:props"] x1 (e.g. extensions.data["fbx:material:2:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x9 max delta 7.000000e-1 (e.g. materials[0].base_color[0]: 0.100000001 -> 0.800000012)
+  Changed materials[*].roughness x3 max delta 1.500000e-1 (e.g. materials[0].roughness: 0.600000024 -> 0.5)
+  Changed materials[*].name x2 (e.g. materials[1].name: "alu" -> "steel")
+  Changed meshes[*].indices[*] x129 max delta 1.020000e2 (e.g. meshes[0].indices[134]: 141 -> 136)
+  Changed meshes[*].name x3 (e.g. meshes[0].name: "Cylinder" -> "Cylinder.003")
+  Changed meshes[*].positions[*][*] x1224 max delta 1.250000e-3 (e.g. meshes[0].positions[0][1]: 0.00200000009 -> 0.00139999995)
+  Changed meshes[*].submeshes[*].material x3 max delta 2.000000e0 (e.g. meshes[1].submeshes[0].material: 1 -> 0)
+  Changed nodes.part_crank_disc.mesh x1 max delta 1.000000e0 (e.g. nodes.part_crank_disc.mesh: 0 -> 1)
+  Changed nodes.part_piston.mesh x1 max delta 2.000000e0 (e.g. nodes.part_piston.mesh: 1 -> 3)
+  Changed nodes.part_sleeve.mesh x1 max delta 3.000000e0 (e.g. nodes.part_sleeve.mesh: 3 -> 0)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 50 difference(s)
   export: Converted: BVH_JOINT_POSITION_CHANNELS, BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_ANIMATION_RESAMPLED, BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_ANIMATION_DROPPED, BVH_DEFORM_FLAG_DROPPED, BVH_MESHES_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
-  Length animations[*].channels x1 (e.g. animations[0].channels: 12 -> 6)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 15 -> 6)
   Changed animations[*].name x1 (e.g. animations[0].name: "rigid_parts_piston_rig|rigid_parts_piston_rigAction" -> "roundtrip")
   Added extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: null -> [{"channels":["Xposition","Yposition","Zposition","Zrotat...)
   Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
@@ -3821,7 +4999,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 50 difference(s)
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 5037 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED, DAE_BONE_IDS_RENUMBERED, DAE_SKELETON_NAMES_DROPPED, DAE_ANIMATION_AS_MATRIX, DAE_NAMES_SANITIZED; Approximated: DAE_PBR_APPROXIMATED, DAE_ANIMATION_RESAMPLED; Dropped: DAE_EXTENSIONS_DROPPED, DAE_BONE_ATTRIBUTES_DROPPED
   import: Converted: BONE_LENGTH_DERIVED, DAE_UV_FLIPPED; Approximated: DAE_SHADING_TO_BASE_COLOR
-  Length animations[*].channels x1 (e.g. animations[0].channels: 12 -> 3)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 15 -> 3)
   Changed animations[*].name x1 (e.g. animations[0].name: "rigid_parts_piston_rig|rigid_parts_piston_rigAction" -> "rigid_parts_piston_rig_rigid_parts_piston_rigAction")
   Added extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: null -> {"contributors":[{"authoring_tool":"Bonewrite COLLADA exp...)
   Added extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: null -> {"effect":"dark-effect","params":{"diffuse":{"color":[0.1...)
@@ -3847,8 +5025,8 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 5037 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 4 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Converted: FBX_UV_FLIPPED; Approximated: FBX_ANIMATION_RESAMPLED
-  Length animations[*].channels[*].times x1 (e.g. animations[0].channels[7].times: 31 -> 61)
-  Length animations[*].channels[*].values x1 (e.g. animations[0].channels[7].values: 124 -> 244)
+  Length animations[*].channels[*].times x1 (e.g. animations[0].channels[10].times: 31 -> 61)
+  Length animations[*].channels[*].values x1 (e.g. animations[0].channels[10].values: 124 -> 244)
   Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.2.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -3898,6 +5076,35 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 14 difference(s)
   Missing nodes.rigid_parts_piston_rig x1 (e.g. nodes.rigid_parts_piston_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 50 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_MESHES_MERGED, PMX_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED, PMX_STATIC_MESH_BOUND; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:2:props"] x1 (e.g. extensions.data["fbx:material:2:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.139676079,0.139676079,0.146225855],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x3 max delta 6.500000e-1 (e.g. materials[0].roughness: 0.600000024 -> 1.0)
+  Length meshes x1 (e.g. meshes: 4 -> 1)
+  Missing nodes.part_crank_disc x1 (e.g. nodes.part_crank_disc: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Missing nodes.part_piston x1 (e.g. nodes.part_piston: {"local":{"r":[-0.707106849,0.0,0.0,0.707106713],"s":[100... -> null)
+  Missing nodes.part_rod x1 (e.g. nodes.part_rod: {"local":{"r":[-0.707106765,0.0,0.0,0.707106797],"s":[100... -> null)
+  Missing nodes.part_sleeve x1 (e.g. nodes.part_sleeve: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Changed nodes.rigid_parts_piston_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.rigid_parts_piston_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.rigid_parts_piston_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.rigid_parts_piston_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.rigid_parts_piston_rig.mesh x1 (e.g. nodes.rigid_parts_piston_rig.mesh: null -> 0)
+  Changed nodes.rigid_parts_piston_rig.skeleton x1 (e.g. nodes.rigid_parts_piston_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].deform x4 (e.g. skeletons[0].bones[0].deform: false -> true)
+  Added skeletons[*].bones[*].extensions x4 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x4 max delta 5.000000e0 (e.g. skeletons[0].bones[0].id: 2 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x4 max delta 3.577724e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.000199999996 -> 0.02)
+  Changed skeletons[*].bones[*].rest_local.t[*] x4 max delta 3.577724e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.000199999996 -> 0.02)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 5274 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_UNBOUND, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: OBJ_UV_FLIPPED, URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -3994,6 +5201,37 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 55 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_NAME_TRUNCATED, VMD_RESAMPLED, VMD_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_CHANNEL_DROPPED, VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 15 -> 7)
+  Changed animations[*].name x1 (e.g. animations[0].name: "rigid_parts_piston_rig|rigid_parts_piston_rigAction" -> "roundtrip")
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:2:props"] x1 (e.g. extensions.data["fbx:material:2:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":185,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 3 -> 0)
+  Length meshes x1 (e.g. meshes: 4 -> 0)
+  Missing nodes.part_crank_disc x1 (e.g. nodes.part_crank_disc: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Missing nodes.part_piston x1 (e.g. nodes.part_piston: {"local":{"r":[-0.707106849,0.0,0.0,0.707106713],"s":[100... -> null)
+  Missing nodes.part_rod x1 (e.g. nodes.part_rod: {"local":{"r":[-0.707106765,0.0,0.0,0.707106797],"s":[100... -> null)
+  Missing nodes.part_sleeve x1 (e.g. nodes.part_sleeve: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Added nodes.rigid_parts_piston_r x1 (e.g. nodes.rigid_parts_piston_r: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Missing nodes.rigid_parts_piston_rig x1 (e.g. nodes.rigid_parts_piston_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].deform x4 (e.g. skeletons[0].bones[0].deform: false -> true)
+  Changed skeletons[*].bones[*].id x4 max delta 5.000000e0 (e.g. skeletons[0].bones[0].id: 2 -> 0)
+  Changed skeletons[*].bones[*].length x4 max delta 7.980000e-2 (e.g. skeletons[0].bones[0].length: 0.000199999996 -> 0.08)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x4 max delta 3.613862e-3 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.000199999996 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x3 max delta 3.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x4 max delta 3.613862e-3 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.000199999996 -> 0.0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x4 max delta 1.255131e-1 (e.g. skeletons[0].bones[2].bind_local.r[0]: 0.125513096 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.r[*] x4 max delta 1.255131e-1 (e.g. skeletons[0].bones[2].rest_local.r[0]: 0.125513096 -> 0.0)
+  Changed skeletons[*].name x1 (e.g. skeletons[0].name: "rigid_parts_piston_rig" -> "rigid_parts_piston_r")
+  Changed skeletons[*].root_count x1 max delta 3.000000e0 (e.g. skeletons[0].root_count: 1 -> 4)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -4021,6 +5259,25 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1130 difference(s
   Missing nodes.part_rod x1 (e.g. nodes.part_rod: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.part_sleeve x1 (e.g. nodes.part_sleeve: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.rigid_parts_piston_rig x1 (e.g. nodes.rigid_parts_piston_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 1666 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x9 max delta 7.000000e-1 (e.g. materials[0].base_color[0]: 0.699999988 -> 0.800000012)
+  Missing materials[*].double_sided x3 (e.g. materials[0].double_sided: true -> null)
+  Changed materials[*].metallic x3 max delta 8.500000e-1 (e.g. materials[0].metallic: 0.600000024 -> 0.0)
+  Changed materials[*].name x2 (e.g. materials[0].name: "alu" -> "dark")
+  Changed materials[*].roughness x3 max delta 1.500000e-1 (e.g. materials[0].roughness: 0.400000006 -> 0.5)
+  Changed meshes[*].name x4 (e.g. meshes[0].name: "Cylinder.002" -> "Cylinder.003")
+  Changed meshes[*].positions[*][*] x1632 max delta 1.650000e-1 (e.g. meshes[0].positions[0][1]: -0.0799999982 -> -0.150000006)
+  Changed meshes[*].submeshes[*].material x2 max delta 1.000000e0 (e.g. meshes[1].submeshes[0].material: 1 -> 0)
+  Changed nodes.part_crank_disc.mesh x1 max delta 1.000000e0 (e.g. nodes.part_crank_disc.mesh: 2 -> 1)
+  Changed nodes.part_piston.mesh x1 max delta 3.000000e0 (e.g. nodes.part_piston.mesh: 0 -> 3)
+  Changed nodes.part_rod.mesh x1 max delta 1.000000e0 (e.g. nodes.part_rod.mesh: 1 -> 2)
+  Changed nodes.part_sleeve.mesh x1 max delta 3.000000e0 (e.g. nodes.part_sleeve.mesh: 3 -> 0)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 29 difference(s)
   export: Converted: BVH_CLIP_TIME_SHIFTED, BVH_JOINT_POSITION_CHANNELS, BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_INTERPOLATION_APPROXIMATED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -4120,6 +5377,27 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 12 difference(s)
   Missing nodes.rigid_parts_piston_rig x1 (e.g. nodes.rigid_parts_piston_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 28 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_MESHES_MERGED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED, PMX_STATIC_MESH_BOUND; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.341722339,0.346016794,0.352329999],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].metallic x3 max delta 8.500000e-1 (e.g. materials[0].metallic: 0.600000024 -> 0.0)
+  Changed materials[*].roughness x3 max delta 6.500000e-1 (e.g. materials[0].roughness: 0.400000006 -> 1.0)
+  Length meshes x1 (e.g. meshes: 4 -> 1)
+  Missing nodes.part_crank_disc x1 (e.g. nodes.part_crank_disc: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.part_piston x1 (e.g. nodes.part_piston: {"local":{"r":[-3.60745241e-9,0.0,0.0,1.0],"s":[1.0,1.0,1... -> null)
+  Missing nodes.part_rod x1 (e.g. nodes.part_rod: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.part_sleeve x1 (e.g. nodes.part_sleeve: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.rigid_parts_piston_rig.mesh x1 (e.g. nodes.rigid_parts_piston_rig.mesh: null -> 0)
+  Changed nodes.rigid_parts_piston_rig.skeleton x1 (e.g. nodes.rigid_parts_piston_rig.skeleton: null -> 0)
+  Added skeletons[*].bones[*].extensions x4 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["tail_is_bone","rotatable","tr...)
+  Changed skeletons[*].bones[*].id x4 max delta 7.000000e0 (e.g. skeletons[0].bones[0].id: 7 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 5116 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_UNBOUND, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: OBJ_UV_FLIPPED, URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -4200,6 +5478,32 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 43 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_NAME_TRUNCATED, VMD_RESAMPLED, VMD_STEP_CONVERTED, VMD_UNITS_SCALED; Dropped: VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 12 -> 6)
+  Changed animations[*].name x1 (e.g. animations[0].name: "rigid_parts_piston_rigAction" -> "roundtrip")
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":248,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 3 -> 0)
+  Length meshes x1 (e.g. meshes: 4 -> 0)
+  Missing nodes.part_crank_disc x1 (e.g. nodes.part_crank_disc: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.part_piston x1 (e.g. nodes.part_piston: {"local":{"r":[-3.60745241e-9,0.0,0.0,1.0],"s":[1.0,1.0,1... -> null)
+  Missing nodes.part_rod x1 (e.g. nodes.part_rod: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.part_sleeve x1 (e.g. nodes.part_sleeve: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Added nodes.rigid_parts_piston_r x1 (e.g. nodes.rigid_parts_piston_r: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Missing nodes.rigid_parts_piston_rig x1 (e.g. nodes.rigid_parts_piston_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed skeletons[*].bones[*].id x4 max delta 7.000000e0 (e.g. skeletons[0].bones[0].id: 7 -> 0)
+  Changed skeletons[*].bones[*].length x4 max delta 2.813862e-1 (e.g. skeletons[0].bones[0].length: 0.0199999996 -> 0.08)
+  Changed skeletons[*].bones[*].bind_local.t[*] x4 max delta 3.613862e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.0199999996 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x3 max delta 3.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x4 max delta 3.613862e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.0199999996 -> 0.0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x4 max delta 1.255131e-1 (e.g. skeletons[0].bones[2].bind_local.r[0]: 0.125513081 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.r[*] x4 max delta 1.255131e-1 (e.g. skeletons[0].bones[2].rest_local.r[0]: 0.125513078 -> 0.0)
+  Changed skeletons[*].name x1 (e.g. skeletons[0].name: "rigid_parts_piston_rig" -> "rigid_parts_piston_r")
+  Changed skeletons[*].root_count x1 max delta 3.000000e0 (e.g. skeletons[0].root_count: 1 -> 4)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -4220,6 +5524,17 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1220 difference(s
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 2 -> 0)
   Changed nodes.robot_arm_hinges.skeleton x1 (e.g. nodes.robot_arm_hinges.skeleton: 0 -> null)
   Missing nodes.robot_arm_hinges_rig x1 (e.g. nodes.robot_arm_hinges_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 13 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x6 max delta 7.800000e-1 (e.g. materials[0].base_color[0]: 0.5 -> 0.800000012)
+  Changed materials[*].roughness x1 max delta 1.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 0.5)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":1,"weight":1.0}]... -> null)
+  Changed nodes.robot_arm_hinges.skeleton x1 (e.g. nodes.robot_arm_hinges.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 44 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_BONE_LENGTH_DERIVED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -4294,6 +5609,31 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.robot_arm_hinges_rig x1 (e.g. nodes.robot_arm_hinges_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 84 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.294142783,0.296762079,0.306950241],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x2 max delta 6.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "robot_arm_hinges" -> "robot_arm_hinges_rig")
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x29 max delta 2.960100e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.robot_arm_hinges x1 (e.g. nodes.robot_arm_hinges: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.robot_arm_hinges_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.robot_arm_hinges_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.robot_arm_hinges_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.robot_arm_hinges_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.robot_arm_hinges_rig.mesh x1 (e.g. nodes.robot_arm_hinges_rig.mesh: null -> 0)
+  Changed nodes.robot_arm_hinges_rig.skeleton x1 (e.g. nodes.robot_arm_hinges_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x7 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x7 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x8 max delta 1.089000e0 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.0012 -> 0.12)
+  Changed skeletons[*].bones[*].rest_local.t[*] x8 max delta 1.089000e0 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.00119999997 -> 0.12)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 72 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -4375,6 +5715,20 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 11 difference(s)
+  export: Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 2 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.robot_arm_hinges x1 (e.g. nodes.robot_arm_hinges: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.robot_arm_hinges_rig x1 (e.g. nodes.robot_arm_hinges_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -4395,6 +5749,19 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1220 difference(s
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 2 -> 0)
   Changed nodes.robot_arm_hinges.skeleton x1 (e.g. nodes.robot_arm_hinges.skeleton: 0 -> null)
   Missing nodes.robot_arm_hinges_rig x1 (e.g. nodes.robot_arm_hinges_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 17 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x6 max delta 7.800000e-1 (e.g. materials[0].base_color[0]: 0.5 -> 0.800000012)
+  Missing materials[*].double_sided x2 (e.g. materials[0].double_sided: true -> null)
+  Changed materials[*].metallic x2 max delta 8.500000e-1 (e.g. materials[0].metallic: 0.850000024 -> 0.0)
+  Changed materials[*].roughness x1 max delta 1.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 0.5)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":2,"weight":1.0}]... -> null)
+  Changed nodes.robot_arm_hinges.skeleton x1 (e.g. nodes.robot_arm_hinges.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 16 difference(s)
   export: Converted: BVH_CLIP_TIME_SHIFTED, BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_INTERPOLATION_APPROXIMATED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -4468,6 +5835,25 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.robot_arm_hinges_rig x1 (e.g. nodes.robot_arm_hinges_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 29 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.294142783,0.296762079,0.306950241],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].metallic x2 max delta 8.500000e-1 (e.g. materials[0].metallic: 0.850000024 -> 0.0)
+  Changed materials[*].roughness x2 max delta 6.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "robot_arm_hinges" -> "robot_arm_hinges_rig")
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.robot_arm_hinges x1 (e.g. nodes.robot_arm_hinges: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.robot_arm_hinges_rig.mesh x1 (e.g. nodes.robot_arm_hinges_rig.mesh: null -> 0)
+  Changed nodes.robot_arm_hinges_rig.skeleton x1 (e.g. nodes.robot_arm_hinges_rig.skeleton: null -> 0)
+  Added skeletons[*].bones[*].extensions x7 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["tail_is_bone","rotatable","tr...)
+  Changed skeletons[*].bones[*].id x6 max delta 6.000000e0 (e.g. skeletons[0].bones[0].id: 6 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 43 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -4541,6 +5927,25 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 46 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_STEP_CONVERTED, VMD_UNITS_SCALED; Dropped: VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 21 -> 7)
+  Changed animations[*].name x1 (e.g. animations[0].name: "robot_arm_hinges_rigAction" -> "roundtrip")
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":420,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 2 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.robot_arm_hinges x1 (e.g. nodes.robot_arm_hinges: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.robot_arm_hinges_rig.skeleton x1 (e.g. nodes.robot_arm_hinges_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].id x6 max delta 6.000000e0 (e.g. skeletons[0].bones[0].id: 6 -> 0)
+  Changed skeletons[*].bones[*].length x7 max delta 1.020000e0 (e.g. skeletons[0].bones[0].length: 0.119999997 -> 0.08)
+  Changed skeletons[*].bones[*].bind_local.t[*] x8 max delta 1.100000e0 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.119999997 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x6 max delta 5.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x8 max delta 1.100000e0 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.119999997 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 6.000000e0 (e.g. skeletons[0].root_count: 1 -> 7)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -4563,10 +5968,22 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1221 difference(s
   Changed nodes.robot_arm_hinges.skeleton x1 (e.g. nodes.robot_arm_hinges.skeleton: 0 -> null)
   Missing nodes.robot_arm_hinges_rig x1 (e.g. nodes.robot_arm_hinges_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 14 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x6 max delta 7.800000e-1 (e.g. materials[0].base_color[0]: 0.5 -> 0.800000012)
+  Changed materials[*].roughness x1 max delta 1.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 0.5)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":1,"weight":1.0}]... -> null)
+  Changed nodes.robot_arm_hinges.skeleton x1 (e.g. nodes.robot_arm_hinges.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 45 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_ANIMATION_RESAMPLED, BVH_BONE_LENGTH_DERIVED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_ANIMATION_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
-  Length animations[*].channels x1 (e.g. animations[0].channels: 21 -> 8)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 24 -> 8)
   Changed animations[*].name x1 (e.g. animations[0].name: "robot_arm_hinges_rig|robot_arm_hinges_rigAction" -> "roundtrip")
   Added extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: null -> [{"channels":["Xposition","Yposition","Zposition","Zrotat...)
   Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
@@ -4586,7 +6003,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 45 difference(s)
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 4055 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED, DAE_BONE_IDS_RENUMBERED, DAE_SKELETON_NAMES_DROPPED, DAE_ANIMATION_AS_MATRIX, DAE_NAMES_SANITIZED; Approximated: DAE_PBR_APPROXIMATED, DAE_ANIMATION_RESAMPLED; Dropped: DAE_EXTENSIONS_DROPPED
   import: Converted: BONE_LENGTH_DERIVED; Approximated: DAE_SHADING_TO_BASE_COLOR
-  Length animations[*].channels x1 (e.g. animations[0].channels: 21 -> 6)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 24 -> 6)
   Changed animations[*].name x1 (e.g. animations[0].name: "robot_arm_hinges_rig|robot_arm_hinges_rigAction" -> "robot_arm_hinges_rig_robot_arm_hinges_rigAction")
   Added extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: null -> {"contributors":[{"authoring_tool":"Bonewrite COLLADA exp...)
   Added extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: null -> {"effect":"steel.001-effect","params":{"diffuse":{"color"...)
@@ -4641,6 +6058,32 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 12 difference(s)
   Missing nodes.robot_arm_hinges_rig x1 (e.g. nodes.robot_arm_hinges_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 85 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.294142783,0.296762079,0.306950241],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x2 max delta 6.500000e-1 (e.g. materials[0].roughness: 0.349999994 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "robot_arm_hinges" -> "robot_arm_hinges_rig")
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x29 max delta 2.960100e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.robot_arm_hinges x1 (e.g. nodes.robot_arm_hinges: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.robot_arm_hinges_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.robot_arm_hinges_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.robot_arm_hinges_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.robot_arm_hinges_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.robot_arm_hinges_rig.mesh x1 (e.g. nodes.robot_arm_hinges_rig.mesh: null -> 0)
+  Changed nodes.robot_arm_hinges_rig.skeleton x1 (e.g. nodes.robot_arm_hinges_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x7 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x7 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x8 max delta 1.089000e0 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.0012 -> 0.12)
+  Changed skeletons[*].bones[*].rest_local.t[*] x8 max delta 1.089000e0 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.00119999997 -> 0.12)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 73 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -4725,6 +6168,30 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 59 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_CHANNEL_DROPPED, VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 24 -> 13)
+  Changed animations[*].name x1 (e.g. animations[0].name: "robot_arm_hinges_rig|robot_arm_hinges_rigAction" -> "roundtrip")
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":420,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 2 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.robot_arm_hinges x1 (e.g. nodes.robot_arm_hinges: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.robot_arm_hinges_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.robot_arm_hinges_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.robot_arm_hinges_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.robot_arm_hinges_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.robot_arm_hinges_rig.skeleton x1 (e.g. nodes.robot_arm_hinges_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].id x7 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].length x7 max delta 7.880000e-2 (e.g. skeletons[0].bones[0].length: 0.00119999997 -> 0.08)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x8 max delta 1.100000e-2 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.0012 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x6 max delta 5.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x8 max delta 1.100000e-2 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.00119999997 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 6.000000e0 (e.g. skeletons[0].root_count: 1 -> 7)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -4741,6 +6208,16 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1034 difference(s
   Changed meshes[*].skin x6 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
   Length meshes[*].submeshes x6 (e.g. meshes[0].submeshes: 1 -> 0)
   Length meshes[*].uvs x6 (e.g. meshes[0].uvs: 1 -> 0)
+  Changed nodes.rover_4wheel.skeleton x1 (e.g. nodes.rover_4wheel.skeleton: 0 -> null)
+  Length rig.constraints x1 (e.g. rig.constraints: 7 -> 0)
+  Length rig.rigid x1 (e.g. rig.rigid: 6 -> 0)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 18 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_RIG_DATA_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Changed materials[*].base_color[*] x6 max delta 7.500000e-1 (e.g. materials[0].base_color[0]: 0.200000003 -> 0.800000012)
+  Changed materials[*].roughness x2 max delta 5.000000e-1 (e.g. materials[0].roughness: 1.0 -> 0.5)
+  Changed meshes[*].skin x6 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
   Changed nodes.rover_4wheel.skeleton x1 (e.g. nodes.rover_4wheel.skeleton: 0 -> null)
   Length rig.constraints x1 (e.g. rig.constraints: 7 -> 0)
   Length rig.rigid x1 (e.g. rig.rigid: 6 -> 0)
@@ -4888,6 +6365,30 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 13 difference(s)
   Length rig.constraints x1 (e.g. rig.constraints: 7 -> 0)
   Length rig.rigid x1 (e.g. rig.rigid: 6 -> 0)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 45 difference(s)
+  export: Converted: PMX_APPEND_WRITTEN, PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_FIXED_AXIS_WRITTEN, PMX_MESHES_MERGED, PMX_UNITS_SCALED; Approximated: PMX_APPEND_APPROXIMATED, PMX_MATERIAL_APPROXIMATED; Dropped: EXPORT_BONE_PROPERTIES_DROPPED, EXPORT_CONSTRAINTS_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_FIXED_AXIS_HINGE, PMX_UNITS_SCALED; Approximated: PMX_APPEND_APPROXIMATED, PMX_MATERIAL_APPROXIMATED
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"chassis"}}],"name":...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.193811685,0.294142783,0.193811685],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Length meshes x1 (e.g. meshes: 6 -> 1)
+  Changed nodes.rover_4wheel.mesh x1 (e.g. nodes.rover_4wheel.mesh: null -> 0)
+  Missing nodes["rover_4wheel/chassis_visual0"] x1 (e.g. nodes["rover_4wheel/chassis_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["rover_4wheel/mast_visual0"] x1 (e.g. nodes["rover_4wheel/mast_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["rover_4wheel/wheel_front_left_visual0"] x1 (e.g. nodes["rover_4wheel/wheel_front_left_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["rover_4wheel/wheel_front_right_visual0"] x1 (e.g. nodes["rover_4wheel/wheel_front_right_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["rover_4wheel/wheel_rear_left_visual0"] x1 (e.g. nodes["rover_4wheel/wheel_rear_left_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["rover_4wheel/wheel_rear_right_visual0"] x1 (e.g. nodes["rover_4wheel/wheel_rear_right_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length rig.constraints x1 (e.g. rig.constraints: 7 -> 10)
+  Length rig.rigid x1 (e.g. rig.rigid: 6 -> 0)
+  Added skeletons[*].bones[*].extensions["pmx:bone"] x6 (e.g. skeletons[0].bones[0].extensions["pmx:bone"]: null -> {"flag_names":["rotatable","translatable","visible","oper...)
+  Added skeletons[*].bones[*].extensions["pmx:name_en"] x6 (e.g. skeletons[0].bones[0].extensions["pmx:name_en"]: null -> "chassis")
+  Missing skeletons[*].bones[*].extensions["urdf:collisions"] x1 (e.g. skeletons[0].bones[0].extensions["urdf:collisions"]: [{"geometry":{"box":{"size":[0.6,0.4,0.15]}},"name":null,... -> null)
+  Missing skeletons[*].bones[*].extensions["urdf:inertial"] x1 (e.g. skeletons[0].bones[0].extensions["urdf:inertial"]: {"inertia":[0.3,0.0,0.0,0.5,0.0,0.7],"mass":10.0,"origin"... -> null)
+  Missing skeletons[*].bones[*].extensions["urdf:visuals"] x6 (e.g. skeletons[0].bones[0].extensions["urdf:visuals"]: [{"geometry":{"box":{"size":[0.6,0.4,0.15]}},"hash":"71e7... -> null)
+  Changed skeletons[*].bones[*].role x6 (e.g. skeletons[0].bones[0].role: "root" -> "free")
+  Missing skeletons[*].bones[*].extensions["urdf:joint"] x5 (e.g. skeletons[0].bones[1].extensions["urdf:joint"]: {"name":"front_left_wheel","type":"continuous"} -> null)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 10 difference(s)
   export: Converted: URDF_CONSTRAINTS_REBUILT, URDF_SDF_NAMES_ADDED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_DRIVER_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_COLLISIONS_KEPT, URDF_INERTIALS_KEPT, URDF_VISUALS_RIGID
@@ -4920,6 +6421,24 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_RIG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 15 difference(s)
+  export: Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 2 -> 0)
+  Length meshes x1 (e.g. meshes: 6 -> 0)
+  Missing nodes.rover_4wheel x1 (e.g. nodes.rover_4wheel: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["rover_4wheel/chassis_visual0"] x1 (e.g. nodes["rover_4wheel/chassis_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["rover_4wheel/mast_visual0"] x1 (e.g. nodes["rover_4wheel/mast_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["rover_4wheel/wheel_front_left_visual0"] x1 (e.g. nodes["rover_4wheel/wheel_front_left_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["rover_4wheel/wheel_front_right_visual0"] x1 (e.g. nodes["rover_4wheel/wheel_front_right_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["rover_4wheel/wheel_rear_left_visual0"] x1 (e.g. nodes["rover_4wheel/wheel_rear_left_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["rover_4wheel/wheel_rear_right_visual0"] x1 (e.g. nodes["rover_4wheel/wheel_rear_right_visual0"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length rig.constraints x1 (e.g. rig.constraints: 7 -> 0)
+  Length rig.rigid x1 (e.g. rig.rigid: 6 -> 0)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -4935,6 +6454,14 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 6 difference(s)
   Missing nodes["shear_root/sheared_node"] x1 (e.g. nodes["shear_root/sheared_node"]: {"local":{"r":[0.0,0.0750033305,-0.149684706,0.985884876]... -> null)
   Added nodes["shear_root/tri"] x1 (e.g. nodes["shear_root/tri"]: null -> {"local":{"r":[0.0,0.0750033305,-0.149684706,0.985884876]...)
   Added nodes["shear_root/tri#2"] x1 (e.g. nodes["shear_root/tri#2"]: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 5 difference(s)
+  export: Converted: ABC_MESH_INSTANCES, ABC_AXES, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Hermes shear fixture (Blender 5.3.0 pipelin... -> null)
+  Missing extensions.data["gltf:node:1:matrix"] x1 (e.g. extensions.data["gltf:node:1:matrix"]: [1.0,0.0,0.0,0.0,0.699999988,1.0,0.0,0.0,0.300000012,0.0,... -> null)
+  Length materials x1 (e.g. materials: 0 -> 1)
+  Length meshes x1 (e.g. meshes: 1 -> 2)
+  Changed nodes["shear_root/clean_child"].mesh x1 max delta 1.000000e0 (e.g. nodes["shear_root/clean_child"].mesh: 0 -> 1)
 round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPORT_REQUIREMENT: bonewrite.bvh requires skeleton, but the scene has none; BVH_NO_SKELETON: BVH holds a skeleton; the scene has none
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 3 difference(s)
   export: Converted: DAE_ASSET_REGENERATED; Dropped: DAE_EXTENSIONS_DROPPED
@@ -4977,6 +6504,26 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 9 difference(s)
   Missing nodes.shear_root x1 (e.g. nodes.shear_root: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes["shear_root/clean_child"] x1 (e.g. nodes["shear_root/clean_child"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes["shear_root/sheared_node"] x1 (e.g. nodes["shear_root/sheared_node"]: {"local":{"r":[0.0,0.0750033305,-0.149684706,0.985884876]... -> null)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 23 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DEFAULT_MATERIAL, PMX_DISPLAY_FRAMES_GENERATED, PMX_NORMALS_COMPUTED, PMX_ROOT_BONE_ADDED, PMX_UNITS_SCALED; Approximated: PMX_STATIC_MESH_BOUND; Dropped: PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Hermes shear fixture (Blender 5.3.0 pipelin... -> null)
+  Missing extensions.data["gltf:node:1:matrix"] x1 (e.g. extensions.data["gltf:node:1:matrix"]: [1.0,0.0,0.0,0.0,0.699999988,1.0,0.0,0.0,0.300000012,0.0,... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"Root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.399999976,0.399999976,0.399999976],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Length materials x1 (e.g. materials: 0 -> 1)
+  Length meshes[*].normals x1 (e.g. meshes[0].normals: 0 -> 3)
+  Changed meshes[*].positions[*][*] x7 max delta 2.360269e0 (e.g. meshes[0].positions[0][0]: 0.0 -> 2.0)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: null -> {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]...)
+  Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 0 -> 1)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.shear_root x1 (e.g. nodes.shear_root: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["shear_root/clean_child"] x1 (e.g. nodes["shear_root/clean_child"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["shear_root/sheared_node"] x1 (e.g. nodes["shear_root/sheared_node"]: {"local":{"r":[0.0,0.0750033305,-0.149684706,0.985884876]... -> null)
+  Added nodes.tri x1 (e.g. nodes.tri: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Length skeletons x1 (e.g. skeletons: 0 -> 1)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 11 difference(s)
   export: Converted: URDF_NO_SKELETON, URDF_MESH_UNBOUND, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED; Dropped: URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID; Warning: OBJ_NORMALS_MISSING
@@ -5023,6 +6570,18 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_MESH_INSTANCED, USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 9 difference(s)
+  export: Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Hermes shear fixture (Blender 5.3.0 pipelin... -> null)
+  Missing extensions.data["gltf:node:1:matrix"] x1 (e.g. extensions.data["gltf:node:1:matrix"]: [1.0,0.0,0.0,0.0,0.699999988,1.0,0.0,0.0,0.300000012,0.0,... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.shear_root x1 (e.g. nodes.shear_root: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["shear_root/clean_child"] x1 (e.g. nodes["shear_root/clean_child"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes["shear_root/sheared_node"] x1 (e.g. nodes["shear_root/sheared_node"]: {"local":{"r":[0.0,0.0750033305,-0.149684706,0.985884876]... -> null)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -5038,6 +6597,16 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 8 difference(s)
   Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Missing nodes.Armature x1 (e.g. nodes.Armature: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.Column.skeleton x1 (e.g. nodes.Column.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 8 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: {"contributors":[{"authoring_tool":"Bonewrite fixture (ha... -> null)
+  Missing extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: {"effect":"ColumnFx","params":{"diffuse":{"color":[0.8,0.... -> null)
+  Changed materials[*].base_color[*] x2 max delta 6.000000e-1 (e.g. materials[0].base_color[1]: 0.200000003 -> 0.800000012)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 1.0 -> 0.5)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]... -> null)
   Changed nodes.Column.skeleton x1 (e.g. nodes.Column.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 9 difference(s)
@@ -5090,6 +6659,22 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 10 difference(s)
   Missing nodes.Column x1 (e.g. nodes.Column: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 14 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_NORMALS_COMPUTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED; Dropped: PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: {"contributors":[{"authoring_tool":"Bonewrite fixture (ha... -> null)
+  Missing extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: {"effect":"ColumnFx","params":{"diffuse":{"color":[0.8,0.... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"Bone1"}}],"name":"R...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.362532705,0.193811685,0.193811685],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "Column" -> "Armature")
+  Length meshes[*].normals x1 (e.g. meshes[0].normals: 0 -> 12)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Changed nodes.Armature.mesh x1 (e.g. nodes.Armature.mesh: null -> 0)
+  Changed nodes.Armature.skeleton x1 (e.g. nodes.Armature.skeleton: null -> 0)
+  Missing nodes.Column x1 (e.g. nodes.Column: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Added skeletons[*].bones[*].extensions x2 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["tail_is_bone","rotatable","tr...)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 14 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_SKINNING_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID; Warning: OBJ_NORMALS_MISSING
@@ -5140,6 +6725,19 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 10 difference(s)
+  export: Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: {"contributors":[{"authoring_tool":"Bonewrite fixture (ha... -> null)
+  Missing extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: {"effect":"ColumnFx","params":{"diffuse":{"color":[0.8,0.... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.Armature x1 (e.g. nodes.Armature: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.Column x1 (e.g. nodes.Column: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -5161,10 +6759,22 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1316 difference(s
   Changed nodes.skinned_blend4.skeleton x1 (e.g. nodes.skinned_blend4.skeleton: 0 -> null)
   Missing nodes.skinned_blend4_rig x1 (e.g. nodes.skinned_blend4_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 1181 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x3 max delta 3.500000e-1 (e.g. materials[0].base_color[0]: 0.449999988 -> 0.800000012)
+  Changed meshes[*].normals[*][*] x652 max delta 4.886019e-1 (e.g. meshes[0].normals[1][1]: -1.0 -> -0.999611259)
+  Changed meshes[*].positions[*][*] x520 max delta 6.250854e-1 (e.g. meshes[0].positions[0][1]: 0.0 -> 0.000583122252)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":0.666... -> null)
+  Changed nodes.skinned_blend4.skeleton x1 (e.g. nodes.skinned_blend4.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 47 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_ANIMATION_RESAMPLED, BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_ANIMATION_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
-  Length animations[*].channels x1 (e.g. animations[0].channels: 15 -> 6)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 18 -> 6)
   Changed animations[*].name x1 (e.g. animations[0].name: "skinned_blend4_rig|skinned_blend4_rigAction" -> "roundtrip")
   Added extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: null -> [{"channels":["Xposition","Yposition","Zposition","Zrotat...)
   Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
@@ -5184,7 +6794,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 47 difference(s)
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2436 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED, DAE_BONE_IDS_RENUMBERED, DAE_SKELETON_NAMES_DROPPED, DAE_ANIMATION_AS_MATRIX, DAE_NAMES_SANITIZED; Approximated: DAE_PBR_APPROXIMATED, DAE_ANIMATION_RESAMPLED; Dropped: DAE_EXTENSIONS_DROPPED
   import: Converted: BONE_LENGTH_DERIVED; Approximated: DAE_SHADING_TO_BASE_COLOR
-  Length animations[*].channels x1 (e.g. animations[0].channels: 15 -> 4)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 18 -> 5)
   Changed animations[*].name x1 (e.g. animations[0].name: "skinned_blend4_rig|skinned_blend4_rigAction" -> "skinned_blend4_rig_skinned_blend4_rigAction")
   Added extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: null -> {"contributors":[{"authoring_tool":"Bonewrite COLLADA exp...)
   Added extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: null -> {"effect":"test_mat-effect","params":{"diffuse":{"color":...)
@@ -5237,6 +6847,34 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.skinned_blend4 x1 (e.g. nodes.skinned_blend4: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.skinned_blend4_rig x1 (e.g. nodes.skinned_blend4_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 1253 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_BIND_POSE_BAKED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"b0"}}],"name":"Root...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.280564278,0.294142783,0.319095105],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "skinned_blend4" -> "skinned_blend4_rig")
+  Changed meshes[*].normals[*][*] x652 max delta 4.886019e-1 (e.g. meshes[0].normals[1][1]: -1.0 -> -0.999611259)
+  Changed meshes[*].positions[*][*] x520 max delta 6.250855e-1 (e.g. meshes[0].positions[0][1]: 0.0 -> 0.000583125977)
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x31 max delta 1.812597e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.skinned_blend4 x1 (e.g. nodes.skinned_blend4: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.skinned_blend4_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.skinned_blend4_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.skinned_blend4_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.skinned_blend4_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.skinned_blend4_rig.mesh x1 (e.g. nodes.skinned_blend4_rig.mesh: null -> 0)
+  Changed nodes.skinned_blend4_rig.skeleton x1 (e.g. nodes.skinned_blend4_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x5 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x5 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x8 max delta 8.693796e-2 (e.g. skeletons[0].bones[1].bind_local.r[0]: 0.0 -> -0.0418255649)
+  Changed skeletons[*].bones[*].bind_local.t[*] x4 max delta 4.950000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.005 -> 0.5)
+  Changed skeletons[*].bones[*].rest_local.t[*] x4 max delta 4.950000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.005 -> 0.5)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 58 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_BIND_POSE_DROPPED, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_SKINNING_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -5317,6 +6955,30 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 52 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_CHANNEL_DROPPED, VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 18 -> 9)
+  Changed animations[*].name x1 (e.g. animations[0].name: "skinned_blend4_rig|skinned_blend4_rigAction" -> "roundtrip")
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":305,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.skinned_blend4 x1 (e.g. nodes.skinned_blend4: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.skinned_blend4_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.skinned_blend4_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.skinned_blend4_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.skinned_blend4_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.skinned_blend4_rig.skeleton x1 (e.g. nodes.skinned_blend4_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].id x5 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].length x5 max delta 7.500000e-2 (e.g. skeletons[0].bones[0].length: 0.005 -> 0.08)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x4 max delta 5.000000e-3 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.005 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x4 max delta 4.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.r[*] x8 max delta 8.693795e-2 (e.g. skeletons[0].bones[1].rest_local.r[0]: -0.0418255661 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.t[*] x4 max delta 5.000000e-3 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.005 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 4.000000e0 (e.g. skeletons[0].root_count: 1 -> 5)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -5337,6 +6999,20 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 1313 difference(s
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Changed nodes.skinned_blend4.skeleton x1 (e.g. nodes.skinned_blend4.skeleton: 0 -> null)
   Missing nodes.skinned_blend4_rig x1 (e.g. nodes.skinned_blend4_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 1183 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x3 max delta 3.500000e-1 (e.g. materials[0].base_color[0]: 0.449999988 -> 0.800000012)
+  Missing materials[*].double_sided x1 (e.g. materials[0].double_sided: true -> null)
+  Changed materials[*].metallic x1 max delta 2.000000e-1 (e.g. materials[0].metallic: 0.200000003 -> 0.0)
+  Changed meshes[*].normals[*][*] x652 max delta 4.886019e-1 (e.g. meshes[0].normals[0][1]: -1.0 -> -0.999611259)
+  Changed meshes[*].positions[*][*] x520 max delta 6.250856e-1 (e.g. meshes[0].positions[0][1]: 0.0 -> 0.000583125977)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":0.666... -> null)
+  Changed nodes.skinned_blend4.skeleton x1 (e.g. nodes.skinned_blend4.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 14 difference(s)
   export: Converted: BVH_CLIP_TIME_SHIFTED, BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_INTERPOLATION_APPROXIMATED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -5412,6 +7088,25 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.skinned_blend4 x1 (e.g. nodes.skinned_blend4: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.skinned_blend4_rig x1 (e.g. nodes.skinned_blend4_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 23 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"b0"}}],"name":"Root...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.280564278,0.294142783,0.319095105],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].metallic x1 max delta 2.000000e-1 (e.g. materials[0].metallic: 0.200000003 -> 0.0)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "skinned_blend4" -> "skinned_blend4_rig")
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.skinned_blend4 x1 (e.g. nodes.skinned_blend4: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.skinned_blend4_rig.mesh x1 (e.g. nodes.skinned_blend4_rig.mesh: null -> 0)
+  Changed nodes.skinned_blend4_rig.skeleton x1 (e.g. nodes.skinned_blend4_rig.skeleton: null -> 0)
+  Added skeletons[*].bones[*].extensions x5 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["tail_is_bone","rotatable","tr...)
+  Changed skeletons[*].bones[*].id x4 max delta 4.000000e0 (e.g. skeletons[0].bones[0].id: 4 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 28 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_SKINNING_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -5482,6 +7177,25 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 32 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_STEP_CONVERTED, VMD_UNITS_SCALED; Dropped: VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 15 -> 8)
+  Changed animations[*].name x1 (e.g. animations[0].name: "skinned_blend4_rigAction" -> "roundtrip")
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":310,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.skinned_blend4 x1 (e.g. nodes.skinned_blend4: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.skinned_blend4_rig.skeleton x1 (e.g. nodes.skinned_blend4_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].id x4 max delta 4.000000e0 (e.g. skeletons[0].bones[0].id: 4 -> 0)
+  Changed skeletons[*].bones[*].length x5 max delta 4.200000e-1 (e.g. skeletons[0].bones[0].length: 0.5 -> 0.08)
+  Changed skeletons[*].bones[*].bind_local.t[*] x4 max delta 5.000000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.5 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x4 max delta 4.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x4 max delta 5.000000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.5 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 4.000000e0 (e.g. skeletons[0].root_count: 1 -> 5)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -5503,10 +7217,22 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 2036 difference(s
   Changed nodes.skinned_blend6.skeleton x1 (e.g. nodes.skinned_blend6.skeleton: 0 -> null)
   Missing nodes.skinned_blend6_rig x1 (e.g. nodes.skinned_blend6_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 1733 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Changed materials[*].base_color[*] x3 max delta 3.500000e-1 (e.g. materials[0].base_color[0]: 0.449999988 -> 0.800000012)
+  Changed meshes[*].normals[*][*] x964 max delta 6.095314e-1 (e.g. meshes[0].normals[1][1]: -1.0 -> -0.996847391)
+  Changed meshes[*].positions[*][*] x760 max delta 1.594531e0 (e.g. meshes[0].positions[0][1]: 0.0 -> 0.00804826524)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":0.470... -> null)
+  Changed nodes.skinned_blend6.skeleton x1 (e.g. nodes.skinned_blend6.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 71 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_ANIMATION_RESAMPLED, BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_ANIMATION_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
-  Length animations[*].channels x1 (e.g. animations[0].channels: 24 -> 9)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 27 -> 9)
   Changed animations[*].name x1 (e.g. animations[0].name: "skinned_blend6_rig|skinned_blend6_rigAction" -> "roundtrip")
   Added extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: null -> [{"channels":["Xposition","Yposition","Zposition","Zrotat...)
   Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
@@ -5526,7 +7252,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 71 difference(s)
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 4447 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED, DAE_BONE_IDS_RENUMBERED, DAE_SKELETON_NAMES_DROPPED, DAE_ANIMATION_AS_MATRIX, DAE_NAMES_SANITIZED; Approximated: DAE_PBR_APPROXIMATED, DAE_ANIMATION_RESAMPLED; Dropped: DAE_EXTENSIONS_DROPPED
   import: Converted: BONE_LENGTH_DERIVED; Approximated: DAE_SHADING_TO_BASE_COLOR
-  Length animations[*].channels x1 (e.g. animations[0].channels: 24 -> 7)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 27 -> 8)
   Changed animations[*].name x1 (e.g. animations[0].name: "skinned_blend6_rig|skinned_blend6_rigAction" -> "skinned_blend6_rig_skinned_blend6_rigAction")
   Added extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: null -> {"contributors":[{"authoring_tool":"Bonewrite COLLADA exp...)
   Added extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: null -> {"effect":"test_mat.001-effect","params":{"diffuse":{"col...)
@@ -5579,6 +7305,35 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.skinned_blend6_rig x1 (e.g. nodes.skinned_blend6_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 2104 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_BIND_POSE_BAKED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED, PMX_INFLUENCES_TRIMMED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"b0"}}],"name":"Root...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.280564278,0.294142783,0.319095105],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "skinned_blend6" -> "skinned_blend6_rig")
+  Changed meshes[*].normals[*][*] x964 max delta 6.095314e-1 (e.g. meshes[0].normals[1][1]: -1.0 -> -0.996847391)
+  Changed meshes[*].positions[*][*] x760 max delta 1.594530e0 (e.g. meshes[0].positions[0][1]: 0.0 -> 0.00804827269)
+  Length meshes[*].skin.influences_per_vertex[*] x260 (e.g. meshes[0].skin.influences_per_vertex[60]: 5 -> 4)
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x52 max delta 3.240771e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.skinned_blend6_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.skinned_blend6_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.skinned_blend6_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.skinned_blend6_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.skinned_blend6_rig.mesh x1 (e.g. nodes.skinned_blend6_rig.mesh: null -> 0)
+  Changed nodes.skinned_blend6_rig.skeleton x1 (e.g. nodes.skinned_blend6_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x8 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x8 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x14 max delta 8.693796e-2 (e.g. skeletons[0].bones[1].bind_local.r[0]: 0.0 -> -0.0418255649)
+  Changed skeletons[*].bones[*].bind_local.t[*] x7 max delta 4.950000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.005 -> 0.5)
+  Changed skeletons[*].bones[*].rest_local.t[*] x7 max delta 4.950000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.005 -> 0.5)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 82 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_BIND_POSE_DROPPED, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_SKINNING_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -5665,6 +7420,30 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 73 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_CHANNEL_DROPPED, VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 27 -> 15)
+  Changed animations[*].name x1 (e.g. animations[0].name: "skinned_blend6_rig|skinned_blend6_rigAction" -> "roundtrip")
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":488,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.skinned_blend6_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.skinned_blend6_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.skinned_blend6_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.skinned_blend6_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.skinned_blend6_rig.skeleton x1 (e.g. nodes.skinned_blend6_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].id x8 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].length x8 max delta 7.500000e-2 (e.g. skeletons[0].bones[0].length: 0.005 -> 0.08)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x7 max delta 5.000000e-3 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.005 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x7 max delta 7.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.r[*] x14 max delta 8.693795e-2 (e.g. skeletons[0].bones[1].rest_local.r[0]: -0.0418255661 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.t[*] x7 max delta 5.000001e-3 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.005 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 7.000000e0 (e.g. skeletons[0].root_count: 1 -> 8)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -5686,6 +7465,20 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 2033 difference(s
   Changed nodes.skinned_blend6.skeleton x1 (e.g. nodes.skinned_blend6.skeleton: 0 -> null)
   Missing nodes.skinned_blend6_rig x1 (e.g. nodes.skinned_blend6_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 1735 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x3 max delta 3.500000e-1 (e.g. materials[0].base_color[0]: 0.449999988 -> 0.800000012)
+  Missing materials[*].double_sided x1 (e.g. materials[0].double_sided: true -> null)
+  Changed materials[*].metallic x1 max delta 2.000000e-1 (e.g. materials[0].metallic: 0.200000003 -> 0.0)
+  Changed meshes[*].normals[*][*] x964 max delta 6.095314e-1 (e.g. meshes[0].normals[0][1]: -1.0 -> -0.996847391)
+  Changed meshes[*].positions[*][*] x760 max delta 1.594531e0 (e.g. meshes[0].positions[0][1]: 0.0 -> 0.00804828387)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":0.470... -> null)
+  Changed nodes.skinned_blend6.skeleton x1 (e.g. nodes.skinned_blend6.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 18 difference(s)
   export: Converted: BVH_CLIP_TIME_SHIFTED, BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_INTERPOLATION_APPROXIMATED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
@@ -5760,6 +7553,26 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.skinned_blend6_rig x1 (e.g. nodes.skinned_blend6_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 290 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_INFLUENCES_TRIMMED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"b0"}}],"name":"Root...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.280564278,0.294142783,0.319095105],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].metallic x1 max delta 2.000000e-1 (e.g. materials[0].metallic: 0.200000003 -> 0.0)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "skinned_blend6" -> "skinned_blend6_rig")
+  Length meshes[*].skin.influences_per_vertex[*] x260 (e.g. meshes[0].skin.influences_per_vertex[60]: 5 -> 4)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.skinned_blend6_rig.mesh x1 (e.g. nodes.skinned_blend6_rig.mesh: null -> 0)
+  Changed nodes.skinned_blend6_rig.skeleton x1 (e.g. nodes.skinned_blend6_rig.skeleton: null -> 0)
+  Added skeletons[*].bones[*].extensions x8 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["tail_is_bone","rotatable","tr...)
+  Changed skeletons[*].bones[*].id x8 max delta 7.000000e0 (e.g. skeletons[0].bones[0].id: 7 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 38 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_SKINNING_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -5836,6 +7649,25 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 48 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_STEP_CONVERTED, VMD_UNITS_SCALED; Dropped: VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 24 -> 14)
+  Changed animations[*].name x1 (e.g. animations[0].name: "skinned_blend6_rigAction" -> "roundtrip")
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":496,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.skinned_blend6_rig.skeleton x1 (e.g. nodes.skinned_blend6_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].id x8 max delta 7.000000e0 (e.g. skeletons[0].bones[0].id: 7 -> 0)
+  Changed skeletons[*].bones[*].length x8 max delta 4.200000e-1 (e.g. skeletons[0].bones[0].length: 0.5 -> 0.08)
+  Changed skeletons[*].bones[*].bind_local.t[*] x7 max delta 5.000000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.5 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x7 max delta 7.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x7 max delta 5.000000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.5 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 7.000000e0 (e.g. skeletons[0].root_count: 1 -> 8)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -5857,6 +7689,20 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 2033 difference(s
   Changed nodes.skinned_blend6.skeleton x1 (e.g. nodes.skinned_blend6.skeleton: 0 -> null)
   Missing nodes.skinned_blend6_rig x1 (e.g. nodes.skinned_blend6_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 1735 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x3 max delta 3.500000e-1 (e.g. materials[0].base_color[0]: 0.449999988 -> 0.800000012)
+  Missing materials[*].double_sided x1 (e.g. materials[0].double_sided: true -> null)
+  Changed materials[*].metallic x1 max delta 2.000000e-1 (e.g. materials[0].metallic: 0.200000003 -> 0.0)
+  Changed meshes[*].normals[*][*] x964 max delta 6.095314e-1 (e.g. meshes[0].normals[0][1]: -1.0 -> -0.996847391)
+  Changed meshes[*].positions[*][*] x760 max delta 1.594531e0 (e.g. meshes[0].positions[0][1]: 0.0 -> 0.00804828387)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":0.470... -> null)
+  Changed nodes.skinned_blend6.skeleton x1 (e.g. nodes.skinned_blend6.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 18 difference(s)
   export: Converted: BVH_CLIP_TIME_SHIFTED, BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_INTERPOLATION_APPROXIMATED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
@@ -5931,6 +7777,26 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.skinned_blend6_rig x1 (e.g. nodes.skinned_blend6_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 290 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_INFLUENCES_TRIMMED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"b0"}}],"name":"Root...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.280564278,0.294142783,0.319095105],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].metallic x1 max delta 2.000000e-1 (e.g. materials[0].metallic: 0.200000003 -> 0.0)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "skinned_blend6" -> "skinned_blend6_rig")
+  Length meshes[*].skin.influences_per_vertex[*] x260 (e.g. meshes[0].skin.influences_per_vertex[60]: 5 -> 4)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.skinned_blend6_rig.mesh x1 (e.g. nodes.skinned_blend6_rig.mesh: null -> 0)
+  Changed nodes.skinned_blend6_rig.skeleton x1 (e.g. nodes.skinned_blend6_rig.skeleton: null -> 0)
+  Added skeletons[*].bones[*].extensions x8 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["tail_is_bone","rotatable","tr...)
+  Changed skeletons[*].bones[*].id x8 max delta 7.000000e0 (e.g. skeletons[0].bones[0].id: 7 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 38 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_SKINNING_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -6007,6 +7873,25 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 48 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_STEP_CONVERTED, VMD_UNITS_SCALED; Dropped: VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 24 -> 14)
+  Changed animations[*].name x1 (e.g. animations[0].name: "skinned_blend6_rigAction" -> "roundtrip")
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":496,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.skinned_blend6_rig.skeleton x1 (e.g. nodes.skinned_blend6_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].id x8 max delta 7.000000e0 (e.g. skeletons[0].bones[0].id: 7 -> 0)
+  Changed skeletons[*].bones[*].length x8 max delta 4.200000e-1 (e.g. skeletons[0].bones[0].length: 0.5 -> 0.08)
+  Changed skeletons[*].bones[*].bind_local.t[*] x7 max delta 5.000000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.5 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x7 max delta 7.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x7 max delta 5.000000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.5 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 7.000000e0 (e.g. skeletons[0].root_count: 1 -> 8)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -6028,6 +7913,20 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 2033 difference(s
   Changed nodes.skinned_blend6.skeleton x1 (e.g. nodes.skinned_blend6.skeleton: 0 -> null)
   Missing nodes.skinned_blend6_rig x1 (e.g. nodes.skinned_blend6_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 1735 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x3 max delta 3.500000e-1 (e.g. materials[0].base_color[0]: 0.449999988 -> 0.800000012)
+  Missing materials[*].double_sided x1 (e.g. materials[0].double_sided: true -> null)
+  Changed materials[*].metallic x1 max delta 2.000000e-1 (e.g. materials[0].metallic: 0.200000003 -> 0.0)
+  Changed meshes[*].normals[*][*] x964 max delta 6.095314e-1 (e.g. meshes[0].normals[0][1]: -1.0 -> -0.996847391)
+  Changed meshes[*].positions[*][*] x760 max delta 1.594531e0 (e.g. meshes[0].positions[0][1]: 0.0 -> 0.00804828387)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":0,"weight":0.470... -> null)
+  Changed nodes.skinned_blend6.skeleton x1 (e.g. nodes.skinned_blend6.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 18 difference(s)
   export: Converted: BVH_CLIP_TIME_SHIFTED, BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_INTERPOLATION_APPROXIMATED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
@@ -6102,6 +8001,26 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.skinned_blend6_rig x1 (e.g. nodes.skinned_blend6_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 290 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_INFLUENCES_TRIMMED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"b0"}}],"name":"Root...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.280564278,0.294142783,0.319095105],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].metallic x1 max delta 2.000000e-1 (e.g. materials[0].metallic: 0.200000003 -> 0.0)
+  Changed materials[*].roughness x1 max delta 5.000000e-1 (e.g. materials[0].roughness: 0.5 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "skinned_blend6" -> "skinned_blend6_rig")
+  Length meshes[*].skin.influences_per_vertex[*] x260 (e.g. meshes[0].skin.influences_per_vertex[60]: 5 -> 4)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.skinned_blend6_rig.mesh x1 (e.g. nodes.skinned_blend6_rig.mesh: null -> 0)
+  Changed nodes.skinned_blend6_rig.skeleton x1 (e.g. nodes.skinned_blend6_rig.skeleton: null -> 0)
+  Added skeletons[*].bones[*].extensions x8 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["tail_is_bone","rotatable","tr...)
+  Changed skeletons[*].bones[*].id x8 max delta 7.000000e0 (e.g. skeletons[0].bones[0].id: 7 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 38 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_SKINNING_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -6178,6 +8097,25 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 48 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_STEP_CONVERTED, VMD_UNITS_SCALED; Dropped: VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 24 -> 14)
+  Changed animations[*].name x1 (e.g. animations[0].name: "skinned_blend6_rigAction" -> "roundtrip")
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":496,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.skinned_blend6 x1 (e.g. nodes.skinned_blend6: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.skinned_blend6_rig.skeleton x1 (e.g. nodes.skinned_blend6_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].id x8 max delta 7.000000e0 (e.g. skeletons[0].bones[0].id: 7 -> 0)
+  Changed skeletons[*].bones[*].length x8 max delta 4.200000e-1 (e.g. skeletons[0].bones[0].length: 0.5 -> 0.08)
+  Changed skeletons[*].bones[*].bind_local.t[*] x7 max delta 5.000000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.5 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x7 max delta 7.000000e0 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x7 max delta 5.000000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.5 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 7.000000e0 (e.g. skeletons[0].root_count: 1 -> 8)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -6198,6 +8136,18 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 45 difference(s)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Changed nodes.snake_16bone.skeleton x1 (e.g. nodes.snake_16bone.skeleton: 0 -> null)
   Missing nodes.snake_16bone_rig x1 (e.g. nodes.snake_16bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 3449 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_REST_POSE; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Length materials x1 (e.g. materials: 2 -> 1)
+  Changed meshes[*].normals[*][*] x1716 max delta 8.514891e-1 (e.g. meshes[0].normals[25][0]: 0.723226011 -> 0.629379928)
+  Changed meshes[*].positions[*][*] x1726 max delta 1.505118e0 (e.g. meshes[0].positions[25][0]: 0.232420444 -> 0.229617298)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":1,"weight":1.0}]... -> null)
+  Changed nodes.snake_16bone.skeleton x1 (e.g. nodes.snake_16bone.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 271 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -6273,6 +8223,35 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.snake_16bone x1 (e.g. nodes.snake_16bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.snake_16bone_rig x1 (e.g. nodes.snake_16bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 3856 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_BIND_POSE_BAKED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_ORIENTATION_DROPPED, PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.0991201997,0.202554569,0.125321671],"diffu...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x2 max delta 4.500000e-1 (e.g. materials[0].roughness: 0.550000012 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "snake_16bone" -> "snake_16bone_rig")
+  Changed meshes[*].normals[*][*] x1716 max delta 8.514891e-1 (e.g. meshes[0].normals[25][0]: 0.723226011 -> 0.629379928)
+  Changed meshes[*].positions[*][*] x1726 max delta 1.505118e0 (e.g. meshes[0].positions[25][0]: 0.232420444 -> 0.229617313)
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x195 max delta 3.031601e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.snake_16bone x1 (e.g. nodes.snake_16bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.snake_16bone_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.snake_16bone_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.snake_16bone_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.snake_16bone_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.snake_16bone_rig.mesh x1 (e.g. nodes.snake_16bone_rig.mesh: null -> 0)
+  Changed nodes.snake_16bone_rig.skeleton x1 (e.g. nodes.snake_16bone_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x17 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x17 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x64 max delta 3.506184e-1 (e.g. skeletons[0].bones[1].bind_local.r[0]: 0.00380140162 -> 0.14776449)
+  Changed skeletons[*].bones[*].bind_local.t[*] x16 max delta 2.961811e-1 (e.g. skeletons[0].bones[1].bind_local.t[2]: 0.000280000019 -> 0.0279999995)
+  Changed skeletons[*].bones[*].rest_local.r[*] x64 max delta 3.506184e-1 (e.g. skeletons[0].bones[1].rest_local.r[0]: 0.0038014017 -> 0.14776449)
+  Changed skeletons[*].bones[*].rest_local.t[*] x16 max delta 2.961811e-1 (e.g. skeletons[0].bones[1].rest_local.t[2]: 0.00027999999 -> 0.0279999995)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 177 difference(s)
   export: Converted: URDF_ROOT_PLACEMENT_DROPPED, URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_BIND_POSE_DROPPED, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -6375,6 +8354,20 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 11 difference(s)
+  export: Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length materials x1 (e.g. materials: 2 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.snake_16bone x1 (e.g. nodes.snake_16bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Missing nodes.snake_16bone_rig x1 (e.g. nodes.snake_16bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -6395,6 +8388,20 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 45 difference(s)
   Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 1 -> 0)
   Changed nodes.snake_16bone.skeleton x1 (e.g. nodes.snake_16bone.skeleton: 0 -> null)
   Missing nodes.snake_16bone_rig x1 (e.g. nodes.snake_16bone_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 3454 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Changed materials[*].base_color[*] x3 max delta 7.500000e-1 (e.g. materials[0].base_color[0]: 0.0500000007 -> 0.800000012)
+  Missing materials[*].double_sided x1 (e.g. materials[0].double_sided: true -> null)
+  Changed materials[*].roughness x1 max delta 5.000001e-2 (e.g. materials[0].roughness: 0.550000012 -> 0.5)
+  Changed meshes[*].normals[*][*] x1717 max delta 8.514891e-1 (e.g. meshes[0].normals[25][0]: 0.723219335 -> 0.629372478)
+  Changed meshes[*].positions[*][*] x1726 max delta 1.505116e0 (e.g. meshes[0].positions[25][0]: 0.232420444 -> 0.229617283)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":1,"weight":1.0}]... -> null)
+  Changed nodes.snake_16bone.skeleton x1 (e.g. nodes.snake_16bone.skeleton: 0 -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 246 difference(s)
   export: Converted: BVH_CLIP_TIME_SHIFTED, BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_INTERPOLATION_APPROXIMATED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
@@ -6470,6 +8477,27 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 11 difference(s)
   Missing nodes.snake_16bone x1 (e.g. nodes.snake_16bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.snake_16bone_rig x1 (e.g. nodes.snake_16bone_rig: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 296 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_BIND_POSE_BAKED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_ORIENTATION_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.0991201997,0.202554569,0.125321671],"diffu...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x1 max delta 4.500000e-1 (e.g. materials[0].roughness: 0.550000012 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "snake_16bone" -> "snake_16bone_rig")
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x128 max delta 1.671755e0 (e.g. meshes[0].skin.inverse_bind_matrices[1][0]: 0.710493803 -> 0.508267328)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.snake_16bone x1 (e.g. nodes.snake_16bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.snake_16bone_rig.mesh x1 (e.g. nodes.snake_16bone_rig.mesh: null -> 0)
+  Changed nodes.snake_16bone_rig.skeleton x1 (e.g. nodes.snake_16bone_rig.skeleton: null -> 0)
+  Added skeletons[*].bones[*].extensions x17 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x16 max delta 1.600000e1 (e.g. skeletons[0].bones[0].id: 16 -> 0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x61 max delta 3.506183e-1 (e.g. skeletons[0].bones[1].bind_local.r[0]: 0.00380140144 -> 0.147764426)
+  Changed skeletons[*].bones[*].rest_local.r[*] x61 max delta 3.506183e-1 (e.g. skeletons[0].bones[1].rest_local.r[0]: 0.00380140141 -> 0.147764426)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 61 difference(s)
   export: Converted: URDF_ROOT_PLACEMENT_DROPPED, URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -6562,6 +8590,27 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 218 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_STEP_CONVERTED, VMD_UNITS_SCALED; Dropped: VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 51 -> 33)
+  Changed animations[*].name x1 (e.g. animations[0].name: "snake_16bone_rigAction" -> "roundtrip")
+  Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
+  Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":1309,"camera_keys":0,"clip":"roundtrip","fps...)
+  Length materials x1 (e.g. materials: 1 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.snake_16bone x1 (e.g. nodes.snake_16bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.snake_16bone_rig.skeleton x1 (e.g. nodes.snake_16bone_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x63 max delta 7.071068e-1 (e.g. skeletons[0].bones[0].bind_local.r[0]: -0.707106781 -> 0.0)
+  Changed skeletons[*].bones[*].id x16 max delta 1.600000e1 (e.g. skeletons[0].bones[0].id: 16 -> 0)
+  Changed skeletons[*].bones[*].length x17 max delta 2.191731e-1 (e.g. skeletons[0].bones[0].length: 0.0280000009 -> 0.08)
+  Changed skeletons[*].bones[*].rest_local.r[*] x63 max delta 7.071068e-1 (e.g. skeletons[0].bones[0].rest_local.r[0]: -0.707106781 -> 0.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x16 max delta 2.991729e-1 (e.g. skeletons[0].bones[1].bind_local.t[2]: 0.0280000021 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x16 max delta 1.600000e1 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x16 max delta 2.991731e-1 (e.g. skeletons[0].bones[1].rest_local.t[2]: 0.0280000009 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 1.600000e1 (e.g. skeletons[0].root_count: 1 -> 17)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -6584,10 +8633,23 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 46 difference(s)
   Changed nodes.snake_16bone.skeleton x1 (e.g. nodes.snake_16bone.skeleton: 0 -> null)
   Missing nodes.snake_16bone_rig x1 (e.g. nodes.snake_16bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 3450 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_FACESETS, ABC_ANIMATION_BAKED; Dropped: ABC_MATERIALS_DROPPED, ABC_EXTENSIONS_DROPPED
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED; Dropped: ABC_POINT_CACHE_FIRST_SAMPLE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Length materials x1 (e.g. materials: 2 -> 1)
+  Changed meshes[*].normals[*][*] x1716 max delta 8.514891e-1 (e.g. meshes[0].normals[25][0]: 0.723226011 -> 0.629379988)
+  Changed meshes[*].positions[*][*] x1726 max delta 1.505118e0 (e.g. meshes[0].positions[25][0]: 0.232420444 -> 0.229617298)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: {"influences_per_vertex":[[{"bone_index":1,"weight":1.0}]... -> null)
+  Changed nodes.snake_16bone.skeleton x1 (e.g. nodes.snake_16bone.skeleton: 0 -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 272 difference(s)
   export: Converted: BVH_END_SITES_FROM_LENGTH, BVH_BONE_IDS_RENUMBERED; Approximated: BVH_ANIMATION_RESAMPLED, BVH_BONE_LENGTH_DERIVED, BVH_REST_ROTATIONS_BAKED, BVH_SCALE_BAKED; Dropped: BVH_EXTENSIONS_DROPPED, BVH_SCALE_KEYS_DROPPED, BVH_ANIMATION_DROPPED, BVH_BIND_POSE_DROPPED, BVH_MESHES_DROPPED, BVH_SKIN_DROPPED, BVH_MATERIALS_DROPPED, BVH_NODES_DROPPED, BVH_SKELETON_NAME_DROPPED
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
-  Length animations[*].channels x1 (e.g. animations[0].channels: 51 -> 18)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 54 -> 18)
   Changed animations[*].name x1 (e.g. animations[0].name: "snake_16bone_rig|snake_16bone_rigAction" -> "roundtrip")
   Added extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: null -> [{"channels":["Xposition","Yposition","Zposition","Zrotat...)
   Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
@@ -6609,7 +8671,7 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 272 difference(s)
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 120 difference(s)
   export: Converted: DAE_ASSET_REGENERATED, DAE_VERTICES_REORDERED, DAE_BONE_IDS_RENUMBERED, DAE_SKELETON_NAMES_DROPPED, DAE_ANIMATION_AS_MATRIX, DAE_NAMES_SANITIZED; Approximated: DAE_PBR_APPROXIMATED, DAE_ANIMATION_RESAMPLED; Dropped: DAE_EXTENSIONS_DROPPED
   import: Converted: BONE_LENGTH_DERIVED; Approximated: DAE_SHADING_TO_BASE_COLOR
-  Length animations[*].channels x1 (e.g. animations[0].channels: 51 -> 16)
+  Length animations[*].channels x1 (e.g. animations[0].channels: 54 -> 16)
   Changed animations[*].name x1 (e.g. animations[0].name: "snake_16bone_rig|snake_16bone_rigAction" -> "snake_16bone_rig_snake_16bone_rigAction")
   Added extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: null -> {"contributors":[{"authoring_tool":"Bonewrite COLLADA exp...)
   Added extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: null -> {"effect":"snake_green-effect","params":{"diffuse":{"colo...)
@@ -6663,6 +8725,36 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 12 difference(s)
   Missing nodes.snake_16bone x1 (e.g. nodes.snake_16bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Missing nodes.snake_16bone_rig x1 (e.g. nodes.snake_16bone_rig: {"local":{"r":[-0.707106839,0.0,0.0,0.707106724],"s":[100... -> null)
   Length skeletons x1 (e.g. skeletons: 1 -> 0)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 3857 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_BIND_POSE_BAKED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Approximated: PMX_BONE_ORIENTATION_DROPPED, PMX_BONE_SCALE_DROPPED, PMX_MATERIAL_APPROXIMATED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.0991201997,0.202554569,0.125321671],"diffu...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Changed materials[*].roughness x2 max delta 4.500000e-1 (e.g. materials[0].roughness: 0.550000012 -> 1.0)
+  Changed meshes[*].name x1 (e.g. meshes[0].name: "snake_16bone" -> "snake_16bone_rig")
+  Changed meshes[*].normals[*][*] x1716 max delta 8.514892e-1 (e.g. meshes[0].normals[25][0]: 0.723226011 -> 0.629379928)
+  Changed meshes[*].positions[*][*] x1726 max delta 1.505118e0 (e.g. meshes[0].positions[25][0]: 0.232420444 -> 0.229617313)
+  Changed meshes[*].skin.inverse_bind_matrices[*][*] x195 max delta 3.031601e0 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 0.01 -> 1.0)
+  Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 0 -> 1)
+  Missing nodes.snake_16bone x1 (e.g. nodes.snake_16bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.snake_16bone_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.snake_16bone_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.snake_16bone_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.snake_16bone_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.snake_16bone_rig.mesh x1 (e.g. nodes.snake_16bone_rig.mesh: null -> 0)
+  Changed nodes.snake_16bone_rig.skeleton x1 (e.g. nodes.snake_16bone_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Added skeletons[*].bones[*].extensions x17 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["rotatable","translatable","vi...)
+  Changed skeletons[*].bones[*].id x17 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x64 max delta 3.506184e-1 (e.g. skeletons[0].bones[1].bind_local.r[0]: 0.00380140162 -> 0.14776449)
+  Changed skeletons[*].bones[*].bind_local.t[*] x16 max delta 2.961810e-1 (e.g. skeletons[0].bones[1].bind_local.t[2]: 0.000280000019 -> 0.0279999995)
+  Changed skeletons[*].bones[*].rest_local.r[*] x64 max delta 3.506184e-1 (e.g. skeletons[0].bones[1].rest_local.r[0]: 0.0038014017 -> 0.14776449)
+  Changed skeletons[*].bones[*].rest_local.t[*] x16 max delta 2.961810e-1 (e.g. skeletons[0].bones[1].rest_local.t[2]: 0.00027999999 -> 0.0279999995)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 178 difference(s)
   export: Converted: URDF_ROOT_PLACEMENT_DROPPED, URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT, URDF_BIND_POSE_DROPPED, URDF_MESH_SPLIT, URDF_VERTICES_REORDERED, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_MESHES_REORDERED, URDF_NODES_FLATTENED, URDF_SDF_MATERIALS_INLINE; Approximated: URDF_SCALE_DROPPED; Dropped: URDF_MATERIAL_PBR_DROPPED, URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -6768,6 +8860,32 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 233 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_UNITS_SCALED; Approximated: PMX_BONE_SCALE_DROPPED; Dropped: VMD_CHANNEL_DROPPED, VMD_MODEL_DROPPED, VMD_SCALE_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Length animations[*].channels x1 (e.g. animations[0].channels: 54 -> 33)
+  Changed animations[*].name x1 (e.g. animations[0].name: "snake_16bone_rig|snake_16bone_rigAction" -> "roundtrip")
+  Missing extensions.data["fbx:material:0:props"] x1 (e.g. extensions.data["fbx:material:0:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:material:1:props"] x1 (e.g. extensions.data["fbx:material:1:props"]: {"AmbientColor":{"type":"color","user":false,"value":[0.0... -> null)
+  Missing extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: {"ascii":false,"creator":"Blender (stable FBX IO) - 5.3.0... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":1218,"camera_keys":0,"clip":"roundtrip","fps...)
+  Length materials x1 (e.g. materials: 2 -> 0)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.snake_16bone x1 (e.g. nodes.snake_16bone: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed nodes.snake_16bone_rig.local.r[*] x2 max delta 7.071068e-1 (e.g. nodes.snake_16bone_rig.local.r[0]: -0.707106839 -> 0.0)
+  Changed nodes.snake_16bone_rig.local.s[*] x3 max delta 9.900000e1 (e.g. nodes.snake_16bone_rig.local.s[0]: 100.0 -> 1.0)
+  Changed nodes.snake_16bone_rig.skeleton x1 (e.g. nodes.snake_16bone_rig.skeleton: null -> 0)
+  Changed skeletons[*].bones[*].bind_local.r[*] x63 max delta 7.071068e-1 (e.g. skeletons[0].bones[0].bind_local.r[0]: -0.707106781 -> 0.0)
+  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].id x17 max delta 3.000000e0 (e.g. skeletons[0].bones[0].id: 3 -> 0)
+  Changed skeletons[*].bones[*].length x17 max delta 7.972000e-2 (e.g. skeletons[0].bones[0].length: 0.00027999999 -> 0.08)
+  Changed skeletons[*].bones[*].rest_local.r[*] x65 max delta 7.071068e-1 (e.g. skeletons[0].bones[0].rest_local.r[0]: -0.707106839 -> 0.0)
+  Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 100.0 -> 1.0)
+  Changed skeletons[*].bones[*].bind_local.t[*] x16 max delta 2.991730e-3 (e.g. skeletons[0].bones[1].bind_local.t[2]: 0.000280000019 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x16 max delta 1.600000e1 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x16 max delta 2.991730e-3 (e.g. skeletons[0].bones[1].rest_local.t[2]: 0.00027999999 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 1.600000e1 (e.g. skeletons[0].root_count: 1 -> 17)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -6780,6 +8898,11 @@ round trip via roundtrip.3mf (bonewrite.3mf -> bonewrite.3mf): 3 difference(s)
   Length meshes[*].colors x1 (e.g. meshes[0].colors: 1 -> 0)
   Length meshes[*].normals x1 (e.g. meshes[0].normals: 5 -> 0)
   Length meshes[*].uvs x1 (e.g. meshes[0].uvs: 1 -> 0)
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 2 difference(s)
+  export: Converted: ABC_AXES, ABC_FACESETS, ABC_REST_POSE
+  import: Converted: ABC_FACESETS_TO_SUBMESHES, ABC_WINDING_REVERSED
+  Length materials x1 (e.g. materials: 0 -> 1)
+  Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 0 -> 1)
 round trip via roundtrip.bvh: failed: export blocked by pre-flight errors: EXPORT_REQUIREMENT: bonewrite.bvh requires skeleton, but the scene has none; BVH_NO_SKELETON: BVH holds a skeleton; the scene has none
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 1 difference(s)
   export: Converted: DAE_ASSET_REGENERATED
@@ -6805,6 +8928,19 @@ round trip via roundtrip.ply (bonewrite.ply -> bonewrite.ply): 3 difference(s)
   Changed meshes[*].name x1 (e.g. meshes[0].name: "vertex_colors" -> "roundtrip")
   Added nodes.roundtrip x1 (e.g. nodes.roundtrip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Missing nodes.vertex_colors x1 (e.g. nodes.vertex_colors: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 10 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DEFAULT_MATERIAL, PMX_DISPLAY_FRAMES_GENERATED, PMX_ROOT_BONE_ADDED, PMX_UNITS_SCALED; Approximated: PMX_STATIC_MESH_BOUND; Dropped: PMX_VERTEX_COLORS_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Approximated: PMX_MATERIAL_APPROXIMATED
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"Root"}}],"name":"Ro...)
+  Added extensions.data["pmx:materials"] x1 (e.g. extensions.data["pmx:materials"]: null -> [{"ambient":[0.399999976,0.399999976,0.399999976],"diffus...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Length materials x1 (e.g. materials: 0 -> 1)
+  Length meshes[*].colors x1 (e.g. meshes[0].colors: 1 -> 0)
+  Changed meshes[*].skin x1 (e.g. meshes[0].skin: null -> {"influences_per_vertex":[[{"bone_index":0,"weight":1.0}]...)
+  Length meshes[*].submeshes x1 (e.g. meshes[0].submeshes: 0 -> 1)
+  Changed nodes.vertex_colors.skeleton x1 (e.g. nodes.vertex_colors.skeleton: null -> 0)
+  Length skeletons x1 (e.g. skeletons: 0 -> 1)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 7 difference(s)
   export: Converted: URDF_NO_SKELETON, URDF_MESH_UNBOUND, URDF_BINDING_REBUILT, URDF_VISUALS_AS_OBJ, URDF_NODES_FLATTENED; Dropped: URDF_ATTRIBUTES_DROPPED
   import: Converted: OBJ_UV_FLIPPED, URDF_AXES_CONVERTED, URDF_VISUALS_RIGID
@@ -6840,6 +8976,14 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 5 difference(s)
+  export: Dropped: VMD_MODEL_DROPPED; Warning: VMD_EMPTY
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_EMPTY, VMD_NO_MODEL
+  Length animations x1 (e.g. animations: 0 -> 1)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":0,"camera_keys":0,"clip":"roundtrip","fps":3...)
+  Length meshes x1 (e.g. meshes: 1 -> 0)
+  Missing nodes.vertex_colors x1 (e.g. nodes.vertex_colors: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 
@@ -6847,6 +8991,12 @@ round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FO
 
 ```text
 round trip via roundtrip.3mf: failed: export blocked by pre-flight errors: 3MF_NO_GEOMETRY: the scene has no mesh with a valid triangle; a 3MF document without a build item is not written
+round trip via roundtrip.abc (bonewrite.abc -> bonewrite.abc): 3 difference(s)
+  export: Converted: ABC_AXES, ABC_SKELETON_BAKED, ABC_ANIMATION_BAKED; Dropped: ABC_EXTENSIONS_DROPPED
+  import: Warning: ABC_EMPTY_ARCHIVE
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: [{"channels":["Xposition","Yposition","Zposition","Zrotat... -> null)
+  Length skeletons x1 (e.g. skeletons: 1 -> 0)
 round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 1 difference(s)
   export: nothing converted, approximated or dropped
   import: Converted: BVH_END_SITES_AS_LENGTH, BVH_BONE_LENGTH_DERIVED, BVH_MOTION_AS_CLIP
@@ -6895,6 +9045,16 @@ round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 111 difference
   Changed skeletons[*].bones[*].rest_local.t[*] x27 max delta 5.400000e-1 (e.g. skeletons[0].bones[2].rest_local.t[0]: 0.0 -> 0.0900000036)
 round trip via roundtrip.obj: failed: export blocked by pre-flight errors: EXPORT_REQUIREMENT: bonewrite.obj requires mesh, but the scene has none; OBJ_NO_GEOMETRY: the scene has no mesh with vertices; an OBJ without geometry is not written
 round trip via roundtrip.ply: failed: export blocked by pre-flight errors: EXPORT_REQUIREMENT: bonewrite.ply requires mesh, but the scene has none; PLY_NO_MESH: the scene has no mesh with vertices to write
+round trip via roundtrip.pmx (bonewrite.pmx -> bonewrite.pmx): 23 difference(s)
+  export: Converted: PMX_AXES_CONVERTED, PMX_DISPLAY_FRAMES_GENERATED, PMX_UNITS_SCALED; Dropped: PMX_ANIMATION_DROPPED, PMX_EXTENSION_DROPPED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED
+  Length animations x1 (e.g. animations: 1 -> 0)
+  Missing extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: [{"channels":["Xposition","Yposition","Zposition","Zrotat... -> null)
+  Added extensions.data["pmx:display_frames"] x1 (e.g. extensions.data["pmx:display_frames"]: null -> [{"items":[{"bone":{"index":0,"name":"Hips"}}],"name":"Ro...)
+  Added extensions.data["pmx:model"] x1 (e.g. extensions.data["pmx:model"]: null -> {"additional_uv":0,"comment":"","comment_en":"","encoding...)
+  Added nodes.Hips x1 (e.g. nodes.Hips: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Added skeletons[*].bones[*].extensions x17 (e.g. skeletons[0].bones[0].extensions: null -> {"pmx:bone":{"flag_names":["tail_is_bone","rotatable","tr...)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.sdf (bonewrite.urdf -> bonewrite.urdf): 26 difference(s)
   export: Converted: URDF_BONE_FIELDS_DERIVED, URDF_JOINT_DEFAULTED_FIXED, URDF_CONSTRAINTS_REBUILT; Dropped: URDF_ANIMATION_DROPPED, URDF_EXTENSIONS_DROPPED
   import: Converted: URDF_AXES_CONVERTED
@@ -6922,6 +9082,22 @@ round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.vmd (bonewrite.pmx -> bonewrite.pmx): 116 difference(s)
+  export: Converted: VMD_AXES_CONVERTED, VMD_RESAMPLED, VMD_UNITS_SCALED
+  import: Converted: PMX_AXES_CONVERTED, PMX_UNITS_SCALED; Warning: VMD_NO_MODEL
+  Changed animations[*].channels[*].path x2 (e.g. animations[0].channels[0].path: "translation" -> "rotation")
+  Length animations[*].channels[*].times x18 (e.g. animations[0].channels[0].times: 24 -> 30)
+  Length animations[*].channels[*].values x18 (e.g. animations[0].channels[0].values: 72 -> 120)
+  Changed animations[*].name x1 (e.g. animations[0].name: "walk_cycle" -> "roundtrip")
+  Missing extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: [{"channels":["Xposition","Yposition","Zposition","Zrotat... -> null)
+  Added extensions.data["vmd:motion"] x1 (e.g. extensions.data["vmd:motion"]: null -> {"bone_keys":510,"camera_keys":0,"clip":"roundtrip","fps"...)
+  Added nodes.Hips x1 (e.g. nodes.Hips: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
+  Changed skeletons[*].bones[*].length x16 max delta 3.400000e-1 (e.g. skeletons[0].bones[0].length: 0.1 -> 0.08)
+  Changed skeletons[*].bones[*].bind_local.t[*] x20 max delta 4.200000e-1 (e.g. skeletons[0].bones[1].bind_local.t[1]: 0.1 -> 0.0)
+  Changed skeletons[*].bones[*].parent_index x16 max delta 1.600000e1 (e.g. skeletons[0].bones[1].parent_index: 0 -> -1)
+  Changed skeletons[*].bones[*].rest_local.t[*] x20 max delta 4.200000e-1 (e.g. skeletons[0].bones[1].rest_local.t[1]: 0.1 -> 0.0)
+  Changed skeletons[*].root_count x1 max delta 1.600000e1 (e.g. skeletons[0].root_count: 1 -> 17)
+  Changed source_right_handed x1 (e.g. source_right_handed: true -> false)
 round trip via roundtrip.vrm: failed: plugin 'bonewrite.gltf' failed (RIG_ERR_FORMAT): VRM_HUMANOID_REQUIRED: required VRM humanoid bone(s) not mapped: hips, spine, head, leftUpperLeg, leftLowerLeg, leftFoot, rightUpperLeg, rightLowerLeg, rightFoot, leftUpperArm, leftLowerArm, leftHand, rightUpperArm, rightLowerArm, rightHand; map them (bone standard mapping "humanoid", e.g. the auto-rig's humanoid map) before a .vrm export
 ```
 

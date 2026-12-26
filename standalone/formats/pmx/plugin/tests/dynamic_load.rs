@@ -43,6 +43,7 @@ fn dynamic_plugin_matches_builtin() {
 
     let mut trust = bw_plugin_host::Trust::default();
     trust.approve(fmt_pmx::PLUGIN_ID, "read_files");
+    trust.approve(fmt_pmx::PLUGIN_ID, "write_files");
     let mut dynamic = Registry::new(trust);
     let res = dynamic.load_dir(&tmp.0.join("plugins"));
     assert_eq!(res.len(), 1);
@@ -60,5 +61,10 @@ fn dynamic_plugin_matches_builtin() {
         assert_eq!(a.plugin_id, fmt_pmx::PLUGIN_ID, "{file}");
         assert_eq!(a.scene, b.scene, "{file}");
         assert_eq!(a.report, b.report, "{file}");
+        let ext = if file.ends_with(".vmd") { "vmd" } else { "pmx" };
+        let (oa, ob) = (tmp.0.join(format!("a.{ext}")), tmp.0.join(format!("b.{ext}")));
+        dynamic.export(&b.scene, &oa, OpOptions::default()).unwrap();
+        builtin.export(&b.scene, &ob, OpOptions::default()).unwrap();
+        assert!(std::fs::read(&oa).unwrap() == std::fs::read(&ob).unwrap(), "{file}: dynamic and built-in exports differ");
     }
 }

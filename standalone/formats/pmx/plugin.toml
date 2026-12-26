@@ -1,17 +1,21 @@
 id = "bonewrite.pmx"
-name = "MikuMikuDance PMX / PMD / VMD (read only)"
+name = "MikuMikuDance PMX / PMD / VMD (read and write)"
 version = "0.1.0"
 api_version = "3"
-kinds = ["importer"]
+kinds = ["importer", "exporter"]
 license = "MIT OR Apache-2.0"
-capabilities = ["read_files"]
+capabilities = ["read_files", "write_files"]
 library = "fmt_pmx_plugin"
-description = "Imports PMX 2.0/2.1 and PMD models (mesh, BDEF1/2/4 skin with SDEF/QDEF approximated, bones, IK as CCD with limits, fixed axes as hinges, append as drivers, vertex morphs as blend shapes, group/bone morphs as expressions, materials with base-colour textures) and VMD motion (bone keys resampled from the Bezier curves at 30 fps, morph keys as weights; matched to a model given by the 'model' option, or to a motion-only skeleton). Left-handed MMD units are converted to right-handed metres (default 0.08 m per unit). Physics, display frames, sphere/toon data, UV/material/flip/impulse morphs and camera/light keys are kept in extensions. Mapping: ADR-0061."
+description = "Imports PMX 2.0/2.1 and PMD models (mesh, BDEF1/2/4 skin with SDEF/QDEF approximated, bones, IK as CCD with limits, fixed axes as hinges, append as drivers, vertex morphs as blend shapes, group/bone morphs as expressions, materials with base-colour textures) and VMD motion (bone keys resampled from the Bezier curves at 30 fps, morph keys as weights; matched to a model given by the 'model' option, or to a motion-only skeleton). Left-handed MMD units are converted to right-handed metres (default 0.08 m per unit). Physics, display frames, sphere/toon data, UV/material/flip/impulse morphs and camera/light keys are kept in extensions. Writes .pmx (PMX 2.0 by default; 2.1 only with the allow_pmx21 option when the scene needs it; UTF-16LE or UTF-8; one skeleton, meshes merged, BDEF1/2/4, IK, fixed axes, append, vertex/group/bone morphs, textures as sibling files, kept extension data restored) and .vmd (one clip, linear Bezier keys, resampled at 30 fps where needed). Mapping: ADR-0061 (import), ADR-0064 (export)."
 
 [importer]
 extensions = ["pmx", "pmd", "vmd"]
 mime = ["application/octet-stream"]
 sniff_bytes = 32
+
+[exporter]
+extensions = ["pmx", "vmd"]
+requires = []
 
 [features]
 skeleton = "full (one skeleton per model; bones reordered parent-first)"

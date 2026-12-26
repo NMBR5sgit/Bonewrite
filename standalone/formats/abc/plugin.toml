@@ -1,22 +1,26 @@
 id = "bonewrite.abc"
-name = "Alembic (Ogawa read; baked caches)"
+name = "Alembic (Ogawa read and write; baked caches)"
 version = "0.1.0"
 api_version = "3"
-kinds = ["importer"]
+kinds = ["importer", "exporter"]
 license = "MIT OR Apache-2.0"
-capabilities = ["read_files"]
+capabilities = ["read_files", "write_files"]
 library = "fmt_abc_plugin"
-description = "Imports Ogawa-based .abc archives with an in-house reader: Xform hierarchies to nodes (animated transforms to node channels), PolyMesh and SubD control cages to meshes with normals, UV sets, colours and face sets (submeshes), point caches as one sample or as morph targets. Curves, points, cameras, lights, NURBS and materials are reported. Legacy HDF5 archives are detected and rejected. Import only. Mapping: ADR-0063."
+description = "Imports Ogawa-based .abc archives with an in-house reader: Xform hierarchies to nodes (animated transforms to node channels), PolyMesh and SubD control cages to meshes with normals, UV sets, colours and face sets (submeshes), point caches as one sample or as morph targets. Curves, points, cameras, lights, NURBS and materials are reported. Legacy HDF5 archives are detected and rejected. Writes Ogawa mesh caches with a deterministic in-house writer: one clip (or the rest pose) baked with the rig engine (skinning, morph targets, constraints) into per-sample points and normals under animated Xforms, with UVs, colours and face sets; the skeleton and rig are not written. Mapping: ADR-0063 (read), ADR-0065 (write)."
 
 [importer]
 extensions = ["abc"]
 mime = ["application/octet-stream"]
 sniff_bytes = 64
 
+[exporter]
+extensions = ["abc"]
+requires = []
+
 [features]
-skeleton = "none"
+skeleton = "none (export: baked into point samples)"
 multi_root = "full"
-skin_weights = "none"
-morph_targets = "point-cache-samples (import option point_cache = morphs)"
+skin_weights = "none (export: baked into point samples)"
+morph_targets = "point-cache-samples (import option point_cache = morphs; export: baked)"
 materials = "face-set-names"
-animations = "xform-samples-linear+point-cache-morph-weights"
+animations = "xform-samples-linear+point-cache-morph-weights (export: one clip, uniform samples)"

@@ -512,3 +512,14 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 
 - GitHub release v1.2.0 (owner approved), tag on 39bb57a, assets: MSI + .sha256, .deb, AppImage, Arch package, SHA256SUMS, SHA256SUMS.arch (checksums verified before upload). Later work stays under Unreleased.
 - AUR recipe regenerated for 1.2.0 from the published SHA256SUMS; built and install-tested in archlinux:latest (via WSL Docker). Not pushed to the AUR: registration still paused.
+
+## 2026-12-25: M11 gaps: PMX/VMD export, Alembic export, learned auto-rig slice 1, FBX ancestor fix, Studio viewport fix
+
+- ADR-0064 MMD export (fmt_pmx): .pmx writes a PMX 2.0 model, .vmd a motion (one clip); PMD stays read-only; smallest index sizes the spec allows.
+- ADR-0065 Alembic (Ogawa) export (fmt_abc, in-house writer): mesh cache baked with the rig engine (clip sampling, constraints, morphs, skinning); skeletons and skins are baked into vertex samples, not written (ABC_SKELETON_BAKED); Blender 5.3 import matches within 2.8e-6 m.
+- ADR-0066 accepted with option B' (bring your own model): bonewrite.suggestion/1 JSON intake (crates/autorig/src/learned.rs), CLI --suggest/--use-suggested-weights, MCP suggestion_json, Studio Assist panel; no model or ML runtime shipped. Slice 2 needs an owner decision.
+- FBX: constant baked armature ancestors are composed as static, so Blender demo FBX root-bone animation is no longer dropped (0.78 m error -> < 1e-5 m).
+- Studio viewport (owner report: johnny5.3mf showed only template landmark spheres): File > Open / Ctrl+O uploaded meshes from the previous document's view (0 vertices, never drawn), and dropped files were ignored. render_viewport now evaluates first; drops open the file. New headless GPU test tests_viewport_gpu.rs fails without the fix (15,461 px differ) and passes with it.
+- GPU tests had been skipping silently in the CI container (default limits above llvmpipe's, and a wgpu-hal debug-label panic on old lavapipe); they now use the adapter's limits and no DEBUG flag, and run on llvmpipe.
+- Round-trip golden gained abc/pmx/vmd columns; all 588 existing cells unchanged.
+- Gate v54: check/test/clippy exit 0, 1,421 tests passed (v52's one m6_exit failure did not recur alone, in v53 or v54).

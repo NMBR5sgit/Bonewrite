@@ -19,7 +19,8 @@
 
 use crate::scene_info::{report_json, summary};
 use crate::{Config, resolve_path};
-use bw_autorig::suite::{KINDS, SuiteOutput, parse_kinds, propose};
+use bw_autorig::learned::{LearnedSettings, SuggestionInput};
+use bw_autorig::suite::{KINDS, SuiteOutput, parse_kinds, propose_with};
 use bw_autorig::{Limits, Proposal, ProposalKind};
 use bw_core::FidelityReport;
 use bw_core::export_profile::{self as xp, ExportProfile};
@@ -89,6 +90,13 @@ pub fn summarise(v: &mut Value, path: &str, limit: usize, omitted: &mut Vec<Valu
     }
 }
 
+fn suggestion_schema() -> Value {
+    json!({
+        "type": ["object", "string"],
+        "description": "Optional skeleton suggestion from an external rigger you ran yourself: a bonewrite.suggestion/1 document (see SUGGESTION_JSON.md), inline as a JSON object or its text, not a path. It is proposed as skeleton.learned with a confidence Bonewrite measures itself (the model's own confidence is only recorded). Problems with it are listed in not_proposed as 'learned' and never stop the other analysers. Bonewrite did not produce or verify the model. While it is given, merge_meshes auto does not merge, so the suggestion's mesh stays as imported"
+    })
+}
+
 fn analysers_schema() -> Value {
     string_array_schema(&format!("Analysers to run (default all): {}", KINDS.join(", ")))
 }
@@ -149,6 +157,8 @@ pub fn definitions() -> Vec<Value> {
                     "path": path("Absolute path of the file to analyse"),
                     "analysers": analysers_schema(),
                     "merge_meshes": merge_schema(),
+                    "suggestion_json": suggestion_schema(),
+                    "use_suggested_weights": flag("With suggestion_json: once skeleton.learned is applied, propose the suggestion's own weights as weights.learned (checked with check_skin; rejected ones fall back to weights.auto with LEARNED_WEIGHTS_REJECTED)"),
                     "detail": detail_schema(),
                     "importer": importer,
                     "import_options": options_schema("Importer options (JSON object)"),
@@ -170,6 +180,8 @@ pub fn definitions() -> Vec<Value> {
                     "proposals": string_array_schema("Proposal ids to apply in order (from analyse_model). Default: automatic plan"),
                     "analysers": analysers_schema(),
                     "merge_meshes": merge_schema(),
+                    "suggestion_json": suggestion_schema(),
+                    "use_suggested_weights": flag("With suggestion_json: once skeleton.learned is applied, propose the suggestion's own weights as weights.learned (checked with check_skin; rejected ones fall back to weights.auto with LEARNED_WEIGHTS_REJECTED)"),
                     "detail": detail_schema(),
                     "overwrite": flag("Replace the output file if it exists"),
                     "force": flag("Export even when the pre-flight report has errors"),
@@ -375,6 +387,22 @@ impl<'a> Args<'a> {
                 _ => Err(ToolFailure::new(format!("'{k}' must be between {lo} and {hi}"))),
             },
             Some(_) => Err(ToolFailure::new(format!("'{k}' must be a number"))),
+        }
+    }
+
+    /// `suggestion_json` (inline object or text) with `use_suggested_weights`.
+    fn suggestion(&self) -> Result<Option<SuggestionInput>, ToolFailure> {
+        let use_suggested_weights = self.flag("use_suggested_weights")?;
+        let json = match self.map.get("suggestion_json") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(s)) => Some(s.clone()),
+            Some(v @ Value::Object(_)) => Some(v.to_string()),
+            Some(_) => return Err(ToolFailure::new("'suggestion_json' must be a JSON object or its text")),
+        };
+        match json {
+            Some(json) => Ok(Some(SuggestionInput { json, settings: LearnedSettings { use_suggested_weights, ..LearnedSettings::default() } })),
+            None if use_suggested_weights => Err(ToolFailure::new("'use_suggested_weights' needs 'suggestion_json'")),
+            None => Ok(None),
         }
     }
 
@@ -679,19 +707,32 @@ impl Tools {
         }
     }
 
-    fn run_suite(scene: &IrScene, mesh: Option<MeshId>, kinds: &[&str]) -> Result<SuiteOutput, ToolFailure> {
-        propose(scene, mesh, kinds, &Limits::default()).map_err(|e| ToolFailure::new(format!("analysis failed: {e}")))
+    fn run_suite(scene: &IrScene, mesh: Option<MeshId>, kinds: &[&str], suggestion: Option<&SuggestionInput>) -> Result<SuiteOutput, ToolFailure> {
+        propose_with(scene, mesh, kinds, suggestion, &Limits::default()).map_err(|e| ToolFailure::new(format!("analysis failed: {e}")))
+    }
+
+    /// A suggestion names a mesh as imported, so `auto` does not merge
+    /// while one is given (`always` still does, and the suggestion then
+    /// fails at `$.mesh` with the reason).
+    fn merge_mode(a: &Args, suggestion: Option<&SuggestionInput>, notes: &mut Vec<String>) -> Result<Merge, ToolFailure> {
+        let mode = a.merge()?;
+        if mode == Merge::Auto && suggestion.is_some() {
+            notes.push("meshes not merged: a skeleton suggestion is given and refers to a mesh as imported".into());
+            return Ok(Merge::Never);
+        }
+        Ok(mode)
     }
 
     fn analyse(&self, a: &Args) -> Outcome {
         let path = self.input(a, "path")?;
         let kinds = a.analysers()?;
-        let mode = a.merge()?;
+        let suggestion = a.suggestion()?;
+        let mut notes = Vec::new();
+        let mode = Self::merge_mode(a, suggestion.as_ref(), &mut notes)?;
         let full = a.full()?;
         let (mut scene, import) = self.import(a, &path)?;
-        let mut notes = Vec::new();
         let mesh = Self::prepare(&mut scene, mode, &mut notes)?;
-        let out = Self::run_suite(&scene, mesh, &kinds)?;
+        let out = Self::run_suite(&scene, mesh, &kinds, suggestion.as_ref())?;
         let best: Vec<String> = out.proposals.iter().map(|p| format!("{} ({} {:.0}%)", p.id, p.level().label(), p.confidence * 100.0)).collect();
         let text = if best.is_empty() {
             format!("No proposals for {}. Reasons are in not_proposed.", path.display())
@@ -705,7 +746,9 @@ impl Tools {
         let input = self.input(a, "input")?;
         let output = self.output(a)?;
         let kinds = a.analysers()?;
-        let mode = a.merge()?;
+        let suggestion = a.suggestion()?;
+        let mut notes = Vec::new();
+        let mode = Self::merge_mode(a, suggestion.as_ref(), &mut notes)?;
         let plan = a.list("proposals")?;
         let full = a.full()?;
         // Validate every option before the (possibly long) work starts.
@@ -714,11 +757,11 @@ impl Tools {
         a.flag("force")?;
         self.profile(a)?;
         let (mut scene, import) = self.import(a, &input)?;
-        let mut notes = Vec::new();
         let mesh = Self::prepare(&mut scene, mode, &mut notes)?;
         let mut runs = Vec::new();
         let mut applied = Vec::new();
-        let mut current = Self::run_suite(&scene, mesh, &kinds)?;
+        let suggestion = suggestion.as_ref();
+        let mut current = Self::run_suite(&scene, mesh, &kinds, suggestion)?;
         runs.push(suite_value(&current));
         let fail = |msg: String, runs: &Vec<Value>, applied: &Vec<Value>, notes: &Vec<String>| ToolFailure::with(msg, json!({ "runs": runs, "applied": applied, "merge_notes": notes }));
         match &plan {
@@ -732,7 +775,7 @@ impl Tools {
                     p.cmd.clone().apply(&mut scene).map_err(|e| fail(format!("applying '{id}' failed: {}: {}", e.code, e.message), &runs, &applied, &notes))?;
                     applied.push(json!({ "id": p.id, "label": p.label, "confidence": p.confidence, "warnings": p.warnings }));
                     if n + 1 < ids.len() {
-                        current = Self::run_suite(&scene, mesh, &kinds)?;
+                        current = Self::run_suite(&scene, mesh, &kinds, suggestion)?;
                         runs.push(suite_value(&current));
                     }
                 }
@@ -745,7 +788,7 @@ impl Tools {
                 applied.push(json!({ "id": best.id, "label": best.label, "confidence": best.confidence, "warnings": best.warnings }));
                 let target = current.mesh;
                 if scene.mesh(target).is_some_and(|m| m.skin.is_none()) {
-                    current = Self::run_suite(&scene, Some(target), &kinds)?;
+                    current = Self::run_suite(&scene, Some(target), &kinds, suggestion)?;
                     runs.push(suite_value(&current));
                     if let Some(w) = current.proposals.iter().find(|p| p.kind == ProposalKind::Weights).cloned() {
                         w.cmd.clone().apply(&mut scene).map_err(|e| fail(format!("applying '{}' failed: {}: {}", w.id, e.code, e.message), &runs, &applied, &notes))?;

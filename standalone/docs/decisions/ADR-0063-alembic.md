@@ -102,7 +102,7 @@ Files starting with the Ogawa magic score 100, so `.abc` files are recognised re
 
 - Alembic is a built-in, import-only format: `.abc` (Ogawa).
 - Not done, and why:
-  - **No export.** The spec lists "W (mesh cache)", but the capability matrix and the owner's request for this step are import-only. An Ogawa writer would be a separate decision.
+  - **No export.** The spec lists "W (mesh cache)", but the capability matrix and the owner's request for this step are import-only. An Ogawa writer would be a separate decision. (Done since: ADR-0065 writes baked mesh caches.)
   - **No HDF5.** It needs the HDF5 C library. Reported, with the conversion route.
   - No curves, points, cameras, lights, NURBS or materials. Spec: "Not a rig format". All are reported.
   - No subdivision (control cage only), and no velocities, visibility or user properties.

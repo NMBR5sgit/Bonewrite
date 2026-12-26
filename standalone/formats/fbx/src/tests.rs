@@ -10,7 +10,7 @@ use bw_math::{Mat4, Trs, mat4_mul, mat4_transform_point};
 use bw_plugin_host::{HostError, ImportOutcome, OpOptions, Registry};
 use std::path::{Path, PathBuf};
 
-fn fixtures() -> PathBuf {
+pub(crate) fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures")
 }
 
@@ -21,11 +21,11 @@ fn reg() -> Registry {
     r
 }
 
-fn import(p: &Path) -> ImportOutcome {
+pub(crate) fn import(p: &Path) -> ImportOutcome {
     reg().import(p, OpOptions::default()).unwrap_or_else(|e| panic!("{}: {e:?}", p.display()))
 }
 
-fn codes(r: &bw_core::FidelityReport) -> Vec<&str> {
+pub(crate) fn codes(r: &bw_core::FidelityReport) -> Vec<&str> {
     r.entries.iter().map(|e| e.code.as_str()).collect()
 }
 

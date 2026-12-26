@@ -1,0 +1,7 @@
+run 0
+proposal weights.auto weights high Initial weights (17 bones, Bounded biharmonic)
+proposal symmetry.plane symmetry high Mirror plane normal (-#, #, #), offset #
+proposal skeleton.curve skeleton high Curve skeleton (17 bones, 2 chains)
+proposal rigid.parts rigid low Rigid rig (2 parts)
+not proposed humanoid: it is #× wider than tall (lying down or flat); this does not look like a standing humanoid. Try the curve skeleton or a template instead
+applied 0

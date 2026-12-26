@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Bonewrite MikuMikuDance adapter: PMX 2.0/2.1 and PMD models and VMD motion, import only, as a RIG_API_VERSION 3 plugin."
+description = "Bonewrite MikuMikuDance adapter: PMX 2.0/2.1 and PMD models and VMD motion import, PMX and VMD export, as a RIG_API_VERSION 3 plugin."
 
 [dependencies]
 bw_plugin_abi = { path = "../../crates/plugin-abi" }
@@ -21,6 +21,10 @@ bw_plugin_host = { path = "../../crates/plugin-host" }
 bw_ir = { path = "../../crates/ir" }
 bw_core = { path = "../../crates/core" }
 bw_rig_engine = { path = "../../crates/rig-engine" }
+# Export tests: scene diffs and the glTF fixtures (ADR-0064).
+bw_roundtrip = { path = "../../crates/roundtrip" }
+fmt_gltf = { path = "../gltf" }
+fmt_fbx = { path = "../fbx" }
 
 [lints]
 workspace = true

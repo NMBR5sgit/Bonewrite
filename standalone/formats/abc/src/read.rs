@@ -609,12 +609,31 @@ impl Ctx<'_, '_> {
                     corner_vertex[c] = id;
                 }
             }
-            self.t.add(
-                RIG_CAT_CONVERTED,
-                RIG_SEV_INFO,
-                "ABC_VERTICES_SPLIT",
-                "face-varying or uniform geometry parameters: points split into one vertex per distinct corner value",
-            );
+            // Every point became exactly one vertex (the values agree at
+            // each point, as in Bonewrite's own archives): keep the file's
+            // point order instead of the first-use order.
+            let mut hit = vec![false; np];
+            let permutation = point_of.len() == np && point_of.iter().all(|&pt| !std::mem::replace(&mut hit[pt], true));
+            if permutation {
+                let mut rep_by_point = vec![(0, 0); np];
+                for (v, &pt) in point_of.iter().enumerate() {
+                    rep_by_point[pt] = rep[v];
+                }
+                rep = rep_by_point;
+                for &(_, c0, n) in &faces {
+                    for c in c0..c0 + n {
+                        corner_vertex[c] = fi[c] as u32;
+                    }
+                }
+                point_of = (0..np).collect();
+            } else {
+                self.t.add(
+                    RIG_CAT_CONVERTED,
+                    RIG_SEV_INFO,
+                    "ABC_VERTICES_SPLIT",
+                    "face-varying or uniform geometry parameters: points split into one vertex per distinct corner value",
+                );
+            }
         } else {
             point_of = (0..np).collect();
             rep = vec![(0, 0); np];

@@ -22,6 +22,8 @@ mod write;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_ancestor_anim;
 
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;

@@ -160,6 +160,10 @@ impl Pod {
             _ => return None,
         })
     }
+    /// The `PlainOldDataType` code stored in property headers.
+    pub fn code(self) -> u32 {
+        self as u32
+    }
     /// Bytes per element (strings: 1 / 4 per code unit).
     pub fn size(self) -> usize {
         use Pod::*;

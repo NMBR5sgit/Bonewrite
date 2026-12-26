@@ -217,7 +217,7 @@ impl Imp<'_> {
     }
 }
 
-fn load_opts<'a>() -> ufbx::LoadOpts<'a> {
+pub(crate) fn load_opts<'a>() -> ufbx::LoadOpts<'a> {
     ufbx::LoadOpts {
         load_external_files: false,
         ignore_missing_external_files: true,
@@ -1490,6 +1490,32 @@ fn add_channel(im: &mut Imp<'_>, clip: i32, c: &Chan, path: u32, times: &[f32], 
     }
 }
 
+/// True when every baked key of the node holds one value per path.
+fn baked_node_is_constant(b: &ufbx::BakedNode) -> bool {
+    let same = |v: &[[f64; 4]]| v.windows(2).all(|w| w[0].iter().zip(&w[1]).all(|(a, b)| (a - b).abs() <= 1e-9));
+    let t: Vec<[f64; 4]> = b.translation_keys.iter().map(|k| [k.value.x, k.value.y, k.value.z, 0.0]).collect();
+    let r: Vec<[f64; 4]> = b.rotation_keys.iter().map(|k| [k.value.x, k.value.y, k.value.z, k.value.w]).collect();
+    let s: Vec<[f64; 4]> = b.scale_keys.iter().map(|k| [k.value.x, k.value.y, k.value.z, 0.0]).collect();
+    same(&t) && same(&r) && same(&s)
+}
+
+/// World matrices of every node with the stack's curves evaluated at time 0
+/// (for nodes whose curves hold one value, the value the curves hold).
+fn held_worlds(sc: &ufbx::Scene, anim: &ufbx::Anim, g: &Graph<'_>) -> Vec<Mat4> {
+    match ufbx::evaluate_scene(sc, anim, 0.0, Default::default()) {
+        Ok(ev) => {
+            let mut w = g.world.clone();
+            for n in ev.nodes.iter() {
+                if let Some(&i) = g.index.get(&n.element.element_id) {
+                    w[i] = mat(&n.node_to_world);
+                }
+            }
+            w
+        }
+        Err(_) => g.world.clone(),
+    }
+}
+
 fn animations(im: &mut Imp<'_>, sc: &ufbx::Scene, g: &Graph<'_>, p: &Placed<'_>) -> R<()> {
     let mut resampled = false;
     for (si, stack) in sc.anim_stacks.iter().enumerate() {
@@ -1508,6 +1534,8 @@ fn animations(im: &mut Imp<'_>, sc: &ufbx::Scene, g: &Graph<'_>, p: &Placed<'_>)
         let name = if stack.element.name.is_empty() { format!("animation_{si}") } else { stack.element.name.to_string() };
         let clip = im.w.add_animation(&name)?;
         let animated: std::collections::HashSet<usize> = baked.nodes.iter().filter_map(|b| g.index.get(&b.element_id).copied()).collect();
+        let constant: std::collections::HashSet<usize> = baked.nodes.iter().filter(|b| baked_node_is_constant(b)).filter_map(|b| g.index.get(&b.element_id).copied()).collect();
+        let mut worlds0: Option<Vec<Mat4>> = None;
         let mut emitted = 0usize;
         let mut pending: Vec<Pending> = Vec::new();
 
@@ -1534,15 +1562,35 @@ fn animations(im: &mut Imp<'_>, sc: &ufbx::Scene, g: &Graph<'_>, p: &Placed<'_>)
                 continue;
             };
 
-            // Animated nodes between the IR parent and this node are lost.
+            // Animated nodes between the IR parent and this node are lost,
+            // unless their curves hold one value (Blender writes the armature
+            // object with two equal keys): those are static, at the value the
+            // curves hold rather than the node's default pose.
+            let mut irp_world = irp_world;
+            let mut fbx_parent_world = g.parent[i].map_or(IDENTITY, |q| g.world[q]);
             let mut q = g.parent[i];
             let mut indirect = false;
+            let mut held = false;
             while let Some(x) = q {
                 if Some(x) == stop {
                     break;
                 }
-                indirect |= animated.contains(&x);
+                if animated.contains(&x) {
+                    if constant.contains(&x) {
+                        held = true;
+                    } else {
+                        indirect = true;
+                    }
+                }
                 q = g.parent[x];
+            }
+            if held && !indirect {
+                let ev = match &mut worlds0 {
+                    Some(w) => w,
+                    None => worlds0.insert(held_worlds(sc, &stack.anim, g)),
+                };
+                irp_world = stop.map_or(IDENTITY, |s| ev[s]);
+                fbx_parent_world = g.parent[i].map_or(IDENTITY, |p| ev[p]);
             }
             if indirect {
                 im.tally("FBX_ANIMATION_INDIRECT_DROPPED", RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "animation of a node whose IR parent differs from its FBX parent and whose FBX ancestors are animated is dropped (the IR cannot follow animated ancestors it does not contain)");
@@ -1550,7 +1598,6 @@ fn animations(im: &mut Imp<'_>, sc: &ufbx::Scene, g: &Graph<'_>, p: &Placed<'_>)
             }
 
             // Static offset between the IR parent and the FBX parent.
-            let fbx_parent_world = g.parent[i].map_or(IDENTITY, |q| g.world[q]);
             let offset = if stop.is_some() && stop == g.parent[i] {
                 None
             } else {

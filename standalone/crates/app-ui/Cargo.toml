@@ -33,5 +33,9 @@ egui_dock = { workspace = true }
 glam = { workspace = true }
 rfd = { workspace = true }
 
+[dev-dependencies]
+pollster = { workspace = true }
+image = { workspace = true }
+
 [lints]
 workspace = true

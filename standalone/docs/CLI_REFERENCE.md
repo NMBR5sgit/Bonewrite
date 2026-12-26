@@ -32,7 +32,7 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 - Every flag that takes a value needs a value that does not start with `--`.
   A value such as a JSON string is fine; a path that begins with `--` is not.
 - Without `--import`, only `--help`, `--version`, `--list-plugins` and `--list-profiles` are accepted.
-  `--export`, `--round-trip`, `--propose`, `--apply`, `--animate`, `--retarget` and
+  `--export`, `--round-trip`, `--propose`, `--apply`, `--suggest`, `--animate`, `--retarget` and
   `--resample` need an `--import`.
 
 ## Conversion options
@@ -44,7 +44,7 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 | `--import-options` | `<json>` | Importer options. Validated against the plugin's option schema. |
 | `--export` | `<file>` | Write the scene here. Repeatable. The format follows the file extension. A `.bonewrite` target writes a native project. |
 | `--exporter` | `<plugin-id>` | Plugin for the preceding `--export`. Must follow an `--export`. Once per `--export`. |
-| `--export-options` | `<json>` | Options for the preceding `--export`. Must follow an `--export`. Once per `--export`. The native project writer takes no options. The glTF/VRM exporter takes `{"meta":{...}}` (VRM 1.0 meta). |
+| `--export-options` | `<json>` | Options for the preceding `--export`. Must follow an `--export`. Once per `--export`. The native project writer takes no options. The glTF/VRM exporter takes `{"meta":{...}}` (VRM 1.0 meta). The MMD exporter takes `scale`, `encoding`, `allow_pmx21`, `skeleton` and `clip` (ADR-0064). The Alembic exporter takes `clip` (index, `-1` = rest pose, default 0) and `fps` (default 0 = the clip's rate, else 30) (ADR-0065). |
 | `--profile` | `<name\|file>` | Export profile for every `--export`: `generic`, `unity`, `unreal`, `godot`, `web`, a saved preset name, or a `.json` preset file. Once per run; needs an `--export`. See [Export profiles](#export-profiles---profile). |
 | `--export-profile` | `<name\|file>` | Export profile for the preceding `--export`, instead of `--profile`. Must follow an `--export`. Once per `--export`. |
 | `--list-profiles` | none | List the built-in profiles and the saved presets with their rules, and exit. |
@@ -69,11 +69,16 @@ Notes:
   and `.usdz`, export `.usda` and `.usdz`, with UsdSkel skeletons, skins, blend shapes, clips and materials; binary
   USDC is rejected with `USD_USDC_UNSUPPORTED`, ADR-0058) and URDF / SDF (import `.urdf`, `.sdf` and
   `.world`, export `.urdf` and `.sdf`; links as bones, joints as constraints, visuals bound rigidly;
-  import option `package_paths`, export option `mesh_uri_prefix`, ADR-0059) and Alembic (import only, Ogawa `.abc`:
+  import option `package_paths`, export option `mesh_uri_prefix`, ADR-0059) and Alembic (import and export, Ogawa `.abc`:
   transforms, meshes, UVs, normals, face sets, point caches as one sample or as blend shapes; import options `frame`,
-  `up_axis`, `point_cache`; HDF5 archives are rejected with `ABC_HDF5_UNSUPPORTED`, ADR-0063) and MMD (import only,
+  `up_axis`, `point_cache`; HDF5 archives are rejected with `ABC_HDF5_UNSUPPORTED`, ADR-0063; export writes a mesh
+  cache: one clip baked with skinning, blend shapes and constraints into per-frame points and normals under animated
+  transforms, no skeleton (`ABC_SKELETON_BAKED`); export options `clip` and `fps`, ADR-0065) and MMD (import
   `.pmx` 2.0/2.1, `.pmd` and `.vmd`: skeleton, skin, morphs, IK as CCD, append bones as drivers, VMD motion as one clip;
-  import options `scale` (metres per unit, default 0.08) and `model` (the model a `.vmd` animates, relative to it), ADR-0061) and
+  import options `scale` (metres per unit, default 0.08) and `model` (the model a `.vmd` animates, relative to it), ADR-0061;
+  export `.pmx` (PMX 2.0) and `.vmd` (one clip, 30 fps, linear keys, Shift-JIS names cut at 15 bytes), chosen by the extension;
+  export options `scale`, `encoding` (`utf-16le` or `utf-8`), `allow_pmx21` (write 2.1 when the scene has 2.1 data), `skeleton`
+  and `clip`, ADR-0064) and
   X3D / VRML (import only, `.x3d`, `.x3dv`, `.x3dj`, `.wrl` and gzip `.x3dz`, `.x3dvz`, `.wrz`: meshes, materials, textures,
   DEF/USE instances, Inline, HAnim skeletons and skins, interpolator animation; no import options; binary `.x3db` and VRML 1.0
   are rejected with `X3D_BINARY_UNSUPPORTED` / `X3D_VRML1_UNSUPPORTED`, ADR-0062). `bonewrite --list-plugins` shows what is
@@ -92,10 +97,13 @@ Notes:
 |---|---|---|
 | `--propose` | `<list>` | Run automation analysers and print the proposals. `all`, or a comma list of `symmetry`, `skeleton`, `humanoid`, `rigid`, `weights`. |
 | `--apply` | `<proposal-id>` | Apply this proposal before exporting. Repeatable, applied in order. The analysers run again after each one, so a later `--apply` can name a proposal that only exists once an earlier one is in place. Implies `--propose all` when `--propose` is absent. |
+| `--suggest` | `<file.json>` | Add a skeleton suggestion written by an external rigger you ran yourself (`bonewrite.suggestion/1`, see `SUGGESTION_JSON.md`) as the proposal `skeleton.learned`. Its confidence is measured by Bonewrite; the model's own is only recorded. The file is read locally, at most 64 MiB; nothing is fetched. Given once. Implies `--propose all` when `--propose` is absent. A problem with the document is listed as "not proposed: learned" with its JSON path and does not fail the run; a file that cannot be read is exit code 10. |
+| `--use-suggested-weights` | | With `--suggest`: once `skeleton.learned` is applied, also propose the file's own weights as `weights.learned`. They are checked with `check_skin`; rejected ones are named with `LEARNED_WEIGHTS_REJECTED` on `weights.auto`. Needs `--suggest`. |
 
 Proposal ids in 1.2.0: `symmetry.plane`, `skeleton.curve`, `humanoid.biped`, `rigid.parts`,
-`weights.auto`. An analyser that has nothing to propose is listed as "not proposed" with
-its reason. Which proposals exist depends on the mesh, so read the printed ids first.
+`weights.auto`, and with `--suggest`: `skeleton.learned`, `weights.learned`. An analyser that
+has nothing to propose is listed as "not proposed" with its reason. Which proposals exist
+depends on the mesh, so read the printed ids first.
 
 Applied proposals change the scene that is then exported or round-tripped.
 If an `--apply` fails (unknown id, or the proposal does not apply), the run reports
@@ -363,7 +371,7 @@ The first failure decides the exit code. Later failures do not replace it.
 | `7` | `EXIT_SILENT_LOSS` | A `--round-trip` changed data that no report entry mentions. |
 | `8` | `EXIT_STORE` | A `plugin` store command was refused or failed (invalid package, conflict, not installed, i/o). |
 | `9` | `EXIT_CONFORMANCE` | `plugin test` found failing conformance checks. |
-| `10` | `EXIT_AUTOMATION` | `--propose`, `--apply`, `--animate`, `--retarget` or `--resample` failed: no mesh to analyse, unknown proposal id, the proposal did not apply, a motion could not be baked (no skeleton, or the rig lacks the bones it needs), or a clip could not be retargeted or resampled. |
+| `10` | `EXIT_AUTOMATION` | `--propose`, `--apply`, `--animate`, `--retarget` or `--resample` failed: no mesh to analyse, a `--suggest` file that cannot be read, unknown proposal id, the proposal did not apply, a motion could not be baked (no skeleton, or the rig lacks the bones it needs), or a clip could not be retargeted or resampled. |
 
 A panic writes a local crash report and says where on stderr
 (see the user guide, "Crash reports").
@@ -419,6 +427,12 @@ Apply a proposal, then export:
 
 ```
 bonewrite --import model.glb --apply skeleton.curve --apply weights.auto --export rigged.glb
+```
+
+Use a skeleton suggestion from an external rigger, then classic weights:
+
+```
+bonewrite --import model.glb --suggest suggestion.json --apply skeleton.learned --apply weights.auto --export rigged.glb
 ```
 
 Plugin store:

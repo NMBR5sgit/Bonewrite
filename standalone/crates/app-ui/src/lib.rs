@@ -99,4 +99,8 @@ mod tests_vrm_panel;
 #[cfg(test)]
 mod tests_retarget_panel;
 #[cfg(test)]
+mod tests_learned_panel;
+#[cfg(test)]
 mod tests_export_panel;
+#[cfg(test)]
+mod tests_viewport_gpu;

@@ -544,6 +544,15 @@ impl Studio {
                 ui.ctx().request_repaint();
             }
         }
+        // A file dropped on the window opens like File > Open (before the
+        // scene is evaluated, so this frame already shows it).
+        let dropped: Vec<PathBuf> = ui.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        if let Some(p) = dropped.first() {
+            self.request_open(Some(p.clone()));
+            if dropped.len() > 1 {
+                self.status = format!("{} (only the first of {} dropped files is opened)", self.status, dropped.len());
+            }
+        }
         self.evaluate();
         self.update_heatmap();
         self.shortcuts(ui);
@@ -1460,7 +1469,30 @@ impl Studio {
         }
     }
 
+    /// Tests: render the viewport now (as the dock does later in a frame)
+    /// and read its colour target back as tightly packed RGBA8.
+    #[cfg(test)]
+    pub(crate) fn render_viewport_pixels(&mut self, rs: &RenderState, px: [u32; 2]) -> Option<Vec<u8>> {
+        self.render_viewport(rs, px)?;
+        let t = self.gpu.as_ref()?.viewport.color_texture()?;
+        bw_render::read_rgba8(&rs.device, &rs.queue, t).ok()
+    }
+
+    /// Tests: the last rendered viewport image (RGBA8), if any.
+    #[cfg(test)]
+    pub(crate) fn viewport_pixels(&self, rs: &RenderState) -> Option<Vec<u8>> {
+        let t = self.gpu.as_ref()?.viewport.color_texture()?;
+        bw_render::read_rgba8(&rs.device, &rs.queue, t).ok()
+    }
+
     fn render_viewport(&mut self, rs: &RenderState, px: [u32; 2]) -> Option<egui::TextureId> {
+        // The menu and shortcuts run after `show` evaluated the scene: a
+        // document opened there (File > Open, Ctrl+O) must be evaluated
+        // before its meshes are uploaded, or they are uploaded from the
+        // previous document's view (empty) and never drawn. No-op when
+        // nothing changed.
+        self.evaluate();
+        self.update_heatmap();
         let (device, queue) = (&rs.device, &rs.queue);
         let gpu = self.gpu.get_or_insert_with(|| Gpu {
             viewport: Viewport::new(device),

@@ -73,72 +73,10 @@ fn close(a: &[f64], b: &[f64], eps: f64) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= eps)
 }
 
-// ------------------------------------------------------------------ synthetic archive builder
+// ------------------------------------------------------------------ synthetic archive (production writer)
 
-const DATA: u64 = 1 << 63;
-
-/// Ogawa writer for tests: children are written before their parents.
-struct Og {
-    buf: Vec<u8>,
-}
-
-impl Og {
-    fn new() -> Self {
-        let mut buf = b"Ogawa\xff\x00\x01".to_vec();
-        buf.extend_from_slice(&[0; 8]);
-        Self { buf }
-    }
-    fn data(&mut self, d: &[u8]) -> u64 {
-        if d.is_empty() {
-            return DATA;
-        }
-        let pos = self.buf.len() as u64;
-        self.buf.extend_from_slice(&(d.len() as u64).to_le_bytes());
-        self.buf.extend_from_slice(d);
-        DATA | pos
-    }
-    fn group(&mut self, kids: &[u64]) -> u64 {
-        if kids.is_empty() {
-            return 0;
-        }
-        let pos = self.buf.len() as u64;
-        self.buf.extend_from_slice(&(kids.len() as u64).to_le_bytes());
-        for k in kids {
-            self.buf.extend_from_slice(&k.to_le_bytes());
-        }
-        pos
-    }
-    fn finish(mut self, root: u64) -> Vec<u8> {
-        self.buf[8..16].copy_from_slice(&root.to_le_bytes());
-        self.buf
-    }
-}
-
-#[derive(Clone)]
-enum Tk {
-    Compound(Vec<TProp>),
-    Scalar,
-    Array,
-}
-
-#[derive(Clone)]
-struct TProp {
-    name: String,
-    meta: String,
-    /// Index into the indexed metadata instead of `meta` (0xff = inline).
-    meta_idx: u32,
-    kind: Tk,
-    pod: u32,
-    extent: u32,
-    ts: u32,
-    /// Stored sample payloads (without the 16-byte key).
-    stored: Vec<Vec<u8>>,
-    num: u32,
-    first: u32,
-    last: u32,
-    /// Size hint: 0 = u8, 1 = u16, 2 = u32.
-    hint: u32,
-}
+use super::archive::Pod as P;
+use super::ogawa_write::{DATA, Kind, Leaf, Obj, Og, Prop, Writer};
 
 fn f32s(v: &[f32]) -> Vec<u8> {
     v.iter().flat_map(|x| x.to_le_bytes()).collect()
@@ -150,113 +88,21 @@ fn i32s(v: &[i32]) -> Vec<u8> {
     v.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
-fn prop(name: &str, kind: Tk, pod: u32, extent: u32, stored: Vec<Vec<u8>>) -> TProp {
-    let n = stored.len() as u32;
-    let (first, last) = if n > 1 { (1, n - 1) } else { (0, 0) };
-    TProp { name: name.into(), meta: String::new(), meta_idx: 0xff, kind, pod, extent, ts: 0, stored, num: n, first, last, hint: 2 }
-}
-fn compound(name: &str, meta: &str, kids: Vec<TProp>) -> TProp {
-    TProp { meta: meta.into(), ..prop(name, Tk::Compound(kids), 0, 0, Vec::new()) }
-}
-fn arr(name: &str, pod: u32, extent: u32, stored: Vec<Vec<u8>>) -> TProp {
-    prop(name, Tk::Array, pod, extent, stored)
-}
-fn scalar(name: &str, pod: u32, extent: u32, stored: Vec<Vec<u8>>) -> TProp {
-    prop(name, Tk::Scalar, pod, extent, stored)
-}
-
-fn put(v: &mut Vec<u8>, hint: u32, x: u32) {
-    match hint {
-        0 => v.push(x as u8),
-        1 => v.extend_from_slice(&(x as u16).to_le_bytes()),
-        _ => v.extend_from_slice(&x.to_le_bytes()),
+fn leaf(w: &mut Writer, kind: Kind, pod: P, extent: u8, ts: u32, samples: &[Vec<u8>]) -> Leaf {
+    let mut l = w.leaf(kind, pod, extent, ts).unwrap();
+    for s in samples {
+        w.sample(&mut l, s).unwrap();
     }
+    l
+}
+fn lprop(name: &str, meta: &str, l: Leaf) -> Prop {
+    Prop::leaf(name, meta.to_string(), l)
+}
+fn obj(name: &str, meta: &str, props: Vec<Prop>, kids: Vec<Obj>) -> Obj {
+    Obj { name: name.into(), meta: meta.into(), props, kids }
 }
 
-fn write_compound(og: &mut Og, props: &[TProp]) -> u64 {
-    let mut kids = Vec::new();
-    let mut headers = Vec::new();
-    for p in props {
-        let (ptype, group) = match &p.kind {
-            Tk::Compound(c) => (0u32, write_compound(og, c)),
-            Tk::Scalar => {
-                let ks: Vec<u64> = p.stored.iter().map(|s| og.data(&[&[0u8; 16][..], s].concat())).collect();
-                (1, og.group(&ks))
-            }
-            Tk::Array => {
-                let mut ks = Vec::new();
-                for s in &p.stored {
-                    ks.push(og.data(&[&[0u8; 16][..], s].concat()));
-                    let elem = pod_size(p.pod) * p.extent.max(1) as usize;
-                    ks.push(og.data(&((s.len() / elem) as u64).to_le_bytes()));
-                }
-                (2, og.group(&ks))
-            }
-        };
-        kids.push(group);
-        let mut info = ptype | (p.hint << 2) | (p.meta_idx << 20);
-        if ptype != 0 {
-            info |= (p.pod << 4) | 0x200 | (p.extent << 12);
-            if p.ts != 0 {
-                info |= 0x100;
-            }
-        }
-        headers.extend_from_slice(&info.to_le_bytes());
-        if ptype != 0 {
-            put(&mut headers, p.hint, p.num);
-            put(&mut headers, p.hint, p.first);
-            put(&mut headers, p.hint, p.last);
-            if p.ts != 0 {
-                put(&mut headers, p.hint, p.ts);
-            }
-        }
-        put(&mut headers, p.hint, p.name.len() as u32);
-        headers.extend_from_slice(p.name.as_bytes());
-        if p.meta_idx == 0xff {
-            put(&mut headers, p.hint, p.meta.len() as u32);
-            headers.extend_from_slice(p.meta.as_bytes());
-        }
-    }
-    kids.push(og.data(&headers));
-    og.group(&kids)
-}
-
-fn pod_size(code: u32) -> usize {
-    match code {
-        0..=2 | 12 => 1,
-        3 | 4 | 9 => 2,
-        5 | 6 | 10 | 13 => 4,
-        _ => 8,
-    }
-}
-
-struct TObj {
-    name: String,
-    meta: String,
-    props: Vec<TProp>,
-    kids: Vec<TObj>,
-}
-
-fn obj(name: &str, meta: &str, props: Vec<TProp>, kids: Vec<TObj>) -> TObj {
-    TObj { name: name.into(), meta: meta.into(), props, kids }
-}
-
-fn write_obj(og: &mut Og, o: &TObj) -> u64 {
-    let mut kids = vec![write_compound(og, &o.props)];
-    let mut headers = Vec::new();
-    for c in &o.kids {
-        kids.push(write_obj(og, c));
-        headers.extend_from_slice(&(c.name.len() as u32).to_le_bytes());
-        headers.extend_from_slice(c.name.as_bytes());
-        headers.push(0xff);
-        headers.extend_from_slice(&(c.meta.len() as u32).to_le_bytes());
-        headers.extend_from_slice(c.meta.as_bytes());
-    }
-    headers.extend_from_slice(&[0u8; 32]);
-    kids.push(og.data(&headers));
-    og.group(&kids)
-}
-
+/// Time sampling table bytes (`WriteTimeSampling` layout) for parser tests.
 fn time_samplings_block(ts: &[(u32, f64, Vec<f64>)]) -> Vec<u8> {
     let mut b = Vec::new();
     for (max, tpc, times) in ts {
@@ -268,51 +114,59 @@ fn time_samplings_block(ts: &[(u32, f64, Vec<f64>)]) -> Vec<u8> {
     b
 }
 
-fn archive(top: &TObj, ts: &[(u32, f64, Vec<f64>)], indexed: &[&str]) -> Vec<u8> {
-    let mut og = Og::new();
-    let v0 = og.data(&1i32.to_le_bytes());
-    let v1 = og.data(&10803i32.to_le_bytes());
-    let top = write_obj(&mut og, top);
-    let md = og.data(b"_ai_Application=BonewriteTest;FramesPerTimeUnit=24.0");
-    let tsb = og.data(&time_samplings_block(ts));
-    let mut im = Vec::new();
-    for s in indexed {
-        im.push(s.len() as u8);
-        im.extend_from_slice(s.as_bytes());
-    }
-    let imd = og.data(&im);
-    let root = og.group(&[v0, v1, top, md, tsb, imd]);
-    og.finish(root)
-}
-
 const XFORM: &str = "schema=AbcGeom_Xform_v3;schemaObjTitle=AbcGeom_Xform_v3:.xform";
 const POLY: &str = "schema=AbcGeom_PolyMesh_v1;schemaBaseType=AbcGeom_GeomBase_v1";
 const FACESET: &str = "schema=AbcGeom_FaceSet_v1;schemaBaseType=AbcGeom_GeomBase_v1";
+
+/// Camera metadata longer than 255 bytes: stored inline (index 0xff) and
+/// with 16-bit sized integers in its property header.
+fn long_meta() -> String {
+    format!("note={};schema=AbcGeom_Camera_v1", "x".repeat(300))
+}
 
 /// `/Tri` (animated xform: translate, rotateY, scale) with a one-triangle
 /// PolyMesh (clockwise, face-varying indexed UVs, vertex normals, one face
 /// set), a camera, and an instance of `/Tri`.
 fn synthetic() -> Vec<u8> {
-    let mut vals = scalar(".vals", 11, 7, vec![f64s(&[1.0, 2.0, 3.0, 90.0, 1.0, 1.0, 1.0]), f64s(&[1.0, 2.0, 3.0, 180.0, 2.0, 2.0, 2.0])]);
-    vals.ts = 1;
-    let mut inherits = scalar(".inherits", 0, 1, vec![vec![1]]);
-    inherits.hint = 0;
-    let xform = compound(".xform", "schema=AbcGeom_Xform_v3", vec![inherits, scalar(".ops", 1, 3, vec![vec![0x10, 0x50, 0x00]]), vals]);
-    let mut p = arr("P", 10, 3, vec![f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0])]);
-    p.meta = "geoScope=vtx;interpretation=point".into();
-    let mut uv_vals = arr(".vals", 10, 2, vec![f32s(&[0.0, 0.0, 1.0, 0.0, 0.0, 1.0])]);
-    uv_vals.meta_idx = 1;
-    let uv = compound("uv", "geoScope=fvr;isGeomParam=true;podName=float32_t;podExtent=2", vec![uv_vals, arr(".indices", 5, 1, vec![i32s(&[0, 2, 1])])]);
-    let mut n = arr("N", 10, 3, vec![f32s(&[0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0])]);
-    n.meta = "geoScope=vtx;interpretation=normal".into();
-    let geom = compound(".geom", POLY, vec![p, arr(".faceIndices", 6, 1, vec![i32s(&[0, 2, 1])]), arr(".faceCounts", 6, 1, vec![i32s(&[3])]), uv, n]);
-    let faceset = obj("Sides", FACESET, vec![compound(".faceset", FACESET, vec![arr(".faces", 6, 1, vec![i32s(&[0])])])], vec![]);
+    let mut w = Writer::new();
+    let ts = w.time_sampling(0.5, &[0.0]).unwrap();
+    let vals = leaf(&mut w, Kind::Scalar, P::F64, 7, ts, &[f64s(&[1.0, 2.0, 3.0, 90.0, 1.0, 1.0, 1.0]), f64s(&[1.0, 2.0, 3.0, 180.0, 2.0, 2.0, 2.0])]);
+    let inherits = leaf(&mut w, Kind::Scalar, P::Bool, 1, 0, &[vec![1]]);
+    let ops = leaf(&mut w, Kind::Scalar, P::U8, 3, 0, &[vec![0x10, 0x50, 0x00]]);
+    let xform = Prop::compound(".xform", "schema=AbcGeom_Xform_v3".into(), vec![lprop(".inherits", "", inherits), lprop(".ops", "", ops), lprop(".vals", "", vals)]);
+    let p = leaf(&mut w, Kind::Array, P::F32, 3, 0, &[f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0])]);
+    let uv_vals = leaf(&mut w, Kind::Array, P::F32, 2, 0, &[f32s(&[0.0, 0.0, 1.0, 0.0, 0.0, 1.0])]);
+    let uv_idx = leaf(&mut w, Kind::Array, P::U32, 1, 0, &[i32s(&[0, 2, 1])]);
+    let uv = Prop::compound(
+        "uv",
+        "geoScope=fvr;isGeomParam=true;podExtent=2;podName=float32_t".into(),
+        vec![lprop(".vals", "interpretation=vector", uv_vals), lprop(".indices", "", uv_idx)],
+    );
+    let n = leaf(&mut w, Kind::Array, P::F32, 3, 0, &[f32s(&[0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0])]);
+    let fi = leaf(&mut w, Kind::Array, P::I32, 1, 0, &[i32s(&[0, 2, 1])]);
+    let fc = leaf(&mut w, Kind::Array, P::I32, 1, 0, &[i32s(&[3])]);
+    let geom = Prop::compound(
+        ".geom",
+        POLY.into(),
+        vec![
+            lprop("P", "geoScope=vtx;interpretation=point", p),
+            lprop(".faceIndices", "", fi),
+            lprop(".faceCounts", "", fc),
+            uv,
+            lprop("N", "geoScope=vtx;interpretation=normal", n),
+        ],
+    );
+    let faces = leaf(&mut w, Kind::Array, P::I32, 1, 0, &[i32s(&[0])]);
+    let faceset = obj("Sides", FACESET, vec![Prop::compound(".faceset", FACESET.into(), vec![lprop(".faces", "", faces)])], vec![]);
     let shape = obj("TriShape", POLY, vec![geom], vec![faceset]);
     let tri = obj("Tri", XFORM, vec![xform], vec![shape]);
-    let cam = obj("Cam", "schema=AbcGeom_Camera_v1", vec![], vec![]);
-    let inst = obj("Inst", "isInstance=1", vec![scalar(".instanceSource", 12, 1, vec![b"/Tri\0".to_vec()])], vec![]);
+    let note = leaf(&mut w, Kind::Scalar, P::I32, 1, 0, &[i32s(&[7])]);
+    let cam = obj("Cam", &long_meta(), vec![lprop("note", &long_meta(), note)], vec![]);
+    let mut src = w.leaf(Kind::Scalar, P::String, 1, 0).unwrap();
+    w.sample_strings(&mut src, &["/Tri"]).unwrap();
+    let inst = obj("Inst", "isInstance=1", vec![lprop(".instanceSource", "", src)], vec![]);
     let top = obj("", "", vec![], vec![tri, cam, inst]);
-    archive(&top, &[(1, 1.0, vec![0.0]), (2, 0.5, vec![0.0])], &["interpretation=vector"])
+    w.finish(&top, "FramesPerTimeUnit=24.0;_ai_Application=BonewriteTest").unwrap()
 }
 
 // ------------------------------------------------------------------ Ogawa
@@ -368,7 +222,7 @@ fn ogawa_bounds_are_checked() {
     assert!(o.children(1 << 50).is_err());
     // A group that lists itself.
     let mut og = Og::new();
-    let pos = og.buf.len() as u64;
+    let pos = og.len();
     let g = og.group(&[pos]);
     let b = og.finish(g);
     assert!(Ogawa::open(&b).unwrap().children(g).is_err());
@@ -390,7 +244,12 @@ fn hdf5_signature() {
 fn archive_objects_properties_and_samples() {
     let b = synthetic();
     let ar = Archive::open(&b).unwrap();
-    assert_eq!((ar.file_version, ar.library_version), (1, 10803));
+    assert_eq!((ar.file_version, ar.library_version), (0, 10803));
+    // Long metadata is stored inline, with 16-bit sizes in the header.
+    let cam = ar.find("/Cam").unwrap();
+    assert_eq!((cam.meta.get("schema"), cam.meta.get("note").len()), ("AbcGeom_Camera_v1", 300));
+    assert_eq!(cam.prop("note").unwrap().meta.get("note").len(), 300);
+    assert_eq!(ar.sample(cam.prop("note").unwrap(), 0).unwrap().i64s().unwrap(), [7]);
     assert_eq!(ar.meta.get("_ai_Application"), "BonewriteTest");
     let paths: Vec<&str> = ar.walk().iter().map(|o| o.path.as_str()).collect();
     assert_eq!(paths, ["/Tri", "/Tri/TriShape", "/Tri/TriShape/Sides", "/Cam", "/Inst"]);
@@ -420,24 +279,29 @@ fn archive_objects_properties_and_samples() {
 
 #[test]
 fn constant_properties_map_every_sample_to_the_first() {
-    // num 5, first = last = 0: one stored sample serves all five.
-    let mut p = scalar("c", 6, 1, vec![i32s(&[7])]);
-    p.num = 5;
-    let top = obj("", "", vec![p], vec![]);
-    let b = archive(&top, &[], &[]);
+    // Five equal samples: num 5, first = last = 0, one stored sample.
+    let mut w = Writer::new();
+    let c = leaf(&mut w, Kind::Scalar, P::I32, 1, 0, &vec![i32s(&[7]); 5]);
+    let b = w.finish(&obj("", "", vec![lprop("c", "", c)], vec![]), "").unwrap();
     let ar = Archive::open(&b).unwrap();
     let c = &ar.top.props[0];
     assert!(c.is_constant());
+    assert_eq!(c.num_samples, 5);
     for i in 0..5 {
         assert_eq!(ar.sample(c, i).unwrap().i64s().unwrap(), [7]);
     }
-    // Changes only between samples 1 and 2 of 4: stored [s0, s1, s2].
-    let mut q = scalar("q", 6, 1, vec![i32s(&[0]), i32s(&[1]), i32s(&[2])]);
-    (q.num, q.first, q.last) = (4, 1, 2);
-    let b = archive(&obj("", "", vec![q], vec![]), &[], &[]);
+    // Changes at samples 1 and 2 of 4 (the trailing repeat is not stored),
+    // and an array that changes after two repeats (re-referenced data).
+    let mut w = Writer::new();
+    let q = leaf(&mut w, Kind::Scalar, P::I32, 1, 0, &[i32s(&[0]), i32s(&[1]), i32s(&[2]), i32s(&[2])]);
+    let r = leaf(&mut w, Kind::Array, P::I32, 1, 0, &[i32s(&[0, 0]), i32s(&[1]), i32s(&[1]), i32s(&[1]), i32s(&[5, 6, 7])]);
+    let b = w.finish(&obj("", "", vec![lprop("q", "", q), lprop("r", "", r)], vec![]), "").unwrap();
     let ar = Archive::open(&b).unwrap();
     let got: Vec<i64> = (0..4).map(|i| ar.sample(&ar.top.props[0], i).unwrap().i64s().unwrap()[0]).collect();
     assert_eq!(got, [0, 1, 2, 2]);
+    let r = &ar.top.props[1];
+    let got: Vec<Vec<i64>> = (0..5).map(|i| ar.sample(r, i).unwrap().i64s().unwrap()).collect();
+    assert_eq!(got, [vec![0, 0], vec![1], vec![1], vec![1], vec![5, 6, 7]]);
 }
 
 #[test]
@@ -536,9 +400,12 @@ fn synthetic_archive_maps_to_ir() {
     assert!(ch.iter().all(|c| c.times == [0.0, 0.5]));
     let scale = ch.iter().find(|c| c.path == AnimPath::Scale && c.target == AnimTarget::Node { node: s.nodes[0].id }).unwrap();
     assert!(close(&scale.values.iter().map(|x| f64::from(*x)).collect::<Vec<_>>(), &[1.0, 1.0, 1.0, 2.0, 2.0, 2.0], 1e-6));
-    for c in ["ABC_CAMERA_DROPPED", "ABC_INSTANCES_EXPANDED", "ABC_FACESETS_TO_SUBMESHES", "ABC_VERTICES_SPLIT", "ABC_WINDING_REVERSED", "ABC_SPACE_ASSUMED"] {
+    for c in ["ABC_CAMERA_DROPPED", "ABC_INSTANCES_EXPANDED", "ABC_FACESETS_TO_SUBMESHES", "ABC_WINDING_REVERSED", "ABC_SPACE_ASSUMED"] {
         assert!(has(&o, c), "{c} missing: {:?}", codes(&o));
     }
+    // The face-varying values agree at every point: one vertex per point,
+    // in the file's point order (no split).
+    assert!(!has(&o, "ABC_VERTICES_SPLIT"), "{:?}", codes(&o));
     assert!(message(&o, "ABC_CAMERA_DROPPED").contains("/Cam"));
 }
 
@@ -668,6 +535,104 @@ fn deterministic() {
         assert_eq!(a.scene, b.scene);
         assert_eq!(a.report, b.report);
     }
+}
+
+// ------------------------------------------------------------------ writer digests vs Alembic
+
+fn serialize(m: &MetaData) -> String {
+    m.0.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(";")
+}
+
+/// The properties of a parsed archive, re-sampled through the writer.
+fn rebuild_props(ar: &Archive, w: &mut Writer, ts: &[u32], ps: &[crate::archive::Prop]) -> Vec<Prop> {
+    let mut out = Vec::new();
+    for p in ps {
+        let meta = serialize(&p.meta);
+        out.push(match p.ty {
+            PropType::Compound => Prop::compound(&p.name, meta, rebuild_props(ar, w, ts, &p.children)),
+            ty => {
+                let kind = if ty == PropType::Scalar { Kind::Scalar } else { Kind::Array };
+                let mut l = w.leaf(kind, p.pod, p.extent as u8, ts[p.time_sampling]).unwrap();
+                for i in 0..p.num_samples {
+                    let s = ar.sample(p, i).unwrap();
+                    w.sample_dims(&mut l, s.bytes, &s.dims).unwrap();
+                }
+                Prop::leaf(&p.name, meta, l)
+            }
+        });
+    }
+    out
+}
+
+fn rebuild_obj(ar: &Archive, w: &mut Writer, ts: &[u32], o: &crate::archive::Object) -> Obj {
+    let props = rebuild_props(ar, w, ts, &o.props);
+    let kids = o.children.iter().map(|c| rebuild_obj(ar, w, ts, c)).collect();
+    Obj { name: o.name.clone(), meta: serialize(&o.meta), props, kids }
+}
+
+/// The 32-byte digest pair ending every object's headers, depth-first.
+fn object_digests(b: &[u8]) -> Vec<Vec<u8>> {
+    fn go(og: &Ogawa, g: u64, out: &mut Vec<Vec<u8>>) {
+        let kids = og.children(g).unwrap();
+        let Some(Child::Data(d)) = kids.last().copied() else { panic!("object without headers") };
+        let h = og.data(d).unwrap();
+        out.push(h[h.len() - 32..].to_vec());
+        for k in &kids[1..kids.len() - 1] {
+            if let Child::Group(c) = k {
+                go(og, *c, out);
+            }
+        }
+    }
+    let og = Ogawa::open(b).unwrap();
+    let Child::Group(top) = og.children(og.root).unwrap()[2] else { panic!("no top object") };
+    let mut out = Vec::new();
+    go(&og, top, &mut out);
+    out
+}
+
+/// The writer reproduces the property and object digests Alembic 1.8.3
+/// (inside Blender 5.3) stored, so its MurmurHash3 sample keys, SpookyHash
+/// V2 digests, header hashing and sample de-duplication match the
+/// reference library; the time sampling table (with maximum sample
+/// counts) matches too.
+#[test]
+fn writer_digests_match_blender_archives() {
+    for (name, b) in fixture_bytes().into_iter().filter(|(n, _)| n != "synthetic") {
+        let ar = Archive::open(&b).unwrap();
+        let mut w = Writer::new();
+        let ts: Vec<u32> = ar.time_samplings.iter().map(|t| w.time_sampling(t.time_per_cycle, &t.times).unwrap()).collect();
+        let top = Obj { props: rebuild_props(&ar, &mut w, &ts, &ar.top.props), kids: ar.top.children.iter().map(|c| rebuild_obj(&ar, &mut w, &ts, c)).collect(), ..Obj::default() };
+        let out = w.finish(&top, &serialize(&ar.meta)).unwrap();
+        let (got, want) = (object_digests(&out), object_digests(&b));
+        assert_eq!(got.len(), want.len(), "{name}");
+        for (i, (g, w)) in got.iter().zip(&want).enumerate() {
+            assert_eq!(g, w, "{name}: object {i} digests");
+        }
+        let again = Archive::open(&out).unwrap();
+        assert_eq!(again.time_samplings, ar.time_samplings, "{name}");
+        assert_eq!(read_all(&out).unwrap(), read_all(&b).unwrap(), "{name}");
+    }
+}
+
+#[test]
+fn writer_output_is_deterministic_and_rejects_bad_input() {
+    assert_eq!(synthetic(), synthetic());
+    let mut w = Writer::new();
+    let mut l = w.leaf(Kind::Scalar, P::F32, 3, 0).unwrap();
+    assert!(w.sample(&mut l, &[0; 8]).is_err(), "wrong size");
+    assert!(w.leaf(Kind::Scalar, P::F32, 3, 9).is_err(), "unknown time sampling");
+    assert!(w.time_sampling(0.0, &[0.0]).is_err());
+    assert!(w.time_sampling(1.0, &[0.5, 0.5]).is_err());
+    let dup = obj("", "", vec![], vec![obj("a", "", vec![], vec![]), obj("a", "", vec![], vec![])]);
+    assert!(Writer::new().finish(&dup, "").is_err(), "duplicate names");
+    let slash = obj("", "", vec![], vec![obj("a/b", "", vec![], vec![])]);
+    assert!(Writer::new().finish(&slash, "").is_err());
+    assert!(Writer::new().finish(&Obj::default(), "a=1;b").is_err(), "malformed metadata");
+    let mut deep = obj("d", "", vec![], vec![]);
+    for _ in 0..300 {
+        deep = obj("d", "", vec![], vec![deep]);
+    }
+    assert!(Writer::new().finish(&obj("", "", vec![], vec![deep]), "").is_err(), "too deep");
 }
 
 // ------------------------------------------------------------------ Blender fixtures

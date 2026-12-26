@@ -7,8 +7,8 @@
 #        rc_matrix.sh /fixtures /tmp/rc env APPIMAGE_EXTRACT_AND_RUN=1 ./Bonewrite.AppImage cli
 #
 # For every mesh fixture (glb, fbx, obj, stl, ply, dae, 3mf) and every target extension:
-#   - targets with an exporter (glb, gltf, fbx, obj, stl, ply, dae, 3mf,
-#     bonewrite): exit 0, a non-empty output, and the output imports again
+#   - targets with an exporter (glb, gltf, fbx, obj, stl, ply, dae, 3mf, pmx,
+#     vmd, abc, bonewrite): exit 0, a non-empty output, and the output imports again
 #     with exit 0;
 # and every file in <fixtures>/malformed must be refused with exit 3.
 # Any other outcome (including 7 = silent data loss, or a crash) fails.
@@ -21,7 +21,7 @@ WORK=$2
 shift 2
 BW=("$@")
 
-EXPORT_EXTS="glb gltf fbx obj stl ply dae 3mf bonewrite"
+EXPORT_EXTS="glb gltf fbx obj stl ply dae 3mf pmx vmd abc bonewrite"
 
 mkdir -p "$WORK/out" "$WORK/store"
 TSV=$WORK/rc_matrix.tsv

@@ -99,10 +99,13 @@ mod tests {
             fmt_dae::PLUGIN_ID,
             fmt_usd::PLUGIN_ID,
             fmt_urdf::PLUGIN_ID,
+            // MMD: reads PMX / PMD / VMD (ADR-0061), writes PMX / VMD (ADR-0064).
+            fmt_pmx::PLUGIN_ID,
+            // Alembic: reads caches (ADR-0063), writes baked mesh caches (ADR-0065).
+            fmt_abc::PLUGIN_ID,
         ];
-        // Import-only formats (spec format table: Alembic reads baked caches;
-        // MMD PMX/PMD/VMD is read-only, ADR-0061; X3D / VRML import, ADR-0062).
-        let import_only = [fmt_abc::PLUGIN_ID, fmt_pmx::PLUGIN_ID, fmt_x3d::PLUGIN_ID];
+        // Import-only formats (X3D / VRML import, ADR-0062).
+        let import_only = [fmt_x3d::PLUGIN_ID];
         assert_eq!(ids.len() + import_only.len(), entries().len());
         for id in ids {
             assert!(reg.get(id).is_some_and(|p| p.has_importer() && p.has_exporter()), "{id}");
@@ -162,10 +165,16 @@ mod tests {
         let out = reg.import(&fixtures.join("walk_cycle.bvh"), bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("walk_cycle.bvh: {e:?}"));
         assert_eq!(out.plugin_id, fmt_bvh::PLUGIN_ID);
         assert_eq!(out.scene.skeletons[0].bones.len(), 17);
-        // Alembic (import only), picked by its Ogawa magic.
+        // Alembic, picked by its Ogawa magic, and written back as a cache.
         let abc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../conformance/tests/samples/abc/static_cube.abc");
         let out = reg.import(&abc, bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("static_cube.abc: {e:?}"));
         assert_eq!(out.plugin_id, fmt_abc::PLUGIN_ID);
         assert_eq!(out.scene.meshes[0].positions.len(), 8);
+        let target = std::env::temp_dir().join(format!("bw_builtins_exp_{}.abc", std::process::id()));
+        let e = reg.export(&out.scene, &target, bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("abc export: {e:?}"));
+        assert_eq!(e.plugin_id, fmt_abc::PLUGIN_ID);
+        let back = reg.import(&target, bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("abc again: {e:?}"));
+        assert_eq!(back.scene.meshes[0].indices, out.scene.meshes[0].indices);
+        let _ = std::fs::remove_file(&target);
     }
 }

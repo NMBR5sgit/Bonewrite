@@ -1,7 +1,8 @@
-//! The suite on the first-party Alembic package (ADR-0063): the importer,
-//! built as a cdylib and loaded from a package directory like any
-//! third-party plugin. Alembic is import-only (a baked-cache format), so
-//! the export checks and round trips are skipped by the suite.
+//! The suite on the first-party Alembic package (ADR-0063, ADR-0065): the
+//! importer and the mesh-cache exporter, built as a cdylib and loaded from
+//! a package directory like any third-party plugin. Every sample is also
+//! exported and re-imported (`roundtrip:`); the exporter declares what it
+//! bakes or drops, so the round trips are lossless or fully reported.
 //!
 //! The samples are Blender 5.3 exports of primitives (CC0, made by
 //! `samples/abc/gen_fixtures.py`); `*.blender.json` is what Blender's own
@@ -9,7 +10,7 @@
 //! reference the `fmt_abc` unit tests compare against.
 
 mod common;
-use bw_conformance::{Status, run};
+use bw_conformance::run;
 use bw_plugin_host::Registry;
 use common::*;
 
@@ -26,22 +27,18 @@ fn abc_package_conforms() {
     let mut reg = Registry::default();
     let r = run(&mut reg, &pkg, &opts);
     assert!(r.is_pass(), "{}", r.to_text());
+    assert_eq!(r.skipped(), 0, "{}", r.to_text());
     assert_eq!(r.plugin_id.as_deref(), Some(fmt_abc::PLUGIN_ID));
     assert_eq!(r.backend.as_deref(), Some("native"));
     for s in SAMPLES {
-        for k in ["import", "golden", "determinism", "robust.truncated"] {
+        for k in ["import", "golden", "determinism", "roundtrip", "robust.truncated"] {
             assert_pass(&r, &format!("{k}:{s}"));
         }
-        // No exporter: nothing to round-trip through.
-        assert_skip(&r, &format!("roundtrip:{s}"));
     }
-    for id in ["manifest", "load", "options.import", "robust.empty", "robust.random", "cancel.import"] {
+    for id in ["manifest", "load", "options.import", "options.export", "robust.empty", "robust.random", "robust.export_empty", "cancel.import", "cancel.export"]
+    {
         assert_pass(&r, id);
     }
-    // The only skips are the ones an import-only plugin implies.
-    let skipped: Vec<&str> = r.checks.iter().filter(|c| matches!(c.status, Status::Skip(_))).map(|c| c.id.as_str()).collect();
-    assert!(skipped.iter().all(|id| id.starts_with("roundtrip:") || *id == "options.export"), "{skipped:?}");
-    assert!(ids(&r).iter().all(|id| *id != "cancel.export" && *id != "robust.export_empty"));
     assert_eq!(r.exit_code(), 0);
     assert!(reg.get(fmt_abc::PLUGIN_ID).is_none(), "unloaded afterwards");
 

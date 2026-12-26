@@ -6,12 +6,27 @@
 //! After every `--apply` the analysers run again on the changed scene, so a
 //! later `--apply` can name a proposal that only exists once an earlier one
 //! is in place (`--apply rigid.parts --apply weights.auto`).
+//!
+//! `--suggest <file.json>` adds the `learned` analyser (ADR-0066): the file
+//! is read once and given to every run, so `skeleton.learned` and, with
+//! `--use-suggested-weights`, `weights.learned` can be applied like any other
+//! proposal.
 
-use bw_autorig::suite::{SuiteOutput, propose};
+use bw_autorig::learned::{LearnedSettings, SuggestionInput};
+use bw_autorig::suite::{SuiteOutput, propose_with};
 use bw_autorig::{Limits, Proposal};
 use bw_ir::IrScene;
 use serde_json::{Value, json};
 use std::io::Write;
+use std::path::Path;
+
+/// Read the `--suggest` file (local only). `Ok(None)` without one.
+pub fn read_suggestion(path: Option<&Path>, use_suggested_weights: bool) -> Result<Option<SuggestionInput>, String> {
+    let Some(path) = path else { return Ok(None) };
+    let settings = LearnedSettings { use_suggested_weights, ..LearnedSettings::default() };
+    let json = bw_autorig::learned::read_file(path, settings.max_json_bytes).map_err(|e| format!("--suggest: {e}"))?;
+    Ok(Some(SuggestionInput { json, settings }))
+}
 
 /// A proposal as JSON for reports: everything except the command (an
 /// internal edit script, potentially large).
@@ -57,10 +72,11 @@ fn print_suite(o: &SuiteOutput, out: &mut dyn Write) {
 /// Run the analysers in `kinds`, then apply `apply` in order. Returns the
 /// JSON record (`{"runs": [...], "applied": [...]}`) and whether everything
 /// asked for succeeded. `scene` holds every successfully applied proposal.
-pub fn run_propose(scene: &mut IrScene, kinds: &[&str], apply: &[String], out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+pub fn run_propose(scene: &mut IrScene, kinds: &[&str], suggestion: Option<&SuggestionInput>, apply: &[String], out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
     let limits = Limits::default();
     let mut runs = Vec::new();
     let mut applied = Vec::new();
+    let propose = |scene: &IrScene, mesh: Option<bw_ir::MeshId>, kinds: &[&str], limits: &Limits| propose_with(scene, mesh, kinds, suggestion, limits);
     let mut current = match propose(scene, None, kinds, &limits) {
         Ok(o) => o,
         Err(e) => {

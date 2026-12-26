@@ -81,6 +81,10 @@ pub struct Args {
     pub propose: Option<Vec<&'static str>>,
     /// Proposal ids to apply, in order, before exporting.
     pub apply: Vec<String>,
+    /// `bonewrite.suggestion/1` file for the `learned` analyser (ADR-0066).
+    pub suggest: Option<PathBuf>,
+    /// Propose the suggestion's own weights (`weights.learned`).
+    pub use_suggested_weights: bool,
     /// Motions to bake into clips after automation; `Some(empty)` = the
     /// automatic choice, `None` = no animation.
     pub animate: Option<Vec<bw_rig_engine::motion::TestMotion>>,
@@ -129,6 +133,12 @@ OPTIONS:
                                  symmetry,skeleton,humanoid,rigid,weights) and print the proposals
     --apply <proposal-id>        Apply this proposal before exporting; repeatable, in order.
                                  Analysers run again after each one (implies --propose all)
+    --suggest <file.json>        Add a skeleton suggestion from an external rigger (bonewrite.suggestion/1,
+                                 see SUGGESTION_JSON.md) as proposal skeleton.learned, measured by
+                                 Bonewrite (implies --propose all). Read locally; nothing is fetched
+    --use-suggested-weights      With --suggest: after --apply skeleton.learned, propose the suggestion's
+                                 own weights as weights.learned (checked; rejected ones fall back to
+                                 weights.auto with LEARNED_WEIGHTS_REJECTED)
     --animate <list>             Bake procedural motions into animation clips after --apply:
                                  auto, or a comma list of idle,walk,run,jaw_test,wing_flap,
                                  tail_sway,wheel_spin,hinge_sweep,twist,bend (needs a skeleton)
@@ -231,6 +241,13 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
             "--report-file" => a.report_file = Some(value(&mut it, &arg)?.into()),
             "--propose" => a.propose = Some(bw_autorig::suite::parse_kinds(&value(&mut it, &arg)?).map_err(|e| format!("--propose: {e}"))?),
             "--apply" => a.apply.push(value(&mut it, &arg)?),
+            "--suggest" => {
+                if a.suggest.is_some() {
+                    return Err("--suggest given more than once (one suggestion per run)".into());
+                }
+                a.suggest = Some(value(&mut it, &arg)?.into());
+            }
+            "--use-suggested-weights" => a.use_suggested_weights = true,
             "--animate" => a.animate = Some(parse_motions(&value(&mut it, &arg)?)?),
             "--fps" => {
                 let v = value(&mut it, &arg)?;
@@ -274,7 +291,10 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     if a.import.is_none() && !a.exports.is_empty() {
         return Err("--export needs an --import".into());
     }
-    if a.propose.is_none() && !a.apply.is_empty() {
+    if a.use_suggested_weights && a.suggest.is_none() {
+        return Err("--use-suggested-weights needs --suggest".into());
+    }
+    if a.propose.is_none() && (!a.apply.is_empty() || a.suggest.is_some()) {
         a.propose = Some(bw_autorig::suite::KINDS.to_vec());
     }
     if a.import.is_none() && a.propose.is_some() {
@@ -717,10 +737,19 @@ pub fn run<I: IntoIterator<Item = String>>(args: I, out: &mut dyn Write, err: &m
         && let Some(mut scene) = import(&reg, &a, path, &mut run, out, err, text)
     {
         if let Some(kinds) = &a.propose {
-            let (v, ok) = propose_cmd::run_propose(&mut scene, kinds, &a.apply, out, err, text);
-            run.doc["automation"] = v;
-            if !ok {
-                run.fail(EXIT_AUTOMATION);
+            match propose_cmd::read_suggestion(a.suggest.as_deref(), a.use_suggested_weights) {
+                Ok(suggestion) => {
+                    let (v, ok) = propose_cmd::run_propose(&mut scene, kinds, suggestion.as_ref(), &a.apply, out, err, text);
+                    run.doc["automation"] = v;
+                    if !ok {
+                        run.fail(EXIT_AUTOMATION);
+                    }
+                }
+                Err(msg) => {
+                    let _ = writeln!(err, "error: {msg}");
+                    run.doc["automation"] = json!({ "ok": false, "error": msg, "runs": [], "applied": [] });
+                    run.fail(EXIT_AUTOMATION);
+                }
             }
         }
         if let Some(motions) = &a.animate {

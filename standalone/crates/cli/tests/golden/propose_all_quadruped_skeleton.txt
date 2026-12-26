@@ -1,0 +1,7 @@
+run 0
+proposal weights.auto weights high Initial weights (21 bones, Rigid islands)
+proposal symmetry.plane symmetry high Mirror plane X = #
+proposal rigid.parts rigid medium Rigid rig (23 parts)
+proposal skeleton.curve skeleton medium Curve skeleton (37 bones, 14 chains)
+proposal humanoid.biped humanoid low Humanoid rig (22 bones, 1 arms found)
+applied 0

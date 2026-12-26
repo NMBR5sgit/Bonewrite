@@ -5,8 +5,8 @@
 # Usage: powershell -File scripts\rc_matrix.ps1 -Bonewrite <path\bonewrite.exe> [-Fixtures <dir>] [-Work <dir>]
 #
 # For every mesh fixture (glb, fbx, obj, stl, ply, dae, 3mf) and every target extension:
-#   - targets with an exporter (glb, gltf, fbx, obj, stl, ply, dae, 3mf,
-#     bonewrite): exit 0, a non-empty output, and the output imports again
+#   - targets with an exporter (glb, gltf, fbx, obj, stl, ply, dae, 3mf, pmx,
+#     vmd, abc, bonewrite): exit 0, a non-empty output, and the output imports again
 #     with exit 0;
 # and every file in <fixtures>\malformed must be refused with exit 3.
 # Any other outcome (including 7 = silent data loss, or a crash) fails.
@@ -21,7 +21,7 @@ $root = Split-Path $PSScriptRoot -Parent
 if (-not $Fixtures) { $Fixtures = Join-Path $root 'assets\fixtures' }
 if (-not $Work) { $Work = Join-Path $root 'target\rc\windows' }
 $Bonewrite = (Resolve-Path $Bonewrite).Path
-$exportExts = 'glb', 'gltf', 'fbx', 'obj', 'stl', 'ply', 'dae', '3mf', 'bonewrite'
+$exportExts = 'glb', 'gltf', 'fbx', 'obj', 'stl', 'ply', 'dae', '3mf', 'pmx', 'vmd', 'abc', 'bonewrite'
 
 New-Item -ItemType Directory -Force (Join-Path $Work 'out'), (Join-Path $Work 'store') | Out-Null
 $store = Join-Path $Work 'store'

@@ -259,6 +259,33 @@ An analyser that finds nothing useful is listed under **Not proposed**, with the
 For example, the humanoid analyser says when the mesh does not look like a standing
 humanoid. The same analysers run from the command line with `--propose` and `--apply`.
 
+#### Skeleton suggestions from an external rigger
+
+Bonewrite ships no machine-learning model and downloads nothing. If you run
+an auto-rigging tool yourself, under its own licence, have it write a
+`bonewrite.suggestion/1` JSON file (joints, parents, optional weights and
+what produced them; the format is in `SUGGESTION_JSON.md`). Then:
+
+1. Press **Load skeleton suggestion…** and pick the file. Analyse runs with it.
+2. The suggestion appears as **Suggested skeleton from <tool>** (`skeleton.learned`) next to
+   the other proposals. Its confidence is measured by Bonewrite (joints inside the mesh,
+   coverage, symmetry pairing, clean roots, bone lengths). The model's own confidence is
+   only shown as the metric `learned.model_confidence`, so a suggestion that claims
+   certainty cannot outrank a better curve skeleton.
+3. Its evidence lists the tool, model, hash and the licence the tool declares. Its first
+   warning says that Bonewrite did not produce or verify the model, and that its licence and
+   training data are your responsibility.
+4. **Accept** builds the skeleton as one undo step. Edit it with the rig tools like any other
+   skeleton. The provenance is stored on its root bone and kept in the project.
+5. Press **Analyse** again for weights: automatic weights by default. With **Use suggested
+   weights** ticked, the file's own weights are also proposed (`weights.learned`) when they pass
+   the skin check. Rejected weights are named with `LEARNED_WEIGHTS_REJECTED` on the
+   automatic weights proposal.
+
+A problem with the file (an unknown schema, a parent cycle, a `NaN`, too many joints) is
+listed under **Not proposed** as `learned`, with the JSON path. The other analysers still
+run. **Forget suggestion** analyses without it again.
+
 ### Templates
 
 **Workflows → Templates** builds a skeleton from a template. The built-in templates are:
@@ -751,7 +778,8 @@ bonewrite --import arm.urdf --export arm.sdf
 
 Bonewrite opens Alembic `.abc` archives, the baked caches that Blender, Maya and Houdini
 write (ADR-0063). Alembic holds no skeletons or skin weights, so an Alembic file gives you
-meshes and animated transforms to rig, not a rig. It cannot be exported.
+meshes and animated transforms to rig, not a rig. Bonewrite also writes Alembic mesh caches
+of your rigged scenes (see [Exporting a mesh cache](#exporting-a-mesh-cache) below).
 
 ```text
 bonewrite --import shot.abc --export shot.glb
@@ -775,10 +803,38 @@ bonewrite --import shot.abc --import-options '{"up_axis":"z","frame":10}' --expo
   HDF5 archive fails with `ABC_HDF5_UNSUPPORTED`. Re-export it, or convert it with
   `abcconvert -toOgawa in.abc out.abc`.
 
+#### Exporting a mesh cache
+
+Export to a `.abc` file to hand an animated character to a renderer, compositor or
+simulation tool (ADR-0065). Bonewrite plays one animation clip the way the Pose mode preview
+shows it (constraints, blend shapes, then skinning) and writes the deformed meshes frame by
+frame. The skeleton, skin weights and blend shapes are not in the file: the deformation is
+baked into the points (`ABC_SKELETON_BAKED`). Keep a glTF, FBX or USD copy to edit the rig.
+
+```text
+bonewrite --import hero.glb --export hero_walk.abc
+bonewrite --import hero.glb --export hero_run.abc --export-options '{"clip":1,"fps":24}'
+bonewrite --import hero.glb --export hero_rest.abc --export-options '{"clip":-1}'
+```
+
+- `clip` picks the clip by its position in the Timeline list (default 0, the first). `-1`
+  writes the rest pose as a single frame. One file holds one clip; the report lists the others
+  (`ABC_CLIPS_NOT_EXPORTED`).
+- `fps` sets the frame rate (default 0: the clip's own rate when its keys sit on whole frames,
+  else 30). Frames run from the clip's first key to its last.
+- Every node becomes an Alembic transform, animated per frame. Each mesh sits under its node
+  with its points, normals, UV sets and vertex colours. Material slots become face sets named
+  after the material, so Blender, Maya and Houdini can assign their own shaders by name.
+- Materials, textures and tangents are not written. Rig data (constraints and the like) is
+  evaluated into the frames and then dropped. The report gives counts for each loss.
+- The file is the same, byte for byte, every time you export the same scene. Size grows with
+  vertices × frames (about 24 bytes per vertex per frame).
+
 ### MMD models and motions (PMX, PMD, VMD)
 
 Bonewrite opens MikuMikuDance models (`.pmx` 2.0/2.1 and the older `.pmd`) and motions
-(`.vmd`) (ADR-0061). They cannot be exported.
+(`.vmd`) (ADR-0061), and writes `.pmx` models and `.vmd` motions (ADR-0064; see
+[Exporting to MMD](#exporting-to-mmd-pmx-vmd) below).
 
 ```text
 bonewrite --import model.pmx --export model.glb
@@ -809,6 +865,49 @@ bonewrite --import model.pmx --import-options '{"scale":0.1}' --export model.glb
     `VMD_MORPH_UNMATCHED`).
   - Without a model, every track gets its own bone (`VMD_NO_MODEL`).
   - Camera, light and shadow keys are kept, not applied.
+
+#### Exporting to MMD (PMX, VMD)
+
+The output extension picks what is written: `.pmx` writes the model, `.vmd` writes one
+animation clip. Export the model and its motion separately, with the same options, so the
+motion's bone and morph names match the model.
+
+```text
+bonewrite --import character.glb --export character.pmx
+bonewrite --import character.glb --export walk.vmd --export-options '{"clip":1}'
+bonewrite --import model.pmx --export model_utf8.pmx --export-options '{"encoding":"utf-8"}'
+```
+
+Export options:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `scale` | `0.08` | metres per MMD unit; use the value you imported with |
+| `encoding` | `"utf-16le"` | PMX text encoding: `"utf-16le"` or `"utf-8"` |
+| `allow_pmx21` | `false` | write PMX 2.1 when the scene has 2.1 data (QDEF, flip or impulse morphs, soft bodies) |
+| `skeleton` | `-1` | the skeleton to write; `-1` takes the first skeleton that skins a mesh |
+| `clip` | `0` | `.vmd` only: the clip to write |
+
+- The `.pmx` is PMX 2.0, which MMD, PMX Editor and most other readers open. If the scene has
+  2.1 data, it is written only with `allow_pmx21`. Otherwise it is listed in the report
+  (`PMX_PMX21_FEATURE_DROPPED`); QDEF vertices are then written as BDEF4.
+- All meshes become one model. Base-colour textures are written as image files next to the
+  `.pmx`. Sphere and toon images kept from an MMD import are written as paths only, so copy
+  those files yourself (`PMX_TEXTURE_REFERENCE_KEPT`).
+- A model has one skeleton. A vertex holds at most 4 bones; extra influences are cut and the
+  rest renormalised (`PMX_INFLUENCES_TRIMMED`).
+- PMX bones have no orientation. Bonewrite writes the skin and motion so they deform the
+  same, but bone roll does not survive (`PMX_BONE_ORIENTATION_DROPPED`).
+- IK chains, hinges and copy-rotation / copy-location constraints become MMD IK,
+  fixed-axis and append bones. Other constraints are listed as dropped.
+- A model imported from MMD keeps its physics, display frames, morphs and material settings
+  when exported again. Other scenes get default MMD materials and generated display frames,
+  but no physics.
+- A `.vmd` holds bone and morph keys at 30 frames per second with linear curves. Smooth or
+  off-frame keys are sampled at every frame (`VMD_RESAMPLED`). Bone and morph names longer
+  than 15 Shift-JIS bytes are cut, as MMD does (`VMD_NAME_TRUNCATED`); if two names become
+  equal, the report says so (`VMD_NAME_COLLISION`). Scale keys are dropped.
+- Exporting the same scene twice gives byte-identical files.
 
 ### X3D and VRML files
 

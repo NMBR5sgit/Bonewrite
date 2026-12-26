@@ -1,6 +1,6 @@
 //! The Alembic plugin works as a separately built native library loaded
-//! from a spec A9.5 package directory, and imports exactly like the
-//! built-in (it has no exporter).
+//! from a spec A9.5 package directory, and imports and exports exactly
+//! like the built-in (same scenes, reports and bytes).
 
 use bw_plugin_host::{OpOptions, Registry, manifest::platform_dir};
 use std::path::{Path, PathBuf};
@@ -44,6 +44,7 @@ fn dynamic_plugin_matches_builtin() {
 
     let mut trust = bw_plugin_host::Trust::default();
     trust.approve(fmt_abc::PLUGIN_ID, "read_files");
+    trust.approve(fmt_abc::PLUGIN_ID, "write_files");
     let mut dynamic = Registry::new(trust);
     let res = dynamic.load_dir(&tmp.0.join("plugins"));
     assert_eq!(res.len(), 1);
@@ -61,5 +62,16 @@ fn dynamic_plugin_matches_builtin() {
         assert_eq!(a.plugin_id, fmt_abc::PLUGIN_ID);
         assert_eq!(a.scene, b.scene, "{name}");
         assert_eq!(a.report, b.report, "{name}");
+
+        // Exporting through the library gives the built-in's bytes and report.
+        for options in ["{}", r#"{"clip":-1}"#, r#"{"fps":12}"#] {
+            let (pa, pb) = (tmp.0.join(format!("{name}_dyn.abc")), tmp.0.join(format!("{name}_builtin.abc")));
+            let op = || OpOptions { options_json: Some(options.to_string()), ..OpOptions::default() };
+            let ea = dynamic.export(&a.scene, &pa, op()).unwrap_or_else(|e| panic!("{name} {options}: {e:?}"));
+            let eb = builtin.export(&b.scene, &pb, op()).unwrap_or_else(|e| panic!("{name} {options}: {e:?}"));
+            assert_eq!(ea.plugin_id, fmt_abc::PLUGIN_ID);
+            assert_eq!(ea.report, eb.report, "{name} {options}");
+            assert_eq!(std::fs::read(&pa).unwrap(), std::fs::read(&pb).unwrap(), "{name} {options}");
+        }
     }
 }
