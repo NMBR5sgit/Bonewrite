@@ -82,8 +82,11 @@ Notes:
   and `clip`, ADR-0064) and
   X3D / VRML (import only, `.x3d`, `.x3dv`, `.x3dj`, `.wrl` and gzip `.x3dz`, `.x3dvz`, `.wrz`: meshes, materials, textures,
   DEF/USE instances, Inline, HAnim skeletons and skins, interpolator animation; no import options; binary `.x3db` and VRML 1.0
-  are rejected with `X3D_BINARY_UNSUPPORTED` / `X3D_VRML1_UNSUPPORTED`, ADR-0062). `bonewrite --list-plugins` shows what is
-  registered on your machine, including installed plugins. See
+  are rejected with `X3D_BINARY_UNSUPPORTED` / `X3D_VRML1_UNSUPPORTED`, ADR-0062) and Blender (import only, `.blend` from
+  Blender 2.80 to 5.x, plain, gzip or zstd, read by an in-house reader without running Blender: objects, meshes, UV maps,
+  colour attributes, materials and images, armatures, skins, shape keys, actions as clips, bone constraints; import options
+  `apply_unit_scale` and `animations`; modifiers, drivers and linked libraries are reported, ADR-0068).
+  `bonewrite --list-plugins` shows what is registered on your machine, including installed plugins. See
   `docs/FORMAT_CAPABILITY_MATRIX.md` for what each format carries.
 - A `.bonewrite` file as `--import` or `--export` is handled by the native project code,
   not by a plugin.

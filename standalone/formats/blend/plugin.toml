@@ -1,0 +1,23 @@
+id = "bonewrite.blend"
+name = "Blender (.blend read; in-house reader)"
+version = "0.1.0"
+api_version = "3"
+kinds = ["importer"]
+license = "MIT OR Apache-2.0"
+capabilities = ["read_files"]
+library = "fmt_blend_plugin"
+description = "Imports Blender .blend files (Blender 2.80 to 5.x; plain, gzip or zstd) with an in-house reader driven by the file's own SDNA; Blender is never run. Objects to nodes (Z-up to Y-up, unit scale to metres), meshes (n-gons triangulated, UV maps, colour attributes, material slots), armatures to skeletons, vertex groups to skin weights (Armature modifier or armature parent), shape keys to morph targets, actions to clips (object and pose-bone transforms, shape-key values), Principled BSDF materials with image textures, packed and external images, bone constraints (IK, Copy Rotation / Location / Transforms, Damped Track) to rig constraints. Modifiers other than Armature, drivers, other constraints, complex node trees, linked libraries, particles, curves, text, metaballs and grease pencil are reported by name. Mapping: ADR-0068."
+
+[importer]
+extensions = ["blend"]
+mime = ["application/x-blender"]
+sniff_bytes = 64
+
+[features]
+skeleton = "full (armatures; bone rest from the stored armature-space matrix)"
+multi_root = "full"
+skin_weights = "full (vertex groups of deforming bones)"
+morph_targets = "full (relative shape keys; vertex-group masks reported)"
+materials = "principled-bsdf (base colour, metallic, roughness, alpha, emission; image textures)"
+animations = "actions sampled per frame (object and pose-bone transforms, shape-key values)"
+constraints = "two_bone_ik / ccd (IK), copy_transform (Copy Rotation / Location / Transforms), aim (Damped Track); world space only (ADR-0068)"

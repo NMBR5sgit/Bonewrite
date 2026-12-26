@@ -1,0 +1,128 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [
+    {
+      "category": "converted",
+      "code": "BLEND_COMPRESSED"
+    },
+    {
+      "category": "read",
+      "code": "BLEND_FILE_INFO"
+    },
+    {
+      "category": "converted",
+      "code": "BLEND_SPACE_CONVERTED"
+    }
+  ],
+  "scene": {
+    "animations": [],
+    "diagnostics": [],
+    "extensions": {
+      "data": {}
+    },
+    "materials": [],
+    "meshes": [
+      {
+        "blend_shapes": [],
+        "colors": [],
+        "id": 0,
+        "indices": [
+          0,
+          1,
+          2
+        ],
+        "name": "Tri",
+        "normals": [],
+        "positions": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            1.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            -1.0
+          ]
+        ],
+        "skin": null,
+        "submeshes": [
+          {
+            "count": 3,
+            "material": null,
+            "start": 0
+          }
+        ],
+        "tangents": [],
+        "uvs": []
+      }
+    ],
+    "nodes": [
+      {
+        "id": 0,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": 0,
+        "name": "Tri",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      }
+    ],
+    "rig": {
+      "attributes": [],
+      "constraints": [],
+      "rigid": [],
+      "selection_sets": [],
+      "symmetry": {
+        "linked": false,
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "offset": 0.0,
+        "tolerance": 0.001
+      }
+    },
+    "schema_version": "1.4",
+    "skeletons": [],
+    "source_metadata": {
+      "adapter_id": "bonewrite.blend",
+      "adapter_version": "0.1.0",
+      "format": "blend",
+      "import_options": {
+        "animations": true,
+        "apply_unit_scale": true
+      },
+      "source_path": null,
+      "source_unit_scale_meters": 1.0,
+      "source_up_axis": "z"
+    },
+    "source_right_handed": true,
+    "unit_scale_meters": 1.0,
+    "up_axis": "y"
+  }
+}

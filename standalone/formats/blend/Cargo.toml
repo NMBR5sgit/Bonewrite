@@ -1,0 +1,30 @@
+[package]
+name = "fmt_blend"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite Blender (.blend) importer: in-house SDNA-driven reader for Blender 2.80 to 5.x files (plain, gzip or zstd); objects, meshes, armatures, skin weights, shape keys, actions, materials and packed images, as a RIG_API_VERSION 3 plugin. Never runs Blender."
+
+[dependencies]
+bw_plugin_abi = { path = "../../crates/plugin-abi" }
+bw_math = { path = "../../crates/math" }
+# Ear-clip triangulation of n-gon faces.
+fmt_obj = { path = "../obj" }
+serde_json = { workspace = true }
+# gzip-compressed .blend files (already in Cargo.lock through zip, png and fmt_x3d).
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+# zstd-compressed .blend files (Blender 3.0+, ADR-0068): pure-Rust decoder;
+# no default features (no checksum hashing dependency).
+ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+bw_ir = { path = "../../crates/ir" }
+bw_rig_engine = { path = "../../crates/rig-engine" }
+bw_plugin_host = { path = "../../crates/plugin-host" }
+# Reads Blender's own glTF export of each fixture for the comparison tests.
+fmt_gltf = { path = "../gltf" }
+
+[lints]
+workspace = true

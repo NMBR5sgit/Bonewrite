@@ -6,6 +6,15 @@ per-milestone log is `PROGRESS.md`.
 ## Unreleased
 
 ### Added
+- **Blender `.blend` import** (ADR-0068, built-in plugin `bonewrite.blend`, import only). An in-house reader parses each file through its own SDNA. Blender is never run, and no Blender code is used.
+  - Reads Blender 2.80 to 5.x files: both file-header layouts, both block-header layouts, and files saved plain, gzip or zstd. The new dependency `ruzstd` 0.9.1 (MIT, pure Rust) handles zstd.
+  - Imports objects as nodes (Z-up to Y-up, unit scale to metres) and meshes (old and new storage, n-gons, UV maps, colour attributes, plainly stored custom normals).
+  - Imports armatures as skeletons, vertex groups as skin weights, relative shape keys as blend shapes, and actions as clips.
+  - Imports Principled BSDF materials with image textures, both packed and external `//`.
+  - Bone constraints become rig constraints: IK, Copy Rotation / Location / Transforms and Damped Track.
+  - Modifiers other than Armature, drivers, other constraints, complex node trees, linked libraries (with their path), particles, curves, text, metaballs and grease pencil are reported by name.
+  - Import options: `apply_unit_scale` and `animations`.
+  - Checked against Blender 5.3's own glTF export of CC0 fixtures (`assets/fixtures/blend/`), and on public Blender 2.78 to 4.4 test scenes.
 - **Suggester plugins** (ADR-0066 slice 2, plugin ABI v4). A new plugin kind `suggester` (`RigSuggesterV1`, exported as `rig_get_suggester`) returns a `bonewrite.suggestion/1` document for a mesh. It goes through the same intake as a loaded file and becomes the editable proposal `skeleton.learned`.
   - Suggesters run only in `bonewrite-worker`, never in the editor or CLI process. A crash, panic or hang is a report entry (`WORKER_CRASHED`, `WORKER_TIMEOUT`) and the Studio carries on. The WASM tier refuses the kind, and no `network` capability is granted.
   - The manifest's optional `[suggester]` table declares `model_licence`, `model_sha256` and `path_options`. The install review and `bonewrite plugin inspect` show them.

@@ -969,6 +969,54 @@ bonewrite --import avatar.x3d --export avatar.vrm
   `X3D_VRML1_UNSUPPORTED`). Save or convert them as `.x3d`, `.x3dv` or VRML97 `.wrl` in
   another X3D tool first.
 
+### Blender files
+
+Bonewrite opens Blender `.blend` files from Blender 2.80 to 5.x, saved plain or
+compressed (gzip, or zstd as Blender 3.0 and later write them) (ADR-0068). It reads them
+itself, and Blender does not need to be installed. They cannot be exported.
+
+```text
+bonewrite --import character.blend --export character.glb
+bonewrite --import scene.blend --import-options '{"apply_unit_scale":false,"animations":false}' --export scene.fbx
+```
+
+- Blender is Z-up; the scene is turned to Bonewrite's Y-up. The scene's Unit Scale turns
+  Blender units into metres. Set `apply_unit_scale` to `false` to read one Blender unit as
+  one metre, as Blender's own glTF export does.
+- Objects become nodes, and meshes keep their UV maps, colour attributes and material
+  slots. Faces with more than four corners are split into triangles. Custom split normals
+  are kept when the file stores them plainly. Otherwise normals are recomputed
+  (`BLEND_CUSTOM_NORMALS_ENCODED`).
+- Modifiers other than Armature are not applied, and the report lists them
+  (`BLEND_MODIFIERS_NOT_APPLIED`). To keep a Mirror or Subdivision result, export
+  FBX or glTF from Blender with modifiers applied, and open that file instead.
+- Armatures become skeletons, and vertex groups become skin weights (normalised per
+  vertex). A mesh parented to a single bone is bound rigidly to that bone.
+  Relative shape keys become blend shapes.
+- Actions become animation clips, one per action, at the scene's frame rate (`animations`
+  turns this off). Bezier curves are sampled every frame. Easing modes are read as linear
+  and reported. Drivers and NLA strips are not imported, and the report lists them.
+- Bone constraints that Bonewrite can evaluate become rig constraints:
+  - IK becomes two-bone IK, or CCD for longer chains. The tip reaches the same target,
+    but the bend can differ from Blender's (`BLEND_CONSTRAINT_APPROXIMATED`).
+  - Copy Rotation, Copy Location and Copy Transforms are mapped in world space, on
+    all axes.
+  - Damped Track is mapped.
+
+  Influence and muting are kept. Object constraints, local-space or partial settings and
+  other kinds (Limit Rotation, Stretch To, ...) are listed in the report
+  (`BLEND_CONSTRAINTS_IGNORED`).
+- Principled BSDF materials keep their base colour, metallic, roughness, alpha and
+  emission, plus simple image textures. Packed images are taken from the file. External
+  images are found relative to the `.blend` file. Inputs driven by other nodes use their
+  default values (`BLEND_MATERIAL_INPUTS`).
+- Linked libraries are not opened: the report gives their path (`BLEND_LIBRARY_LINKED`).
+  Particles, curves, text, metaballs and grease pencil are listed by name.
+- A file that is not a `.blend` file, is damaged or truncated, or uses a layout
+  Bonewrite does not know fails with an error (`BLEND_NOT_BLEND`, `BLEND_PARSE_ERROR`,
+  `BLEND_DECOMPRESS_ERROR`, `BLEND_LAYOUT_UNSUPPORTED`). Bonewrite never stops
+  responding on such a file.
+
 ### COLLADA files
 
 Bonewrite opens COLLADA 1.4.1 and 1.5 `.dae` files and exports COLLADA 1.4.1 (ADR-0048,

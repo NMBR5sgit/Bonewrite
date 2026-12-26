@@ -540,3 +540,10 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Fixed before commit: the Studio and CLI suggester tests built the worker binary and the echo cdylib in one cargo command with --bin, which skips the cdylib; they passed only when another test had built it. Split into two builds; verified from a clean target in the CI container.
 - Spec section 9.7 still describes ABI v3 (not edited; needs the owner's go-ahead).
 - Gate v57: check/test/clippy exit 0, 1,474 tests passed; C header check OK (api 4); changed crates pass in the CI Linux container.
+## 2026-12-26: In-house .blend import (ADR-0068)
+
+- Owner decision: in-house reader only, no Blender at runtime (optional Blender mode rejected). No Blender code used; parsing goes through the file's own SDNA.
+- fmt_blend: old 12-byte and new 17-byte headers, new BHead layout, gzip (flate2, existing) and zstd (ruzstd =0.9.1, MIT, new THIRD_PARTY row). Reads objects, all three mesh layouts, UVs, colours, custom normals when stored plainly, armatures, vertex groups, rigid bone parents, shape keys, actions incl. 4.4+ layered actions, Principled materials with packed or // textures, and IK / copy transforms / damped track bone constraints (IK approximate). Modifiers, drivers, NLA, other constraints, linked libraries, particles, curves etc. reported by name.
+- Verified on Blender 2.78-4.4 Khronos scenes (tests skip when the downloaded files are absent; not committed) and 10 committed CC0 fixtures from Blender 5.3 with Blender's own .glb next to each: max error <= 7.2e-6 (RobotExpressive 2.4e-4). Owner's GirlsInAction.blend (read-only): 15 meshes, 15 skeletons, 15 clips, 280,770 vertices; error vs Blender's glTF 1.1e-5 (1.1e-3 only on 4,755 vertices with up to 7 influences, which glTF caps at 4).
+- Gaps: encoded custom normals, IK bend/pole matching, modifier/driver evaluation, easing modes read as linear, no export.
+- Gate v58: check/test/clippy exit 0, 1,498 tests passed; round-trip table unchanged (714 cells); changed crates pass in the CI Linux container.

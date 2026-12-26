@@ -26,6 +26,7 @@ fmt_urdf = { path = "../../formats/urdf" }
 fmt_abc = { path = "../../formats/abc" }
 fmt_pmx = { path = "../../formats/pmx" }
 fmt_x3d = { path = "../../formats/x3d" }
+fmt_blend = { path = "../../formats/blend" }
 
 [lints]
 workspace = true

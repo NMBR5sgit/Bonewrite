@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 /// Format plugins compiled into the binaries, in registration order.
 pub fn entries() -> Vec<PluginEntry> {
-    vec![fmt_gltf::ENTRY, fmt_fbx::ENTRY, fmt_obj::ENTRY, fmt_stl::ENTRY, fmt_ply::ENTRY, fmt_3mf::ENTRY, fmt_bvh::ENTRY, fmt_dae::ENTRY, fmt_usd::ENTRY, fmt_urdf::ENTRY, fmt_abc::ENTRY, fmt_pmx::ENTRY, fmt_x3d::ENTRY]
+    vec![fmt_gltf::ENTRY, fmt_fbx::ENTRY, fmt_obj::ENTRY, fmt_stl::ENTRY, fmt_ply::ENTRY, fmt_3mf::ENTRY, fmt_bvh::ENTRY, fmt_dae::ENTRY, fmt_usd::ENTRY, fmt_urdf::ENTRY, fmt_abc::ENTRY, fmt_pmx::ENTRY, fmt_x3d::ENTRY, fmt_blend::ENTRY]
 }
 
 /// Where native plugin packages run (spec Â§9.9 crash isolation).
@@ -104,8 +104,8 @@ mod tests {
             // Alembic: reads caches (ADR-0063), writes baked mesh caches (ADR-0065).
             fmt_abc::PLUGIN_ID,
         ];
-        // Import-only formats (X3D / VRML import, ADR-0062).
-        let import_only = [fmt_x3d::PLUGIN_ID];
+        // Import-only formats (X3D / VRML import, ADR-0062; Blender .blend, ADR-0068).
+        let import_only = [fmt_x3d::PLUGIN_ID, fmt_blend::PLUGIN_ID];
         assert_eq!(ids.len() + import_only.len(), entries().len());
         for id in ids {
             assert!(reg.get(id).is_some_and(|p| p.has_importer() && p.has_exporter()), "{id}");
@@ -115,6 +115,21 @@ mod tests {
         }
         assert_eq!(failed.len(), 1);
         assert_eq!(failed[0].0, missing);
+    }
+
+    /// Blender files (plain and zstd-compressed) are picked by sniffing
+    /// among all built-ins and read by the in-house reader (ADR-0068).
+    #[test]
+    fn blend_files_import_by_path() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures/blend");
+        let (reg, failed) = registry(Trust::default(), &[] as &[PathBuf]);
+        assert!(failed.is_empty(), "{failed:?}");
+        for (file, meshes, skeletons) in [("skinned_chain.blend", 1, 1), ("compressed.blend", 1, 0)] {
+            let out = reg.import(&dir.join(file), bw_plugin_host::OpOptions::default()).unwrap_or_else(|e| panic!("{file}: {e:?}"));
+            assert_eq!(out.plugin_id, fmt_blend::PLUGIN_ID, "{file}");
+            assert_eq!((out.scene.meshes.len(), out.scene.skeletons.len()), (meshes, skeletons), "{file}");
+            assert!(!out.report.has_errors(), "{file}: {}", out.report.to_text());
+        }
     }
 
     /// Geometry formats by path through the full registry (content sniffing

@@ -53,6 +53,8 @@ members = [
     "formats/pmx/plugin",
     "formats/abc",
     "formats/abc/plugin",
+    "formats/blend",
+    "formats/blend/plugin",
     "platform",
 ]
 # Third-party-style plugins and author templates are their own workspaces.
