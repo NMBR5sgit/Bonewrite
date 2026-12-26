@@ -213,3 +213,14 @@ fn headless_ui_and_accesskit_probe() {
     assert!(!s.doc.history.can_undo(), "Ctrl+Z undid the edit: {}", s.status);
     assert!(!s.doc.is_dirty());
 }
+
+/// The Open dialog lists every extension a built-in importer reads.
+#[test]
+fn open_dialog_lists_every_builtin_import_extension() {
+    let s = Studio::new(registry());
+    let exts = s.import_filter();
+    eprintln!("open filter: {exts:?}");
+    for e in ["glb", "gltf", "vrm", "wrl", "x3d", "fbx", "obj", "3mf", "bonewrite"] {
+        assert!(exts.iter().any(|x| x == e), "{e} missing from {exts:?}");
+    }
+}

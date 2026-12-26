@@ -8,6 +8,8 @@
 //!   tools; each returns one undoable command.
 //! * [`mesh_tools`] — merge several meshes (world transforms baked in) into one
 //!   undoable batch.
+//! * [`placement`] — place on grid: ground (and centre) the drawn rest pose
+//!   as one undoable command (ADR-0067); drawn bounds and the off-grid rule.
 //! * [`retarget`] — retarget a clip onto another skeleton, or resample one,
 //!   as one undoable clip command with its fidelity report (ADR-0055).
 //!
@@ -19,6 +21,7 @@ pub mod history;
 pub mod mech_tools;
 pub mod mesh_tools;
 pub mod ops;
+pub mod placement;
 pub mod report;
 pub mod retarget;
 pub mod rig_tools;

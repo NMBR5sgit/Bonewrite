@@ -9,6 +9,7 @@ The text of `bonewrite --help` is the source of truth for flags. A test
 
 - [Synopsis](#synopsis)
 - [Conversion options](#conversion-options)
+- [Placement: `--place-on-grid`](#placement---place-on-grid)
 - [Automation: `--propose` and `--apply`](#automation---propose-and---apply)
 - [Animation: `--animate`](#animation---animate)
 - [Reports and JSON output](#reports-and-json-output)
@@ -32,8 +33,8 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 - Every flag that takes a value needs a value that does not start with `--`.
   A value such as a JSON string is fine; a path that begins with `--` is not.
 - Without `--import`, only `--help`, `--version`, `--list-plugins` and `--list-profiles` are accepted.
-  `--export`, `--round-trip`, `--propose`, `--apply`, `--suggest`, `--animate`, `--retarget` and
-  `--resample` need an `--import`.
+  `--export`, `--round-trip`, `--place-on-grid`, `--propose`, `--apply`, `--suggest`, `--animate`,
+  `--retarget` and `--resample` need an `--import`.
 
 ## Conversion options
 
@@ -90,6 +91,33 @@ Notes:
   enabled packages of the plugin store.
 - `--allow` approves a capability only for this run. To keep an approval, use
   `bonewrite plugin approve`.
+
+## Placement: `--place-on-grid`
+
+| Flag | Argument | Meaning |
+|---|---|---|
+| `--place-on-grid` | none | Right after import, before any automation and export, move the whole scene so its rest pose stands on the grid: the lowest drawn point at y = 0, the bounds centred on the origin in x and z (ADR-0067). |
+
+- **What is measured.** The rest pose as the Studio draws it: visible meshes deformed by
+  the rest pose with their default morph weights, and the bones. Meshes decide the
+  placement; a scene with no mesh is placed by its bones.
+- **What moves.** Every root node, the root bones of skeletons that no node carries,
+  the translation keys of those roots, world-space constraint points and paths, and the
+  symmetry plane where it is in world space. Everything moves by the same offset, so the
+  model and every clip look exactly the same, only somewhere else. Vertices, skins and
+  rotation keys are not changed.
+- **Report.** The text report prints `placed on grid: moved by (x, y, z) m` and any notes
+  (data Bonewrite keeps but cannot read, such as unknown constraint records). The JSON
+  report has `place_on_grid`: `{ "ok", "applied", "options": "ground_and_center",
+  "offset", "bounds_before", "bounds_after", "notes" }`. A scene that is already on the
+  grid reports `"applied": false` and an offset of zero.
+- **Exports.** The exported files carry the move. A glTF export of a skinned mesh whose
+  root node moved may report `GLTF_SKIN_REROOTED`: the placement is written into the
+  root joints, and the deformed result is unchanged.
+- **Failure.** A scene with nothing drawn (`PLACE_EMPTY`), a node hierarchy cycle
+  (`PLACE_NODE_CYCLE`), a skin on a skeleton that no node shows (`PLACE_UNSHOWN_SKIN`)
+  or two clips with the same name whose root keys would move (`PLACE_CLIP_NAME_DUPLICATE`)
+  is refused: nothing moves, the run exits with code 10 and the exports still run.
 
 ## Automation: `--propose` and `--apply`
 
@@ -254,6 +282,7 @@ Top-level keys of a conversion run:
 | `version` | string | Program version |
 | `plugin_load_failures` | array | `{ "path", "error" }` for each package that failed to load |
 | `import` | object | `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }` (`report` can be `null`). |
+| `place_on_grid` | object | Only with `--place-on-grid`. See [Placement](#placement---place-on-grid). |
 | `automation` | object | Only with `--propose` or `--apply`. See below. |
 | `animation` | object | Only with `--animate`: `{ "ok", "clips": [{ "name", "channels", "keys", "duration_seconds", "notes" }] }`, or `{ "ok": false, "error" }`. |
 | `retarget` | object | Only with `--retarget`. See [Retargeting](#retargeting---retarget-and---resample). |
@@ -371,7 +400,7 @@ The first failure decides the exit code. Later failures do not replace it.
 | `7` | `EXIT_SILENT_LOSS` | A `--round-trip` changed data that no report entry mentions. |
 | `8` | `EXIT_STORE` | A `plugin` store command was refused or failed (invalid package, conflict, not installed, i/o). |
 | `9` | `EXIT_CONFORMANCE` | `plugin test` found failing conformance checks. |
-| `10` | `EXIT_AUTOMATION` | `--propose`, `--apply`, `--animate`, `--retarget` or `--resample` failed: no mesh to analyse, a `--suggest` file that cannot be read, unknown proposal id, the proposal did not apply, a motion could not be baked (no skeleton, or the rig lacks the bones it needs), or a clip could not be retargeted or resampled. |
+| `10` | `EXIT_AUTOMATION` | `--place-on-grid` was refused, or `--propose`, `--apply`, `--animate`, `--retarget` or `--resample` failed: no mesh to analyse, a `--suggest` file that cannot be read, unknown proposal id, the proposal did not apply, a motion could not be baked (no skeleton, or the rig lacks the bones it needs), or a clip could not be retargeted or resampled. |
 
 A panic writes a local crash report and says where on stderr
 (see the user guide, "Crash reports").
@@ -395,6 +424,12 @@ Several outputs in one run, JSON on stdout, a copy of the report in a file:
 
 ```
 bonewrite --import model.fbx --export model.glb --export model.bonewrite --report json --report-file report.json
+```
+
+Stand a model that was modelled far below the origin on the grid before converting it:
+
+```
+bonewrite --import robot.wrl --place-on-grid --export robot.glb
 ```
 
 Check that a format survives a round trip (exit code 7 if data changes silently):

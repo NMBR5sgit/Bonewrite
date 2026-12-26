@@ -57,6 +57,11 @@ impl Studio {
                 ui.label("Viewport");
                 ui.checkbox(&mut s.show_textures, "Textures (off: material colours only)");
                 ui.end_row();
+
+                ui.label("Import");
+                ui.checkbox(&mut s.offer_place_on_grid, "Offer to place imported models on the grid")
+                    .on_hover_text("After opening a model that sits clearly off the grid, ask whether to move it there (it never moves by itself)");
+                ui.end_row();
             });
             ui.separator();
             ui.horizontal(|ui| {

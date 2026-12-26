@@ -660,8 +660,10 @@ dependencies = [
 name = "bw_core"
 version = "1.2.0"
 dependencies = [
+ "bw_builtins",
  "bw_ir",
  "bw_math",
+ "bw_plugin_host",
  "bw_rig_engine",
  "serde",
  "serde_json",

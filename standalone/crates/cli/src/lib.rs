@@ -18,7 +18,8 @@
 //! refused or failed, 9 `plugin test` found failing conformance checks,
 //! 10 `--propose`/`--apply` failed (no mesh, unknown proposal id, the
 //! proposal did not apply), or `--animate`, `--retarget` or `--resample`
-//! failed (ADR-0055). The first failure decides.
+//! failed (ADR-0055), or `--place-on-grid` was refused (ADR-0067). The
+//! first failure decides.
 
 use bw_core::FidelityReport;
 use bw_core::export_profile::{self as xp, ExportProfile};
@@ -101,6 +102,8 @@ pub struct Args {
     /// Export profile for every `--export` (`bw_core::export_profile`, ADR-0057).
     pub profile: Option<String>,
     pub list_profiles: bool,
+    /// Ground and centre the scene right after import (ADR-0067).
+    pub place_on_grid: bool,
     pub help: bool,
     pub version: bool,
 }
@@ -129,6 +132,8 @@ OPTIONS:
     --export-profile <name|file> Export profile for the preceding --export (overrides --profile)
     --list-profiles              List the built-in profiles and saved presets and exit
     --round-trip <file>          Export to <file>, import it back and list what changed; repeatable
+    --place-on-grid              Right after import, move the whole scene so its rest pose stands on the
+                                 grid (lowest point at y = 0), centred in x and z. The offset is reported
     --propose <list>             Run automation analysers (all, or a comma list of
                                  symmetry,skeleton,humanoid,rigid,weights) and print the proposals
     --apply <proposal-id>        Apply this proposal before exporting; repeatable, in order.
@@ -168,7 +173,7 @@ EXIT CODES:
     7 a round trip changed data that no report entry mentions,
     8 a `plugin` store command was refused or failed,
     9 `plugin test` found failing conformance checks,
-    10 --propose/--apply/--animate/--retarget/--resample failed
+    10 --place-on-grid/--propose/--apply/--animate/--retarget/--resample failed
 "
     )
 }
@@ -190,6 +195,7 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
             "--force" => a.force = true,
             "--list-plugins" => a.list_plugins = true,
             "--list-profiles" => a.list_profiles = true,
+            "--place-on-grid" => a.place_on_grid = true,
             "--profile" => {
                 if a.profile.is_some() {
                     return Err("--profile given more than once (use --export-profile after an --export for a second profile)".into());
@@ -303,6 +309,9 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     if a.import.is_none() && !a.round_trips.is_empty() {
         return Err("--round-trip needs an --import".into());
     }
+    if a.import.is_none() && a.place_on_grid {
+        return Err("--place-on-grid needs an --import".into());
+    }
     if a.import.is_none() && a.animate.is_some() {
         return Err("--animate needs an --import".into());
     }
@@ -370,6 +379,32 @@ fn run_animate(
         Err(e) => {
             let _ = writeln!(err, "error: --animate: {e}");
             (json!({ "ok": false, "error": e }), false)
+        }
+    }
+}
+
+/// Ground and centre `scene` (ADR-0067); returns the JSON record (offset,
+/// rest bounds before and after, notes) and success.
+fn run_place_on_grid(scene: &mut IrScene, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+    use bw_core::placement::{self as pl, PlaceOptions};
+    let bounds = |s: &IrScene| pl::drawn_bounds(s).placement().map(|(lo, hi)| json!({ "min": lo, "max": hi }));
+    let before = bounds(scene);
+    let placed = pl::place_on_grid(scene, PlaceOptions::GROUND_AND_CENTER).and_then(|p| p.output.cmd.clone().apply(scene).map(|_| p));
+    match placed {
+        Ok(p) => {
+            let after = bounds(scene);
+            let d = p.offset;
+            if text {
+                let _ = writeln!(out, "placed on grid: moved by ({:.6}, {:.6}, {:.6}) m{}", d[0], d[1], d[2], if p.is_noop() { " (already on the grid)" } else { "" });
+                for n in p.output.notes.iter().skip(1) {
+                    let _ = writeln!(out, "    {n}");
+                }
+            }
+            (json!({ "ok": true, "applied": !p.is_noop(), "options": "ground_and_center", "offset": d, "bounds_before": before, "bounds_after": after, "notes": p.output.notes }), true)
+        }
+        Err(e) => {
+            let _ = writeln!(err, "error: --place-on-grid: {e}");
+            (json!({ "ok": false, "applied": false, "error": e.to_string(), "code": e.code, "bounds_before": before }), false)
         }
     }
 }
@@ -736,6 +771,13 @@ pub fn run<I: IntoIterator<Item = String>>(args: I, out: &mut dyn Write, err: &m
     if let Some(path) = &a.import
         && let Some(mut scene) = import(&reg, &a, path, &mut run, out, err, text)
     {
+        if a.place_on_grid {
+            let (v, ok) = run_place_on_grid(&mut scene, out, err, text);
+            run.doc["place_on_grid"] = v;
+            if !ok {
+                run.fail(EXIT_AUTOMATION);
+            }
+        }
         if let Some(kinds) = &a.propose {
             match propose_cmd::read_suggestion(a.suggest.as_deref(), a.use_suggested_weights) {
                 Ok(suggestion) => {

@@ -205,6 +205,27 @@ The Outliner lists nodes. Click a node to select it, click the checkbox to hide 
 right-click menu to rename it, make it a root, or delete it with its children.
 Bones are listed under their skeleton. Right-click a bone to rename it.
 
+#### Place on grid
+
+Some models are modelled far from the origin, for example a robot that sits 150 m below
+the grid. **Edit → Place on grid** moves the whole scene so its rest pose stands on the
+grid (the lowest point at y = 0), centred in x and z. **Edit → Place on ground** only
+moves it up or down. Everything moves by the same offset: the nodes, skeletons, the
+translation keys of every clip, world-space constraint targets and the symmetry plane,
+so the model and its animations look exactly the same. The status bar says how far it
+moved. It is one undo step (`Ctrl+Z`), and it is a real edit: it is saved with the
+project and written to every export.
+
+After you open a model (any way: File → Open, drag and drop, recent files or the
+command line) that sits clearly off the grid, a small **Off the grid** window says so,
+for example "This model sits 150 m below the grid.", and offers **Place on grid** or
+**Leave as is**. The Studio never moves a model by itself. "Clearly off" means the
+lowest point is more than 5 cm, or 5 % of the model's height, away from y = 0, or the
+centre is further from the origin than the model is wide. Projects (`.bonewrite`) are not
+offered this: they open where they were saved. To stop the offer, untick **Offer to place
+imported models on the grid** in **View → Settings**. On the command line, use
+`--place-on-grid` (see the CLI reference).
+
 ### Rig by hand
 
 Everything here is in the **Rig** panel, with names and values in the **Inspector**.

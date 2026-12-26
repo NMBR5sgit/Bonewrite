@@ -523,3 +523,11 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - GPU tests had been skipping silently in the CI container (default limits above llvmpipe's, and a wgpu-hal debug-label panic on old lavapipe); they now use the adapter's limits and no DEBUG flag, and run on llvmpipe.
 - Round-trip golden gained abc/pmx/vmd columns; all 588 existing cells unchanged.
 - Gate v54: check/test/clippy exit 0, 1,421 tests passed (v52's one m6_exit failure did not recur alone, in v53 or v54).
+## 2026-12-26: Place on grid (ADR-0067); Open dialog filter test
+
+- Owner report: downloaded models sit under the grid. Measured: Johnny 5 (glb and wrl) lies at y -175.2..-50.9 in the source file; Blender places it identically, so the data is the file's.
+- ADR-0067: core placement (crates/core/src/placement.rs) as one undoable Cmd "Place on grid" / "Place on ground": drawn rest-pose bounds; offsets root nodes, node-less skeleton roots (rest/bind, pivots), root translation keys, world-space constraint targets and path points, world-space symmetry plane; unreadable data named in notes; refusals PLACE_EMPTY, PLACE_NODE_CYCLE, PLACE_UNSHOWN_SKIN, PLACE_CLIP_NAME_DUPLICATE, PLACE_OFFSET_INVALID.
+- Studio: Edit > Place on grid / Place on ground; non-modal "Off the grid" notice after opening an imported file (never automatic; setting, default on). CLI --place-on-grid with a run-report entry. MCP unchanged (no scene-edit tools there).
+- Johnny 5 after placing: y 0..124.259, centred; confirmed in Blender 5.3.
+- Test: the Open dialog filter lists every built-in import extension (glb, wrl, ...); the owner's missing-files report is still open.
+- Gate v55: check/test/clippy exit 0, 1,447 tests passed; core/app-ui/cli also pass in the CI Linux container.

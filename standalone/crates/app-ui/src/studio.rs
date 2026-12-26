@@ -183,6 +183,8 @@ pub struct Studio {
     settings_path: Option<PathBuf>,
     /// The Settings window is open (View → Settings, Ctrl+,).
     pub show_settings: bool,
+    /// The off-grid notice's text, while it is shown (ADR-0067).
+    pub grid_notice: Option<String>,
     /// The help, Keyboard shortcuts and About windows (ADR-0052).
     pub help: crate::help::HelpUi,
     /// UI scale draft while the slider is being dragged.
@@ -248,6 +250,7 @@ impl Studio {
             settings: crate::settings::Settings::default(),
             settings_path: None,
             show_settings: false,
+            grid_notice: None,
             help: crate::help::HelpUi::default(),
             scale_draft: None,
             applied_look: None,
@@ -333,6 +336,7 @@ impl Studio {
         self.skin.check = None;
         self.skin.hotspots = None;
         self.pending_frame_all = true;
+        self.grid_notice = None;
         self.buffers = EditBuffers::default();
         self.expanded_nodes.clear();
         self.expanded_skeletons.clear();
@@ -359,6 +363,7 @@ impl Studio {
                 self.adopt(d);
                 self.status = format!("Opened {}", path.display());
                 self.show_report = errors;
+                self.offer_place_on_grid(path);
                 true
             }
             Err((msg, report)) => {
@@ -576,6 +581,7 @@ impl Studio {
         self.confirm_window(ui.ctx());
         self.recovery_window(ui.ctx());
         self.crash_window(ui.ctx());
+        self.grid_window(ui.ctx());
         // Before Settings, so that Esc closes one window at a time.
         self.help_windows(ui.ctx());
         self.settings_window(ui.ctx());
@@ -667,7 +673,7 @@ impl Studio {
         }
     }
 
-    fn import_filter(&self) -> Vec<String> {
+    pub(crate) fn import_filter(&self) -> Vec<String> {
         let mut exts: Vec<String> = self.registry.plugins().iter().filter(|p| p.has_importer()).flat_map(|p| p.manifest.importer.iter().flat_map(|s| s.extensions.iter().map(|e| e.trim_start_matches('.').to_ascii_lowercase()))).collect();
         exts.push(PROJECT_EXTENSION.into());
         exts.sort();
@@ -766,6 +772,15 @@ impl Studio {
                 if ui.add_enabled(self.doc.selection.is_some(), egui::Button::new(what)).clicked() {
                     ui.close();
                     self.delete_selected();
+                }
+                ui.separator();
+                if ui.button("Place on grid").on_hover_text("Move the whole scene so it stands on the grid, centred (one undo step)").clicked() {
+                    ui.close();
+                    self.place_on_grid(bw_core::placement::PlaceOptions::GROUND_AND_CENTER);
+                }
+                if ui.button("Place on ground").on_hover_text("Move the whole scene up or down so it stands on the grid; x and z stay").clicked() {
+                    ui.close();
+                    self.place_on_grid(bw_core::placement::PlaceOptions::GROUND);
                 }
             });
             ui.menu_button("View", |ui| {
@@ -1648,6 +1663,8 @@ pub mod retarget_panel;
 pub mod export_panel;
 #[path = "crash_notice.rs"]
 mod crash_notice;
+#[path = "grid_notice.rs"]
+mod grid_notice;
 #[path = "settings_window.rs"]
 mod settings_window;
 pub use assist_panel::AssistUi;

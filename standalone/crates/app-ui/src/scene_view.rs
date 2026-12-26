@@ -463,35 +463,9 @@ pub fn brush_lines(center: Vec3, radius: f32, color: [f32; 4]) -> Vec<LineVertex
     seg.into_iter().flat_map(|[a, b]| [LineVertex { position: (center + a).to_array(), color }, LineVertex { position: (center + b).to_array(), color }]).collect()
 }
 
-/// `hidden[i]`: node i or one of its ancestors is not visible.
-pub fn hidden_nodes(scene: &IrScene) -> Vec<bool> {
-    let index: std::collections::HashMap<NodeId, usize> = scene.nodes.iter().enumerate().map(|(i, n)| (n.id, i)).collect();
-    let mut memo: Vec<Option<bool>> = vec![None; scene.nodes.len()];
-    for start in 0..scene.nodes.len() {
-        let mut chain = Vec::new();
-        let mut cur = Some(start);
-        let mut result = false;
-        while let Some(i) = cur {
-            if let Some(h) = memo[i] {
-                result = h;
-                break;
-            }
-            if chain.contains(&i) {
-                break; // invalid cycle: treat the rest as visible
-            }
-            chain.push(i);
-            if !scene.nodes[i].visible {
-                result = true;
-                break;
-            }
-            cur = scene.nodes[i].parent.and_then(|p| index.get(&p).copied());
-        }
-        for i in chain {
-            memo[i] = Some(result);
-        }
-    }
-    memo.into_iter().map(|h| h.unwrap_or(false)).collect()
-}
+/// `hidden[i]`: node i or one of its ancestors is not visible. Shared with
+/// the drawn bounds of place on grid, so both agree on what is drawn.
+pub use bw_core::placement::hidden_nodes;
 
 /// Bones point along their local +Y axis (glTF / Blender convention); the
 /// tail is `length` along it. Zero-length bones get a short stub so they
@@ -510,7 +484,7 @@ pub fn bone_segments(scene: &IrScene, pose: &ScenePose, worlds: &[DMat4]) -> Vec
                 continue;
             }
             let w = mat4_mul(&parent, m);
-            let len = if bone.length > 1e-9 { bone.length } else { 0.05 };
+            let len = if bone.length > 1e-9 { bone.length } else { bw_core::placement::BONE_STUB_LENGTH };
             let head = mat4_transform_point(&w, [0.0; 3]);
             let tail = mat4_transform_point(&w, [0.0, len, 0.0]);
             let f = |p: [f64; 3]| Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32);

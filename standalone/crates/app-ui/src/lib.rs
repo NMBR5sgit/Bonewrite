@@ -103,4 +103,6 @@ mod tests_learned_panel;
 #[cfg(test)]
 mod tests_export_panel;
 #[cfg(test)]
+mod tests_place_on_grid;
+#[cfg(test)]
 mod tests_viewport_gpu;

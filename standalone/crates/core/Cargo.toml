@@ -14,5 +14,10 @@ bw_rig_engine = { path = "../rig-engine" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
+[dev-dependencies]
+# Fixture tests (tests/placement_fixtures.rs) import real files.
+bw_builtins = { path = "../builtins" }
+bw_plugin_host = { path = "../plugin-host" }
+
 [lints]
 workspace = true
