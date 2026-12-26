@@ -36,6 +36,8 @@ rfd = { workspace = true }
 [dev-dependencies]
 pollster = { workspace = true }
 image = { workspace = true }
+# Builds the .zip archives of tests_zip_import.rs (ADR-0070).
+zip = { workspace = true }
 
 [lints]
 workspace = true

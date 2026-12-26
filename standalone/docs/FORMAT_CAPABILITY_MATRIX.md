@@ -24,5 +24,12 @@ Status: glTF/GLB, FBX, OBJ and STL (M4) and COLLADA, PLY, BVH and 3MF (1.1, ADR-
 Rules applied everywhere:
 - OBJ/STL imports never claim a skeleton; rigged export to them is mesh-only with a `Dropped` entry for skeleton/skin/morphs (spec §8.2). OBJ, STL and PLY have importers and exporters (ADR-0045, ADR-0046); every rigged export to them succeeds and lists what it dropped. OBJ and STL assume metres (`OBJ_UNITS_ASSUMED` / `STL_UNITS_ASSUMED` warnings).
 - Retargeting (ADR-0055) is not a format capability: a clip read by any importer that carries skeletal clips (see the animation column) or from a project can be transferred onto another skeleton, and its own `retarget` fidelity report (`RETARGET_*`) lists what the transfer did not carry. Whether the new clip survives export follows the animation column above.
+- `.zip` model archives (ADR-0070) are a container, not a format, and so have no row. One model file in the archive is imported by the importer of its own row, with the capabilities above.
+  - The model is the rule's choice, or the caller's (`--zip-entry` or the Studio picker). The report starts with `ZIP_ENTRY_IMPORTED` and lists the other models as `ZIP_OTHER_MODELS`.
+  - Sidecars (`.bin`, `.mtl`, textures) resolve as next to a file on disk. Images the importer did not find are taken from elsewhere in the archive by file name (`ZIP_IMAGES_FROM_ARCHIVE`, Converted).
+  - One level of nested `.zip` is opened. RAR/7z and other archive formats are not read (`ZIP_SKIPPED_ARCHIVE_FORMAT`).
+  - Encrypted entries are never read (`ZIP_ENTRY_ENCRYPTED`).
+  - Unsafe paths refuse the archive (`ZIP_UNSAFE_PATH`). Skipped entries and limits are reported (`ZIP_SKIPPED_*`, `ZIP_LIMIT_*`).
+  - Archives are import only: an export writes the model format, never a `.zip`. `.usdz` and `.3mf` packages are formats with their own rows and are not treated as archives.
 - Influence clamping (e.g., glTF 4 per set when a single set is required by a preset) is an `Approximated` entry with counts.
 - Every import and export produces a fidelity report with categories Read / Converted / Approximated / Dropped / Warning / Error and a severity on every entry.

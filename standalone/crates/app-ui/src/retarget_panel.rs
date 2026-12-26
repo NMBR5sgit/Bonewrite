@@ -7,7 +7,7 @@ use super::Studio;
 use bw_core::FidelityReport;
 use bw_core::retarget::{self as rt, RetargetRequest};
 use bw_ir::IrScene;
-use bw_plugin_host::{OpOptions, Registry};
+use bw_plugin_host::Registry;
 use bw_rig_engine::retarget::{BoneMap, RetargetOptions, SourceRest, auto_map};
 use eframe::egui;
 use std::collections::BTreeMap;
@@ -66,14 +66,10 @@ impl Default for RetargetUi {
     }
 }
 
-/// Read a motion file: a native project or any registered importer.
+/// Read a motion file: a native project, a `.zip` archive (its rule's
+/// model, ADR-0070) or any registered importer.
 pub fn read_motion(reg: &Registry, path: &Path) -> Result<LoadedMotion, String> {
-    let (scene, report) = if crate::document::is_project(path) {
-        bw_project::load(path).map_err(|e| e.to_string())?
-    } else {
-        let o = reg.import(path, OpOptions::default()).map_err(|e| e.to_string())?;
-        (o.scene, o.report)
-    };
+    let (scene, report, _) = bw_builtins::batch::import_one(reg, path, None, None).map_err(|(e, _)| e)?;
     if report.has_errors() {
         return Err(format!("{} reported errors on import", path.display()));
     }

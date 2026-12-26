@@ -61,6 +61,7 @@ steps, write a `.bonewrite` project (lossless) and pass it to the next call.
 Rules shared by the tools:
 
 - An output file is never replaced unless `overwrite: true` is passed (also for each output of `batch_export`).
+- An input may be a `.zip` model archive (ADR-0070). Its model is chosen by the archive rule: rig formats first, then the shallowest folder, then `scene.*`. Sidecars and textures are read from the archive. The import report starts with `ZIP_ENTRY_IMPORTED` and lists the other models, the skipped entries and any limit hit. There is no argument to pick another entry yet; use the CLI's `--zip-entry` or Studio's picker.
 - Export pre-flight errors block the write unless `force: true` is passed.
 - `profile` on `rig_model`, `animate_model`, `retarget` and `convert_model` prepares the written copy for a game engine or the web. See [Export profiles](#export-profiles).
 - The output format follows the extension. `.glb`, `.gltf` and `.fbx` keep skeletons, skins, textures and animation clips. `.bvh` keeps the skeleton and its motion only. `.obj`, `.stl` and `.ply` keep the mesh only. The report lists what was dropped.

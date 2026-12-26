@@ -4,7 +4,11 @@
 //! [`batch`] is the export orchestration every front end shares (one
 //! export path, export target lists, batch runs; ADR-0069). It is
 //! format-agnostic: the registry picks formats by extension.
+//!
+//! [`archive`] opens `.zip` model archives (ADR-0070); [`batch::import_one`]
+//! sends `.zip` files there, so every front end reads them.
 
+pub mod archive;
 pub mod batch;
 
 use bw_plugin_abi::PluginEntry;

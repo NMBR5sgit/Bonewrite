@@ -170,7 +170,8 @@ pub fn export_one(reg: &Registry, scene: &IrScene, req: ExportRequest<'_>) -> Ex
     done
 }
 
-/// Read `path`: a native project, or any registered importer. Returns the
+/// Read `path`: a native project, a `.zip` model archive (the archive
+/// rule's model, ADR-0070), or any registered importer. Returns the
 /// scene, its report and the plugin id; a report with errors is still
 /// `Ok` (the caller decides).
 pub fn import_one(
@@ -179,6 +180,9 @@ pub fn import_one(
     importer: Option<&str>,
     options_json: Option<&str>,
 ) -> Result<(IrScene, FidelityReport, String), (String, Option<FidelityReport>)> {
+    if crate::archive::is_zip(path) {
+        return crate::archive::import_zip(reg, path, &crate::archive::ZipOptions::default(), importer, options_json);
+    }
     if is_project(path) {
         return bw_project::load(path).map(|(s, r)| (s, r, PROJECT_FORMAT_ID.to_string())).map_err(|e| (e.to_string(), None));
     }
@@ -358,7 +362,8 @@ pub fn expand_pattern(pattern: &str, name: &str, profile: &str, ext: &str) -> Re
 
 // ------------------------------------------------------------------ inputs
 
-/// Extensions the registry's importers read, plus the native project.
+/// Extensions the registry's importers read, plus the native project and
+/// `.zip` model archives (ADR-0070).
 pub fn importable_extensions(reg: &Registry) -> BTreeSet<String> {
     let mut s: BTreeSet<String> = reg
         .plugins()
@@ -367,6 +372,7 @@ pub fn importable_extensions(reg: &Registry) -> BTreeSet<String> {
         .flat_map(|p| p.manifest.importer.iter().flat_map(|i| i.extensions.iter().map(|e| e.trim_start_matches('.').to_ascii_lowercase())))
         .collect();
     s.insert(PROJECT_EXTENSION.into());
+    s.insert(crate::archive::ZIP_EXTENSION.into());
     s
 }
 

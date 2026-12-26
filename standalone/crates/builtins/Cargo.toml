@@ -14,6 +14,9 @@ bw_ir = { path = "../ir" }
 bw_project = { path = "../project" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# Opening `.zip` model archives (`archive`, ADR-0070); already a workspace
+# dependency of bw_project (stored + deflate only).
+zip = { workspace = true }
 bw_plugin_abi = { path = "../plugin-abi" }
 bw_plugin_host = { path = "../plugin-host" }
 bw_plugin_wasm = { path = "../plugin-wasm" }

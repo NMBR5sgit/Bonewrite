@@ -110,3 +110,5 @@ mod tests_batch_export_panel;
 mod tests_place_on_grid;
 #[cfg(test)]
 mod tests_viewport_gpu;
+#[cfg(test)]
+mod tests_zip_import;

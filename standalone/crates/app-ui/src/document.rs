@@ -60,8 +60,25 @@ impl Document {
         Self { scene, history, source, project_path: None, saved_state, selection: None, multi: Vec::new(), notes: Vec::new(), reports: Vec::new() }
     }
 
-    /// Open a `.bonewrite` project or import any format the registry reads.
+    /// Open a `.bonewrite` project, a `.zip` model archive (the archive
+    /// rule's model, ADR-0070) or any format the registry reads.
     pub fn open(reg: &Registry, path: &Path) -> Result<Self, (String, Option<FidelityReport>)> {
+        Self::open_entry(reg, path, None)
+    }
+
+    /// [`Document::open`]; for a `.zip`, `entry` picks the model (a
+    /// [`bw_builtins::archive::Candidate::entry`]). The document's source
+    /// is the archive; the scene keeps every image's bytes, so a project
+    /// saved from it does not need the archive.
+    pub fn open_entry(reg: &Registry, path: &Path, entry: Option<&str>) -> Result<Self, (String, Option<FidelityReport>)> {
+        use bw_builtins::archive;
+        if archive::is_zip(path) {
+            let o = archive::ZipOptions { entry: entry.map(str::to_string), ..Default::default() };
+            let (scene, report, _) = archive::import_zip(reg, path, &o, None, None)?;
+            let mut d = Self::from_scene(scene, Some(path.to_path_buf()));
+            d.reports.push(report);
+            return Ok(d);
+        }
         if is_project(path) {
             let (scene, report) = bw_project::load(path).map_err(|e| (e.to_string(), None))?;
             let mut d = Self::from_scene(scene, Some(path.to_path_buf()));

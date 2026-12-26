@@ -29,6 +29,8 @@ serde_json = { workspace = true }
 bw_math = { path = "../math" }
 bw_templates = { path = "../templates" }
 fmt_gltf = { path = "../../formats/gltf" }
+# Builds the .zip archives of tests/zip_import.rs (ADR-0070).
+zip = { workspace = true }
 
 [lints]
 workspace = true

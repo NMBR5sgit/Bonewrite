@@ -555,3 +555,11 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - No scene variants exist in the IR; none invented (several inputs x targets cover it).
 - Gaps: no recursive folder scan, sequential outputs, Studio file pickers untested by the harness.
 - Gate v59: check/test/clippy exit 0, 1,524 tests passed; round-trip table unchanged; changed crates pass in the CI Linux container.
+## 2026-12-26: ZIP model archives (ADR-0070)
+
+- Spec: open ZIP (mesh + textures) like Mixamo accepts; batch import of a folder for inspection.
+- crates/builtins/src/archive.rs: .zip is importable everywhere batch::import_one is used (CLI, MCP, Studio, Batch export, retarget motion reader). The chosen model's archive level is extracted to a private temp folder (removed by a guard, also on panics) and imported through the normal registry, so sidecars resolve like files on disk; unresolved images are filled from elsewhere in the archive by file name (ZIP_IMAGES_FROM_ARCHIVE). Deterministic model choice (rig formats first, shallow, scene.*, format order, path); Studio picker when several; CLI --zip-entry.
+- Untrusted-archive rules: traversal/absolute/drive/NUL paths refuse the archive; symlinks, hidden, executables, encrypted, other compression, Windows-invalid names, duplicates, RAR/7z/tar and zips nested deeper than one level are skipped and reported; limits 20,000 entries, 2 GiB total, 1 GiB per entry, 512 MiB nested, 200:1 ratio; sizes checked against headers.
+- CLI: a folder, a wildcard or several --import without --target is a batch inspection (reports, writes nothing).
+- Owner's 43 archives (read-only): 39 import. Failures: woman-pose-art.zip (glTF requiring KHR_texture_transform rejected by the gltf crate's validation: our bug, fix next), bom39-vivi.zip (model two zips deep), two archives holding only RAR5 files.
+- Gate v60: check/test/clippy exit 0, 1,540 tests passed; changed crates pass in the CI Linux container (347 tests).

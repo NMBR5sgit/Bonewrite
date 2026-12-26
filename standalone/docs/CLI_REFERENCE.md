@@ -32,7 +32,9 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
   [below](#bonewrite-plugin).
 - A run reads one scene (`--import`), unless it is a [batch export](#batch-export---target): more than one
   `--import`, a folder or `*`/`?` pattern given to `--import`, or any `--target`/`--targets`.
-  Without `--target`, several `--import` values are a usage error.
+  A batch without `--target`/`--targets` is a [batch inspection](#batch-inspection): every input is
+  imported and reported, nothing is written.
+- A `.zip` given to `--import` is a [model archive](#model-archives-zip) (ADR-0070).
 - Every flag that takes a value needs a value that does not start with `--`.
   A value such as a JSON string is fine; a path that begins with `--` is not.
 - Without `--import`, only `--help`, `--version`, `--list-plugins` and `--list-profiles` are accepted.
@@ -43,7 +45,8 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 
 | Flag | Argument | Meaning |
 |---|---|---|
-| `--import` | `<file>` | Asset to read. Any registered importer, or a `.bonewrite` project. Required for a conversion. Once per run, except in a [batch export](#batch-export---target), where it is repeatable and also takes a folder or a `*`/`?` file-name pattern. |
+| `--import` | `<file>` | Asset to read. Any registered importer, a `.bonewrite` project, or a `.zip` [model archive](#model-archives-zip). Required for a conversion. Once per run, except in a [batch export](#batch-export---target) or [batch inspection](#batch-inspection), where it is repeatable and also takes a folder or a `*`/`?` file-name pattern. |
+| `--zip-entry` | `<entry>` | The model to read from a `.zip` `--import`: its path inside the archive (`/`-separated; inside a nested archive `source/inner.zip!/model.fbx`; case is ignored when only one entry matches). Default: the archive rule's choice. Needs one `.zip` `--import`; a usage error in a batch. Once per run. |
 | `--importer` | `<plugin-id>` | Use this plugin instead of probing the file. |
 | `--import-options` | `<json>` | Importer options. Validated against the plugin's option schema. |
 | `--export` | `<file>` | Write the scene here. Repeatable. The format follows the file extension. A `.bonewrite` target writes a native project. |
@@ -281,7 +284,7 @@ bonewrite --import hero.glb --targets engines --out-dir out --overwrite
 
 | Flag | Argument | Meaning |
 |---|---|---|
-| `--import` | `<file\|dir\|glob>` | Repeatable. A folder gives the files directly in it that an importer reads (by extension, plus `.bonewrite`); a file name with `*` or `?` (only in the last part of the path) matches files in its folder. A folder or pattern that matches nothing is a usage error. Inputs are processed sorted by path, each once. |
+| `--import` | `<file\|dir\|glob>` | Repeatable. A folder gives the files directly in it that an importer reads (by extension, plus `.bonewrite` and `.zip` archives); a file name with `*` or `?` (only in the last part of the path) matches files in its folder. A folder or pattern that matches nothing is a usage error. Inputs are processed sorted by path, each once. |
 | `--target` | `<format>` | Export every input as this file extension (`glb`, `fbx`, `usda`, `bonewrite`, ...). Repeatable. `--exporter`, `--export-options` (a JSON object) and `--export-profile` after a `--target` apply to that target. `--profile` is the profile of every target that has none. |
 | `--targets` | `<name\|file>` | Start from a saved target list: a preset name in `<user data>/export-targets`, a `.json` file (`bonewrite.export-targets/1`), or the list stored in a `.bonewrite` project (the one Studio's Export panel edits). `--target` adds to it; `--out-dir` and `--name-pattern` replace its folder and pattern. Once per run. |
 | `--out-dir` | `<dir>` | Folder for the outputs; created if missing. Required unless the `--targets` list has one. |
@@ -319,6 +322,65 @@ The JSON report has a `batch` object instead of `import` and `exports`:
 | `inputs` | One per input: `{ "path", "name", "ok", "plugin", "error", "import_report", "steps", "steps_ok", "outputs" }`. `steps` holds the per-input step records (`place_on_grid`, `automation`, `suggester`, `animation`, `retarget`, `resample`) when any ran. |
 | `inputs[].outputs` | One per target: `{ "target" (1-based), "format", "profile", "path", "status", "plugin", "counts", "error", "profile_step", "report" }`. `counts` = `{ "read", "converted", "approximated", "dropped", "warning", "error" }` over the profile and export reports; `profile_step` = `{ "name", "engine", "report", "changes" }`. |
 | `summary` | `{ "inputs", "inputs_failed", "targets", "outputs", "written", "failed", "cancelled" }` |
+
+## Batch inspection
+
+A folder, a `*`/`?` pattern or several `--import` values without any `--target` or
+`--targets` import every input and report it, and write nothing: the smallest form of
+the batch run above (ADR-0069 runs with no target; ADR-0070).
+
+```
+bonewrite --import downloads/ --report json
+bonewrite --import "scans/*.zip" --place-on-grid
+```
+
+- Inputs are collected exactly as in a batch export (`.zip` archives included); each is
+  imported into a fresh scene and the per-input steps (`--place-on-grid`, `--propose`, ...)
+  run on it.
+- `--out-dir`, `--name-pattern`, `--overwrite`, `--profile`, `--export`, `--round-trip` and
+  `--zip-entry` are usage errors.
+- The JSON report is the same `batch` object with `summary.targets` 0 and empty `outputs`.
+  Text mode ends with `inspection: <inputs> input(s) read (<failed> failed); no target, nothing written`.
+- Exit code: the first input that did not import gives 3, a failed per-input step 10.
+
+## Model archives (`.zip`)
+
+A `.zip` given to `--import` (also in a folder, a batch, Studio and the MCP tools) is
+opened as a model download: a model file plus its textures and sidecars (ADR-0070).
+
+```
+bonewrite --import robot.zip --export robot.glb
+bonewrite --import robot.zip --zip-entry source/robot_rigged.fbx --report json
+```
+
+- **Which model.** Without `--zip-entry` the archive rule picks one, by (1) format: rigged
+  formats first (`.bonewrite`, glb, gltf, vrm, fbx, blend, dae, pmx, pmd, usdz, usdc, usda, usd),
+  then other scene formats and plugin formats (abc, x3d, wrl, urdf, sdf, ...), then geometry or
+  motion only (obj, ply, stl, 3mf, bvh, vmd); (2) the shallowest folder; (3) a file named
+  `scene.*`; (4) the order of that list; (5) the path. The import report starts with
+  `ZIP_ENTRY_IMPORTED` (the entry, and that the rule or the caller chose it) and
+  `ZIP_OTHER_MODELS` lists the models that were not imported.
+- **Sidecars.** The model's archive level is extracted into a private temporary folder, so
+  `.bin`, `.mtl` and texture files resolve as they would next to a file on disk. Images the
+  importer still did not find are taken from anywhere in the archive by file name (ignoring
+  case; `ZIP_IMAGES_FROM_ARCHIVE`). The folder is deleted when the import ends; image bytes
+  are kept in the scene, so a saved project does not need the archive.
+- **Nested archives.** One level of `.zip` inside the archive is opened (entries shown as
+  `outer/inner.zip!/path`); deeper ones, and `.rar`/`.7z`/`.tar`/... are skipped and reported.
+- **Safety.** An entry with `..`, an absolute path or a drive letter refuses the whole archive
+  (`ZIP_UNSAFE_PATH`, nothing extracted). Symbolic links, hidden and `__MACOSX` entries,
+  programs and scripts (`.exe`, `.dll`, `.bat`, `.ps1`, `.sh`, `.py`, `.js`, ...), encrypted
+  entries, compression other than stored/deflate, names Windows cannot store and duplicate
+  names (ignoring case; the first one wins) are skipped and reported (`ZIP_SKIPPED_*`).
+  Nothing from an archive is ever run.
+- **Limits.** At most 20,000 entries, 2 GiB uncompressed in total, 1 GiB per entry, 512 MiB per
+  nested archive and a 200:1 compression ratio for entries over 1 MiB (`ZIP_LIMIT_*`). The
+  inflated bytes are counted too, so a header that lies does not help.
+- **Errors.** An encrypted model (`ZIP_ENTRY_ENCRYPTED`), an archive without a model file
+  (`ZIP_NO_MODEL`), an unknown `--zip-entry` (`ZIP_ENTRY_NOT_FOUND`, the models are listed) and
+  a refused archive are import failures (exit code 3) with a report.
+- Non-UTF-8 entry names are decoded as code page 437 and reported (`ZIP_NAMES_NOT_UTF8`).
+  `source_metadata.source_path` of the scene is `<archive>!/<entry>`.
 
 ## Reports and JSON output
 

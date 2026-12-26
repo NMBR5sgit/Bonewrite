@@ -187,6 +187,9 @@ pub struct Studio {
     pub show_settings: bool,
     /// The off-grid notice's text, while it is shown (ADR-0067).
     pub grid_notice: Option<String>,
+    /// The "Open from archive" picker, while a `.zip` with several model
+    /// files waits for a choice (ADR-0070).
+    pub zip_pick: Option<zip_picker::ZipPick>,
     /// The help, Keyboard shortcuts and About windows (ADR-0052).
     pub help: crate::help::HelpUi,
     /// UI scale draft while the slider is being dragged.
@@ -254,6 +257,7 @@ impl Studio {
             settings_path: None,
             show_settings: false,
             grid_notice: None,
+            zip_pick: None,
             help: crate::help::HelpUi::default(),
             scale_draft: None,
             applied_look: None,
@@ -359,8 +363,20 @@ impl Studio {
 
     /// Open a file now, discarding unsaved changes (callers that come from
     /// the UI go through [`Self::request_open`]).
+    /// A `.zip` with several model files opens the archive picker instead
+    /// (and returns false: nothing is open yet).
     pub fn open_path(&mut self, path: &Path) -> bool {
-        match Document::open(&self.registry, path) {
+        if bw_builtins::archive::is_zip(path) && self.pick_from_archive(path) {
+            return false;
+        }
+        self.open_entry(path, None)
+    }
+
+    /// Open `path`; for a `.zip`, `entry` picks the model (`None`: the
+    /// archive rule's choice).
+    pub fn open_entry(&mut self, path: &Path, entry: Option<&str>) -> bool {
+        self.zip_pick = None;
+        match Document::open_entry(&self.registry, path, entry) {
             Ok(d) => {
                 let errors = d.reports.last().is_some_and(|r| r.has_errors());
                 self.adopt(d);
@@ -585,6 +601,7 @@ impl Studio {
         self.recovery_window(ui.ctx());
         self.crash_window(ui.ctx());
         self.grid_window(ui.ctx());
+        self.zip_window(ui.ctx());
         // Before Settings, so that Esc closes one window at a time.
         self.help_windows(ui.ctx());
         self.settings_window(ui.ctx());
@@ -684,6 +701,9 @@ impl Studio {
     pub(crate) fn import_filter(&self) -> Vec<String> {
         let mut exts: Vec<String> = self.registry.plugins().iter().filter(|p| p.has_importer()).flat_map(|p| p.manifest.importer.iter().flat_map(|s| s.extensions.iter().map(|e| e.trim_start_matches('.').to_ascii_lowercase()))).collect();
         exts.push(PROJECT_EXTENSION.into());
+        // Model archives (ADR-0070); every caller reads through
+        // `bw_builtins::batch::import_one` or `Document::open`.
+        exts.push(bw_builtins::archive::ZIP_EXTENSION.into());
         exts.sort();
         exts.dedup();
         exts
@@ -1680,6 +1700,8 @@ pub mod batch_export_panel;
 mod crash_notice;
 #[path = "grid_notice.rs"]
 mod grid_notice;
+#[path = "zip_picker.rs"]
+pub mod zip_picker;
 #[path = "settings_window.rs"]
 mod settings_window;
 pub use assist_panel::AssistUi;

@@ -25,7 +25,10 @@
 //! `*`/`?` patterns) and/or `--target` formats export every input to every
 //! target under `--out-dir` with a `--name-pattern`, each input in a fresh
 //! scene with the same per-input steps, through `bw_builtins::batch` (the
-//! export path Studio and the MCP server use too).
+//! export path Studio and the MCP server use too). A folder or pattern, or
+//! several inputs, without any target only imports and reports each input
+//! (batch inspection). A `.zip` input is a model archive (ADR-0070); one
+//! `.zip --import` takes `--zip-entry` to pick its model.
 
 use bw_builtins::batch::{self, BatchOptions, BatchRun, Event, Source, Status, Target, TargetList};
 use bw_core::FidelityReport;
@@ -86,6 +89,8 @@ pub struct Args {
     pub overwrite: bool,
     pub importer: Option<String>,
     pub import_options: Option<String>,
+    /// `--zip-entry`: the model inside a `.zip` `--import` (ADR-0070).
+    pub zip_entry: Option<String>,
     pub exports: Vec<ExportTarget>,
     /// Export here, import back, and diff against the imported scene.
     pub round_trips: Vec<PathBuf>,
@@ -146,7 +151,10 @@ USAGE:
                                  Manage the plugin store (see `{CLI_BINARY} plugin --help`)
 
 OPTIONS:
-    --import <file>              Asset to read (any registered importer, or a .{PROJECT_EXTENSION} project)
+    --import <file>              Asset to read (any registered importer, a .{PROJECT_EXTENSION} project, or a .zip
+                                 archive holding a model and its textures)
+    --zip-entry <entry>          The model to read from a .zip --import (its path inside the archive;
+                                 default: the archive rule's choice, the others are reported)
     --importer <plugin-id>       Use this plugin instead of probing
     --import-options <json>      Importer options (validated against the plugin's schema)
     --export <file>              Write the scene here; repeatable. The format follows the extension
@@ -159,8 +167,10 @@ OPTIONS:
     --list-profiles              List the built-in profiles and saved presets and exit
 
 BATCH EXPORT (every input to every target; each input in a fresh scene):
-    --import <file|dir|glob>     Repeatable. A folder gives the files in it an importer reads; a file name
-                                 with * or ? matches files in its folder. Inputs are sorted by path
+    --import <file|dir|glob>     Repeatable. A folder gives the files in it an importer reads (and .zip
+                                 archives); a file name with * or ? matches files in its folder. Inputs
+                                 are sorted by path. Without --target/--targets every input is only
+                                 imported and reported (batch inspection; nothing is written)
     --target <format>            Export every input as this extension (glb, fbx, usda, ...); repeatable.
                                  --exporter, --export-options and --export-profile after it apply to it
     --targets <name|file>        Start from a saved target list: a preset in <user data>/export-targets,
@@ -256,6 +266,12 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
             }
             "--importer" => a.importer = Some(value(&mut it, &arg)?),
             "--import-options" => a.import_options = Some(value(&mut it, &arg)?),
+            "--zip-entry" => {
+                if a.zip_entry.is_some() {
+                    return Err("--zip-entry given more than once (one model per run)".into());
+                }
+                a.zip_entry = Some(value(&mut it, &arg)?);
+            }
             "--export" => {
                 a.exports.push(ExportTarget { path: value(&mut it, &arg)?.into(), ..Default::default() });
                 last_is_target = false;
@@ -439,8 +455,12 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
         if a.imports.is_empty() {
             return Err("--target and --targets need an --import (a file, folder or pattern)".into());
         }
-        if a.targets.is_empty() && a.targets_from.is_none() {
-            return Err("several --import inputs are a batch export: add --target <format> (or --targets <list>) and --out-dir <dir>".into());
+        // Without targets the batch only imports and reports (inspection).
+        if a.targets.is_empty() && a.targets_from.is_none() && (a.out_dir.is_some() || a.name_pattern.is_some() || a.overwrite) {
+            return Err("--out-dir, --name-pattern and --overwrite need --target or --targets (batch export)".into());
+        }
+        if a.targets.is_empty() && a.targets_from.is_none() && a.profile.is_some() {
+            return Err("--profile needs an --export (or --target)".into());
         }
         if !a.exports.is_empty() {
             return Err("--export writes one file; in a batch export use --target <format> with --out-dir and --name-pattern".into());
@@ -448,23 +468,32 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
         if !a.round_trips.is_empty() {
             return Err("--round-trip is not available in a batch export".into());
         }
+        if a.zip_entry.is_some() {
+            return Err("--zip-entry picks the model of one .zip --import; a batch reads each archive's rule choice".into());
+        }
     } else {
         if a.out_dir.is_some() || a.name_pattern.is_some() || a.overwrite {
             return Err("--out-dir, --name-pattern and --overwrite need --target or --targets (batch export)".into());
         }
-        if let Some(p) = &a.import
-            && (p.is_dir() || p.file_name().is_some_and(|n| n.to_string_lossy().contains(['*', '?'])))
-        {
-            return Err(format!("--import {}: a folder or pattern is a batch export: add --target <format> and --out-dir <dir>", p.display()));
+        if a.zip_entry.is_some() && !a.import.as_deref().is_some_and(bw_builtins::archive::is_zip) {
+            return Err("--zip-entry needs a .zip --import".into());
         }
     }
     Ok(a)
 }
 
 impl Args {
-    /// Batch mode: a `--target`, a `--targets` list, or several `--import`.
+    /// Batch mode: a `--target`, a `--targets` list, several `--import`, or
+    /// one `--import` that is a folder or a `*`/`?` pattern. Without targets
+    /// a batch only imports and reports every input (inspection).
     pub fn is_batch(&self) -> bool {
-        !self.targets.is_empty() || self.targets_from.is_some() || self.imports.len() > 1
+        let multi = |p: &PathBuf| p.is_dir() || p.file_name().is_some_and(|n| n.to_string_lossy().contains(['*', '?']));
+        !self.targets.is_empty() || self.targets_from.is_some() || self.imports.len() > 1 || self.imports.iter().any(multi)
+    }
+
+    /// A batch that only imports and reports (no target).
+    pub fn is_inspection(&self) -> bool {
+        self.is_batch() && self.targets.is_empty() && self.targets_from.is_none()
     }
 }
 
@@ -652,7 +681,14 @@ impl Run {
 }
 
 fn import(reg: &Registry, a: &Args, path: &Path, run: &mut Run, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> Option<IrScene> {
-    match batch::import_one(reg, path, a.importer.as_deref(), a.import_options.as_deref()) {
+    let got = match &a.zip_entry {
+        Some(entry) => {
+            let o = bw_builtins::archive::ZipOptions { entry: Some(entry.clone()), ..Default::default() };
+            bw_builtins::archive::import_zip(reg, path, &o, a.importer.as_deref(), a.import_options.as_deref())
+        }
+        None => batch::import_one(reg, path, a.importer.as_deref(), a.import_options.as_deref()),
+    };
+    match got {
         Ok((scene, report, plugin)) => {
             if text {
                 let _ = write!(out, "{}", report.to_text());
@@ -839,6 +875,11 @@ fn plan_batch(reg: &Registry, a: &Args, err: &mut dyn Write) -> Result<BatchPlan
         None => TargetList::default(),
     };
     list.targets.extend(a.targets.iter().cloned());
+    if a.is_inspection() {
+        // Import and report every input; nothing is written.
+        let inputs = batch::collect_inputs(reg, &a.imports)?;
+        return Ok(BatchPlan { inputs, targets: Vec::new(), out_dir: PathBuf::new(), pattern: list.pattern });
+    }
     if list.targets.is_empty() {
         return Err("the batch export has no target (add --target <format>)".into());
     }
@@ -923,7 +964,9 @@ fn run_batch(reg: &Registry, a: &Args, plan: BatchPlan, run: &mut Run, out: &mut
         }
     }
     let s = report.summary;
-    if text {
+    if text && s.targets == 0 {
+        let _ = writeln!(out, "inspection: {} input(s) read ({} failed); no target, nothing written", s.inputs, s.inputs_failed);
+    } else if text {
         let _ = writeln!(out, "batch: {} input(s) ({} failed), {} target(s): {} written, {} not written", s.inputs, s.inputs_failed, s.targets, s.written, s.failed);
     }
     run.doc["batch"] = serde_json::to_value(&report).unwrap_or(Value::Null);

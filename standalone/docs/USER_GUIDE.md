@@ -200,6 +200,44 @@ viewport is disabled." and the rest of the Studio still works. See
 plugins that are loaded. If you have unsaved changes, the Studio asks to Save, Discard or
 Cancel first. The import report is kept: see **View → Fidelity report**.
 
+#### Open a `.zip` download
+
+Downloads from Sketchfab, CGTrader and similar sites are often a `.zip` holding the model
+and its textures. Open the `.zip` itself, with **File → Open…**, by dropping it on the
+window or on the command line; there is no need to extract it first. Bonewrite finds the
+model files in the archive, including one level of archive inside it, such as
+`source/model.zip`.
+
+- **One model file:** it opens directly.
+- **Several model files:** an **Open from archive** window lists them. The suggested one is
+  preselected: the format that carries the most rigging (glTF/GLB, VRM, FBX, Blender, ...),
+  then the shallowest folder, then a file named `scene.*`. Pick another and click
+  **Open**, or double-click it. **Cancel** opens nothing.
+
+Textures, `.bin` and `.mtl` files in the archive are read as if the archive were extracted.
+A texture the model looks for next to itself but that sits elsewhere in the archive (for
+example a root `textures/` folder beside `source/model.fbx`) is found by its file name.
+The fidelity report says which entry was opened, lists the other model files, the skipped
+entries and any limit that was hit.
+
+The textures are stored inside your project when you save, so the project still opens
+after the `.zip` is deleted.
+
+Archives are untrusted downloads, so:
+- An archive with an entry that tries to leave its folder (`..`, an absolute path or a drive
+  letter) is refused as a whole.
+- Programs and scripts, links, encrypted entries and duplicate names are skipped. Nothing in
+  an archive is ever run.
+- Very large archives and "zip bombs" stop at the limits: 20,000 entries, 2 GiB in total,
+  1 GiB per file, and a 200:1 compression ratio.
+- Password-protected models cannot be opened. Extract them with the password first. RAR and
+  7z archives inside a `.zip` are not opened either.
+
+On the command line, `--import model.zip` uses the suggested model, and
+`--zip-entry <path>` picks another one. `--import <folder>` without `--target` imports and
+reports every model and `.zip` in the folder without writing anything (see the CLI
+reference, "Batch inspection").
+
 The Outliner lists nodes. Click a node to select it, click the checkbox to hide it
 (hiding a node hides its children), drag a node onto another to re-parent it, and use the
 right-click menu to rename it, make it a root, or delete it with its children.

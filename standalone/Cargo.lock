@@ -556,6 +556,7 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]
@@ -618,6 +619,7 @@ dependencies = [
  "fmt_x3d",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]
@@ -639,6 +641,7 @@ dependencies = [
  "bw_templates",
  "fmt_gltf",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

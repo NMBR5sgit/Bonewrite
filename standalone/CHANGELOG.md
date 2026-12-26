@@ -6,6 +6,18 @@ per-milestone log is `PROGRESS.md`.
 ## Unreleased
 
 ### Added
+- **`.zip` model archives** (ADR-0070): open a download such as a Sketchfab or CGTrader archive directly. Bonewrite reads the model and resolves its `.bin`, `.mtl` and texture files from the archive.
+  - Which model is used: a deterministic rule picks it (rig formats first, then the shallowest folder, then `scene.*`). The others are reported (`ZIP_OTHER_MODELS`).
+  - Textures elsewhere in the archive, such as a root `textures/` folder beside `source/model.fbx`, are found by file name (`ZIP_IMAGES_FROM_ARCHIVE`). One level of nested `.zip` is opened.
+  - Studio: File → Open, drop and the command line open archives. An archive with several model files shows an **Open from archive** picker with the suggested model preselected.
+  - CLI: `--import x.zip` and `--zip-entry <path>`. MCP, Batch export and the retarget panel read archives through the same code.
+  - Safety:
+    - Traversal, absolute and drive-letter paths refuse the archive.
+    - Symlinks, executables and scripts, encrypted entries and duplicates are skipped and reported, and nothing is run.
+    - Entry count, total and per-entry size and the compression ratio are capped (`ZIP_LIMIT_*`).
+    - The private temporary folder is deleted on success, on error and on panic.
+  - A project saved from an archive keeps its image bytes and does not need the archive.
+- **Batch inspection** (ADR-0070): `--import <folder|pattern>` (or several `--import`) without `--target` imports and reports every input, `.zip` archives included, and writes nothing. The JSON report is the batch report with no outputs.
 - **Batch export** (ADR-0069): write one scene, or many files, to several targets (format + export profile) in one run, through the same export path, profiles and per-output fidelity report as a single export. One failing target never stops the others, and existing files are kept unless replacing is asked for.
   - Studio: an **Export targets** section in the Export panel with **Export all**, per-target results, and target-list presets in `<user data>/export-targets`. The list is saved with the project (`bonewrite:export_targets`, schema `bonewrite.export-targets/1`) and every change can be undone. **File → Batch export…** writes many inputs with progress and Cancel.
   - CLI: repeatable `--import` (files, folders, `*`/`?` patterns), `--target <format>` with `--export-profile`/`--exporter`/`--export-options`, and `--targets`, `--out-dir`, `--name-pattern` and `--overwrite`. Inputs are sorted, each is read into a fresh scene, and the run writes one combined `batch` JSON report. The exit code comes from the first failure.
