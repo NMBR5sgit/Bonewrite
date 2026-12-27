@@ -1,4 +1,4 @@
-//! `bonewrite` headless command line (spec §9.12).
+//! `bonewrite` headless command line (spec Â§9.12).
 //!
 //! Imports one asset (any registered importer, or a native `.bonewrite`
 //! project), optionally exports it to one or more targets, and prints every
@@ -18,7 +18,7 @@
 //! refused or failed, 9 `plugin test` found failing conformance checks,
 //! 10 `--propose`/`--apply` failed (no mesh, unknown proposal id, the
 //! proposal did not apply), or `--animate`, `--retarget` or `--resample`
-//! failed (ADR-0055), or `--place-on-grid` was refused (ADR-0067). The
+//! failed (ADR-0055), or `--place-on-grid` was refused (ADR-0067), or `--merge-skeletons` failed (ADR-0072). The
 //! first failure decides.
 //!
 //! Batch mode (ADR-0069): several `--import` inputs (files, folders or
@@ -134,6 +134,8 @@ pub struct Args {
     pub list_profiles: bool,
     /// Ground and centre the scene right after import (ADR-0067).
     pub place_on_grid: bool,
+    /// Merge skeletons that share bones by name right after import (ADR-0072).
+    pub merge_skeletons: bool,
     pub help: bool,
     pub version: bool,
 }
@@ -185,6 +187,11 @@ BATCH EXPORT (every input to every target; each input in a fresh scene):
     --round-trip <file>          Export to <file>, import it back and list what changed; repeatable
     --place-on-grid              Right after import, move the whole scene so its rest pose stands on the
                                  grid (lowest point at y = 0), centred in x and z. The offset is reported
+    --merge-skeletons            Right after import, make skeletons that are the same rig one skeleton: bones
+                                 are the same bone when their name paths, rest/bind transforms and properties
+                                 match. Each mesh keeps its own inverse bind matrices; conflicting animation
+                                 or properties skip that merge and are reported (glTF skins sharing joint
+                                 nodes are already merged by the importer: --import-options with the glTF option merge_skeletons=false keeps them)
     --propose <list>             Run automation analysers (all, or a comma list of
                                  symmetry,skeleton,humanoid,rigid,weights) and print the proposals
     --apply <proposal-id>        Apply this proposal before exporting; repeatable, in order.
@@ -230,7 +237,7 @@ EXIT CODES:
     7 a round trip changed data that no report entry mentions,
     8 a `plugin` store command was refused or failed,
     9 `plugin test` found failing conformance checks,
-    10 --place-on-grid/--propose/--apply/--animate/--retarget/--resample failed
+    10 --place-on-grid/--merge-skeletons/--propose/--apply/--animate/--retarget/--resample failed
 "
     )
 }
@@ -255,6 +262,7 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
             "--list-plugins" => a.list_plugins = true,
             "--list-profiles" => a.list_profiles = true,
             "--place-on-grid" => a.place_on_grid = true,
+            "--merge-skeletons" => a.merge_skeletons = true,
             "--profile" => {
                 if a.profile.is_some() {
                     return Err("--profile given more than once (use --export-profile after an --export for a second profile)".into());
@@ -437,6 +445,9 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     if a.import.is_none() && a.place_on_grid {
         return Err("--place-on-grid needs an --import".into());
     }
+    if a.import.is_none() && a.merge_skeletons {
+        return Err("--merge-skeletons needs an --import".into());
+    }
     if a.import.is_none() && a.animate.is_some() {
         return Err("--animate needs an --import".into());
     }
@@ -574,6 +585,29 @@ fn run_place_on_grid(scene: &mut IrScene, out: &mut dyn Write, err: &mut dyn Wri
         Err(e) => {
             let _ = writeln!(err, "error: --place-on-grid: {e}");
             (json!({ "ok": false, "applied": false, "error": e.to_string(), "code": e.code, "bounds_before": before }), false)
+        }
+    }
+}
+
+/// Merge skeletons that are the same rig (ADR-0072); returns the JSON record
+/// (counts, merged groups, skipped merges with reasons) and success.
+fn run_merge_skeletons(scene: &mut IrScene, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+    use bw_core::skeleton_merge::{MergeOptions, merge_skeletons};
+    match merge_skeletons(scene, &MergeOptions::default()).and_then(|m| m.cmd.clone().apply(scene).map(|_| m)) {
+        Ok(m) => {
+            if text {
+                for l in m.report.lines() {
+                    let _ = writeln!(out, "{l}");
+                }
+            }
+            let mut v = m.report.to_json();
+            v["ok"] = json!(true);
+            v["applied"] = json!(!m.is_noop());
+            (v, true)
+        }
+        Err(e) => {
+            let _ = writeln!(err, "error: --merge-skeletons: {e}");
+            (json!({ "ok": false, "applied": false, "error": e.to_string(), "code": e.code }), false)
         }
     }
 }
@@ -804,6 +838,11 @@ fn export(reg: &Registry, a: &Args, scene: &IrScene, job: (&ExportTarget, Option
 /// `doc`; returns false when a step failed (the rest still run).
 fn run_steps(reg: &Registry, a: &Args, scene: &mut IrScene, doc: &mut Value, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> bool {
     let mut all_ok = true;
+    if a.merge_skeletons {
+        let (v, ok) = run_merge_skeletons(scene, out, err, text);
+        doc["merge_skeletons"] = v;
+        all_ok &= ok;
+    }
     if a.place_on_grid {
         let (v, ok) = run_place_on_grid(scene, out, err, text);
         doc["place_on_grid"] = v;
@@ -910,7 +949,7 @@ fn run_batch(reg: &Registry, a: &Args, plan: BatchPlan, run: &mut Run, out: &mut
     let n = plan.inputs.len();
     let opts = BatchOptions { overwrite: a.overwrite, force: a.force, importer: a.importer.clone(), import_options: a.import_options.clone() };
     let mut br = BatchRun::new(plan.inputs.into_iter().map(Source::File).collect(), plan.targets, &plan.out_dir, &plan.pattern, opts);
-    let has_steps = a.place_on_grid || a.propose.is_some() || a.animate.is_some() || a.retarget.is_some() || a.resample.is_some();
+    let has_steps = a.place_on_grid || a.merge_skeletons || a.propose.is_some() || a.animate.is_some() || a.retarget.is_some() || a.resample.is_some();
     loop {
         match br.step(reg) {
             Event::Imported(i) => {

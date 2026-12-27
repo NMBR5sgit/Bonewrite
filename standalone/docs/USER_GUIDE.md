@@ -264,6 +264,28 @@ offered this: they open where they were saved. To stop the offer, untick **Offer
 imported models on the grid** in **View → Settings**. On the command line, use
 `--place-on-grid` (see the CLI reference).
 
+#### Merge skeletons
+
+A file sometimes carries one copy of the same rig per mesh (a Blender scene with 15
+armatures for 15 meshes, a glTF whose skins list the same joints). **Edit → Merge
+skeletons** makes such copies one skeleton: the union of their bones, with every mesh
+binding, clip channel, constraint, selection set, expression, rigid attachment and
+extension entry following the bones. It is one undo step (`Ctrl+Z`).
+
+Two bones are the same bone when the names from the root down to them are equal and
+their rest and bind transforms and properties match. Each mesh keeps its own inverse bind
+matrices, so skins that were bound with different matrices still deform exactly as
+before. A merge is skipped, and the reason is in the notes and the status bar, when the
+copies are carried at different world transforms, a shared bone differs in transform or
+properties, two bones of one skeleton have the same path, or a shared bone is animated
+differently (or on one copy only). Nothing is changed in that case.
+
+glTF and VRM files need no click: skins that list the same joint nodes are merged on
+import, unless the import option `merge_skeletons` is `false`. On the command line,
+`--merge-skeletons` does the name-based merge after import; the JSON report has a
+`merge_skeletons` section with the skeletons before and after, the bones unified and the
+skipped merges.
+
 ### Rig by hand
 
 Everything here is in the **Rig** panel, with names and values in the **Inspector**.
@@ -730,10 +752,12 @@ The glTF plugin opens `.vrm` files, both VRM 1.0 and the older VRM 0.x, and writ
 
   Node references inside this data follow the scene, so they still point at the right
   nodes after the export renumbers nodes.
-- Bonewrite makes one skeleton per skin. When several skins share joints, as many VRM
-  files do, those joints are duplicated (report `VRM_SHARED_JOINTS`). VRM references use
-  the copy in the largest skin. Meshes bound to the other copies do not move with spring
-  bones or constraints.
+- Skins that list the same joint nodes, as many VRM files do, become one skeleton on
+  import (report `GLTF_SKINS_MERGED`), so a joint is one bone and spring bones and
+  constraints move every mesh. Each mesh keeps its own inverse bind matrices. With the
+  import option `merge_skeletons` set to `false` there is one skeleton per skin again:
+  shared joints are duplicated (`VRM_SHARED_JOINTS`) and VRM references use the copy in
+  the largest skin.
 - **VRM 0.x** files are converted the way UniVRM migrates them (report
   `VRM_LEGACY_0X`):
   - the thumb bones are renamed (0.x `thumbProximal` is 1.0 `thumbMetacarpal`);

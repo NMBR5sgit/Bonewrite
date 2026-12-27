@@ -25,6 +25,7 @@ pub mod placement;
 pub mod report;
 pub mod retarget;
 pub mod rig_tools;
+pub mod skeleton_merge;
 
 pub use command::{BoneProps, Cmd, CmdError};
 pub use history::{DEFAULT_UNDO_BUDGET_BYTES, History};

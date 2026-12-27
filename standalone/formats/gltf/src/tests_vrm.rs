@@ -414,14 +414,40 @@ fn vrm0_exports_regenerate_vrm0_or_write_vrm1() {
 }
 
 #[test]
-fn shared_joints_resolve_to_the_largest_skin() {
+fn shared_joints_are_one_bone_by_default() {
     // A face skin listed first shares the head joint (as in UniVRM's
-    // Seed-san sample); the humanoid must stay on the full skeleton's copy.
+    // Seed-san sample): ADR-0072 makes both skins one skeleton, so the
+    // humanoid has one head and nothing is left to warn about.
+    let t = Tmp::new("vrmmerged");
+    let mut root: Value = serde_json::from_str(&humanoid_doc(vrm1_ext(), false)).unwrap();
+    let skins_before = root["skins"].as_array().unwrap().len();
+    root["skins"].as_array_mut().unwrap().insert(0, json!({ "name": "Face", "joints": [joint("head")] }));
+    root["nodes"][BODY]["skin"] = json!(1);
+    let out = import(&t.write("a.gltf", root.to_string()));
+    let r = out.report.to_text();
+    assert!(out.report.entries.iter().all(|e| e.code != "VRM_SHARED_JOINTS"), "{r}");
+    assert!(out.report.entries.iter().any(|e| e.code == "GLTF_SKINS_MERGED"), "{r}");
+    assert_eq!(out.scene.skeletons.len(), skins_before, "{r}");
+    let o = t.0.join("o.vrm");
+    let x = reg().export(&out.scene, &o, opts(META)).unwrap();
+    assert!(!x.report.has_errors(), "{}", x.report.to_text());
+    let root = glb_json(&o);
+    assert_bones_on_named_nodes(&root, "merged");
+    let hb = &root["extensions"]["VRMC_vrm"]["humanoid"]["humanBones"];
+    let head = hb["head"]["node"].as_u64().unwrap() as usize;
+    let neck = hb["neck"]["node"].as_u64().unwrap() as usize;
+    assert!(root["nodes"][neck]["children"].as_array().unwrap().contains(&json!(head)), "head under neck");
+}
+
+#[test]
+fn shared_joints_resolve_to_the_largest_skin_when_merging_is_off() {
+    // merge_skeletons=false keeps one skeleton per skin: the face skin's copy
+    // of the head must not win, the humanoid stays on the full skeleton's copy.
     let t = Tmp::new("vrmshared");
     let mut root: Value = serde_json::from_str(&humanoid_doc(vrm1_ext(), false)).unwrap();
     root["skins"].as_array_mut().unwrap().insert(0, json!({ "name": "Face", "joints": [joint("head")] }));
     root["nodes"][BODY]["skin"] = json!(1);
-    let out = import(&t.write("a.gltf", root.to_string()));
+    let out = reg().import(&t.write("a.gltf", root.to_string()), OpOptions { options_json: Some(json!({ "merge_skeletons": false }).to_string()), ..OpOptions::default() }).unwrap();
     let r = out.report.to_text();
     let w = out.report.entries.iter().find(|e| e.code == "VRM_SHARED_JOINTS").unwrap_or_else(|| panic!("{r}"));
     assert!(w.message.starts_with("1 joint node(s)"), "{}", w.message);

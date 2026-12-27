@@ -9,6 +9,7 @@ The text of `bonewrite --help` is the source of truth for flags. A test
 
 - [Synopsis](#synopsis)
 - [Conversion options](#conversion-options)
+- [Merging skeletons: `--merge-skeletons`](#merging-skeletons---merge-skeletons)
 - [Placement: `--place-on-grid`](#placement---place-on-grid)
 - [Automation: `--propose` and `--apply`](#automation---propose-and---apply)
 - [Animation: `--animate`](#animation---animate)
@@ -100,6 +101,21 @@ Notes:
   enabled packages of the plugin store.
 - `--allow` approves a capability only for this run. To keep an approval, use
   `bonewrite plugin approve`.
+
+## Merging skeletons: `--merge-skeletons`
+
+| Flag | Argument | Meaning |
+|---|---|---|
+| `--merge-skeletons` | none | Right after import (before `--place-on-grid`), make skeletons that are the same rig one skeleton (ADR-0072). Bones are the same when their name paths, rest/bind transforms and properties match; each mesh keeps its own inverse bind matrices. |
+
+- A merge that would change an animation or a bone (different keys on a shared bone,
+  different transforms or properties, a different world transform, duplicate path
+  names) is skipped and listed with its reason. Nothing is changed in that case.
+- glTF and VRM skins that list the same joint nodes are merged by the importer already;
+  `--import-options '{"merge_skeletons":false}'` keeps one skeleton per skin.
+- The JSON report has a `merge_skeletons` section: `ok`, `applied`, `skeletons_before`,
+  `skeletons_after`, `bones_unified`, `merged` and `skipped` (each with `code` and
+  `reason`). A failure is exit code `10`.
 
 ## Placement: `--place-on-grid`
 
@@ -423,6 +439,7 @@ Top-level keys of a conversion run:
 | `version` | string | Program version |
 | `plugin_load_failures` | array | `{ "path", "error" }` for each package that failed to load |
 | `import` | object | `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }` (`report` can be `null`). |
+| `merge_skeletons` | object | Only with `--merge-skeletons`. See [Merging skeletons](#merging-skeletons---merge-skeletons). |
 | `place_on_grid` | object | Only with `--place-on-grid`. See [Placement](#placement---place-on-grid). |
 | `suggester` | object | Only with `--suggester`: `{ "plugin", "mesh", "ok", "bytes", "report" }`; on failure `{ "plugin", "mesh", "ok": false, "error", "report" }` (`report` can be `null`). `mesh` is the IR mesh id it ran on. |
 | `automation` | object | Only with `--propose` or `--apply`. See below. |
@@ -543,7 +560,7 @@ The first failure decides the exit code. Later failures do not replace it.
 | `7` | `EXIT_SILENT_LOSS` | A `--round-trip` changed data that no report entry mentions. |
 | `8` | `EXIT_STORE` | A `plugin` store command was refused or failed (invalid package, conflict, not installed, i/o). |
 | `9` | `EXIT_CONFORMANCE` | `plugin test` found failing conformance checks. |
-| `10` | `EXIT_AUTOMATION` | `--place-on-grid` was refused, or `--propose`, `--apply`, `--animate`, `--retarget` or `--resample` failed: no mesh to analyse, a `--suggest` file that cannot be read, a `--suggester` that is unknown, got invalid options, failed or crashed, unknown proposal id, the proposal did not apply, a motion could not be baked (no skeleton, or the rig lacks the bones it needs), or a clip could not be retargeted or resampled. |
+| `10` | `EXIT_AUTOMATION` | `--place-on-grid` was refused, `--merge-skeletons` failed, or `--propose`, `--apply`, `--animate`, `--retarget` or `--resample` failed: no mesh to analyse, a `--suggest` file that cannot be read, a `--suggester` that is unknown, got invalid options, failed or crashed, unknown proposal id, the proposal did not apply, a motion could not be baked (no skeleton, or the rig lacks the bones it needs), or a clip could not be retargeted or resampled. |
 
 A panic writes a local crash report and says where on stderr
 (see the user guide, "Crash reports").

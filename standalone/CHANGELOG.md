@@ -5,7 +5,12 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+### Changed
+- **glTF and VRM import: skins that list the same joint nodes are one skeleton** (ADR-0072). Before, each skin became its own skeleton and a shared joint was duplicated (`VRM_SHARED_JOINTS`, spring bones and constraints moving only one copy). Now the skins of one connected group share a skeleton and every mesh keeps its own inverse bind matrices, so each mesh deforms exactly as before. Animation channels are written once per joint. `GLTF_SKINS_MERGED` reports the counts, `GLTF_SKIN_IBM_DIFFERS` the joints whose matrices differ between skins. Import option `merge_skeletons` (default `true`) set to `false` keeps one skeleton per skin as before. Files whose skins share no joints import unchanged.
+
 ### Added
+- **Merge skeletons** (ADR-0072): skeletons that are the same rig become one, as one undo step. Bones match by name path, transforms and properties; each mesh keeps its own inverse bind matrices; clip channels, constraints, selection sets, expressions, rigid attachments, symmetry partners and extension entries follow the bones. Conflicts (different keys on a shared bone, different transforms or properties) skip that merge and are reported with the reason.
+  - Studio: **Edit → Merge skeletons**. CLI: `--merge-skeletons` (JSON report section `merge_skeletons`; exit code 10 on failure). Core: `bw_core::skeleton_merge::merge_skeletons`. No MCP tool, as for place on grid.
 - **Foot locking after retargeting** (ADR-0071), off by default.
   - What it does: feet (and optionally hands) in ground contact are pinned to the middle of where they slid. The leg is re-solved with the existing two-bone IK, the knee stays in the motion's bend plane, and the result is baked as ordinary keys.
   - Contact detection: the foot must be low (0.05 leg lengths) and slow (0.5 leg lengths per second). Hysteresis (release ×2) and a 0.1 s shortest contact stop flicker. 3 blend keys ease the foot in and out.

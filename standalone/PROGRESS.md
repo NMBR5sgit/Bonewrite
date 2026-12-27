@@ -576,3 +576,12 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Measured: synthetic walk 6.8 cm -> 5e-8 m; BVH fixture right foot 10.6 cm -> 0.55 cm (90% humanoid), 12.4 cm -> 1.96 cm (A-pose), remainder from clamped near-straight stance keys.
 - Gaps: no pelvis drop, no contacts across loop points, flat ground only, Studio locks only during retarget.
 - Gate v62: check/test/clippy exit 0, 1,554 tests passed; changed crates pass in the CI Linux container (536 tests).
+## 2026-12-26: Merge skeletons that share joints (ADR-0072)
+
+- Gap recorded in ADR-0054 (VRM, joints shared by several skins): the glTF reader built one skeleton per skin, duplicating shared joints and their channels.
+- glTF/VRM import (default on, importer option merge_skeletons=false to turn off): skins sharing a joint node become one skeleton (union of joints, stable order; single-skin groups keep the old order); each skin keeps its own IBMs (GLTF_SKIN_IBM_DIFFERS when they differ); GLTF_SKINS_MERGED reported.
+- bw_core::skeleton_merge: name-path based merge with rest/bind/property checks (1e-5) and refusal reasons (transform, properties, animation conflicts, constraints, extensions); every bone reference remapped; undoable Cmd::ReplaceSkeletonSet. Studio Edit > Merge skeletons, CLI --merge-skeletons (before --place-on-grid). No MCP tool (ADR-0067 rule).
+- Tests: deformation within 1e-6 of the unmerged import at several times; glb/fbx/usda re-import. Round-trip table unchanged.
+- Owner files: johnny-5.glb has no skeleton; GirlsInAction.blend keeps 15 skeletons (each armature's rest pose differs: 15 bodies, not copies).
+- Gaps: the USD writer still writes one skeleton copy per SkelRoot, and re-import does not re-join them; USD has one bind pose per skeleton, so differing IBMs are approximated.
+- Gate v63: check/test/clippy exit 0, 1,572 tests passed; changed crates pass in the CI Linux container (508 tests).

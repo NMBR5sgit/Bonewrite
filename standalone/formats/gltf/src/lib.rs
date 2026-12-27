@@ -66,7 +66,7 @@ extern "C" fn probe(_path: *const c_char, h: *const u8, n: usize) -> i32 {
 }
 
 extern "C" fn import_schema() -> *const c_char {
-    c"{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"scene\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Scene index to import (default: the file's default scene).\"}}}".as_ptr()
+    c"{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"scene\":{\"type\":\"integer\",\"minimum\":0,\"description\":\"Scene index to import (default: the file's default scene).\"},\"merge_skeletons\":{\"type\":\"boolean\",\"default\":true,\"description\":\"Make skins that list the same joint nodes one skeleton, each mesh keeping its own inverse bind matrices (ADR-0072). false: one skeleton per skin, a shared joint is duplicated.\"}}}".as_ptr()
 }
 extern "C" fn export_schema() -> *const c_char {
     c"{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"meta\":{\"type\":\"object\",\"description\":\"VRM 1.0 meta (name, authors, licenseUrl, ...) merged over the imported VRM meta; required fields are never guessed for a .vrm export.\"},\"vrm_node_constraints\":{\"type\":\"boolean\",\"description\":\"Also write aim and rotation-only copy-transform constraints as VRMC_node_constraint 1.0 (ADR-0056). Default: every mappable constraint for .vrm; for .glb/.gltf only constraints read from VRMC_node_constraint. Every constraint is always kept exactly in scene extras.bonewrite.rig.\"}}}".as_ptr()

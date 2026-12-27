@@ -19,6 +19,7 @@ serde_json = { workspace = true }
 bw_builtins = { path = "../builtins" }
 fmt_gltf = { path = "../../formats/gltf" }
 fmt_fbx = { path = "../../formats/fbx" }
+bw_rig_engine = { path = "../rig-engine" }
 
 [lints]
 workspace = true

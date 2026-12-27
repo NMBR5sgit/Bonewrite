@@ -814,6 +814,15 @@ impl Studio {
                     ui.close();
                     self.place_on_grid(bw_core::placement::PlaceOptions::GROUND);
                 }
+                ui.separator();
+                if ui
+                    .add_enabled(self.doc.scene.skeletons.len() > 1, egui::Button::new("Merge skeletons"))
+                    .on_hover_text("Make skeletons that are the same rig (same bone names, transforms and properties) one skeleton; each mesh keeps its own inverse bind matrices (one undo step)")
+                    .clicked()
+                {
+                    ui.close();
+                    self.merge_skeletons();
+                }
             });
             ui.menu_button("View", |ui| {
                 if ui.button("Frame all (F)").clicked() {

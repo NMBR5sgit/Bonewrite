@@ -163,7 +163,9 @@ pub fn import(host: Host<'_>, path: &str, opts: &Value, scene: *mut RigScene) ->
 
     im.images(&doc, &buffers, path)?;
     im.materials(&doc)?;
-    let skels = im.skins(&doc, &buffers, &graph)?;
+    // ADR-0072: skins that list the same joint node are one skeleton unless the option says no.
+    let merge_skeletons = opts.get("merge_skeletons").and_then(Value::as_bool).unwrap_or(true);
+    let skels = im.skins(&doc, &buffers, &graph, merge_skeletons)?;
     host.checkpoint(0.4, "meshes")?;
 
     // Scene choice (spec: the default scene; option `scene` overrides).
@@ -300,9 +302,10 @@ pub fn import(host: Host<'_>, path: &str, opts: &Value, scene: *mut RigScene) ->
     // Symbolic references for extension data that holds glTF indices.
     let mut node_ref: Vec<Option<Value>> = vec![None; n];
     let mut bone_of: Vec<Option<(i32, u32)>> = vec![None; n];
-    // One IR skeleton per glTF skin: a joint shared by several skins is
-    // duplicated. References use its copy in the largest such skin, which
-    // for a VRM file is the one that holds the humanoid.
+    // Skins that list the same joint are one skeleton (ADR-0072), so a joint
+    // has one bone. With `merge_skeletons` off a joint shared by several
+    // skins is duplicated and references use its copy in the largest such
+    // skin, which for a VRM file is the one that holds the humanoid.
     let mut by_size: Vec<&Skel> = skels.iter().collect();
     by_size.sort_by_key(|sk| std::cmp::Reverse(sk.members.len()));
     let mut skins_of = vec![0usize; n];
@@ -933,21 +936,72 @@ fn non_identity(m: Mat4, tol: f64) -> Option<Mat4> {
     (bw_math::mat4_max_abs_diff(&m, &IDENTITY) > tol).then_some(m)
 }
 
+/// One glTF skin as read: its joint nodes and inverse bind matrices.
+struct SkinIn {
+    index: usize,
+    joints: Vec<usize>,
+    ibms: Vec<Mat4>,
+}
+
+/// Groups of skin indices that list at least one common joint node, each
+/// group ascending, groups ordered by their first skin. With `merge` off
+/// every skin is its own group (the pre-ADR-0072 behaviour).
+fn skin_groups(ins: &[SkinIn], merge: bool) -> Vec<Vec<usize>> {
+    fn find(p: &mut [usize], mut x: usize) -> usize {
+        while p[x] != x {
+            p[x] = p[p[x]];
+            x = p[x];
+        }
+        x
+    }
+    let mut parent: Vec<usize> = (0..ins.len()).collect();
+    if merge {
+        let mut owner: HashMap<usize, usize> = HashMap::new();
+        for (k, s) in ins.iter().enumerate() {
+            for &j in &s.joints {
+                match owner.get(&j) {
+                    Some(&o) => {
+                        let (a, b) = (find(&mut parent, o), find(&mut parent, k));
+                        if a != b {
+                            parent[a.max(b)] = a.min(b);
+                        }
+                    }
+                    None => {
+                        owner.insert(j, k);
+                    }
+                }
+            }
+        }
+    }
+    let mut by_root: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for k in 0..ins.len() {
+        let r = find(&mut parent, k);
+        by_root.entry(r).or_default().push(k);
+    }
+    let mut groups: Vec<Vec<usize>> = by_root.into_values().collect();
+    groups.sort_by_key(|g| g[0]);
+    groups
+}
+
 impl Imp<'_> {
-    fn skins(&mut self, doc: &Document, buffers: &[Vec<u8>], g: &Graph) -> R<Vec<Skel>> {
+    /// Skins → skeletons. Skins that list the same joint node are one
+    /// skeleton (ADR-0072; a node is the identity of its joint) unless
+    /// `merge` is off. Each skin keeps its own inverse bind matrices.
+    fn skins(&mut self, doc: &Document, buffers: &[Vec<u8>], g: &Graph, merge: bool) -> R<Vec<Skel>> {
         let get = |b: gltf::Buffer| buffers.get(b.index()).map(Vec::as_slice);
         let nodes: Vec<gltf::Node> = doc.nodes().collect();
-        let mut out = Vec::new();
-        for skin in doc.skins() {
+        let docs: Vec<gltf::Skin> = doc.skins().collect();
+        let mut ins: Vec<SkinIn> = Vec::with_capacity(docs.len());
+        for skin in &docs {
             let si = skin.index();
             let joints: Vec<usize> = skin.joints().map(|n| n.index()).collect();
             let n = joints.len();
             if n == 0 {
                 return Err(self.fail("GLTF_SKIN", format!("skin {si} has no joints")));
             }
-            let mut pos_of: HashMap<usize, usize> = HashMap::new();
-            for (p, &j) in joints.iter().enumerate() {
-                if pos_of.insert(j, p).is_some() {
+            let mut seen: BTreeSet<usize> = BTreeSet::new();
+            for &j in &joints {
+                if !seen.insert(j) {
                     return Err(self.fail("GLTF_SKIN", format!("skin {si} lists node {j} twice")));
                 }
             }
@@ -968,6 +1022,43 @@ impl Imp<'_> {
             };
             if ibms.iter().flatten().any(|v| !v.is_finite()) {
                 return Err(self.fail("GLTF_SKIN", format!("skin {si}: non-finite inverse bind matrix")));
+            }
+            ins.push(SkinIn { index: si, joints, ibms });
+        }
+
+        let groups = skin_groups(&ins, merge);
+        let mut out: Vec<Option<Skel>> = (0..ins.len()).map(|_| None).collect();
+        // (skeletons built from several skins, skins merged, joints unified, joints whose IBMs differ between skins)
+        let (mut merged_skeletons, mut merged_skins, mut unified, mut ibm_differs) = (0usize, 0usize, 0usize, 0usize);
+        for group in groups {
+            let mut members_in: Vec<&SkinIn> = group.iter().map(|&k| &ins[k]).collect();
+            // Largest skin first (ties: lowest index): it names the skeleton
+            // and, for a VRM file, is the one that holds the humanoid.
+            members_in.sort_by_key(|s| (std::cmp::Reverse(s.joints.len()), s.index));
+            // The union of the joints in first-seen order, and the first skin
+            // that lists each one (its IBM is the skeleton's bind pose there).
+            let mut joints: Vec<usize> = Vec::new();
+            let mut pos_of: HashMap<usize, usize> = HashMap::new();
+            let mut primary: Vec<Mat4> = Vec::new();
+            let mut listed = 0usize;
+            for s in &members_in {
+                listed += s.joints.len();
+                for (p, &j) in s.joints.iter().enumerate() {
+                    match pos_of.get(&j) {
+                        Some(&u) => ibm_differs += usize::from(bw_math::mat4_max_abs_diff(&primary[u], &s.ibms[p]) > 1e-6),
+                        None => {
+                            pos_of.insert(j, joints.len());
+                            joints.push(j);
+                            primary.push(s.ibms[p]);
+                        }
+                    }
+                }
+            }
+            let n = joints.len();
+            if members_in.len() > 1 {
+                merged_skeletons += 1;
+                merged_skins += members_in.len();
+                unified += listed - n;
             }
 
             let mut order: Vec<usize> = (0..n).collect();
@@ -998,7 +1089,7 @@ impl Imp<'_> {
 
             let mut bind_world = Vec::with_capacity(n);
             for p in 0..n {
-                bind_world.push(match mat4_inverse(&ibms[p]) {
+                bind_world.push(match mat4_inverse(&primary[p]) {
                     Some(m) => m,
                     None => {
                         self.tally("GLTF_IBM_SINGULAR", RIG_CAT_APPROXIMATED, RIG_SEV_HIGH, "singular inverse bind matrix; bind pose taken from the rest pose");
@@ -1014,6 +1105,7 @@ impl Imp<'_> {
                 bind: Trs,
                 rest_raw: Option<Mat4>,
             }
+            let si = members_in[0].index;
             let mut bones: Vec<B> = Vec::with_capacity(n);
             for &p in &order {
                 let node = joints[p];
@@ -1087,7 +1179,7 @@ impl Imp<'_> {
                 self.tally("BONE_LENGTH_DERIVED", RIG_CAT_CONVERTED, RIG_SEV_INFO, "glTF has no bone lengths; derived from child joint distances");
             }
 
-            let name = skin.name().map_or_else(|| format!("skin_{si}"), str::to_string);
+            let name = docs[si].name().map_or_else(|| format!("skin_{si}"), str::to_string);
             let handle = self.w.add_skeleton(&name)?;
             let mut members = Vec::with_capacity(n);
             for (b, bone) in bones.iter().enumerate() {
@@ -1127,23 +1219,61 @@ impl Imp<'_> {
                 }
                 members.push((node, b as u32, id));
             }
-            // Skin-level data the IR has no field for is kept, not lost.
-            if let Some(x) = self::extras(skin.extras()) {
-                self.bag(format!("gltf:skin:{handle}:extras"), &x)?;
+            // Skin-level data the IR has no field for is kept, not lost. A
+            // skeleton built from several skins keeps each skin's own under
+            // `gltf:skin:<skeleton>:<skin>:...`.
+            for s in &members_in {
+                let skin = &docs[s.index];
+                let prefix = if members_in.len() > 1 { format!("gltf:skin:{handle}:{}", s.index) } else { format!("gltf:skin:{handle}") };
+                if let Some(x) = self::extras(skin.extras()) {
+                    self.bag(format!("{prefix}:extras"), &x)?;
+                }
+                if let Some(e) = ext_map(skin.extensions()) {
+                    self.bag(format!("{prefix}:extensions"), &e)?;
+                }
+                if let Some(root) = skin.skeleton() {
+                    self.bag(format!("{prefix}:skeleton"), &json!({ "node": root.index(), "name": root.name() }))?;
+                }
             }
-            if let Some(e) = ext_map(skin.extensions()) {
-                self.bag(format!("gltf:skin:{handle}:extensions"), &e)?;
+            // Every skin keeps its own inverse bind matrices, in bone order.
+            // A joint the skin does not list gets the skeleton's bind pose.
+            let mut joint_anim = Some(joint_anim);
+            let mut members = Some(members);
+            for (m, s) in members_in.iter().enumerate() {
+                let own: HashMap<usize, usize> = s.joints.iter().enumerate().map(|(p, &j)| (j, p)).collect();
+                let mut sorted = vec![IDENTITY; n];
+                let mut skin_remap = vec![0u32; s.joints.len()];
+                for p in 0..n {
+                    sorted[remap[p] as usize] = own.get(&joints[p]).map_or(primary[p], |&q| s.ibms[q]);
+                    if let Some(&q) = own.get(&joints[p]) {
+                        skin_remap[q] = remap[p];
+                    }
+                }
+                // Animation and references are per skeleton, so the first
+                // skin of a group carries them for all its skins.
+                let (joints_of, members_of) = if m == 0 { (joint_anim.take().unwrap_or_default(), members.take().unwrap_or_default()) } else { (Vec::new(), Vec::new()) };
+                out[s.index] = Some(Skel { handle, remap: skin_remap, ibms: sorted, joints: joints_of, members: members_of });
             }
-            if let Some(root) = skin.skeleton() {
-                self.bag(format!("gltf:skin:{handle}:skeleton"), &json!({ "node": root.index(), "name": root.name() }))?;
-            }
-            let mut sorted = vec![IDENTITY; n];
-            for p in 0..n {
-                sorted[remap[p] as usize] = ibms[p];
-            }
-            out.push(Skel { handle, remap, ibms: sorted, joints: joint_anim, members });
         }
-        Ok(out)
+        if merged_skeletons > 0 {
+            self.w.report(
+                RIG_CAT_CONVERTED,
+                RIG_SEV_INFO,
+                "GLTF_SKINS_MERGED",
+                &format!(
+                    "{merged_skins} skins that list the same joint nodes became {merged_skeletons} skeleton(s) ({unified} joint(s) unified); every mesh keeps its own inverse bind matrices. Import option merge_skeletons=false keeps one skeleton per skin"
+                ),
+            );
+        }
+        if ibm_differs > 0 {
+            self.w.report(
+                RIG_CAT_CONVERTED,
+                RIG_SEV_INFO,
+                "GLTF_SKIN_IBM_DIFFERS",
+                &format!("{ibm_differs} shared joint(s) have different inverse bind matrices in different skins; each mesh keeps its own, the skeleton's bind pose is the first skin's"),
+            );
+        }
+        Ok(out.into_iter().flatten().collect())
     }
 }
 

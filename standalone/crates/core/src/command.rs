@@ -107,6 +107,10 @@ pub enum Cmd {
     /// be non-empty; channel contents are not judged here (imported clips
     /// may carry channels the sampler skips).
     SetClip { name: String, clip: Option<IrAnimationClip>, index: Option<usize> },
+    /// Install a whole skeleton set (skeletons, skins, node skeletons, rig,
+    /// clips, extension bag) and return the one it replaced. Skeleton
+    /// merging (ADR-0072) and its undo are this command.
+    ReplaceSkeletonSet { set: Box<crate::skeleton_merge::SkeletonSet> },
     Batch { label: String, cmds: Vec<Cmd> },
 }
 
@@ -499,6 +503,10 @@ impl Cmd {
                     }
                 }
                 Ok(inverse)
+            }
+            Cmd::ReplaceSkeletonSet { set } => {
+                let previous = set.install(scene)?;
+                Ok(Cmd::ReplaceSkeletonSet { set: Box::new(previous) })
             }
             Cmd::SetBoneLocals { skeleton, bone_id, rest_local, bind_local } => {
                 check_trs(&rest_local)?;
