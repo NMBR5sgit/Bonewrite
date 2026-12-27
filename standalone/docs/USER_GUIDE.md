@@ -376,7 +376,8 @@ Build a rig once, then put it on other characters of any size.
 1. Bind your rig to its model, then **File → Save skeleton…**. The file also stores the size
    of the model the rig was bound to; that is how the fit knows how big the rig is meant to be.
    It also stores which way the rig faces, read from its toes (or, without toes, from the
-   bound model).
+   bound model). From the command line, `bonewrite --import rigged.fbx --save-skeleton rig.bwskel`
+   writes the same file (see the CLI reference).
 2. Open the other model and choose **File → Load skeleton and fit to model…**. For a skeleton
    that is already in the scene, use **Edit → Fit skeleton to model…** instead.
 3. In the **Fit skeleton to model** window:

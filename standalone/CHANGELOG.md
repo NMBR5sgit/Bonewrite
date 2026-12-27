@@ -5,6 +5,9 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+### Added
+- **`--save-skeleton <file.bwskel>`** on the command line: saves a skeleton with its rig data, the box of the mesh it is bound to and its facing, the same file as Studio's **Save skeleton** (one shared implementation). The fitted skeleton when `--fit-skeleton` ran, else the first skeleton. Not available in a batch.
+
 ## 1.8.0 (2026-12-27)
 
 ### Added

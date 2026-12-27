@@ -663,6 +663,22 @@ pub fn source_facing(scene: &IrScene, skeleton: SkeletonId, limits: &Limits) -> 
     }))
 }
 
+/// Save skeleton `id` as `.bwskel` bytes with its facing (file version
+/// 1.3, [`source_facing`]): Studio's Save skeleton and the CLI's
+/// `--save-skeleton`. A facing that cannot be read is reported as
+/// `SKELETON_FACING_UNREAD`, and the file is saved without it.
+pub fn save_skeleton_bytes(scene: &IrScene, id: SkeletonId) -> Result<(Vec<u8>, bw_core::FidelityReport), String> {
+    let (facing, problem) = match source_facing(scene, id, &Limits::default()) {
+        Ok(f) => (f.map(|f| bw_project::SavedFacing { forward: f.forward, from: f.from, confidence: f.confidence, evidence: f.evidence }), None),
+        Err(e) => (None, Some(e.to_string())),
+    };
+    let (bytes, mut report) = bw_project::save_skeleton_with_facing(scene, id, facing).map_err(|e| e.to_string())?;
+    if let Some(e) = problem {
+        report.warning("SKELETON_FACING_UNREAD", format!("the facing could not be read ({e}); the file is saved without it"));
+    }
+    Ok((bytes, report))
+}
+
 /// The turn about +Y (radians) that best takes the source joints `from`
 /// onto the placed landmark positions `to` (horizontal Procrustes about
 /// their centroids), when the landmarks spread out horizontally (at least

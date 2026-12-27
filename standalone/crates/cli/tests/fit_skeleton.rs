@@ -1,7 +1,8 @@
 //! `--fit-skeleton` and `--save-template` end to end through the real
 //! binary (ADR-0073): a biped bound to the test humanoid is saved as
 //! `.bwskel` and fitted to scaled copies, alone and in a batch; the fitted
-//! rig is saved as a template that loads and regenerates.
+//! rig is saved as a template that loads and regenerates; `--save-skeleton`
+//! writes the same `.bwskel` as Studio, before or after a fit.
 
 use bw_autorig::Limits;
 use bw_autorig::testmesh::{TriMesh, humanoid, scene_of};
@@ -160,4 +161,79 @@ fn fit_skeleton_failures_exit_10_and_bad_options_are_usage_errors() {
     assert_eq!(o.status.code(), Some(2));
     let o = bw(&["--import", &t.p("*.bonewrite"), "--target", "glb", "--out-dir", &t.p("o"), "--save-template", "x"]);
     assert_eq!(o.status.code(), Some(2), "save-template is refused in a batch");
+}
+
+/// Rest-pose world joint heads of the first skeleton, by bone name.
+fn heads(scene: &IrScene) -> Vec<(String, [f64; 3])> {
+    let sk = &scene.skeletons[0];
+    sk.world_rest_matrices().iter().zip(&sk.bones).map(|(m, b)| (b.name.clone(), [m[12], m[13], m[14]])).collect()
+}
+
+#[test]
+fn save_skeleton_writes_a_bwskel_that_fits_like_studios() {
+    let t = Tmp::new("save");
+    let (rigged, saved, model) = (t.p("rigged.bonewrite"), t.p("sub/saved.bwskel"), t.p("model.bonewrite"));
+    let src = write_bwskel(&t.p("unused.bwskel"));
+    bw_project::save(&src, Path::new(&rigged)).unwrap();
+    // A rigged model in, its skeleton out: same bytes as Studio's Save skeleton.
+    let o = bw(&["--import", &rigged, "--save-skeleton", &saved, "--report", "json"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    let r = report(&o)["save_skeleton"].clone();
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["bones"].as_u64().unwrap() as usize, src.skeletons[0].bones.len());
+    assert_eq!(r["source_bounds"], true, "bound to the humanoid, so the mesh box is stored: {r}");
+    assert_eq!(r["facing"]["from"], "bones", "{r}");
+    assert!((r["facing"]["forward"][2].as_f64().unwrap() - 1.0).abs() < 1e-6, "the biped's toes point +Z: {r}");
+    let (imported, _) = bw_project::load(Path::new(&rigged)).unwrap();
+    let studio = bw_autorig::fit_skeleton::save_skeleton_bytes(&imported, imported.skeletons[0].id).unwrap().0;
+    assert_eq!(std::fs::read(&saved).unwrap(), studio, "the CLI and Studio write the same file");
+    // ... and that file fits a scaled copy like any saved skeleton.
+    write_model(&model, 1.25);
+    let o = bw(&["--import", &model, "--fit-skeleton", &saved, "--report", "json"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    let f = report(&o)["fit_skeleton"].clone();
+    assert_eq!(f["source_bounds_from"], "file", "{f}");
+    assert!((f["scale"][1].as_f64().unwrap() - 1.25).abs() < 1e-6, "{f}");
+}
+
+#[test]
+fn save_skeleton_after_a_fit_saves_the_fitted_skeleton() {
+    let t = Tmp::new("savefit");
+    let (rig, model, out, saved) = (t.p("rig.bwskel"), t.p("model.bonewrite"), t.p("out.bonewrite"), t.p("fitted.bwskel"));
+    write_bwskel(&rig);
+    write_model(&model, 2.0);
+    let o = bw(&["--import", &model, "--fit-skeleton", &rig, "--save-skeleton", &saved, "--export", &out, "--report", "json"]);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+    assert_eq!(report(&o)["save_skeleton"]["ok"], true);
+    let (fitted, _) = bw_project::load(Path::new(&out)).unwrap();
+    let mut empty = scene_of(Vec::new());
+    let (load, _) = bw_project::load_skeleton(&empty, &std::fs::read(&saved).unwrap()).unwrap();
+    load.apply(&mut empty).unwrap();
+    let (a, b) = (heads(&fitted), heads(&empty));
+    assert_eq!(a.len(), b.len());
+    for ((na, pa), (nb, pb)) in a.iter().zip(&b) {
+        assert_eq!(na, nb);
+        let d = (0..3).map(|k| (pa[k] - pb[k]).abs()).fold(0.0, f64::max);
+        assert!(d < 1e-9, "{na}: saved {pb:?}, fitted {pa:?}");
+    }
+}
+
+#[test]
+fn save_skeleton_failures() {
+    let t = Tmp::new("savebad");
+    let model = t.p("model.bonewrite");
+    write_model(&model, 1.0);
+    let o = bw(&["--import", &model, "--save-skeleton", &t.p("x.bwskel"), "--report", "json"]);
+    assert_eq!(o.status.code(), Some(10), "no skeleton to save: {}", text(&o.stderr));
+    assert_eq!(report(&o)["save_skeleton"]["ok"], false);
+    assert!(!t.0.join("x.bwskel").exists());
+    let o = bw(&["--import", &model, "--save-skeleton", &t.p("x.glb")]);
+    assert_eq!(o.status.code(), Some(2), "not a .bwskel");
+    let o = bw(&["--save-skeleton", &t.p("x.bwskel")]);
+    assert_eq!(o.status.code(), Some(2), "needs an --import");
+    let o = bw(&["--import", &t.p("*.bonewrite"), "--target", "glb", "--out-dir", &t.p("o"), "--save-skeleton", &t.p("x.bwskel")]);
+    assert_eq!(o.status.code(), Some(2), "refused in a batch");
+    let o = bw(&["--import", &model, "--fit-skeleton", &t.p("missing.bwskel"), "--save-skeleton", &t.p("y.bwskel"), "--report", "json"]);
+    assert_eq!(o.status.code(), Some(10));
+    assert_eq!(report(&o)["save_skeleton"]["error"], "skipped because --fit-skeleton failed");
 }

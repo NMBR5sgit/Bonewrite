@@ -14,11 +14,9 @@ bw_core = { path = "../core" }
 bw_skinning = { path = "../skinning" }
 bw_templates = { path = "../templates" }
 bw_rig_engine = { path = "../rig-engine" }
+bw_project = { path = "../project" }
 serde = { workspace = true }
 serde_json = { workspace = true }
-
-[dev-dependencies]
-bw_project = { path = "../project" }
 
 [lints]
 workspace = true

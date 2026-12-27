@@ -156,20 +156,9 @@ pub struct SaveTemplateDialog {
     pub overwrite: bool,
 }
 
-/// Save skeleton `id` as `.bwskel` bytes with its facing (file version
-/// 1.3, read from its bones, else from its skinned mesh). A facing that
-/// cannot be read is reported, and the file is saved without it.
-pub fn save_skeleton_bytes(scene: &IrScene, id: SkeletonId) -> Result<(Vec<u8>, bw_core::FidelityReport), String> {
-    let (facing, problem) = match bw_autorig::fit_skeleton::source_facing(scene, id, &Limits::default()) {
-        Ok(f) => (f.map(|f| bw_project::SavedFacing { forward: f.forward, from: f.from, confidence: f.confidence, evidence: f.evidence }), None),
-        Err(e) => (None, Some(e.to_string())),
-    };
-    let (bytes, mut report) = bw_project::save_skeleton_with_facing(scene, id, facing).map_err(|e| e.to_string())?;
-    if let Some(e) = problem {
-        report.warning("SKELETON_FACING_UNREAD", format!("the facing could not be read ({e}); the file is saved without it"));
-    }
-    Ok((bytes, report))
-}
+/// Save skeleton `id` as `.bwskel` bytes with its facing (shared with the
+/// CLI's `--save-skeleton`).
+pub use bw_autorig::fit_skeleton::save_skeleton_bytes;
 
 /// The source facing a `.bwskel` file carries (skeleton space), if any.
 fn file_forward(bytes: &[u8]) -> Result<Option<Vec3>, String> {

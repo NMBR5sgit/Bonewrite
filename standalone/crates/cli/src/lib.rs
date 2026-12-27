@@ -19,7 +19,7 @@
 //! 10 `--propose`/`--apply` failed (no mesh, unknown proposal id, the
 //! proposal did not apply), or `--animate`, `--retarget` or `--resample`
 //! failed (ADR-0055), or `--place-on-grid` was refused (ADR-0067), or `--merge-skeletons` failed (ADR-0072),
-//! or `--fit-skeleton` / `--save-template` failed (ADR-0073). The
+//! or `--fit-skeleton` / `--save-template` / `--save-skeleton` failed (ADR-0073). The
 //! first failure decides.
 //!
 //! Batch mode (ADR-0069): several `--import` inputs (files, folders or
@@ -144,6 +144,8 @@ pub struct Args {
     pub fit_options: Option<String>,
     /// `--save-template <id|file.toml>`: save the rig as a user template.
     pub save_template: Option<String>,
+    /// `--save-skeleton <file.bwskel>`: save a skeleton with its rig data.
+    pub save_skeleton: Option<PathBuf>,
     pub help: bool,
     pub version: bool,
 }
@@ -216,6 +218,9 @@ BATCH EXPORT (every input to every target; each input in a fresh scene):
                                  <user data>/templates/<id>.toml, which Studio lists in Workflows > Templates.
                                  The fitted skeleton when --fit-skeleton ran (its landmarks become the
                                  template's), else the first skeleton. What a template cannot carry is listed
+    --save-skeleton <file.bwskel> After every other step, save a skeleton with its rig data and facing
+                                 (.bwskel 1.3, the file --fit-skeleton and Studio's Load skeleton read): the
+                                 fitted skeleton when --fit-skeleton ran, else the first skeleton
     --propose <list>             Run automation analysers (all, or a comma list of
                                  symmetry,skeleton,humanoid,rigid,weights) and print the proposals
     --apply <proposal-id>        Apply this proposal before exporting; repeatable, in order.
@@ -262,7 +267,7 @@ EXIT CODES:
     8 a `plugin` store command was refused or failed,
     9 `plugin test` found failing conformance checks,
     10 --place-on-grid/--merge-skeletons/--fit-skeleton/--propose/--apply/--animate/--retarget/--resample/
-       --save-template failed
+       --save-template/--save-skeleton failed
 "
     )
 }
@@ -311,6 +316,16 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
                     return Err(format!("--save-template: '{v}' is neither a template id nor a .toml file"));
                 }
                 a.save_template = Some(v);
+            }
+            "--save-skeleton" => {
+                if a.save_skeleton.is_some() {
+                    return Err("--save-skeleton given more than once".into());
+                }
+                let v = value(&mut it, &arg)?;
+                if !v.to_ascii_lowercase().ends_with(".bwskel") {
+                    return Err(format!("--save-skeleton: '{v}' must be a .bwskel file"));
+                }
+                a.save_skeleton = Some(v.into());
             }
             "--profile" => {
                 if a.profile.is_some() {
@@ -497,8 +512,8 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     if a.import.is_none() && a.merge_skeletons {
         return Err("--merge-skeletons needs an --import".into());
     }
-    if a.import.is_none() && (a.fit_skeleton.is_some() || a.save_template.is_some()) {
-        return Err("--fit-skeleton and --save-template need an --import".into());
+    if a.import.is_none() && (a.fit_skeleton.is_some() || a.save_template.is_some() || a.save_skeleton.is_some()) {
+        return Err("--fit-skeleton, --save-template and --save-skeleton need an --import".into());
     }
     if a.fit_skeleton.is_none() && a.fit_options.is_some() {
         return Err("--fit-options needs --fit-skeleton".into());
@@ -538,6 +553,9 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
         }
         if a.save_template.is_some() {
             return Err("--save-template writes one template; it is not available in a batch".into());
+        }
+        if a.save_skeleton.is_some() {
+            return Err("--save-skeleton writes one file; it is not available in a batch".into());
         }
         if a.zip_entry.is_some() {
             return Err("--zip-entry picks the model of one .zip --import; a batch reads each archive's rule choice".into());
@@ -957,8 +975,19 @@ fn run_steps(reg: &Registry, a: &Args, scene: &mut IrScene, doc: &mut Value, out
             doc["save_template"] = json!({ "ok": false, "error": "skipped because --fit-skeleton failed" });
             all_ok = false;
         } else {
-            let (v, ok) = fit_cmd::run_save_template(scene, spec, fitted, out, err, text);
+            let (v, ok) = fit_cmd::run_save_template(scene, spec, fitted.clone(), out, err, text);
             doc["save_template"] = v;
+            all_ok &= ok;
+        }
+    }
+    if let Some(path) = &a.save_skeleton {
+        if a.fit_skeleton.is_some() && fitted.is_none() {
+            let _ = writeln!(err, "error: --save-skeleton: skipped because --fit-skeleton failed");
+            doc["save_skeleton"] = json!({ "ok": false, "error": "skipped because --fit-skeleton failed" });
+            all_ok = false;
+        } else {
+            let (v, ok) = fit_cmd::run_save_skeleton(scene, path, fitted.map(|f| f.0), out, err, text);
+            doc["save_skeleton"] = v;
             all_ok &= ok;
         }
     }

@@ -1,4 +1,4 @@
-//! `--fit-skeleton` and `--save-template` (ADR-0073).
+//! `--fit-skeleton`, `--save-skeleton` and `--save-template` (ADR-0073).
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -172,6 +172,73 @@ pub fn run_fit_skeleton(
     let sk = r.skeleton;
     let lm = landmarks.unwrap_or_else(|| scene.skeleton(sk).map(default_landmarks).unwrap_or_default());
     (v, true, Some((sk, lm)))
+}
+
+/// Save a skeleton of `scene` to `path` as `.bwskel` (with its rig data,
+/// source mesh box and facing, as Studio's Save skeleton). `fitted` = the
+/// skeleton `--fit-skeleton` produced; else the first skeleton.
+pub fn run_save_skeleton(scene: &IrScene, path: &Path, fitted: Option<u32>, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+    let fail = |err: &mut dyn Write, msg: String| {
+        let _ = writeln!(err, "error: --save-skeleton: {msg}");
+        (json!({ "ok": false, "path": path, "error": msg }), false)
+    };
+    let mut notes = Vec::new();
+    let sk = match fitted {
+        Some(id) => id,
+        None => {
+            let Some(sk) = scene.skeletons.first() else { return fail(err, "the scene has no skeleton".into()) };
+            if scene.skeletons.len() > 1 {
+                notes.push(format!("the scene has {} skeletons; saved the first, '{}' (--merge-skeletons joins skeletons of one rig)", scene.skeletons.len(), sk.name));
+            }
+            sk.id
+        }
+    };
+    let name = scene.skeleton(sk).map(|s| s.name.clone()).unwrap_or_default();
+    let bones = scene.skeleton(sk).map_or(0, |s| s.bones.len());
+    let (bytes, report) = match bw_autorig::fit_skeleton::save_skeleton_bytes(scene, sk) {
+        Ok(x) => x,
+        Err(e) => return fail(err, e),
+    };
+    let facing = bw_project::skeleton_source_facing(&bytes).ok().flatten();
+    let bounds = bw_project::skeleton_source_bounds(&bytes).ok().flatten().is_some();
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty())
+        && let Err(e) = std::fs::create_dir_all(parent)
+    {
+        return fail(err, format!("cannot create {}: {e}", parent.display()));
+    }
+    if let Err(e) = std::fs::write(path, &bytes) {
+        return fail(err, format!("cannot write {}: {e}", path.display()));
+    }
+    let facing_text = match &facing {
+        Some(f) => format!("facing ({:.2}, {:.2}, {:.2}) from its {}", f.forward[0], f.forward[1], f.forward[2], f.from),
+        None => "no facing (it is detected when the file is fitted)".to_string(),
+    };
+    if text {
+        let _ = writeln!(
+            out,
+            "saved skeleton '{name}' to {}: {bones} bone(s), {}, {facing_text}",
+            path.display(),
+            if bounds { "source mesh box stored" } else { "no source mesh box (not bound to a mesh)" }
+        );
+        for n in &notes {
+            let _ = writeln!(out, "    {n}");
+        }
+        let _ = write!(out, "{}", report.to_text());
+    }
+    (
+        json!({
+            "ok": true,
+            "path": path,
+            "skeleton": sk,
+            "name": name,
+            "bones": bones,
+            "source_bounds": bounds,
+            "facing": facing.map(|f| json!({ "forward": f.forward, "from": f.from, "confidence": f.confidence, "evidence": f.evidence })),
+            "notes": notes,
+            "report": serde_json::to_value(&report).unwrap_or(Value::Null),
+        }),
+        true,
+    )
 }
 
 /// Where `--save-template <spec>` writes: a path ending in `.toml` as
