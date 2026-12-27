@@ -1,10 +1,10 @@
-# Bonewrite 1.7.0 user guide
+# Bonewrite 1.8.0 user guide
 
 Bonewrite is a standalone desktop studio for rigging 3D models. You import a mesh,
 build or generate a skeleton, bind and paint skin weights, test the pose, and export
 to another format. It does not need Blender or any other 3D program.
 
-This guide describes what the 1.7.0 build does. Things that are not there are
+This guide describes what the 1.8.0 build does. Things that are not there are
 marked as limitations. New to rigging? Start with the tutorials in
 [Getting started](GETTING_STARTED.md). The Studio shows both under **Help** (`F1`).
 
@@ -90,7 +90,7 @@ The install and the command line were tested in containers. The graphical Studio
 
 ### macOS
 
-Not supported in 1.7.0. There is no macOS build.
+Not supported in 1.8.0. There is no macOS build.
 
 ### Build from source
 
@@ -383,7 +383,10 @@ Build a rig once, then put it on other characters of any size.
    - **Target meshes**: the meshes to fit to. All visible unrigged meshes are ticked.
    - **Scale**: **Uniform** keeps the rig's proportions and scales it to the model's height (or
      length, for a lying creature). **Per axis** matches width, height and depth separately.
-   - **Keep joints inside the mesh** moves joints that end up outside back in.
+   - **Keep joints inside the mesh** moves joints that end up outside back in, but never by more
+      than 15 % of the model's height. A joint that would have to move farther (a finger of a thin
+      arm, a hand of a rig in another pose) stays where it is, counts as outside and is named in a
+      warning: place a landmark on it.
    - **Mirror landmarks on a symmetric model**: a landmark you place on one side also places
      its partner on the other side.
    - **Bind with automatic weights** binds the meshes in the same step.
@@ -394,7 +397,13 @@ Build a rig once, then put it on other characters of any size.
      notes say so: then choose **+X**, **-X**, **+Z** or **-Z**, or place two or more landmarks
      (they decide the turn). A turn is a quarter turn unless the model is clearly mirrored
      about a plane at another angle.
-   - **Landmarks**: the important joints (hips, hands, feet, head, and so on). Each says **auto**
+   - **Arms**: when the rig is in an A-pose and the model in a T-pose (or the reverse), each arm
+      is turned about its shoulder to the direction of the model's arm, read from the mesh, before
+      the joints are moved into it. The notes give the angle turned per side (and the angles the
+      rig's and the model's arm had). When the model's arm is not clear (arms down at its sides,
+      no arms), or the rig has no humanoid arm, the arm is left alone and the notes say so.
+      Placed wrists and elbows still win.
+    - **Landmarks**: the important joints (hips, hands, feet, head, and so on). Each says **auto**
      with the position the fit gives it, until you press **Place** and click the model; the
      point snaps to the inside of the volume. Placed joints go exactly there and the others
      follow smoothly. **Auto** forgets a placed point. With **show** ticked the landmarks are
@@ -1388,7 +1397,7 @@ If the Studio finds no user data folder, it says so on stderr and autosave is of
 ## 6. Crash reports
 
 If any Bonewrite program panics, it writes a small report file (ADR-0034). The report
-stays on your machine. Nothing is sent anywhere: there is no upload in 1.7.0.
+stays on your machine. Nothing is sent anywhere: there is no upload in 1.8.0.
 
 - The report holds the product and version, the OS and CPU type, the thread name, the panic
   message and location, a backtrace and a UTC time. Your home folder path is replaced by `~`.

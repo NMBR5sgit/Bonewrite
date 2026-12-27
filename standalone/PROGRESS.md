@@ -625,3 +625,12 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Known issue (next): an A-pose source on a T-pose target leaves the arms far from the model and the volume snap pulls hands to the torso.
 - Version 1.7.0.
 - Gate v68: check/test/clippy exit 0, 1,657 tests passed; changed crates pass in the CI Linux container (492 tests).
+## 2026-12-27: Fit skeleton: arm pose matching and the snap limit (ADR-0073 amendment); version 1.8.0
+
+- Cause of the 1.7.0 known issue: an A-pose source (Angry.fbx, arms -45.6 degrees) on a T-pose target left the hands 0.33 m below the arms; only the +-X ray hit, so project_inside carried hands and fingers across the torso.
+- autorig/src/arm_pose.rs: the model's arm direction from mesh vertices outward of the shoulder (elevation histogram, principal axis, confidence >= 0.5 and 30 vertices). Each humanoid arm chain is turned about the shoulder through bw_rig_engine::motion::aim_bones (now also the T/A-pose normaliser's core) when the turn is 5-110 degrees; landmarks still win. FitReport.arms.
+- The volume snap never moves a joint more than 15 % of the target's height; such joints stay, count as outside, and one warning names them.
+- Tests: A-pose <-> T-pose fits recover arm joints to 0.000 m without landmarks; landmarks win exactly; armless model leaves arms alone. Owner smoke (read-only): hands now 81-90 % of the way to the arm tip on three models (were 0-70 %); remaining outside joints are fingers and forearms 1-4 cm off thin arms.
+- Known issue: the rig's own shoulder pivot can sit a few cm off the model's arm axis (female: 6 cm, right shoulder lands high); arms-down models are left alone.
+- Version 1.8.0; round-trip table re-blessed (version string only).
+- Gate v69: check/test/clippy exit 0, 1,663 tests passed on Windows and in the CI Linux container.

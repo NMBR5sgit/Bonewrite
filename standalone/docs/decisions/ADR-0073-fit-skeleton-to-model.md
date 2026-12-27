@@ -238,4 +238,47 @@ Explicit input always wins. In order:
 
   The two low-confidence models are reported unclear rather than guessed.
 
-- **Known gap, not about facing.** On the female T-pose the volume snap pulls the forearms and hands to the torso centre, with or without a turn (44 joints projected). The cause was not investigated in this slice; landmarks on the hands should work around it.
+- **Known gap, not about facing.** On the female T-pose the volume snap pulls the forearms and hands to the torso centre, with or without a turn (44 joints projected). Diagnosed and fixed in the next amendment (arm pose matching).
+
+## Amendment: arm pose matching and the snap limit
+
+### Cause of the female T-pose gap
+
+The source rig (`Angry.fbx`) is in an A-pose (arms 45.6° below the horizontal) and the target is a T-pose. Stage 1 only scales, grounds and centres, so the hands landed 0.33 m (17 % of the height) below the model's arms. The inside test was right: those joints were outside, and 13 of its 14 rays missed. The only ray that hit was the one along ±X into the torso, so `project_inside` (nearest axis hit, no distance limit) carried every hand and finger across the body (hands 0.57 m, 28 % of the height) and the cross-section centring put them on the torso axis. Not the cause: a medial target (the snap goes to the entry/exit midpoint along the chosen ray) and the mesh (one main shell of 180 512 of 180 921 triangles, 10 boundary edges, none flipped). Thin arms only matter because the straight-up ray misses them.
+
+### Arm pose matching (before landmarks and the volume step)
+
+- **Source.** The humanoid arm chain of each side (upper arm, lower arm, hand, by the standard map or humanoid names, as the landmarks use). The FBX importer gives these bones the `Free` role, so the rest-pose tool's role-based chain finder cannot be used; the chain is found by humanoid name instead. Its direction is shoulder (upper-arm head) to wrist (hand head), after Stage 1.
+- **Target, `bw_autorig::arm_pose::target_arm_direction`.** From the mesh vertices, not from a curve skeleton or a chain classifier: those need a clean connected body, while the arm tube is what dominates the vertices outward of the shoulder. Candidates are the vertices between 0.5 and 1.2 reaches from the shoulder (the reach is measured to the fingertips), outward of it, within 30° of its outward/up plane. Their elevation is histogrammed with a ±10° window; the busiest window is the arm and its share of the candidates is the confidence (at least 0.5 and 30 vertices). The axis is the principal axis of the window's vertices, refined once on the vertices near it, so a shoulder pivot a few centimetres off the arm's centre line does not tilt it; a shape that is not elongated (along/across at least 1.5) is refused. This ignores the torso (inward), the head, the legs (below any arm elevation) and props at the fingertips.
+- **Turn.** About the shoulder, by the minimal arc from the source direction to the target's, through `bw_rig_engine::motion::aim_bones`, the core of the T/A-pose normaliser (`normalize_rest_pose` now calls it too; no second implementation). The three arm bones are turned by the same rotation, so the elbow bend, bone roll and lengths stay and the hand and finger bones follow as descendants. The new rest rotations go into a working copy of the skeleton, and the orientation step recomputes every frame from the moved joints as for any fit, so retargeting keeps working.
+- **When.** Both a humanoid arm chain and a confident target arm are needed, and the turn must be between 5° (already matching, left alone) and 110° (probably not the arm). Otherwise the arm is left alone and an assumption says why. A rig with no humanoid arm chain is told so.
+- **Landmarks still win.** Matching runs first; a placed wrist or elbow then overrides the matched joint. Because the landmark displacements are now measured from the matched pose (centimetres, not 0.3–0.4 m), the inverse-distance follow no longer drags the body.
+- **Legs are not matched.** The measured leg moves (feet on a wider stance, up to 12 % of the height) are legitimate snaps.
+- **Report.** `arms` (per side: skeleton and model elevation, the turn applied, confidence) and one assumption per arm.
+
+### The shoulder drag was not an IDW bug
+
+With the hands and elbows placed on the A-pose rig, the whole body followed them up by 0.14–0.2 m. That is the Shepard weighting of ADR-0021 doing what it documents: far from every landmark the displacement tends to the weighted mean of the landmark displacements, and here all four landmarks moved by 0.2–0.4 m the same way. The remedy is the smaller displacement above (female T-pose with a wrist and an elbow placed: hips at y 0.185 m against 0.224 m with no landmarks, shoulders 0.62 m against 0.8–0.9 m with the unmatched rig), not a change to the weighting.
+
+### Snap limit
+
+The volume snap never moves a joint more than `SNAP_MAX` = 15 % of the target's height (its extent along the skeleton's dominant axis). Measured on the female T-pose, the moves that were right (shoulders 0.06 m, arms 0.09 m, legs 0.12 m, feet and toes 0.23 m) were at most 12 % of the height and the wrong ones (forearms 0.375 m, hands 0.57 m, fingers 0.45–0.70 m) at least 19 %; on Wonder Woman and Juri Han the wrong hand moves were 18–19 %. A joint whose snap would be longer stays where it is, counts as outside, and one warning names them and suggests landmarks. A relative limit is used because the models are in different units and sizes. It rests on three models; a joint that really is more than 15 % outside needs a landmark.
+
+### Verification (arm pose)
+
+- `crates/autorig/tests/fit_skeleton.rs`:
+  - a T-pose rig fitted to an A-pose copy of the humanoid, and an A-pose rig bound to that copy fitted to the T-pose humanoid, recover the arm joints without landmarks to 0.000 m (limit 0.05 m); the turn is 45.0° and the model's arm is read at −45.0° (and 0°), confidence 1.0, no joint outside or projected;
+  - frames and lengths are kept (names, hierarchy and bone lengths unchanged);
+  - a wrist and an elbow landmark win exactly, and the rest of the body moves less than 0.03 m (measured 0.0000);
+  - on an armless model there is no arm direction, no joint moves more than the limit, the arm joints stay put and are outside, and the warning names them.
+- `crates/autorig/src/arm_pose.rs`: the axis is found at 0°, −45° and +30° among a torso and legs, and not found without an arm.
+- **Smoke** on the same owner models (read-only), skeleton from `Angry.fbx` (arms −45.6°):
+
+  | Target | Arm read | Turn | Hands before → after (share of the way to the arm tip; height against the tip's) | Joints outside before → after |
+  |---|---|---|---|---|
+  | Female T-pose | −3.2° / −3.4°, confidence 1.00 | 42.4° / 42.2° | 0 % (y 0.21 against 0.56) → 81 % (0.54) | 0 → 19 |
+  | Wonder Woman T-pose | −11.0° / −10.9°, 1.00 | 36.0° / 36.1° | 68 % → 85 % (y 0.26 against 0.28) | 0 → 31 |
+  | Juri Han | −8.2° / −6.2°, 1.00 | 37.7° / 39.5° | 70 % → 90 % (y 0.27 against 0.27) | 0 → 22 |
+
+  Before, the snap reported 0 joints outside because it had moved all 44, 40 and 41 joints, the arms across the body. Now the arms and hands sit on the model's arms (25, 9 and 19 joints are still snapped) and the joints that remain outside are fingers and forearms 1–4 cm off a thin arm, which no ray hits and which the limit refuses to carry across the torso (the warning names them). A wrist and an elbow landmark fixes them.
+- **Known limits.** The shoulder pivot is the rig's own, scaled, so it can sit a few centimetres off the model's arm axis (female: 6 cm); the turn corrects the direction, not that offset. A model with its arms down at its sides gives too few outward vertices and is left alone with a note.

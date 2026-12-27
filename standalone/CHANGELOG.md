@@ -3,6 +3,17 @@
 All notable changes to Bonewrite. Decisions are in `docs/decisions/`; the
 per-milestone log is `PROGRESS.md`.
 
+## Unreleased
+
+## 1.8.0 (2026-12-27)
+
+### Added
+- **Fit skeleton to model matches the arms to the model's arm pose** (ADR-0073, amendment). An A-pose rig fitted to a T-pose model (or the reverse) used to land with its hands 0.3-0.4 m off the model's arms, and the volume snap then pulled them across the body to the torso. Now each humanoid arm is turned about its shoulder to the arm read from the model's mesh, through the same core as the T-pose / A-pose normaliser (`bw_rig_engine::motion::aim_bones`), when the evidence is clear; otherwise it is left alone and the notes say why. Placed wrists and elbows still win. The report gains `arms` (per side: the rig's and the model's arm angle, the turn applied, confidence).
+
+### Changed
+- **The volume snap never moves a joint more than 15 % of the target's height.** Joints that would move farther stay where they are, count as outside, and one warning names them and suggests landmarks. Joints on thin limbs that no ray hits can therefore remain outside instead of being carried across the torso.
+- The T-pose / A-pose normaliser's core is now `aim_bones` (same behaviour).
+
 ## 1.7.0 (2026-12-27)
 
 ### Added

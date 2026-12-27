@@ -41,9 +41,14 @@ fn biped_landmarks() -> LandmarkPositions {
 /// The test humanoid with a fitted biped bound to it. Returns the scene
 /// and the skeleton id.
 fn source_scene() -> (IrScene, SkeletonId) {
-    let mut scene = scene_of(vec![humanoid(3)]);
+    rigged(humanoid(3), &biped_landmarks())
+}
+
+/// `mesh` with a biped fitted to `landmarks` and bound to it.
+fn rigged(mesh: TriMesh, landmarks: &LandmarkPositions) -> (IrScene, SkeletonId) {
+    let mut scene = scene_of(vec![mesh]);
     let biped = builtin().find("biped").expect("built-in biped").clone();
-    let g = generate(&scene, &biped, &ParamValues::default(), &biped_landmarks(), Target::NewSkeleton { name: "biped".into() }).expect("generates");
+    let g = generate(&scene, &biped, &ParamValues::default(), landmarks, Target::NewSkeleton { name: "biped".into() }).expect("generates");
     g.cmd.apply(&mut scene).expect("applies");
     let w = propose_weights(&scene, &WeightSettings { mesh: Some(1), skeleton: Some(g.skeleton), ..WeightSettings::default() }, &Limits::default())
         .expect("weights");
@@ -459,4 +464,150 @@ fn turning_to_a_forward_direction() {
     let worst = before.iter().map(|(n, p)| length(sub(j[n], mat4_transform_point(&Trs { t: [0.0; 3], r, s: [1.0; 3] }.to_mat4(), *p)))).fold(0.0, f64::max);
     eprintln!("turned: max joint error {worst:.3e} m");
     assert!(worst < 1e-3, "{worst}");
+}
+
+// ---- arm pose matching (A-pose against T-pose) and the snap limit
+
+/// A point of the T-pose rig's arm lowered `degrees` about its shoulder
+/// (negative = down); other points stay.
+fn armed(p: Vec3, degrees: f64) -> Vec3 {
+    if p[0].abs() <= 0.25 || p[1] <= 1.3 {
+        return p;
+    }
+    let s = p[0].signum();
+    let (dx, dy) = ((p[0] - s * 0.22).abs(), p[1] - 1.42);
+    let a = degrees.to_radians();
+    [s * (0.22 + dx * a.cos() - dy * a.sin()), 1.42 + dx * a.sin() + dy * a.cos(), p[2]]
+}
+
+/// The test humanoid with its arms lowered `degrees` about the shoulders
+/// (`arms` false: no arms at all).
+fn posed_humanoid(degrees: f64, arms: bool) -> TriMesh {
+    let (rings, segs) = (8, 12);
+    let tube = |a: Vec3, b: Vec3, r: f64| TriMesh::tube(a, b, r, rings, segs);
+    let mut parts = vec![tube([0.0, 0.9, 0.0], [0.0, 1.5, 0.0], 0.18), TriMesh::sphere([0.0, 1.68, 0.0], 0.12, rings, segs), tube([0.0, 1.68, 0.1], [0.0, 1.66, 0.17], 0.025)];
+    for side in [-1.0, 1.0] {
+        if arms {
+            let a = degrees.to_radians();
+            let tip = [side * 0.2 + side * 0.6 * a.cos(), 1.42 + 0.6 * a.sin(), 0.0];
+            parts.push(tube([side * 0.2, 1.42, 0.0], tip, 0.05));
+        }
+        parts.push(tube([side * 0.1, 0.92, 0.0], [side * 0.1, 0.06, 0.0], 0.07));
+        parts.push(tube([side * 0.1, 0.05, -0.04], [side * 0.1, 0.05, 0.26], 0.05));
+    }
+    TriMesh::union(&parts)
+}
+
+/// The biped landmarks with the arm lowered `degrees`.
+fn lowered_landmarks(degrees: f64) -> LandmarkPositions {
+    biped_landmarks().into_iter().map(|(n, p)| (n, armed(p, degrees))).collect()
+}
+
+fn arm_error(after: &BTreeMap<String, Vec3>, truth: impl Fn(Vec3) -> Vec3, before: &BTreeMap<String, Vec3>) -> (f64, String) {
+    // The arm chain and what hangs on it (not the IK controls beside it).
+    let arm = |n: &str| ["upperarm", "forearm", "hand"].iter().any(|k| n.starts_with(k));
+    before.iter().filter(|(n, _)| arm(n)).map(|(n, p)| (length(sub(after[n], truth(*p))), n.clone())).fold((0.0, String::new()), |a, b| if b.0 > a.0 { b } else { a })
+}
+
+#[test]
+fn a_pose_skeleton_on_a_t_pose_model_and_the_reverse_recover_the_arms() {
+    let tol = 0.05;
+    // T-pose skeleton onto an A-pose model: the arms lower by 45 degrees.
+    let (src, sid) = source_scene();
+    let before = joints(&src, sid);
+    let target = scene_of(vec![posed_humanoid(-45.0, true)]);
+    let f = fit_file(&target, &bw_project::save_skeleton(&src, sid).unwrap().0, &FitOptions::default());
+    let after = joints(&applied(&target, &f), f.report.skeleton);
+    let (worst, at) = arm_error(&after, |p| armed(p, -45.0), &before);
+    let r = &f.report;
+    eprintln!("T skeleton on A model: worst {worst:.3} m ({at}); arms {:?}; outside {:?}", r.arms, r.outside);
+    assert!(worst < tol, "{worst} at {at}");
+    assert_eq!(r.arms.len(), 2);
+    for a in &r.arms {
+        assert!((a.rotated_degrees - 45.0).abs() < 5.0 && a.source_degrees.abs() < 3.0 && (a.target_degrees + 45.0).abs() < 5.0, "{a:?}");
+    }
+    assert!(r.outside.is_empty() && r.projected.is_empty(), "{:?} {:?}", r.outside, r.projected);
+    assert!(r.assumptions.iter().any(|a| a.contains("arm was turned")), "{:?}", r.assumptions);
+
+    // A-pose skeleton (bound to the A-pose model) onto the T-pose model.
+    let (asrc, aid) = rigged(posed_humanoid(-45.0, true), &lowered_landmarks(-45.0));
+    let bytes = bw_project::save_skeleton(&asrc, aid).unwrap().0;
+    let target = scene_of(vec![humanoid(3)]);
+    let f = fit_file(&target, &bytes, &FitOptions::default());
+    let after = joints(&applied(&target, &f), f.report.skeleton);
+    let (worst, at) = arm_error(&after, |p| p, &before);
+    let r = &f.report;
+    eprintln!("A skeleton on T model: worst {worst:.3} m ({at}); arms {:?}; outside {:?}", r.arms, r.outside);
+    assert!(worst < tol, "{worst} at {at}");
+    assert_eq!(r.arms.len(), 2);
+    for a in &r.arms {
+        assert!((a.rotated_degrees - 45.0).abs() < 5.0 && (a.source_degrees + 45.0).abs() < 3.0 && a.target_degrees.abs() < 5.0, "{a:?}");
+    }
+    assert!(r.outside.is_empty() && r.projected.is_empty(), "{:?} {:?}", r.outside, r.projected);
+}
+
+#[test]
+fn matching_arms_keeps_frames_so_retargeting_still_works() {
+    // The fitted frames are the old ones turned, not rebuilt: the arm bones
+    // keep their roll, lengths and the facing turn.
+    let (src, sid) = source_scene();
+    let target = scene_of(vec![posed_humanoid(-45.0, true)]);
+    let f = fit_file(&target, &bw_project::save_skeleton(&src, sid).unwrap().0, &FitOptions::default());
+    let out = applied(&target, &f);
+    let (a, b) = (src.skeleton(sid).unwrap(), out.skeleton(f.report.skeleton).unwrap());
+    for (x, y) in a.bones.iter().zip(&b.bones) {
+        assert!((y.length - x.length).abs() < 1e-4, "{} {} {}", x.name, x.length, y.length);
+        assert_eq!((x.name.as_str(), x.parent_index), (y.name.as_str(), y.parent_index));
+    }
+}
+
+#[test]
+fn placed_wrists_and_elbows_win_and_do_not_drag_the_body() {
+    // The arms are matched first, so a wrist and an elbow placed on the
+    // model's arm (the right ones are mirrored) displace the matched joints
+    // by millimetres: the inverse-distance follow leaves the rest of the
+    // body where it was instead of dragging it by the A-to-T displacement.
+    let (src, sid) = source_scene();
+    let before = joints(&src, sid);
+    let target = scene_of(vec![posed_humanoid(-45.0, true)]);
+    let landmarks: BTreeMap<String, Vec3> = ["hand.L", "forearm.L"].iter().map(|n| (n.to_string(), armed(before[*n], -45.0))).collect();
+    let opts = FitOptions { landmarks: landmarks.clone(), ..FitOptions::default() };
+    let f = fit_file(&target, &bw_project::save_skeleton(&src, sid).unwrap().0, &opts);
+    let r = &f.report;
+    assert_eq!(r.arms.len(), 2, "{:?}", r.arms);
+    let after = joints(&applied(&target, &f), r.skeleton);
+    for (n, p) in &landmarks {
+        assert!(length(sub(after[n], *p)) < 1e-9, "{n}");
+    }
+    let (worst, at) = before
+        .iter()
+        .filter(|(n, _)| !["upperarm", "forearm", "hand", "ik_"].iter().any(|k| n.starts_with(k)))
+        .map(|(n, p)| (length(sub(after[n], *p)), n.clone()))
+        .fold((0.0, String::new()), |a, b| if b.0 > a.0 { b } else { a });
+    eprintln!("landmarks on a matched arm: the rest of the body moved at most {worst:.4} m ({at})");
+    assert!(worst < 0.03, "{worst} at {at}");
+}
+
+#[test]
+fn joints_far_from_the_model_stay_put_and_are_reported() {
+    // An armless target: no arm direction to read, and the nearest wall to
+    // the arm joints is the torso 0.3-0.6 m away (over 15 % of the height).
+    let (src, sid) = source_scene();
+    let before = joints(&src, sid);
+    let target = scene_of(vec![posed_humanoid(0.0, false)]);
+    let f = fit_file(&target, &bw_project::save_skeleton(&src, sid).unwrap().0, &FitOptions::default());
+    let r = &f.report;
+    let after = joints(&applied(&target, &f), r.skeleton);
+    assert!(r.arms.is_empty() && r.assumptions.iter().any(|a| a.contains("arm direction is not clear")), "{:?} {:?}", r.arms, r.assumptions);
+    let max_move = bw_autorig::fit_skeleton::SNAP_MAX * 1.8;
+    for (n, p) in &before {
+        assert!(length(sub(after[n], *p)) <= max_move + 1e-6, "{n} moved {}", length(sub(after[n], *p)));
+    }
+    let far: Vec<&String> = before.iter().filter(|(n, p)| p[0].abs() > 0.45 && p[1] > 1.3 && !n.contains('#') && ["forearm", "hand"].iter().any(|k| n.starts_with(k))).map(|(n, _)| n).collect();
+    assert!(!far.is_empty());
+    for n in far {
+        assert!(length(sub(after[n], before[n])) < 1e-6, "{n} was moved");
+        assert!(r.outside.iter().any(|o| o == n) && !r.projected.iter().any(|o| o == n), "{n}: {:?} {:?}", r.outside, r.projected);
+    }
+    assert!(r.warnings.iter().any(|w| w.contains("left where they are") && w.contains("place landmarks")), "{:?}", r.warnings);
 }

@@ -46,12 +46,13 @@ use bw_core::{BoneProps, Cmd, CmdError, ops};
 use bw_ir::{BoneRole, BoneSide, ConstraintKind, IrBone, IrScene, IrSkeleton, MeshId, Range, SkeletonId, Target};
 use bw_math::{
     IDENTITY, Mat4, QUAT_IDENTITY, Quat, Trs, Vec3, add, cross, dot, length, mat4_inverse, mat4_mul, mat4_transform_point, normalize, quat_from_axis_angle,
-    quat_from_to, quat_mul, quat_rotate, scale, sub,
+    quat_conj, quat_from_to, quat_mul, quat_rotate, scale, sub,
 };
 use bw_templates::{Fit, Frame, LandmarkDecl, LandmarkPositions, Template};
 use serde::{Deserialize, Serialize};
 
-use crate::analysis::{Bounds, mesh_instances, world_geometry};
+use crate::analysis::{Bounds, WorldGeometry, mesh_instances, world_geometry};
+use crate::arm_pose::{elevation_degrees, target_arm_direction};
 use crate::facing::{LateralFrom, MeshFacing, mesh_facing, snap_quarter, turn_between};
 use crate::proposal::{AutoError, Limits};
 use crate::raycast::{RayMesh, ray_hits, volume_snap};
@@ -76,6 +77,21 @@ pub const SYMMETRY_TOLERANCE: f64 = 0.01;
 pub const PROPORTION_WARNING: f64 = 1.5;
 
 const Y: Vec3 = [0.0, 1.0, 0.0];
+
+/// The volume snap never moves a joint farther than this fraction of the
+/// target's height (its extent along the skeleton's dominant axis). Measured
+/// on a T-pose model fitted with an A-pose skeleton: the moves that were
+/// right (shoulders, legs, feet on a wider stance) were at most 12 % of the
+/// height, the wrong ones (forearms and hands pulled across the body to the
+/// torso) at least 19 %.
+pub const SNAP_MAX: f64 = 0.15;
+
+/// An arm already within this many degrees of the target's is left alone.
+pub const ARM_TURN_MIN_DEGREES: f64 = 5.0;
+
+/// An arm that would have to turn more than this is not matched: the
+/// detection probably found something other than the arm.
+pub const ARM_TURN_MAX_DEGREES: f64 = 110.0;
 
 /// How the skeleton is scaled onto the target box.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -227,6 +243,23 @@ pub struct SourceFacing {
     pub evidence: String,
 }
 
+/// One arm turned to the model's arm before the volume step.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArmPoseMatch {
+    /// `left` or `right`.
+    pub side: String,
+    /// Elevation of the skeleton's shoulder-to-wrist line above the
+    /// horizontal after scaling, degrees (negative: hanging below it).
+    pub source_degrees: f64,
+    /// The same for the arm read from the model's mesh.
+    pub target_degrees: f64,
+    /// The rotation about the shoulder that was applied (0 when the arm
+    /// already matched).
+    pub rotated_degrees: f64,
+    /// Share of the candidate vertices that vote for the model's arm (0..1).
+    pub confidence: f64,
+}
+
 /// What a fit did, for the UI, the CLI JSON and the tests.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FitReport {
@@ -253,6 +286,10 @@ pub struct FitReport {
     pub landmark_error: f64,
     /// Interior joints put back on their straight chain.
     pub straightened: usize,
+    /// Arms turned to the model's arm pose (A-pose onto T-pose or the
+    /// reverse), per side.
+    #[serde(default)]
+    pub arms: Vec<ArmPoseMatch>,
     /// Joints moved into the target volume.
     pub projected: Vec<String>,
     /// Deform joints still outside the target after the fit.
@@ -726,6 +763,11 @@ impl Align {
         mul(self.s, quat_rotate(self.turn, v))
     }
 
+    /// Inverse of [`Self::vector`].
+    fn unvector(&self, v: Vec3) -> Vec3 {
+        quat_rotate(quat_conj(self.turn), [v[0] / self.s[0], v[1] / self.s[1], v[2] / self.s[2]])
+    }
+
     /// Mean scale (for distances).
     fn mean(&self) -> f64 {
         (self.s[0] * self.s[1] * self.s[2]).cbrt()
@@ -838,6 +880,141 @@ fn decide_facing(i: &FacingInput<'_>) -> Result<(f64, (FacingReport, Vec<String>
     r.turned = a != 0.0;
     r.evidence.push(format!("turn: {:.1}° from the source's forward to the target's{}", raw.to_degrees(), rounded_note(raw, a)));
     Ok((a, (r, notes)))
+}
+
+/// What the arm pose matching reads.
+struct ArmInput<'a> {
+    scene: &'a IrScene,
+    sk: &'a IrSkeleton,
+    joints: &'a Joints,
+    /// Stage 1 joint positions (world).
+    p: &'a [Vec3],
+    align: &'a Align,
+    skel_world: &'a Mat4,
+    skel_inv: &'a Mat4,
+    geometry: &'a WorldGeometry,
+    target_bounds: Aabb,
+}
+
+/// The skeleton with its arms turned, what was done and what was skipped.
+struct ArmResult {
+    posed: Option<IrSkeleton>,
+    matches: Vec<ArmPoseMatch>,
+    notes: Vec<String>,
+}
+
+/// Humanoid arm chains (upper arm, lower arm, hand bone indices) by side.
+fn arm_chains(sk: &IrSkeleton) -> Vec<(&'static str, [usize; 3])> {
+    let hum: BTreeMap<String, usize> = sk.bones.iter().enumerate().filter_map(|(i, b)| humanoid_of(b).map(|h| (h, i))).collect();
+    let mut out = Vec::new();
+    for (side, names) in [("left", ["leftUpperArm", "leftLowerArm", "leftHand"]), ("right", ["rightUpperArm", "rightLowerArm", "rightHand"])] {
+        let [Some(&u), Some(&l), Some(&h)] = names.map(|n| hum.get(n)) else { continue };
+        if parent_of(sk, l) == Some(u) && parent_of(sk, h) == Some(l) {
+            out.push((side, [u, l, h]));
+        }
+    }
+    out
+}
+
+/// Bone `i` and every bone below it.
+fn descendants(sk: &IrSkeleton, i: usize) -> Vec<usize> {
+    let mut out = vec![i];
+    let mut k = 0;
+    while k < out.len() {
+        let kids = children_of(sk, out[k]);
+        out.extend(kids);
+        k += 1;
+    }
+    out
+}
+
+fn xform_vec(m: &Mat4, v: Vec3) -> Vec3 {
+    sub(mat4_transform_point(m, v), mat4_transform_point(m, [0.0; 3]))
+}
+
+/// Turn each humanoid arm about its shoulder (the upper arm's head) to the
+/// arm direction read from the target mesh, so an A-pose skeleton fitted to
+/// a T-pose model (or the reverse) starts with its arms on the model's
+/// arms instead of 0.3-0.4 m away from them, where the volume snap would
+/// pull them across the body. The turn is made by the rest-pose tool's own
+/// core ([`bw_rig_engine::motion::aim_bones`]): minimal-arc rest rotations,
+/// so bone roll, lengths and the bend at the elbow stay, and the orientation
+/// step below recomputes every frame from the moved joints as for any fit.
+///
+/// Only when the evidence is clear: a humanoid arm chain in the source, a
+/// confident arm direction on the target, and a turn between
+/// [`ARM_TURN_MIN_DEGREES`] and [`ARM_TURN_MAX_DEGREES`]. Otherwise the arm
+/// is left alone and a note says why. Legs are not matched.
+///
+/// Landmarks still win: this runs first, a placed wrist or elbow then
+/// overrides the matched joint, and because the landmark displacements are
+/// measured from the matched pose they are small (an A-pose rig whose
+/// hands are placed on a T-pose model would otherwise displace them by
+/// 0.3-0.4 m and the inverse-distance follow would drag the whole body).
+fn match_arm_poses(i: &ArmInput<'_>) -> ArmResult {
+    let mut res = ArmResult { posed: None, matches: Vec::new(), notes: Vec::new() };
+    let chains = arm_chains(i.sk);
+    if chains.is_empty() {
+        res.notes.push("the arms were not matched to the model's arm pose: the skeleton has no humanoid arm chain (upper arm, lower arm, hand)".to_string());
+        return res;
+    }
+    let mid = if chains.len() == 2 { scale(add(i.p[chains[0].1[0]], i.p[chains[1].1[0]]), 0.5) } else { base(i.target_bounds) };
+    let mut targets: BTreeMap<usize, Vec3> = BTreeMap::new();
+    for (side, [u, l, h]) in chains {
+        let ps = i.p[u];
+        let reach = descendants(i.sk, h).iter().flat_map(|&b| [i.p[b], i.p[i.joints.tail[b]]]).map(|q| length(sub(q, ps))).fold(0.0, f64::max);
+        let outward = normalize([ps[0] - mid[0], 0.0, ps[2] - mid[2]]).filter(|_| (ps[0] - mid[0]).hypot(ps[2] - mid[2]) > 0.05 * reach);
+        let (Some(outward), Some(src)) = (outward, normalize(sub(i.p[h], ps))) else {
+            res.notes.push(format!("the {side} arm was not matched to the model's arm pose: its shoulder is not off the body's centre line"));
+            continue;
+        };
+        let Some(t) = target_arm_direction(&i.geometry.points, ps, outward, reach) else {
+            res.notes.push(format!("the {side} arm was not matched to the model's arm pose: the arm direction is not clear on the mesh"));
+            continue;
+        };
+        let angle = dot(src, t.dir).clamp(-1.0, 1.0).acos().to_degrees();
+        let mut m = ArmPoseMatch {
+            side: side.to_string(),
+            source_degrees: elevation_degrees(src),
+            target_degrees: elevation_degrees(t.dir),
+            rotated_degrees: 0.0,
+            confidence: t.confidence,
+        };
+        if angle < ARM_TURN_MIN_DEGREES {
+            res.matches.push(m);
+            continue;
+        }
+        if angle > ARM_TURN_MAX_DEGREES {
+            res.notes.push(format!("the {side} arm was not matched to the model's arm pose: it would have to turn {angle:.0}°, more than {ARM_TURN_MAX_DEGREES:.0}°"));
+            continue;
+        }
+        let rot = quat_from_to(src, t.dir);
+        for b in [u, l, h] {
+            let Some(d) = normalize(sub(i.joints.pos[i.joints.tail[b]], i.joints.pos[b])) else { continue };
+            // Skeleton space -> world -> Stage 1 frame, turned, and back.
+            let turned = quat_rotate(rot, i.align.vector(xform_vec(i.skel_world, d)));
+            if let Some(back) = normalize(xform_vec(i.skel_inv, i.align.unvector(turned))) {
+                targets.insert(b, back);
+            }
+        }
+        m.rotated_degrees = angle;
+        res.notes.push(format!(
+            "the {side} arm was turned {angle:.0}° about the shoulder to the model's arm (skeleton {:+.0}°, model {:+.0}° from the horizontal; confidence {:.2})",
+            m.source_degrees, m.target_degrees, m.confidence
+        ));
+        res.matches.push(m);
+    }
+    if targets.is_empty() {
+        return res;
+    }
+    let Some(si) = i.scene.skeletons.iter().position(|s| s.id == i.sk.id) else { return res };
+    let mut posed = i.sk.clone();
+    for a in bw_rig_engine::motion::aim_bones(i.scene, si, &targets) {
+        posed.bones[a.bone].rest_local = a.rest_local;
+        posed.bones[a.bone].bind_local = a.rest_local;
+    }
+    res.posed = Some(posed);
+    res
 }
 
 /// The skeleton a load command adds (the first `AddSkeleton` in it).
@@ -993,8 +1170,32 @@ pub fn fit_skeleton(scene: &IrScene, skeleton: SkeletonId, source: Option<Aabb>,
             nt[2]
         ));
     }
-    let mut p: Vec<Vec3> = p0.iter().map(|q| align.point(*q)).collect();
+    let p: Vec<Vec3> = p0.iter().map(|q| align.point(*q)).collect();
     let size = length(et).max(1e-9);
+
+    // Arm pose: turn the arms to the model's before landmarks and volume.
+    let arm = match_arm_poses(&ArmInput {
+        scene,
+        sk: &sk,
+        joints: &joints,
+        p: &p,
+        align: &align,
+        skel_world: &skel_world,
+        skel_inv: &skel_inv,
+        geometry: &geometry,
+        target_bounds,
+    });
+    assumptions.extend(arm.notes);
+    let arms = arm.matches;
+    let (sk, joints, p0, mut p) = match arm.posed {
+        Some(posed) => {
+            let joints = Joints::of(&posed);
+            let p0: Vec<Vec3> = joints.pos.iter().map(|q| mat4_transform_point(&skel_world, *q)).collect();
+            let p: Vec<Vec3> = p0.iter().map(|q| align.point(*q)).collect();
+            (posed, joints, p0, p)
+        }
+        None => (sk, joints, p0, p),
+    };
 
     let pairs = mirror_pairs(&sk);
     let nb = sk.bones.len();
@@ -1084,15 +1285,29 @@ pub fn fit_skeleton(scene: &IrScene, skeleton: SkeletonId, source: Option<Aabb>,
     let snappable: Vec<usize> = (0..nb).filter(|&i| sk.bones[i].deform && parent_of(&sk, i).is_some() && sk.bones[i].role != BoneRole::Root).collect();
     let mut projected = Vec::new();
     if opts.snap_to_volume {
+        let max_move = SNAP_MAX * et[dominant];
+        let mut too_far = Vec::new();
         for &i in &snappable {
             limits.check()?;
             if placed.contains_key(&i) || inside(&ray_meshes, p[i]) {
                 continue;
             }
             if let Some(q) = project_inside(&ray_meshes, p[i]) {
+                if length(sub(q, p[i])) > max_move {
+                    too_far.push(joints.name(i).to_string());
+                    continue;
+                }
                 p[i] = q;
                 projected.push(joints.name(i).to_string());
             }
+        }
+        if !too_far.is_empty() {
+            warnings.push(format!(
+                "the volume snap would have moved {} joint(s) more than {:.0} % of the target's height, which is across the model rather than into it, so they were left where they are: {}; a thin limb or a pose that differs from the model's (A-pose against T-pose?) does this; place landmarks on them (wrists, elbows, ankles)",
+                too_far.len(),
+                SNAP_MAX * 100.0,
+                too_far.join(", ")
+            ));
         }
     }
     // Joints that coincided keep coinciding (an IK control on the wrist it
@@ -1295,6 +1510,7 @@ pub fn fit_skeleton(scene: &IrScene, skeleton: SkeletonId, source: Option<Aabb>,
         mirrored_landmarks,
         landmark_error,
         straightened,
+        arms,
         projected,
         outside,
         symmetric,

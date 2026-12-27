@@ -1247,26 +1247,38 @@ pub fn normalize_rest_pose(scene: &IrScene, target: ReferencePose) -> NormalizeR
         if targets.is_empty() {
             continue;
         }
-        let bones = &scene.skeletons[s].bones;
-        let mut wr: Vec<Quat> = Vec::with_capacity(bones.len());
-        for (i, b) in bones.iter().enumerate() {
-            let pr = sk.parent[i].map_or(QUAT_IDENTITY, |p| wr[p]);
-            let mut cur = quat_normalize(quat_mul(pr, b.rest_local.r)).unwrap_or(pr);
-            if let Some(&t) = targets.get(&i) {
-                let d = quat_rotate(cur, Y);
-                let new = quat_normalize(quat_mul(quat_from_to(d, t), cur)).unwrap_or(cur);
-                let local = quat_canonical(quat_normalize(quat_mul(quat_conj(pr), new)).unwrap_or(b.rest_local.r));
-                let old = b.rest_local.r;
-                let same = (local[0] * old[0] + local[1] * old[1] + local[2] * old[2] + local[3] * old[3]).abs() > 1.0 - 1e-12;
-                if !same {
-                    res.adjustments.push(RestAdjustment { skeleton: s, skeleton_id: scene.skeletons[s].id, bone: i, bone_id: b.id, rest_local: Trs { r: local, ..b.rest_local } });
-                }
-                cur = new;
-            }
-            wr.push(cur);
-        }
+        res.adjustments.extend(aim_bones(scene, s, &targets));
     }
     res
+}
+
+/// The core of [`normalize_rest_pose`]: rest adjustments that turn each bone
+/// of skeleton `skeleton` (index) listed in `targets` so its +Y points along
+/// the given skeleton-frame direction (minimal arc, so bone roll is kept;
+/// translations are untouched and descendants follow). Changed bones only,
+/// in bone order. Shared with the fit to a model's arm pose (ADR-0073).
+pub fn aim_bones(scene: &IrScene, skeleton: usize, targets: &BTreeMap<usize, Vec3>) -> Vec<RestAdjustment> {
+    let mut out = Vec::new();
+    let bones = &scene.skeletons[skeleton].bones;
+    let mut wr: Vec<Quat> = Vec::with_capacity(bones.len());
+    for (i, b) in bones.iter().enumerate() {
+        let parent = usize::try_from(b.parent_index).ok().filter(|&p| p < i);
+        let pr = parent.map_or(QUAT_IDENTITY, |p| wr[p]);
+        let mut cur = quat_normalize(quat_mul(pr, b.rest_local.r)).unwrap_or(pr);
+        if let Some(&t) = targets.get(&i) {
+            let d = quat_rotate(cur, Y);
+            let new = quat_normalize(quat_mul(quat_from_to(d, t), cur)).unwrap_or(cur);
+            let local = quat_canonical(quat_normalize(quat_mul(quat_conj(pr), new)).unwrap_or(b.rest_local.r));
+            let old = b.rest_local.r;
+            let same = (local[0] * old[0] + local[1] * old[1] + local[2] * old[2] + local[3] * old[3]).abs() > 1.0 - 1e-12;
+            if !same {
+                out.push(RestAdjustment { skeleton, skeleton_id: scene.skeletons[skeleton].id, bone: i, bone_id: b.id, rest_local: Trs { r: local, ..b.rest_local } });
+            }
+            cur = new;
+        }
+        wr.push(cur);
+    }
+    out
 }
 
 pub fn normalize_to_t_pose(scene: &IrScene) -> NormalizeResult {
