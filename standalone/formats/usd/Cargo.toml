@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Bonewrite USD (UsdSkel) adapter: in-house USDA/USDZ reader (USDC detected and rejected) and deterministic USDA/USDZ writer, as a RIG_API_VERSION 3 plugin."
+description = "Bonewrite USD (UsdSkel) adapter: in-house USDA/USDC/USDZ reader and deterministic USDA/USDC/USDZ writer, as a RIG_API_VERSION 3 plugin."
 
 [dependencies]
 bw_plugin_abi = { path = "../../crates/plugin-abi" }
@@ -15,6 +15,9 @@ fmt_obj = { path = "../obj" }
 serde_json = { workspace = true }
 # USDZ packages (read in memory; written stored + 64-byte aligned, ADR-0058).
 zip = { workspace = true }
+# LZ4 blocks inside binary USDC (Crate) layers (ADR-0075). Block API only:
+# no `frame` feature, so no twox-hash.
+lz4_flex = { version = "=1.0.0", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 bw_plugin_host = { path = "../../crates/plugin-host" }

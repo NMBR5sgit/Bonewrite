@@ -600,3 +600,12 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Gaps: no typed values during a drag, no trackball ring, no grid snap or auto-key (neither exists); real-window feel untested (ISSUE-003).
 - Version 1.4.0 (new feature after 1.3.0); round-trip table re-blessed (FBX creator version string only).
 - Gate v65: check/test/clippy exit 0, 1,630 tests passed; bw_app_ui passes in the CI Linux container (273 tests) with the gizmo GPU tests running on llvmpipe.
+## 2026-12-27: Binary USD (.usdc, ADR-0075); version 1.5.0
+
+- Gap: .usdc and .usdz with a binary root layer were refused (USD_USDC_UNSUPPORTED). formats/usd/src/usdc: Crate reader for versions 0.4.0-0.13.0 (each checked against a pxr-written file) producing the same layer model as the .usda parser, so composition and scene building are shared; binary sublayers, references and payloads too. Writer encodes the existing USDA writer's layer as Crate 0.8.0 (0.9.0 with time codes), deterministic. Reports USD_USDC_LAYER, USD_USDC_UNREAD, USD_USDC_VERSION_UNSUPPORTED, USD_USDC_NOT_WRITTEN.
+- Oracle: Blender 5.3's bundled pxr (OpenUSD 26.08), dev-time only. Reader output equals pxr's .usda for all fixtures; scene import of .usdc equals .usda import; pxr dumps of Bonewrite's .usdc and .usda exports identical for 15/15 fixtures. Round-trip matrix gains a usdc column (42 cells, equal to usda); 0 existing cells changed. Fuzzed (~820k mutations), no panics.
+- New dependency lz4_flex =1.0.0 (MIT, std only, no dependencies; THIRD_PARTY row). 31 CC0 fixtures under assets/fixtures/usdc.
+- Owner .usdz smoke (read-only): imports in 398 ms with no warnings; .usdc round trip lossless.
+- Gaps: relationship/connection list-ops kept flat (prepend re-encodes as explicit); reference/payload layer offsets and customData reported, not read; .usdz export keeps a text root layer.
+- Version 1.5.0; round-trip table re-blessed (version string only besides the new column).
+- Gate v66: check/test/clippy exit 0, 1,642 tests passed; changed crates pass in the CI Linux container.

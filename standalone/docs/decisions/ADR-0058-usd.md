@@ -2,6 +2,8 @@
 
 Status: ACCEPTED (2026-12-25). The owner asked for M11 "USD (UsdSkel)": a format plugin that imports USD and exports `.usda` and `.usdz` with UsdSkel skeletons, skin weights, blend shapes, animation and materials, checked against Blender and `usdchecker`.
 
+Amended 2026-12-27 by ADR-0075: binary USDC (`.usdc`, and `.usdz` with a `.usdc` root layer) is now read and `.usdc` is written. The statements below that USDC is rejected (`USD_USDC_UNSUPPORTED`) are superseded. That code no longer exists.
+
 ## Context
 
 - The capability matrix listed USD as Tier 2 ("OpenUSD plugin", not built), and THIRD_PARTY.md listed OpenUSD as "Evaluated, not adopted" with an unverified licence.

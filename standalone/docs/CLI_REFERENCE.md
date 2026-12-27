@@ -1,6 +1,6 @@
 # Bonewrite command line reference
 
-`bonewrite` is the headless command line of Bonewrite 1.4.0. It never opens a window.
+`bonewrite` is the headless command line of Bonewrite 1.5.0. It never opens a window.
 It imports one asset, can run the automation analysers on it, writes it to one or more
 files and prints a fidelity report for every step.
 
@@ -74,9 +74,9 @@ Notes:
 - Built-in formats: glTF 2.0 and GLB, FBX and BVH (import and export, with skeletons;
   BVH without meshes), OBJ, STL and PLY (import and export, mesh only), COLLADA DAE (import
   1.4.1 and 1.5, export 1.4.1; with skins, morphs, matrix and morph-weight animation clips, ADR-0060), 3MF (import and
-  export; meshes in millimetres, components, build items, base materials and base-colour textures, ADR-0060) and USD (import `.usd`, `.usda`
-  and `.usdz`, export `.usda` and `.usdz`, with UsdSkel skeletons, skins, blend shapes, clips and materials; binary
-  USDC is rejected with `USD_USDC_UNSUPPORTED`, ADR-0058) and URDF / SDF (import `.urdf`, `.sdf` and
+  export; meshes in millimetres, components, build items, base materials and base-colour textures, ADR-0060) and USD (import `.usd`, `.usda`,
+  `.usdc` and `.usdz`, export `.usda`, `.usdc` and `.usdz`, with UsdSkel skeletons, skins, blend shapes, clips and materials;
+  binary USDC versions 0.4.0 to 0.13.0, others rejected with `USD_USDC_VERSION_UNSUPPORTED`, ADR-0058, ADR-0075) and URDF / SDF (import `.urdf`, `.sdf` and
   `.world`, export `.urdf` and `.sdf`; links as bones, joints as constraints, visuals bound rigidly;
   import option `package_paths`, export option `mesh_uri_prefix`, ADR-0059) and Alembic (import and export, Ogawa `.abc`:
   transforms, meshes, UVs, normals, face sets, point caches as one sample or as blend shapes; import options `frame`,
@@ -195,7 +195,7 @@ bonewrite --import "models/*.obj" --fit-skeleton biped.bwskel --target glb --out
 | `--suggester-options` | `<json>` | Options for `--suggester`, validated against the plugin's schema. File options the manifest lists in `[suggester] path_options` must exist; the plugin may read their folder (with its `read_files` approval). Needs `--suggester`. |
 | `--use-suggested-weights` | | With `--suggest` or `--suggester`: once `skeleton.learned` is applied, also propose the suggestion's own weights as `weights.learned`. They are checked with `check_skin`; rejected ones are named with `LEARNED_WEIGHTS_REJECTED` on `weights.auto`. Needs `--suggest` or `--suggester`. |
 
-Proposal ids in 1.4.0: `symmetry.plane`, `skeleton.curve`, `humanoid.biped`, `rigid.parts`,
+Proposal ids in 1.5.0: `symmetry.plane`, `skeleton.curve`, `humanoid.biped`, `rigid.parts`,
 `weights.auto`, and with `--suggest` or `--suggester`: `skeleton.learned`, `weights.learned`. An analyser that
 has nothing to propose is listed as "not proposed" with its reason. Which proposals exist
 depends on the mesh, so read the printed ids first.

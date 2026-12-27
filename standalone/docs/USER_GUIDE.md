@@ -1,10 +1,10 @@
-# Bonewrite 1.4.0 user guide
+# Bonewrite 1.5.0 user guide
 
 Bonewrite is a standalone desktop studio for rigging 3D models. You import a mesh,
 build or generate a skeleton, bind and paint skin weights, test the pose, and export
 to another format. It does not need Blender or any other 3D program.
 
-This guide describes what the 1.4.0 build does. Things that are not there are
+This guide describes what the 1.5.0 build does. Things that are not there are
 marked as limitations. New to rigging? Start with the tutorials in
 [Getting started](GETTING_STARTED.md). The Studio shows both under **Help** (`F1`).
 
@@ -90,7 +90,7 @@ The install and the command line were tested in containers. The graphical Studio
 
 ### macOS
 
-Not supported in 1.4.0. There is no macOS build.
+Not supported in 1.5.0. There is no macOS build.
 
 ### Build from source
 
@@ -940,7 +940,8 @@ saved in `.bonewrite` projects.
 
 ### USD files
 
-Bonewrite opens `.usd`, `.usda` and `.usdz` files and exports `.usda` and `.usdz`, using
+Bonewrite opens `.usd`, `.usda`, `.usdc` and `.usdz` files and exports `.usda`, `.usdc` and
+`.usdz`, using
 UsdSkel for skeletons, skin weights, blend shapes and animation (ADR-0058). Pick the format
 by the file extension, in the Studio's export dialog or on the command line:
 
@@ -975,17 +976,22 @@ bonewrite --import character.glb --export character.usdz
 - Z-up and centimetre files are converted to Y up, metres (`USD_SPACE_CONVERTED`). A file that
   does not say its unit is read as centimetres, the USD default (`USD_UNITS_FALLBACK`).
 - Polygons are triangulated, and every `SkelAnimation` in the file becomes a clip.
-- Sublayers, references and payloads to other `.usda` files next to the file, and the selected
+- Sublayers, references and payloads to other `.usda` or `.usdc` files next to the file, and the selected
   variants, are followed (`USD_COMPOSITION_FLATTENED`).
 - What Bonewrite cannot follow, such as value clips, web or search-path assets and layer
   offsets, is listed by name in `USD_COMPOSITION_UNSUPPORTED`. A referenced file that is
   missing is reported as `USD_COMPOSITION_UNRESOLVED`.
 - Lights, cameras and other non-geometry prims become plain objects (`USD_PRIM_UNSUPPORTED`).
 
-**Binary USD (USDC) is not supported.** A binary `.usd`/`.usdc` file, or a `.usdz` whose
-layer is binary, stops with `USD_USDC_UNSUPPORTED`. Convert it to text first, for example with
-`usdcat in.usdc -o out.usda` from the OpenUSD tools, or open it in Blender and export
-`.usda`.
+**Binary USD (USDC).** Binary files, the format most tools write, open like text ones
+(ADR-0075). This covers a `.usdc` file, a `.usd` file holding binary data, a `.usdz` whose
+layer is binary, and binary sublayers and references.
+- The report says the layer was binary (`USD_USDC_LAYER`).
+- Anything in the file that Bonewrite does not read is listed in `USD_USDC_UNREAD`.
+- Files from very old or very new USD versions (binary format before 0.4.0 or after
+  0.13.0) stop with `USD_USDC_VERSION_UNSUPPORTED`, which names the version.
+- To export binary, pick the `.usdc` extension. Textures are written next to the file, as with
+  `.usda`. A `.usdz` package still holds a text layer.
 
 Not supported, and reported when found: blend-shape in-betweens, subdivision (the control
 cage is imported), point-cache animation (only the first frame is read) and UDIM textures.
@@ -1368,7 +1374,7 @@ If the Studio finds no user data folder, it says so on stderr and autosave is of
 ## 6. Crash reports
 
 If any Bonewrite program panics, it writes a small report file (ADR-0034). The report
-stays on your machine. Nothing is sent anywhere: there is no upload in 1.4.0.
+stays on your machine. Nothing is sent anywhere: there is no upload in 1.5.0.
 
 - The report holds the product and version, the OS and CPU type, the thread name, the panic
   message and location, a backtrace and a UTC time. Your home folder path is replaced by `~`.
@@ -1546,8 +1552,8 @@ See [Crash reports](#6-crash-reports).
 - No macOS build.
 - The graphical Studio has not been tested on real Linux hardware.
 - Windows installers and Linux packages are not signed.
-- Rigs can be exported to glTF/GLB, FBX, USD (`.usda`/`.usdz`), COLLADA and (skeleton only) BVH. OBJ, STL, PLY and 3MF export the mesh only.
-  Binary USD (USDC) can be neither opened nor written; convert it to `.usda` first.
+- Rigs can be exported to glTF/GLB, FBX, USD (`.usda`/`.usdc`/`.usdz`), COLLADA and (skeleton only) BVH. OBJ, STL, PLY and 3MF export the mesh only.
+  Binary USD files older than format 0.4.0 or newer than 0.13.0 are refused (`USD_USDC_VERSION_UNSUPPORTED`). A `.usdz` is always exported with a text layer.
   3MF colour groups and base materials are dropped and reported on import. COLLADA animations other than whole-matrix and morph-weight channels are dropped and reported.
 - Clips can be baked from motions, played, renamed and deleted, but keys cannot be edited by
   hand yet. Rig data that a format cannot hold is kept in a `.bonewrite` project.

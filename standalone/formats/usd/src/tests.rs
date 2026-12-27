@@ -1,6 +1,6 @@
 //! Unit and round-trip tests (ADR-0058): USDA text helpers and parser, USDZ
 //! package layout, IR -> USD -> IR round trips through the real plugin host,
-//! foreign-space import, composition reports, USDC rejection, determinism.
+//! foreign-space import, composition reports, USDC errors, determinism.
 
 use super::*;
 use bw_core::FidelityReport;
@@ -170,15 +170,16 @@ def Xform "World" (
 // ------------------------------------------------------------------ round trips
 
 #[test]
-fn every_fixture_round_trips_losslessly_through_usda_and_usdz() {
+fn every_fixture_round_trips_losslessly_through_usda_usdc_and_usdz() {
     let t = Tmp::new("rt");
     let mut fails = Vec::new();
     for f in glb_fixtures() {
         let scene = import(&f).scene;
-        for ext in ["usda", "usdz"] {
+        for ext in ["usda", "usdc", "usdz"] {
             let out = t.path(&format!("{}.{ext}", f.file_stem().unwrap().to_string_lossy()));
             let rt = round_trip(&reg(), &scene, &out, &DiffOptions::default()).unwrap_or_else(|e| panic!("{}: {e:?}", out.display()));
             assert!(!rt.import.has_errors() && !rt.export.has_errors(), "{}", rt.to_text());
+            assert!(!rt.export.entries.iter().any(|e| e.code == "USD_USDC_NOT_WRITTEN"), "{}", rt.to_text());
             if !rt.is_lossless() {
                 fails.push(rt.to_text());
             }
@@ -443,7 +444,7 @@ fn usdz_layout_follows_the_spec() {
 fn exports_are_deterministic() {
     let (t1, t2) = (Tmp::new("det"), Tmp::new("det"));
     for s in [textured(), fixture("quadruped_skeleton")] {
-        for ext in ["usda", "usdz"] {
+        for ext in ["usda", "usdc", "usdz"] {
             let (a, b) = (t1.path(&format!("x.{ext}")), t2.path(&format!("x.{ext}")));
             export(&s, &a);
             export(&s, &b);
@@ -615,17 +616,69 @@ fn local_composition_arcs_are_followed_and_others_reported() {
     assert!(out.report.entries.iter().any(|e| e.code == "USD_COMPOSITION_UNRESOLVED" && e.message.contains("nope.usda")), "{text}");
 }
 
+/// Each pxr-written `.usdc` imports to the same scene as the `.usda` pxr
+/// saved from the same stage (ADR-0075 oracle), with the same report apart
+/// from the Crate notice.
 #[test]
-fn usdc_is_detected_and_rejected_clearly() {
+fn usdc_imports_like_the_usda_pxr_saved() {
+    let dir = fixtures().join("usdc");
+    for (bin, text) in [
+        ("skinned_anim.usdc", "skinned_anim.usda"),
+        ("hierarchy.usdc", "hierarchy.usda"),
+        ("textured.usdz", "textured_usda/textured.usda"),
+        ("values_default.usdc", "values_default.usda"),
+    ] {
+        let a = import(&dir.join(bin));
+        let b = import(&dir.join(text));
+        let d = bw_roundtrip::diff_scenes(&b.scene, &a.scene, &DiffOptions::default());
+        assert!(d.is_empty(), "{bin}: {} differences, first {:?}", d.len(), d.iter().take(5).collect::<Vec<_>>());
+        let ca: Vec<_> = codes(&a.report).into_iter().filter(|c| *c != "USD_USDC_LAYER").collect();
+        assert_eq!(ca, codes(&b.report), "{bin}:\n{}\n--\n{}", a.report.to_text(), b.report.to_text());
+        assert!(codes(&a.report).contains(&"USD_USDC_LAYER"), "{bin}");
+    }
+    let s = import(&dir.join("skinned_anim.usdc")).scene;
+    assert!(!s.skeletons.is_empty() && !s.animations.is_empty() && s.meshes.iter().any(|m| !m.blend_shapes.is_empty()), "skinned fixture content");
+}
+
+/// A `.usdc` export holds the same layer as the `.usda` export: both
+/// import to one scene, with the same export and import reports.
+#[test]
+fn usdc_export_matches_usda_export() {
+    let t = Tmp::new("usdc_x");
+    for s in [textured(), fixture("skinned_blend4"), fixture("morph_cube")] {
+        let (a, c) = (t.path("x.usda"), t.path("x.usdc"));
+        let (ra, rc) = (export(&s, &a), export(&s, &c));
+        assert_eq!(codes(&ra), codes(&rc), "{}\n--\n{}", ra.to_text(), rc.to_text());
+        let bytes = std::fs::read(&c).unwrap();
+        assert!(bytes.starts_with(b"PXR-USDC\x00\x08\x00"), "Crate 0.8.0");
+        let (ia, ic) = (import(&a), import(&c));
+        let d = bw_roundtrip::diff_scenes(&ia.scene, &ic.scene, &DiffOptions::default());
+        assert!(d.is_empty(), "{} differences, first {:?}", d.len(), d.first());
+        let cc: Vec<_> = codes(&ic.report).into_iter().filter(|c| *c != "USD_USDC_LAYER").collect();
+        assert_eq!(codes(&ia.report), cc);
+        let ta = usda::parse(&std::fs::read(&a).unwrap()).unwrap();
+        let d = crate::usdc::tests::diff_layers(&usdc::parse(&bytes).unwrap().layer, &ta);
+        assert!(d.is_empty(), "{}", d.join("\n"));
+    }
+}
+
+#[test]
+fn bad_usdc_versions_and_broken_layers_fail_clearly() {
     let t = Tmp::new("usdc");
+    // Crate 0.0.0: well formed bootstrap, unsupported version (ADR-0075).
     let mut bytes = USDC_MAGIC.to_vec();
     bytes.extend_from_slice(&[0, 0, 0, 0, 0, 8, 0, 0]);
     bytes.resize(128, 0);
     for name in ["a.usdc", "a.usd"] {
         let report = plugin_err(reg().import(&t.write(name, &bytes), OpOptions::default()));
-        let e = report.entries.iter().find(|e| e.code == "USD_USDC_UNSUPPORTED").unwrap_or_else(|| panic!("{}", report.to_text()));
-        assert!(e.message.contains("USDC"), "{}", e.message);
+        let e = report.entries.iter().find(|e| e.code == "USD_USDC_VERSION_UNSUPPORTED").unwrap_or_else(|| panic!("{}", report.to_text()));
+        assert!(e.message.contains("0.0.0") && e.message.contains("not supported"), "{}", e.message);
     }
+    // A supported version with a table of contents outside the file.
+    bytes[9] = 8;
+    bytes[16..24].copy_from_slice(&1_000_000u64.to_le_bytes());
+    let report = plugin_err(reg().import(&t.write("c.usdc", &bytes), OpOptions::default()));
+    assert!(codes(&report).contains(&"USD_PARSE_ERROR"), "{}", report.to_text());
     let report = plugin_err(reg().import(&t.write("bad.usda", "#usda 1.0\ndef Xform \"A\" {"), OpOptions::default()));
     assert!(codes(&report).contains(&"USD_PARSE_ERROR"), "{}", report.to_text());
     let report = plugin_err(reg().import(&t.write("bad.usdz", b"PK\x03\x04garbage"), OpOptions::default()));

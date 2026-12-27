@@ -3,6 +3,15 @@
 All notable changes to Bonewrite. Decisions are in `docs/decisions/`; the
 per-milestone log is `PROGRESS.md`.
 
+## 1.5.0 (2026-12-27)
+
+### Added
+- **Binary USD (`.usdc`) import and export** (ADR-0075). Binary files now open like text ones. Before, they stopped with `USD_USDC_UNSUPPORTED`.
+  - Covers `.usdc`, a binary `.usd`, a `.usdz` whose layer is binary, and binary sublayers, references and payloads. The report says the layer was binary (`USD_USDC_LAYER`) and lists anything not read (`USD_USDC_UNREAD`).
+  - Format versions 0.4.0 to 0.13.0 are read, as written by current tools (checked against OpenUSD 26.08 in Blender 5.3). Other versions stop with `USD_USDC_VERSION_UNSUPPORTED`, naming the version.
+  - Export to `.usdc` writes format 0.8.0, or 0.9.0 with time codes. OpenUSD opens these files with no errors and reads the same layer as from the `.usda` export. Output is byte-identical for the same scene. Textures are written next to the file as with `.usda`, and `.usdz` keeps a text layer.
+  - In-house reader and writer. The only new dependency is `lz4_flex` 1.0.0 (MIT) for the compressed blocks.
+
 ## 1.4.0 (2026-12-27)
 
 ### Added

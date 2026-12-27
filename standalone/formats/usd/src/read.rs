@@ -544,19 +544,21 @@ pub fn import(host: Host<'_>, path: &str, scene: *mut RigScene) -> Result<(), i3
     } else {
         (Loc::File(path.to_string()), bytes)
     };
-    if root.starts_with(crate::USDC_MAGIC) {
-        w.report(
-            RIG_CAT_ERROR,
-            RIG_SEV_HIGH,
-            "USD_USDC_UNSUPPORTED",
-            &format!(
-                "{} is a binary USDC (crate) layer; Bonewrite reads USDA text only (ADR-0058). Convert it first, e.g. `usdcat in.usdc -o out.usda` or Blender's USD export to .usda",
-                root_loc.label()
-            ),
-        );
-        return Err(RIG_ERR_UNSUPPORTED);
+    let read = match crate::parse_layer(&root) {
+        Ok(r) => r,
+        Err(e) if e.unsupported => {
+            w.report(RIG_CAT_ERROR, RIG_SEV_HIGH, "USD_USDC_VERSION_UNSUPPORTED", &format!("{}: {}", root_loc.label(), e.message));
+            return Err(RIG_ERR_UNSUPPORTED);
+        }
+        Err(e) => return Err(fail(&mut w, "USD_PARSE_ERROR", &format!("{}: {}", root_loc.label(), e.message))),
+    };
+    if let Some((a, b, c)) = read.crate_version {
+        early.add(RIG_CAT_READ, RIG_SEV_INFO, "USD_USDC_LAYER", format!("{} is a binary USDC layer (Crate {a}.{b}.{c})", root_loc.label()));
     }
-    let layer = usda::parse(&root).map_err(|e| fail(&mut w, "USD_PARSE_ERROR", &format!("{}: {e}", root_loc.label())))?;
+    for n in &read.notes {
+        early.add(RIG_CAT_DROPPED, RIG_SEV_MEDIUM, "USD_USDC_UNREAD", format!("{}: {n}", root_loc.label()));
+    }
+    let layer = read.layer;
 
     let pkg_ref = pkg.as_ref();
     let mut fetch = |from: &Loc, asset: &str| -> Result<(Loc, Vec<u8>), String> { fetch_asset(host, pkg_ref, from, asset) };

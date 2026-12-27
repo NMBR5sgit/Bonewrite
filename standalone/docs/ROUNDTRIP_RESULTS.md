@@ -7,50 +7,50 @@ the first import (tolerance 1e-5 absolute / 1e-6 relative; `source_metadata` and
 `diagnostics` are provenance and not compared). Report lines list the non-Read codes of
 the export and re-import reports; a difference no report mentions fails the test.
 
-| source | 3mf | abc | bvh | dae | fbx | glb | gltf | obj | ply | pmx | sdf | stl | urdf | usda | usdz | vmd | vrm |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| arm_2link.urdf | 3148 diff / 12 group(s) | 2863 diff / 12 group(s) | 34 diff / 19 group(s) | 2939 diff / 27 group(s) | 2869 diff / 19 group(s) | 14 diff / 11 group(s) | 14 diff / 11 group(s) | 2931 diff / 21 group(s) | 12 diff / 12 group(s) | 42 diff / 22 group(s) | 9 diff / 5 group(s) | 12 diff / 12 group(s) | lossless | lossless | lossless | 14 diff / 14 group(s) | failed |
-| chain_3bone.fbx | 1915 diff / 11 group(s) | 1537 diff / 9 group(s) | 34 diff / 16 group(s) | 2952 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2489 diff / 9 group(s) | 10 diff / 10 group(s) | 1586 diff / 24 group(s) | 43 diff / 23 group(s) | 1863 diff / 13 group(s) | 42 diff / 23 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
-| chain_3bone.glb | 1913 diff / 12 group(s) | 1236 diff / 12 group(s) | 12 diff / 11 group(s) | 3008 diff / 14 group(s) | 21 diff / 6 group(s) | lossless | lossless | 2547 diff / 11 group(s) | 11 diff / 11 group(s) | 19 diff / 16 group(s) | 22 diff / 19 group(s) | 1864 diff / 14 group(s) | 21 diff / 18 group(s) | lossless | lossless | 22 diff / 16 group(s) | failed |
-| chain_3bone_demo.fbx | 1916 diff / 12 group(s) | 1234 diff / 10 group(s) | 31 diff / 17 group(s) | 2954 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2490 diff / 10 group(s) | 11 diff / 11 group(s) | 1279 diff / 25 group(s) | 42 diff / 24 group(s) | 1864 diff / 14 group(s) | 41 diff / 23 group(s) | lossless | lossless | 38 diff / 21 group(s) | failed |
-| cube_ascii.stl | lossless | 2 diff / 2 group(s) | failed | 1 diff / 1 group(s) | 1 diff / 1 group(s) | lossless | lossless | lossless | 3 diff / 3 group(s) | 11 diff / 11 group(s) | 6 diff / 6 group(s) | 3 diff / 3 group(s) | 6 diff / 6 group(s) | lossless | lossless | 5 diff / 5 group(s) | failed |
-| cylinder_2bone.fbx | 1435 diff / 11 group(s) | 9 diff / 7 group(s) | 20 diff / 15 group(s) | 2127 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1909 diff / 9 group(s) | 10 diff / 10 group(s) | 36 diff / 21 group(s) | 31 diff / 21 group(s) | 1371 diff / 13 group(s) | 30 diff / 20 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
-| cylinder_2bone.glb | 1431 diff / 11 group(s) | 11 diff / 9 group(s) | 11 diff / 10 group(s) | 2194 diff / 13 group(s) | 3 diff / 3 group(s) | lossless | lossless | 1977 diff / 10 group(s) | 10 diff / 10 group(s) | 17 diff / 15 group(s) | 19 diff / 17 group(s) | 1375 diff / 13 group(s) | 18 diff / 16 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
-| cylinder_2bone_demo.fbx | 1436 diff / 12 group(s) | 10 diff / 8 group(s) | 21 diff / 16 group(s) | 2129 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1910 diff / 10 group(s) | 11 diff / 11 group(s) | 37 diff / 22 group(s) | 32 diff / 22 group(s) | 1372 diff / 14 group(s) | 31 diff / 21 group(s) | lossless | lossless | 29 diff / 20 group(s) | failed |
-| extras_cube.glb | 45 diff / 11 group(s) | 7 diff / 5 group(s) | failed | 145 diff / 10 group(s) | 4 diff / 4 group(s) | lossless | lossless | 157 diff / 10 group(s) | 32 diff / 9 group(s) | 36 diff / 13 group(s) | 163 diff / 16 group(s) | 46 diff / 12 group(s) | 162 diff / 15 group(s) | lossless | lossless | 9 diff / 9 group(s) | failed |
-| morph_cube.glb | 333 diff / 11 group(s) | 6 diff / 5 group(s) | failed | 968 diff / 10 group(s) | 3 diff / 3 group(s) | lossless | lossless | 894 diff / 10 group(s) | 104 diff / 9 group(s) | 110 diff / 14 group(s) | 900 diff / 16 group(s) | 335 diff / 12 group(s) | 899 diff / 15 group(s) | lossless | lossless | 8 diff / 8 group(s) | failed |
-| morph_cube_blender_cm.usda | 262 diff / 13 group(s) | 7 diff / 6 group(s) | 12 diff / 12 group(s) | 7 diff / 7 group(s) | 586 diff / 11 group(s) | 7 diff / 5 group(s) | 7 diff / 5 group(s) | 407 diff / 12 group(s) | 410 diff / 15 group(s) | 590 diff / 22 group(s) | 415 diff / 20 group(s) | 267 diff / 18 group(s) | 411 diff / 16 group(s) | lossless | lossless | 13 diff / 13 group(s) | failed |
-| multiroot_skeleton.fbx | 261 diff / 12 group(s) | 574 diff / 10 group(s) | 87 diff / 20 group(s) | 660 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 651 diff / 10 group(s) | 11 diff / 11 group(s) | 672 diff / 26 group(s) | 118 diff / 31 group(s) | 262 diff / 14 group(s) | 24 diff / 20 group(s) | lossless | lossless | 11 diff / 11 group(s) | failed |
-| multiroot_skeleton.glb | 261 diff / 12 group(s) | 418 diff / 12 group(s) | 50 diff / 18 group(s) | 674 diff / 12 group(s) | 45 diff / 6 group(s) | lossless | lossless | 667 diff / 11 group(s) | 11 diff / 11 group(s) | 42 diff / 19 group(s) | 76 diff / 29 group(s) | 261 diff / 14 group(s) | 23 diff / 20 group(s) | lossless | lossless | 49 diff / 20 group(s) | failed |
-| multiroot_skeleton_demo.fbx | 262 diff / 13 group(s) | 415 diff / 11 group(s) | 83 diff / 21 group(s) | 662 diff / 14 group(s) | 2 diff / 2 group(s) | lossless | lossless | 652 diff / 11 group(s) | 12 diff / 12 group(s) | 509 diff / 27 group(s) | 114 diff / 32 group(s) | 263 diff / 15 group(s) | 25 diff / 21 group(s) | lossless | lossless | 73 diff / 23 group(s) | failed |
-| nonuniform_scale.fbx | 116 diff / 11 group(s) | 240 diff / 8 group(s) | 34 diff / 16 group(s) | 285 diff / 10 group(s) | 2 diff / 2 group(s) | lossless | lossless | 282 diff / 9 group(s) | 10 diff / 10 group(s) | 287 diff / 24 group(s) | 43 diff / 23 group(s) | 117 diff / 13 group(s) | 42 diff / 23 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
-| nonuniform_scale.glb | 117 diff / 12 group(s) | 47 diff / 10 group(s) | 12 diff / 11 group(s) | 291 diff / 11 group(s) | 15 diff / 6 group(s) | lossless | lossless | 290 diff / 11 group(s) | 11 diff / 11 group(s) | 19 diff / 16 group(s) | 22 diff / 19 group(s) | 117 diff / 14 group(s) | 21 diff / 18 group(s) | lossless | lossless | 22 diff / 16 group(s) | failed |
-| nonuniform_scale_demo.fbx | 117 diff / 12 group(s) | 45 diff / 8 group(s) | 27 diff / 16 group(s) | 287 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 283 diff / 10 group(s) | 11 diff / 11 group(s) | 83 diff / 23 group(s) | 40 diff / 23 group(s) | 118 diff / 14 group(s) | 39 diff / 22 group(s) | lossless | lossless | 36 diff / 20 group(s) | failed |
-| parts_plate.3mf | lossless | 6 diff / 6 group(s) | failed | 43 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 13 diff / 10 group(s) | 8 diff / 8 group(s) | 13 diff / 13 group(s) | 14 diff / 14 group(s) | 8 diff / 8 group(s) | 14 diff / 14 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
-| pendulum.sdf | 3310 diff / 11 group(s) | 3050 diff / 11 group(s) | 17 diff / 13 group(s) | 3127 diff / 24 group(s) | 3057 diff / 16 group(s) | 11 diff / 9 group(s) | 11 diff / 9 group(s) | 3119 diff / 18 group(s) | 10 diff / 10 group(s) | 28 diff / 18 group(s) | lossless | 10 diff / 10 group(s) | 3081 diff / 11 group(s) | lossless | lossless | 12 diff / 12 group(s) | failed |
-| quad_ngon.obj | 5 diff / 5 group(s) | 9 diff / 3 group(s) | failed | 42 diff / 9 group(s) | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 34 diff / 3 group(s) | 6 diff / 6 group(s) | 12 diff / 11 group(s) | 13 diff / 11 group(s) | 32 diff / 10 group(s) | 11 diff / 10 group(s) | lossless | 1 diff / 1 group(s) | 7 diff / 7 group(s) | failed |
-| quadruped_skeleton.fbx | 836 diff / 11 group(s) | 9 diff / 7 group(s) | 258 diff / 19 group(s) | 2143 diff / 10 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2122 diff / 9 group(s) | 10 diff / 10 group(s) | 326 diff / 23 group(s) | 273 diff / 43 group(s) | 837 diff / 13 group(s) | 276 diff / 42 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
-| quadruped_skeleton.glb | 837 diff / 12 group(s) | 11 diff / 9 group(s) | 233 diff / 17 group(s) | 2188 diff / 10 group(s) | 351 diff / 6 group(s) | lossless | lossless | 2170 diff / 11 group(s) | 11 diff / 11 group(s) | 134 diff / 18 group(s) | 229 diff / 41 group(s) | 837 diff / 14 group(s) | 232 diff / 40 group(s) | lossless | lossless | 205 diff / 19 group(s) | failed |
-| quadruped_skeleton_demo.fbx | 837 diff / 12 group(s) | 10 diff / 8 group(s) | 269 diff / 20 group(s) | 2145 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2123 diff / 10 group(s) | 11 diff / 11 group(s) | 2129 diff / 25 group(s) | 276 diff / 44 group(s) | 838 diff / 14 group(s) | 279 diff / 43 group(s) | lossless | lossless | 215 diff / 22 group(s) | failed |
-| rigid_parts_piston.fbx | 1128 diff / 21 group(s) | 1382 diff / 16 group(s) | 50 diff / 24 group(s) | 5037 diff / 23 group(s) | 4 diff / 4 group(s) | lossless | lossless | 5232 diff / 21 group(s) | 14 diff / 14 group(s) | 50 diff / 26 group(s) | 5274 diff / 34 group(s) | 14 diff / 14 group(s) | 5271 diff / 33 group(s) | lossless | lossless | 55 diff / 28 group(s) | failed |
-| rigid_parts_piston.glb | 1130 diff / 19 group(s) | 1666 diff / 16 group(s) | 29 diff / 18 group(s) | 5145 diff / 20 group(s) | 78 diff / 7 group(s) | lossless | lossless | 5141 diff / 20 group(s) | 12 diff / 12 group(s) | 28 diff / 18 group(s) | 5116 diff / 27 group(s) | 12 diff / 12 group(s) | 5113 diff / 26 group(s) | lossless | lossless | 43 diff / 23 group(s) | failed |
-| robot_arm_hinges.fbx | 1220 diff / 12 group(s) | 13 diff / 8 group(s) | 44 diff / 16 group(s) | 4053 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3588 diff / 10 group(s) | 11 diff / 11 group(s) | 84 diff / 22 group(s) | 72 diff / 27 group(s) | 1225 diff / 14 group(s) | 64 diff / 25 group(s) | lossless | lossless | 11 diff / 11 group(s) | failed |
-| robot_arm_hinges.glb | 1220 diff / 12 group(s) | 17 diff / 10 group(s) | 16 diff / 11 group(s) | 3055 diff / 12 group(s) | 48 diff / 6 group(s) | lossless | lossless | 3048 diff / 11 group(s) | 11 diff / 11 group(s) | 29 diff / 16 group(s) | 43 diff / 23 group(s) | 1222 diff / 14 group(s) | 35 diff / 21 group(s) | lossless | lossless | 46 diff / 16 group(s) | failed |
-| robot_arm_hinges_demo.fbx | 1221 diff / 13 group(s) | 14 diff / 9 group(s) | 45 diff / 17 group(s) | 4055 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3589 diff / 11 group(s) | 12 diff / 12 group(s) | 85 diff / 23 group(s) | 73 diff / 28 group(s) | 1226 diff / 15 group(s) | 65 diff / 26 group(s) | lossless | lossless | 59 diff / 21 group(s) | failed |
-| rover_4wheel.urdf | 1034 diff / 11 group(s) | 18 diff / 7 group(s) | 26 diff / 16 group(s) | 195 diff / 25 group(s) | 22 diff / 17 group(s) | 20 diff / 15 group(s) | 20 diff / 15 group(s) | 182 diff / 21 group(s) | 13 diff / 13 group(s) | 45 diff / 21 group(s) | 10 diff / 4 group(s) | 13 diff / 13 group(s) | lossless | lossless | lossless | 15 diff / 15 group(s) | failed |
-| shear_node.glb | 6 diff / 6 group(s) | 5 diff / 5 group(s) | failed | 3 diff / 3 group(s) | 3 diff / 3 group(s) | lossless | lossless | 8 diff / 8 group(s) | 9 diff / 9 group(s) | 23 diff / 17 group(s) | 11 diff / 11 group(s) | 9 diff / 9 group(s) | 11 diff / 11 group(s) | lossless | lossless | 9 diff / 9 group(s) | failed |
-| skinned_2bone.dae | 8 diff / 8 group(s) | 8 diff / 7 group(s) | 9 diff / 9 group(s) | 1 diff / 1 group(s) | 3 diff / 3 group(s) | lossless | lossless | 6 diff / 6 group(s) | 10 diff / 10 group(s) | 14 diff / 13 group(s) | 14 diff / 13 group(s) | 10 diff / 10 group(s) | 13 diff / 12 group(s) | lossless | lossless | 10 diff / 10 group(s) | failed |
-| skinned_blend4.fbx | 1316 diff / 12 group(s) | 1181 diff / 9 group(s) | 47 diff / 17 group(s) | 2436 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1750 diff / 10 group(s) | 11 diff / 11 group(s) | 1253 diff / 25 group(s) | 58 diff / 26 group(s) | 1264 diff / 14 group(s) | 57 diff / 25 group(s) | lossless | lossless | 52 diff / 21 group(s) | failed |
-| skinned_blend4.glb | 1313 diff / 12 group(s) | 1183 diff / 11 group(s) | 14 diff / 11 group(s) | 2490 diff / 14 group(s) | 33 diff / 6 group(s) | lossless | lossless | 1807 diff / 11 group(s) | 11 diff / 11 group(s) | 23 diff / 16 group(s) | 28 diff / 21 group(s) | 1264 diff / 14 group(s) | 27 diff / 20 group(s) | lossless | lossless | 32 diff / 16 group(s) | failed |
-| skinned_blend6.fbx | 2036 diff / 12 group(s) | 1733 diff / 9 group(s) | 71 diff / 17 group(s) | 4447 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2638 diff / 10 group(s) | 11 diff / 11 group(s) | 2104 diff / 26 group(s) | 82 diff / 29 group(s) | 1984 diff / 14 group(s) | 81 diff / 28 group(s) | lossless | lossless | 73 diff / 21 group(s) | failed |
-| skinned_blend6.glb | 2033 diff / 12 group(s) | 1735 diff / 11 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 290 diff / 17 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | 48 diff / 16 group(s) | failed |
-| skinned_blend6_inf6.glb | 2033 diff / 12 group(s) | 1735 diff / 11 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 290 diff / 17 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | 48 diff / 16 group(s) | failed |
-| skinned_blend6_inf8.glb | 2033 diff / 12 group(s) | 1735 diff / 11 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 290 diff / 17 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | 48 diff / 16 group(s) | failed |
-| snake_16bone.fbx | 45 diff / 12 group(s) | 3449 diff / 9 group(s) | 271 diff / 18 group(s) | 118 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 99 diff / 10 group(s) | 11 diff / 11 group(s) | 3856 diff / 26 group(s) | 177 diff / 36 group(s) | 46 diff / 14 group(s) | 182 diff / 37 group(s) | lossless | lossless | 11 diff / 11 group(s) | failed |
-| snake_16bone.glb | 45 diff / 12 group(s) | 3454 diff / 11 group(s) | 246 diff / 15 group(s) | 116 diff / 10 group(s) | 108 diff / 6 group(s) | lossless | lossless | 102 diff / 11 group(s) | 11 diff / 11 group(s) | 296 diff / 18 group(s) | 61 diff / 31 group(s) | 45 diff / 14 group(s) | 64 diff / 32 group(s) | lossless | lossless | 218 diff / 18 group(s) | failed |
-| snake_16bone_demo.fbx | 46 diff / 13 group(s) | 3450 diff / 10 group(s) | 272 diff / 19 group(s) | 120 diff / 14 group(s) | 2 diff / 2 group(s) | lossless | lossless | 100 diff / 11 group(s) | 12 diff / 12 group(s) | 3857 diff / 27 group(s) | 178 diff / 37 group(s) | 47 diff / 15 group(s) | 183 diff / 38 group(s) | lossless | lossless | 233 diff / 23 group(s) | failed |
-| vertex_colors.ply | 3 diff / 3 group(s) | 2 diff / 2 group(s) | failed | 1 diff / 1 group(s) | 1 diff / 1 group(s) | lossless | lossless | 1 diff / 1 group(s) | 3 diff / 3 group(s) | 10 diff / 10 group(s) | 7 diff / 7 group(s) | 6 diff / 6 group(s) | 7 diff / 7 group(s) | lossless | lossless | 5 diff / 5 group(s) | failed |
-| walk_cycle.bvh | failed | 3 diff / 3 group(s) | 1 diff / 1 group(s) | 100 diff / 9 group(s) | 114 diff / 9 group(s) | 111 diff / 6 group(s) | 111 diff / 6 group(s) | failed | failed | 23 diff / 7 group(s) | 26 diff / 7 group(s) | failed | 26 diff / 7 group(s) | lossless | lossless | 116 diff / 13 group(s) | failed |
+| source | 3mf | abc | bvh | dae | fbx | glb | gltf | obj | ply | pmx | sdf | stl | urdf | usda | usdc | usdz | vmd | vrm |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| arm_2link.urdf | 3148 diff / 12 group(s) | 2863 diff / 12 group(s) | 34 diff / 19 group(s) | 2939 diff / 27 group(s) | 2869 diff / 19 group(s) | 14 diff / 11 group(s) | 14 diff / 11 group(s) | 2931 diff / 21 group(s) | 12 diff / 12 group(s) | 42 diff / 22 group(s) | 9 diff / 5 group(s) | 12 diff / 12 group(s) | lossless | lossless | lossless | lossless | 14 diff / 14 group(s) | failed |
+| chain_3bone.fbx | 1915 diff / 11 group(s) | 1537 diff / 9 group(s) | 34 diff / 16 group(s) | 2952 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2489 diff / 9 group(s) | 10 diff / 10 group(s) | 1586 diff / 24 group(s) | 43 diff / 23 group(s) | 1863 diff / 13 group(s) | 42 diff / 23 group(s) | lossless | lossless | lossless | 10 diff / 10 group(s) | failed |
+| chain_3bone.glb | 1913 diff / 12 group(s) | 1236 diff / 12 group(s) | 12 diff / 11 group(s) | 3008 diff / 14 group(s) | 21 diff / 6 group(s) | lossless | lossless | 2547 diff / 11 group(s) | 11 diff / 11 group(s) | 19 diff / 16 group(s) | 22 diff / 19 group(s) | 1864 diff / 14 group(s) | 21 diff / 18 group(s) | lossless | lossless | lossless | 22 diff / 16 group(s) | failed |
+| chain_3bone_demo.fbx | 1916 diff / 12 group(s) | 1234 diff / 10 group(s) | 31 diff / 17 group(s) | 2954 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2490 diff / 10 group(s) | 11 diff / 11 group(s) | 1279 diff / 25 group(s) | 42 diff / 24 group(s) | 1864 diff / 14 group(s) | 41 diff / 23 group(s) | lossless | lossless | lossless | 38 diff / 21 group(s) | failed |
+| cube_ascii.stl | lossless | 2 diff / 2 group(s) | failed | 1 diff / 1 group(s) | 1 diff / 1 group(s) | lossless | lossless | lossless | 3 diff / 3 group(s) | 11 diff / 11 group(s) | 6 diff / 6 group(s) | 3 diff / 3 group(s) | 6 diff / 6 group(s) | lossless | lossless | lossless | 5 diff / 5 group(s) | failed |
+| cylinder_2bone.fbx | 1435 diff / 11 group(s) | 9 diff / 7 group(s) | 20 diff / 15 group(s) | 2127 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1909 diff / 9 group(s) | 10 diff / 10 group(s) | 36 diff / 21 group(s) | 31 diff / 21 group(s) | 1371 diff / 13 group(s) | 30 diff / 20 group(s) | lossless | lossless | lossless | 10 diff / 10 group(s) | failed |
+| cylinder_2bone.glb | 1431 diff / 11 group(s) | 11 diff / 9 group(s) | 11 diff / 10 group(s) | 2194 diff / 13 group(s) | 3 diff / 3 group(s) | lossless | lossless | 1977 diff / 10 group(s) | 10 diff / 10 group(s) | 17 diff / 15 group(s) | 19 diff / 17 group(s) | 1375 diff / 13 group(s) | 18 diff / 16 group(s) | lossless | lossless | lossless | 10 diff / 10 group(s) | failed |
+| cylinder_2bone_demo.fbx | 1436 diff / 12 group(s) | 10 diff / 8 group(s) | 21 diff / 16 group(s) | 2129 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1910 diff / 10 group(s) | 11 diff / 11 group(s) | 37 diff / 22 group(s) | 32 diff / 22 group(s) | 1372 diff / 14 group(s) | 31 diff / 21 group(s) | lossless | lossless | lossless | 29 diff / 20 group(s) | failed |
+| extras_cube.glb | 45 diff / 11 group(s) | 7 diff / 5 group(s) | failed | 145 diff / 10 group(s) | 4 diff / 4 group(s) | lossless | lossless | 157 diff / 10 group(s) | 32 diff / 9 group(s) | 36 diff / 13 group(s) | 163 diff / 16 group(s) | 46 diff / 12 group(s) | 162 diff / 15 group(s) | lossless | lossless | lossless | 9 diff / 9 group(s) | failed |
+| morph_cube.glb | 333 diff / 11 group(s) | 6 diff / 5 group(s) | failed | 968 diff / 10 group(s) | 3 diff / 3 group(s) | lossless | lossless | 894 diff / 10 group(s) | 104 diff / 9 group(s) | 110 diff / 14 group(s) | 900 diff / 16 group(s) | 335 diff / 12 group(s) | 899 diff / 15 group(s) | lossless | lossless | lossless | 8 diff / 8 group(s) | failed |
+| morph_cube_blender_cm.usda | 262 diff / 13 group(s) | 7 diff / 6 group(s) | 12 diff / 12 group(s) | 7 diff / 7 group(s) | 586 diff / 11 group(s) | 7 diff / 5 group(s) | 7 diff / 5 group(s) | 407 diff / 12 group(s) | 410 diff / 15 group(s) | 590 diff / 22 group(s) | 415 diff / 20 group(s) | 267 diff / 18 group(s) | 411 diff / 16 group(s) | lossless | lossless | lossless | 13 diff / 13 group(s) | failed |
+| multiroot_skeleton.fbx | 261 diff / 12 group(s) | 574 diff / 10 group(s) | 87 diff / 20 group(s) | 660 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 651 diff / 10 group(s) | 11 diff / 11 group(s) | 672 diff / 26 group(s) | 118 diff / 31 group(s) | 262 diff / 14 group(s) | 24 diff / 20 group(s) | lossless | lossless | lossless | 11 diff / 11 group(s) | failed |
+| multiroot_skeleton.glb | 261 diff / 12 group(s) | 418 diff / 12 group(s) | 50 diff / 18 group(s) | 674 diff / 12 group(s) | 45 diff / 6 group(s) | lossless | lossless | 667 diff / 11 group(s) | 11 diff / 11 group(s) | 42 diff / 19 group(s) | 76 diff / 29 group(s) | 261 diff / 14 group(s) | 23 diff / 20 group(s) | lossless | lossless | lossless | 49 diff / 20 group(s) | failed |
+| multiroot_skeleton_demo.fbx | 262 diff / 13 group(s) | 415 diff / 11 group(s) | 83 diff / 21 group(s) | 662 diff / 14 group(s) | 2 diff / 2 group(s) | lossless | lossless | 652 diff / 11 group(s) | 12 diff / 12 group(s) | 509 diff / 27 group(s) | 114 diff / 32 group(s) | 263 diff / 15 group(s) | 25 diff / 21 group(s) | lossless | lossless | lossless | 73 diff / 23 group(s) | failed |
+| nonuniform_scale.fbx | 116 diff / 11 group(s) | 240 diff / 8 group(s) | 34 diff / 16 group(s) | 285 diff / 10 group(s) | 2 diff / 2 group(s) | lossless | lossless | 282 diff / 9 group(s) | 10 diff / 10 group(s) | 287 diff / 24 group(s) | 43 diff / 23 group(s) | 117 diff / 13 group(s) | 42 diff / 23 group(s) | lossless | lossless | lossless | 10 diff / 10 group(s) | failed |
+| nonuniform_scale.glb | 117 diff / 12 group(s) | 47 diff / 10 group(s) | 12 diff / 11 group(s) | 291 diff / 11 group(s) | 15 diff / 6 group(s) | lossless | lossless | 290 diff / 11 group(s) | 11 diff / 11 group(s) | 19 diff / 16 group(s) | 22 diff / 19 group(s) | 117 diff / 14 group(s) | 21 diff / 18 group(s) | lossless | lossless | lossless | 22 diff / 16 group(s) | failed |
+| nonuniform_scale_demo.fbx | 117 diff / 12 group(s) | 45 diff / 8 group(s) | 27 diff / 16 group(s) | 287 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 283 diff / 10 group(s) | 11 diff / 11 group(s) | 83 diff / 23 group(s) | 40 diff / 23 group(s) | 118 diff / 14 group(s) | 39 diff / 22 group(s) | lossless | lossless | lossless | 36 diff / 20 group(s) | failed |
+| parts_plate.3mf | lossless | 6 diff / 6 group(s) | failed | 43 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 13 diff / 10 group(s) | 8 diff / 8 group(s) | 13 diff / 13 group(s) | 14 diff / 14 group(s) | 8 diff / 8 group(s) | 14 diff / 14 group(s) | lossless | lossless | lossless | 10 diff / 10 group(s) | failed |
+| pendulum.sdf | 3310 diff / 11 group(s) | 3050 diff / 11 group(s) | 17 diff / 13 group(s) | 3127 diff / 24 group(s) | 3057 diff / 16 group(s) | 11 diff / 9 group(s) | 11 diff / 9 group(s) | 3119 diff / 18 group(s) | 10 diff / 10 group(s) | 28 diff / 18 group(s) | lossless | 10 diff / 10 group(s) | 3081 diff / 11 group(s) | lossless | lossless | lossless | 12 diff / 12 group(s) | failed |
+| quad_ngon.obj | 5 diff / 5 group(s) | 9 diff / 3 group(s) | failed | 42 diff / 9 group(s) | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 34 diff / 3 group(s) | 6 diff / 6 group(s) | 12 diff / 11 group(s) | 13 diff / 11 group(s) | 32 diff / 10 group(s) | 11 diff / 10 group(s) | lossless | lossless | 1 diff / 1 group(s) | 7 diff / 7 group(s) | failed |
+| quadruped_skeleton.fbx | 836 diff / 11 group(s) | 9 diff / 7 group(s) | 258 diff / 19 group(s) | 2143 diff / 10 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2122 diff / 9 group(s) | 10 diff / 10 group(s) | 326 diff / 23 group(s) | 273 diff / 43 group(s) | 837 diff / 13 group(s) | 276 diff / 42 group(s) | lossless | lossless | lossless | 10 diff / 10 group(s) | failed |
+| quadruped_skeleton.glb | 837 diff / 12 group(s) | 11 diff / 9 group(s) | 233 diff / 17 group(s) | 2188 diff / 10 group(s) | 351 diff / 6 group(s) | lossless | lossless | 2170 diff / 11 group(s) | 11 diff / 11 group(s) | 134 diff / 18 group(s) | 229 diff / 41 group(s) | 837 diff / 14 group(s) | 232 diff / 40 group(s) | lossless | lossless | lossless | 205 diff / 19 group(s) | failed |
+| quadruped_skeleton_demo.fbx | 837 diff / 12 group(s) | 10 diff / 8 group(s) | 269 diff / 20 group(s) | 2145 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2123 diff / 10 group(s) | 11 diff / 11 group(s) | 2129 diff / 25 group(s) | 276 diff / 44 group(s) | 838 diff / 14 group(s) | 279 diff / 43 group(s) | lossless | lossless | lossless | 215 diff / 22 group(s) | failed |
+| rigid_parts_piston.fbx | 1128 diff / 21 group(s) | 1382 diff / 16 group(s) | 50 diff / 24 group(s) | 5037 diff / 23 group(s) | 4 diff / 4 group(s) | lossless | lossless | 5232 diff / 21 group(s) | 14 diff / 14 group(s) | 50 diff / 26 group(s) | 5274 diff / 34 group(s) | 14 diff / 14 group(s) | 5271 diff / 33 group(s) | lossless | lossless | lossless | 55 diff / 28 group(s) | failed |
+| rigid_parts_piston.glb | 1130 diff / 19 group(s) | 1666 diff / 16 group(s) | 29 diff / 18 group(s) | 5145 diff / 20 group(s) | 78 diff / 7 group(s) | lossless | lossless | 5141 diff / 20 group(s) | 12 diff / 12 group(s) | 28 diff / 18 group(s) | 5116 diff / 27 group(s) | 12 diff / 12 group(s) | 5113 diff / 26 group(s) | lossless | lossless | lossless | 43 diff / 23 group(s) | failed |
+| robot_arm_hinges.fbx | 1220 diff / 12 group(s) | 13 diff / 8 group(s) | 44 diff / 16 group(s) | 4053 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3588 diff / 10 group(s) | 11 diff / 11 group(s) | 84 diff / 22 group(s) | 72 diff / 27 group(s) | 1225 diff / 14 group(s) | 64 diff / 25 group(s) | lossless | lossless | lossless | 11 diff / 11 group(s) | failed |
+| robot_arm_hinges.glb | 1220 diff / 12 group(s) | 17 diff / 10 group(s) | 16 diff / 11 group(s) | 3055 diff / 12 group(s) | 48 diff / 6 group(s) | lossless | lossless | 3048 diff / 11 group(s) | 11 diff / 11 group(s) | 29 diff / 16 group(s) | 43 diff / 23 group(s) | 1222 diff / 14 group(s) | 35 diff / 21 group(s) | lossless | lossless | lossless | 46 diff / 16 group(s) | failed |
+| robot_arm_hinges_demo.fbx | 1221 diff / 13 group(s) | 14 diff / 9 group(s) | 45 diff / 17 group(s) | 4055 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3589 diff / 11 group(s) | 12 diff / 12 group(s) | 85 diff / 23 group(s) | 73 diff / 28 group(s) | 1226 diff / 15 group(s) | 65 diff / 26 group(s) | lossless | lossless | lossless | 59 diff / 21 group(s) | failed |
+| rover_4wheel.urdf | 1034 diff / 11 group(s) | 18 diff / 7 group(s) | 26 diff / 16 group(s) | 195 diff / 25 group(s) | 22 diff / 17 group(s) | 20 diff / 15 group(s) | 20 diff / 15 group(s) | 182 diff / 21 group(s) | 13 diff / 13 group(s) | 45 diff / 21 group(s) | 10 diff / 4 group(s) | 13 diff / 13 group(s) | lossless | lossless | lossless | lossless | 15 diff / 15 group(s) | failed |
+| shear_node.glb | 6 diff / 6 group(s) | 5 diff / 5 group(s) | failed | 3 diff / 3 group(s) | 3 diff / 3 group(s) | lossless | lossless | 8 diff / 8 group(s) | 9 diff / 9 group(s) | 23 diff / 17 group(s) | 11 diff / 11 group(s) | 9 diff / 9 group(s) | 11 diff / 11 group(s) | lossless | lossless | lossless | 9 diff / 9 group(s) | failed |
+| skinned_2bone.dae | 8 diff / 8 group(s) | 8 diff / 7 group(s) | 9 diff / 9 group(s) | 1 diff / 1 group(s) | 3 diff / 3 group(s) | lossless | lossless | 6 diff / 6 group(s) | 10 diff / 10 group(s) | 14 diff / 13 group(s) | 14 diff / 13 group(s) | 10 diff / 10 group(s) | 13 diff / 12 group(s) | lossless | lossless | lossless | 10 diff / 10 group(s) | failed |
+| skinned_blend4.fbx | 1316 diff / 12 group(s) | 1181 diff / 9 group(s) | 47 diff / 17 group(s) | 2436 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1750 diff / 10 group(s) | 11 diff / 11 group(s) | 1253 diff / 25 group(s) | 58 diff / 26 group(s) | 1264 diff / 14 group(s) | 57 diff / 25 group(s) | lossless | lossless | lossless | 52 diff / 21 group(s) | failed |
+| skinned_blend4.glb | 1313 diff / 12 group(s) | 1183 diff / 11 group(s) | 14 diff / 11 group(s) | 2490 diff / 14 group(s) | 33 diff / 6 group(s) | lossless | lossless | 1807 diff / 11 group(s) | 11 diff / 11 group(s) | 23 diff / 16 group(s) | 28 diff / 21 group(s) | 1264 diff / 14 group(s) | 27 diff / 20 group(s) | lossless | lossless | lossless | 32 diff / 16 group(s) | failed |
+| skinned_blend6.fbx | 2036 diff / 12 group(s) | 1733 diff / 9 group(s) | 71 diff / 17 group(s) | 4447 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2638 diff / 10 group(s) | 11 diff / 11 group(s) | 2104 diff / 26 group(s) | 82 diff / 29 group(s) | 1984 diff / 14 group(s) | 81 diff / 28 group(s) | lossless | lossless | lossless | 73 diff / 21 group(s) | failed |
+| skinned_blend6.glb | 2033 diff / 12 group(s) | 1735 diff / 11 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 290 diff / 17 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | lossless | 48 diff / 16 group(s) | failed |
+| skinned_blend6_inf6.glb | 2033 diff / 12 group(s) | 1735 diff / 11 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 290 diff / 17 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | lossless | 48 diff / 16 group(s) | failed |
+| skinned_blend6_inf8.glb | 2033 diff / 12 group(s) | 1735 diff / 11 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 290 diff / 17 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | lossless | 48 diff / 16 group(s) | failed |
+| snake_16bone.fbx | 45 diff / 12 group(s) | 3449 diff / 9 group(s) | 271 diff / 18 group(s) | 118 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 99 diff / 10 group(s) | 11 diff / 11 group(s) | 3856 diff / 26 group(s) | 177 diff / 36 group(s) | 46 diff / 14 group(s) | 182 diff / 37 group(s) | lossless | lossless | lossless | 11 diff / 11 group(s) | failed |
+| snake_16bone.glb | 45 diff / 12 group(s) | 3454 diff / 11 group(s) | 246 diff / 15 group(s) | 116 diff / 10 group(s) | 108 diff / 6 group(s) | lossless | lossless | 102 diff / 11 group(s) | 11 diff / 11 group(s) | 296 diff / 18 group(s) | 61 diff / 31 group(s) | 45 diff / 14 group(s) | 64 diff / 32 group(s) | lossless | lossless | lossless | 218 diff / 18 group(s) | failed |
+| snake_16bone_demo.fbx | 46 diff / 13 group(s) | 3450 diff / 10 group(s) | 272 diff / 19 group(s) | 120 diff / 14 group(s) | 2 diff / 2 group(s) | lossless | lossless | 100 diff / 11 group(s) | 12 diff / 12 group(s) | 3857 diff / 27 group(s) | 178 diff / 37 group(s) | 47 diff / 15 group(s) | 183 diff / 38 group(s) | lossless | lossless | lossless | 233 diff / 23 group(s) | failed |
+| vertex_colors.ply | 3 diff / 3 group(s) | 2 diff / 2 group(s) | failed | 1 diff / 1 group(s) | 1 diff / 1 group(s) | lossless | lossless | 1 diff / 1 group(s) | 3 diff / 3 group(s) | 10 diff / 10 group(s) | 7 diff / 7 group(s) | 6 diff / 6 group(s) | 7 diff / 7 group(s) | lossless | lossless | lossless | 5 diff / 5 group(s) | failed |
+| walk_cycle.bvh | failed | 3 diff / 3 group(s) | 1 diff / 1 group(s) | 100 diff / 9 group(s) | 114 diff / 9 group(s) | 111 diff / 6 group(s) | 111 diff / 6 group(s) | failed | failed | 23 diff / 7 group(s) | 26 diff / 7 group(s) | failed | 26 diff / 7 group(s) | lossless | lossless | lossless | 116 diff / 13 group(s) | failed |
 
 ## Details
 
@@ -142,7 +142,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2939 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2869 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED; Dropped: FBX_CONSTRAINT_DROPPED, EXPORT_RIGID_ATTACHMENTS_DROPPED, EXPORT_BONE_PROPERTIES_DROPPED, FBX_EXTENSIONS_DROPPED
   import: Converted: FBX_SKINNED_MESH_REROOTED, FBX_UV_FLIPPED; Dropped: FBX_LOOSE_VERTICES_DROPPED
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["urdf:extra_xml"] x1 (e.g. extensions.data["urdf:extra_xml"]: [{"robot":"arm_2link","xml":"<transmission name=\"shoulde... -> null)
   Changed meshes[*].indices[*] x2848 max delta 2.000000e0 (e.g. meshes[3].indices[1]: 33 -> 32)
   Length meshes[*].normals x1 (e.g. meshes[3].normals: 561 -> 559)
@@ -282,6 +282,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): lossless
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_RIG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA, USD_RIG_IN_CUSTOMDATA, USD_UV_FLIPPED
+  import: Converted: USD_UV_FLIPPED
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_RIG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
@@ -372,7 +375,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2952 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -503,6 +506,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 42 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -592,7 +598,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 21 difference(s)
   Changed animations[*].channels[*].interpolation x6 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x6 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x6 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -711,6 +717,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 21 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -808,7 +817,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2954 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -944,6 +953,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 41 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -993,7 +1005,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 1 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 1 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: nothing converted, approximated or dropped
   import: nothing converted, approximated or dropped
@@ -1048,6 +1060,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 6 difference(s
   Length rig.rigid x1 (e.g. rig.rigid: 0 -> 1)
   Length skeletons x1 (e.g. skeletons: 0 -> 1)
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
+  export: nothing converted, approximated or dropped
+  import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
   export: nothing converted, approximated or dropped
   import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
@@ -1128,7 +1143,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2127 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -1251,6 +1266,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 30 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -1331,7 +1349,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2194 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 3 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED, FBX_MATERIAL_EXTRAS_PRIVATE; Dropped: FBX_EXTENSIONS_DROPPED
   import: nothing converted, approximated or dropped
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -1442,6 +1460,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 18 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -1530,7 +1551,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2129 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -1659,6 +1680,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 31 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -1730,7 +1754,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 145 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 4 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED, FBX_MATERIAL_EXTRAS_PRIVATE; Dropped: FBX_EXTENSIONS_DROPPED
   import: Converted: FBX_UV_FLIPPED
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:node:0:extras"] x1 (e.g. extensions.data["gltf:node:0:extras"]: {"confidence":0.85,"exported":true,"fixture_kind":"extras... -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
@@ -1836,6 +1860,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 162 difference
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA, USD_UV_FLIPPED
+  import: Converted: USD_UV_FLIPPED
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
@@ -1896,7 +1923,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 968 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 3 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED, FBX_MATERIAL_EXTRAS_PRIVATE; Dropped: FBX_EXTENSIONS_DROPPED
   import: Converted: FBX_UV_FLIPPED
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -2002,6 +2029,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 899 difference
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA, USD_UV_FLIPPED
+  import: Converted: USD_UV_FLIPPED
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
@@ -2075,7 +2105,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 7 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 586 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Converted: FBX_SKINNED_MESH_REROOTED, FBX_UV_FLIPPED; Approximated: FBX_ANIMATION_RESAMPLED
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Changed meshes[*].blend_shapes[*].position_deltas[*][*] x174 max delta 4.455000e-1 (e.g. meshes[0].blend_shapes[0].position_deltas[1][1]: 0.00449999981 -> 0.449999988)
   Changed meshes[*].positions[*][*] x396 max delta 9.950000e-1 (e.g. meshes[0].positions[0][0]: -0.00499999989 -> -0.5)
   Changed meshes[*].skin.inverse_bind_matrices[*][*] x4 max delta 9.900000e-1 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 1.0 -> 0.01)
@@ -2226,6 +2256,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 411 difference
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_UV_FLIPPED
+  import: Converted: USD_UV_FLIPPED
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
@@ -2320,7 +2353,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 660 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -2461,6 +2494,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 24 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -2556,7 +2592,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 45 difference(s)
   Changed animations[*].channels[*].interpolation x14 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x14 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x14 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -2690,6 +2726,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 23 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -2796,7 +2835,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 662 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -2943,6 +2982,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 25 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -3038,7 +3080,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 285 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -3169,6 +3211,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 42 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -3253,7 +3298,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 15 difference(s)
   Changed animations[*].channels[*].interpolation x4 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x4 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x4 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -3372,6 +3417,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 21 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -3463,7 +3511,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 287 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -3595,6 +3643,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 39 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -3660,7 +3711,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED; Dropped: FBX_EXTENSIONS_DROPPED
   import: nothing converted, approximated or dropped
   Missing extensions.data["3mf:metadata"] x1 (e.g. extensions.data["3mf:metadata"]: {"Designer":"Bonewrite","LicenseTerms":"MIT OR Apache-2.0... -> null)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
   import: nothing converted, approximated or dropped
@@ -3753,6 +3804,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 14 difference(
   Length rig.rigid x1 (e.g. rig.rigid: 0 -> 4)
   Length skeletons x1 (e.g. skeletons: 0 -> 1)
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_MESH_INSTANCED, USD_NAMES_SANITIZED, USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_MESH_INSTANCED, USD_NAMES_SANITIZED, USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
@@ -3851,7 +3905,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 3127 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 3057 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED; Dropped: FBX_CONSTRAINT_DROPPED, EXPORT_RIGID_ATTACHMENTS_DROPPED, EXPORT_BONE_PROPERTIES_DROPPED
   import: Converted: FBX_SKINNED_MESH_REROOTED, FBX_UV_FLIPPED; Dropped: FBX_LOOSE_VERTICES_DROPPED
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Changed meshes[*].indices[*] x3040 max delta 2.000000e0 (e.g. meshes[1].indices[1]: 33 -> 32)
   Length meshes[*].normals x1 (e.g. meshes[1].normals: 594 -> 592)
   Length meshes[*].positions x1 (e.g. meshes[1].positions: 594 -> 592)
@@ -3979,6 +4033,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 3081 differenc
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_RIG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_RIG_IN_CUSTOMDATA, USD_UV_FLIPPED
+  import: Converted: USD_UV_FLIPPED
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_RIG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
@@ -4033,7 +4090,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 42 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 1 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED, FBX_IMAGE_REFERENCE_ONLY
   import: Converted: FBX_UV_FLIPPED; Dropped: FBX_IMAGE_MISSING; Warning: IMAGE_DATA_MISSING
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 1 difference(s)
   export: Approximated: GLTF_IMAGE_EXTERNAL
   import: Dropped: GLTF_IMAGE_MISSING; Warning: IMAGE_DATA_MISSING
@@ -4112,6 +4169,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 11 difference(
   Length rig.rigid x1 (e.g. rig.rigid: 0 -> 2)
   Length skeletons x1 (e.g. skeletons: 0 -> 1)
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_UV_FLIPPED; Approximated: USD_IMAGE_EXTERNAL
+  import: Converted: USD_UV_FLIPPED; Dropped: USD_TEXTURE_MISSING; Warning: IMAGE_DATA_MISSING
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_UV_FLIPPED; Approximated: USD_IMAGE_EXTERNAL
   import: Converted: USD_UV_FLIPPED; Dropped: USD_TEXTURE_MISSING; Warning: IMAGE_DATA_MISSING
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): 1 difference(s)
@@ -4196,7 +4256,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2143 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -4365,6 +4425,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 276 difference
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -4453,7 +4516,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 351 difference(s)
   Changed animations[*].channels[*].interpolation x116 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x116 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x116 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -4618,6 +4681,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 232 difference
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -4716,7 +4782,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2145 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -4892,6 +4958,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 279 difference
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -5027,7 +5096,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 4 difference(s)
   import: Converted: FBX_UV_FLIPPED; Approximated: FBX_ANIMATION_RESAMPLED
   Length animations[*].channels[*].times x1 (e.g. animations[0].channels[10].times: 31 -> 61)
   Length animations[*].channels[*].values x1 (e.g. animations[0].channels[10].values: 124 -> 244)
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -5198,6 +5267,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 5271 differenc
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED, USD_UV_FLIPPED
+  import: Converted: USD_UV_FLIPPED
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
@@ -5330,7 +5402,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 78 difference(s)
   Length animations[*].channels[*].times x9 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x9 (e.g. animations[0].channels[0].values: 6 -> 9)
   Changed animations[*].channels[*].values[*] x48 max delta 2.000000e0 (e.g. animations[0].channels[4].values[98]: -1.0 -> 1.0)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -5475,6 +5547,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 5113 differenc
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED, USD_UV_FLIPPED
+  import: Converted: USD_UV_FLIPPED
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
@@ -5574,7 +5649,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 4053 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -5712,6 +5787,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 64 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -5798,7 +5876,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 48 difference(s)
   Changed animations[*].channels[*].interpolation x15 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x15 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x15 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -5924,6 +6002,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 35 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -6021,7 +6102,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 4055 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -6165,6 +6246,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 65 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -6272,7 +6356,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 195 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 22 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED; Dropped: FBX_CONSTRAINT_DROPPED, EXPORT_RIGID_ATTACHMENTS_DROPPED, EXPORT_BONE_PROPERTIES_DROPPED
   import: Converted: FBX_SKINNED_MESH_REROOTED, FBX_UV_FLIPPED
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Added nodes.chassis_visual0 x1 (e.g. nodes.chassis_visual0: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Added nodes.mast_visual0 x1 (e.g. nodes.mast_visual0: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Changed nodes.rover_4wheel.skeleton x1 (e.g. nodes.rover_4wheel.skeleton: 0 -> null)
@@ -6418,6 +6502,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): lossless
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_RIG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_RIG_IN_CUSTOMDATA, USD_UV_FLIPPED
+  import: Converted: USD_UV_FLIPPED
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_RIG_IN_CUSTOMDATA, USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
@@ -6472,7 +6559,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 3 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 3 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED; Dropped: FBX_EXTENSIONS_DROPPED
   import: nothing converted, approximated or dropped
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Hermes shear fixture (Blender 5.3.0 pipelin... -> null)
   Missing extensions.data["gltf:node:1:matrix"] x1 (e.g. extensions.data["gltf:node:1:matrix"]: [1.0,0.0,0.0,0.0,0.699999988,1.0,0.0,0.0,0.300000012,0.0,... -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -6567,6 +6654,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 11 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_MESH_INSTANCED, USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_MESH_INSTANCED, USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_MESH_INSTANCED, USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -6624,13 +6714,13 @@ round trip via roundtrip.bvh (bonewrite.bvh -> bonewrite.bvh): 9 difference(s)
 round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 1 difference(s)
   export: Converted: DAE_ASSET_REGENERATED
   import: Converted: BONE_LENGTH_DERIVED; Approximated: DAE_SHADING_TO_BASE_COLOR
-  Changed extensions.data["dae:asset"].contributors[*].authoring_tool x1 (e.g. extensions.data["dae:asset"].contributors[0].authoring_tool: "Bonewrite fixture (hand-written)" -> "Bonewrite COLLADA exporter 1.4.0")
+  Changed extensions.data["dae:asset"].contributors[*].authoring_tool x1 (e.g. extensions.data["dae:asset"].contributors[0].authoring_tool: "Bonewrite fixture (hand-written)" -> "Bonewrite COLLADA exporter 1.5.0")
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 3 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED; Dropped: FBX_EXTENSIONS_DROPPED
   import: nothing converted, approximated or dropped
   Missing extensions.data["dae:asset"] x1 (e.g. extensions.data["dae:asset"]: {"contributors":[{"authoring_tool":"Bonewrite fixture (ha... -> null)
   Missing extensions.data["dae:material:0"] x1 (e.g. extensions.data["dae:material:0"]: {"effect":"ColumnFx","params":{"diffuse":{"color":[0.8,0.... -> null)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
   import: nothing converted, approximated or dropped
@@ -6720,6 +6810,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 13 difference(
   Changed skeletons[*].bones[*].role x1 (e.g. skeletons[0].bones[0].role: "free" -> "root")
   Changed skeletons[*].bones[*].length x1 max delta 9.500000e-1 (e.g. skeletons[0].bones[1].length: 1.0 -> 0.05)
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
@@ -6812,7 +6905,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 2436 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -6952,6 +7045,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 57 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -7051,7 +7147,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 33 difference(s)
   Changed animations[*].channels[*].interpolation x10 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x10 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x10 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -7174,6 +7270,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 27 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -7270,7 +7369,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 4447 difference(s
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -7417,6 +7516,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 81 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -7516,7 +7618,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 51 difference(s)
   Changed animations[*].channels[*].interpolation x16 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x16 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x16 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -7644,6 +7746,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 37 difference(
   Changed skeletons[*].bones[*].role x1 (e.g. skeletons[0].bones[0].role: "free" -> "root")
   Changed skeletons[*].bones[*].length x1 max delta 4.500000e-1 (e.g. skeletons[0].bones[7].length: 0.5 -> 0.05)
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
@@ -7740,7 +7845,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 51 difference(s)
   Changed animations[*].channels[*].interpolation x16 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x16 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x16 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -7868,6 +7973,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 37 difference(
   Changed skeletons[*].bones[*].role x1 (e.g. skeletons[0].bones[0].role: "free" -> "root")
   Changed skeletons[*].bones[*].length x1 max delta 4.500000e-1 (e.g. skeletons[0].bones[7].length: 0.5 -> 0.05)
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
@@ -7964,7 +8072,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 51 difference(s)
   Changed animations[*].channels[*].interpolation x16 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x16 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x16 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -8094,6 +8202,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 37 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -8188,7 +8299,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 118 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: nothing converted, approximated or dropped
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -8351,6 +8462,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 182 difference
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
@@ -8440,7 +8554,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 108 difference(s)
   Changed animations[*].channels[*].interpolation x35 (e.g. animations[0].channels[0].interpolation: "step" -> "linear")
   Length animations[*].channels[*].times x35 (e.g. animations[0].channels[0].times: 2 -> 3)
   Length animations[*].channels[*].values x35 (e.g. animations[0].channels[0].values: 6 -> 9)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Missing extensions.data["gltf:asset"] x1 (e.g. extensions.data["gltf:asset"]: {"generator":"Khronos glTF Blender I/O v5.3.43"} -> null)
   Missing extensions.data["gltf:scene"] x1 (e.g. extensions.data["gltf:scene"]: {"name":"Scene"} -> null)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
@@ -8587,6 +8701,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 64 difference(
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -8688,7 +8805,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 120 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Approximated: FBX_ANIMATION_RESAMPLED
-  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.4.0")
+  Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.5.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: Converted: GLTF_BAG_IN_EXTRAS
@@ -8857,6 +8974,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 183 difference
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
+  import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_SCALE_HALF, USD_BAG_IN_CUSTOMDATA, USD_ANIM_RESAMPLED
   import: nothing converted, approximated or dropped
@@ -8911,7 +9031,7 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 1 difference(s)
 round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 1 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Converted: FBX_UV_FLIPPED
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
   export: nothing converted, approximated or dropped
   import: nothing converted, approximated or dropped
@@ -8973,6 +9093,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 7 difference(s
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_UV_FLIPPED
+  import: Converted: USD_UV_FLIPPED
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_UV_FLIPPED
   import: Converted: USD_UV_FLIPPED
@@ -9018,7 +9141,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 114 difference(s)
   import: Approximated: FBX_ANIMATION_RESAMPLED
   Length animations[*].channels x1 (e.g. animations[0].channels: 18 -> 51)
   Missing extensions.data["bvh:joints"] x1 (e.g. extensions.data["bvh:joints"]: [{"channels":["Xposition","Yposition","Zposition","Zrotat... -> null)
-  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.4.0","...)
+  Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.5.0","...)
   Changed skeletons[*].bones[*].bind_local.t[*] x27 max delta 5.400000e-1 (e.g. skeletons[0].bones[2].bind_local.t[0]: 0.0 -> 0.09)
   Changed skeletons[*].bones[*].id x15 max delta 1.100000e1 (e.g. skeletons[0].bones[2].id: 2 -> 11)
   Changed skeletons[*].bones[*].length x13 max delta 3.400000e-1 (e.g. skeletons[0].bones[2].length: 0.15 -> 0.42)
@@ -9077,6 +9200,9 @@ round trip via roundtrip.urdf (bonewrite.urdf -> bonewrite.urdf): 26 difference(
   Added skeletons[*].bones[*].extensions x16 (e.g. skeletons[0].bones[1].extensions: null -> {"urdf:joint":{"name":"Spine_joint","type":"fixed"}})
   Changed skeletons[*].bones[*].length x5 max delta 1.700000e-1 (e.g. skeletons[0].bones[4].length: 0.15 -> 0.05)
 round trip via roundtrip.usda (bonewrite.usd -> bonewrite.usd): lossless
+  export: Converted: USD_BAG_IN_CUSTOMDATA
+  import: nothing converted, approximated or dropped
+round trip via roundtrip.usdc (bonewrite.usd -> bonewrite.usd): lossless
   export: Converted: USD_BAG_IN_CUSTOMDATA
   import: nothing converted, approximated or dropped
 round trip via roundtrip.usdz (bonewrite.usd -> bonewrite.usd): lossless

@@ -1,15 +1,15 @@
 //! Composition: flattens a layer and the layers it pulls in into one prim
 //! tree, so the importer sees a single stage.
 //!
-//! Supported (ADR-0058): `subLayers`, `references` and `payload` to local
-//! USDA layers (read through the host, so the capability gate applies) and
+//! Supported (ADR-0058, ADR-0075): `subLayers`, `references` and `payload`
+//! to local USDA or USDC layers (read through the host, so the capability gate applies) and
 //! to prims of the same layer, the selected variant of each `variantSet`,
 //! and `inherits` / `specializes` naming prims of the same stage. Opinions
 //! merge strongest first in LIVRPS order (local, inherits, variants,
 //! references, payloads, specializes); a weaker opinion only fills in what
 //! a stronger one left unauthored, and paths inside a referenced prim are
-//! remapped onto the referencing prim. Everything else (USDC layers,
-//! remote assets, value clips, relocates, layer offsets) is reported in
+//! remapped onto the referencing prim. Everything else (USDC layers of an
+//! unsupported Crate version, remote assets, value clips, relocates, layer offsets) is reported in
 //! [`Composer::notes`] with the arc's name; nothing is skipped silently.
 
 use crate::usda::{self, Layer, Meta, Prim, Spec, Value};
@@ -253,21 +253,20 @@ impl<'f> Composer<'f> {
             self.note("USD_COMPOSITION_UNSUPPORTED", format!("{arc} to '{asset}' forms a cycle; not followed"));
             return None;
         }
-        if bytes.starts_with(crate::USDC_MAGIC) {
-            self.note(
-                "USD_COMPOSITION_UNSUPPORTED",
-                format!("{arc} to '{asset}' is a binary USDC layer, which this importer does not read; its opinions are not applied"),
-            );
-            return None;
-        }
         if bytes.starts_with(crate::usdz::ZIP_MAGIC) {
             self.note("USD_COMPOSITION_UNSUPPORTED", format!("{arc} to the package '{asset}' is not followed (open the .usdz directly)"));
             return None;
         }
-        let layer = match usda::parse(&bytes) {
-            Ok(l) => l,
+        let layer = match crate::parse_layer(&bytes) {
+            Ok(r) => {
+                for n in r.notes {
+                    self.note("USD_USDC_UNREAD", format!("{arc} layer '{asset}': {n}"));
+                }
+                r.layer
+            }
             Err(e) => {
-                self.note("USD_COMPOSITION_UNRESOLVED", format!("{arc} to '{asset}': {e}; its opinions are not applied"));
+                let code = if e.unsupported { "USD_USDC_VERSION_UNSUPPORTED" } else { "USD_COMPOSITION_UNRESOLVED" };
+                self.note(code, format!("{arc} to '{asset}': {}; its opinions are not applied", e.message));
                 return None;
             }
         };

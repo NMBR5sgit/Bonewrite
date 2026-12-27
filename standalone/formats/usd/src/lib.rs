@@ -4,10 +4,11 @@
 //! ([`compose`]) for sublayers, references, payloads, selected variants,
 //! inherits and specializes whose layers are local files (read through
 //! `RigHost.read_file`, so the capability gate applies) or entries of the
-//! same `.usdz` package. Binary USDC (crate) layers are detected by their
-//! `PXR-USDC` magic and rejected with a clear error; there is no USDC
-//! reader or writer. Writing is an in-house deterministic USDA writer
-//! ([`write`]) and a USDZ packer ([`usdz`]: stored entries, 64-byte
+//! same `.usdz` package. Binary USDC ("Crate") layers are recognised by
+//! their `PXR-USDC` magic and read by the in-house [`usdc`] reader into
+//! the same [`usda::Layer`] model (ADR-0075), so composition and scene
+//! building are shared. Writing is an in-house deterministic USDA writer
+//! ([`write`]), the [`usdc`] encoder for `.usdc` output, and a USDZ packer ([`usdz`]: stored entries, 64-byte
 //! aligned, layer first). The OpenUSD library and the `openusd` crate are
 //! not used (licence and dependency audit in ADR-0058). This rlib exposes
 //! [`ENTRY`] for built-in registration; `formats/usd/plugin` is the cdylib
@@ -16,6 +17,7 @@
 mod compose;
 mod read;
 pub mod usda;
+pub mod usdc;
 pub mod usdz;
 mod write;
 
@@ -36,6 +38,33 @@ pub const PLUGIN_ID: &str = "bonewrite.usd";
 pub const USDC_MAGIC: &[u8; 8] = b"PXR-USDC";
 
 pub use write::{GENERATOR, half_round};
+
+/// One layer read from USDA text or a binary USDC (Crate) file.
+pub(crate) struct LayerRead {
+    pub layer: usda::Layer,
+    /// Crate version when the layer was binary.
+    pub crate_version: Option<(u8, u8, u8)>,
+    /// Crate data that was not read (one line per kind).
+    pub notes: Vec<String>,
+}
+
+/// Why a layer could not be read: `unsupported` marks a well-formed file
+/// of an unsupported Crate version.
+pub(crate) struct LayerError {
+    pub unsupported: bool,
+    pub message: String,
+}
+
+/// Parse a USD layer, dispatching on the `PXR-USDC` magic (ADR-0075), so
+/// both encodings produce the same [`usda::Layer`] model.
+pub(crate) fn parse_layer(bytes: &[u8]) -> Result<LayerRead, LayerError> {
+    if bytes.starts_with(USDC_MAGIC) {
+        let p = usdc::parse(bytes).map_err(|e| LayerError { unsupported: e.unsupported, message: format!("binary USDC: {}", e.message) })?;
+        return Ok(LayerRead { layer: p.layer, crate_version: Some(p.version), notes: p.notes });
+    }
+    let layer = usda::parse(bytes).map_err(|message| LayerError { unsupported: false, message })?;
+    Ok(LayerRead { layer, crate_version: None, notes: vec![] })
+}
 
 static INFO: RigPluginInfo = RigPluginInfo { api_version: RIG_API_V3, plugin_id: c"bonewrite.usd".as_ptr(), kinds: RIG_KIND_IMPORTER | RIG_KIND_EXPORTER };
 

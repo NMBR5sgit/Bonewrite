@@ -77,6 +77,24 @@ pub fn export(host: Host<'_>, scene: *const RigScene, path: &str) -> Result<(), 
         entries.extend(out.files);
         let bytes = crate::usdz::write(&entries).map_err(|_| RIG_ERR_INTERNAL)?;
         host.write_file(path, &bytes)?;
+    } else if lower.ends_with(".usdc") {
+        // Binary Crate (ADR-0075): the same layer, parsed back from the text
+        // and re-encoded, so both encodings carry one mapping.
+        let layer = usda::parse(out.layer.as_bytes()).map_err(|_| RIG_ERR_INTERNAL)?;
+        let (bytes, notes) = crate::usdc::write(&layer).map_err(|e| {
+            let (c, m) = (c_string("USD_USDC_WRITE_FAILED"), c_string(&format!("the layer could not be encoded as USDC: {e}")));
+            (host.raw().scene_report)(scene as *mut RigScene, RIG_CAT_ERROR, RIG_SEV_HIGH, c.as_ptr(), m.as_ptr());
+            RIG_ERR_INTERNAL
+        })?;
+        for n in notes {
+            let (c, m) = (c_string("USD_USDC_NOT_WRITTEN"), c_string(&n));
+            (host.raw().scene_report)(scene as *mut RigScene, RIG_CAT_DROPPED, RIG_SEV_MEDIUM, c.as_ptr(), m.as_ptr());
+        }
+        let dir = &path[..path.rfind(['/', '\\']).map_or(0, |i| i + 1)];
+        for (file, data) in &out.files {
+            host.write_file(&format!("{dir}{}", file.trim_start_matches("./")), data)?;
+        }
+        host.write_file(path, &bytes)?;
     } else {
         // Textures first, so a failure never leaves a layer naming a missing file.
         let dir = &path[..path.rfind(['/', '\\']).map_or(0, |i| i + 1)];

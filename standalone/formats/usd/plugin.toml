@@ -1,12 +1,12 @@
 id = "bonewrite.usd"
-name = "USD (UsdSkel; USDA/USDZ read and write)"
+name = "USD (UsdSkel; USDA/USDC/USDZ read and write)"
 version = "0.1.0"
 api_version = "3"
 kinds = ["importer", "exporter"]
 license = "MIT OR Apache-2.0"
 capabilities = ["read_files", "write_files"]
 library = "fmt_usd_plugin"
-description = "Imports .usda and .usdz (USDA layers; local sublayers, references, payloads and variants composed, converted to Y-up metres) with skeletons, skin weights, blend shapes, SkelAnimations and UsdPreviewSurface materials; binary USDC is detected and rejected. Writes .usda (sibling texture files) or .usdz with an in-house deterministic writer. Mapping: ADR-0058."
+description = "Imports .usd, .usda, .usdc and .usdz (USDA text or binary USDC Crate 0.4.0-0.13.0 layers; local sublayers, references, payloads and variants composed, converted to Y-up metres) with skeletons, skin weights, blend shapes, SkelAnimations and UsdPreviewSurface materials. Writes .usda or binary .usdc (Crate 0.8.0; sibling texture files) or .usdz with an in-house deterministic writer. Mapping: ADR-0058, USDC: ADR-0075."
 
 [importer]
 extensions = ["usd", "usda", "usdc", "usdz"]
@@ -14,7 +14,7 @@ mime = ["model/vnd.usda", "model/vnd.usdz+zip", "application/octet-stream"]
 sniff_bytes = 256
 
 [exporter]
-extensions = ["usda", "usdz"]
+extensions = ["usda", "usdc", "usdz"]
 requires = []
 
 [features]
