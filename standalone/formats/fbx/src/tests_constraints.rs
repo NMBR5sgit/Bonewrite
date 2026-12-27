@@ -212,9 +212,9 @@ fn unmapped_constraints_and_rig_data_are_reported() {
     let r = export_fbx(&a, &o);
     let text = r.to_text();
     let dropped = r.entries.iter().find(|e| e.code == "FBX_CONSTRAINT_DROPPED").unwrap_or_else(|| panic!("{text}"));
-    assert!(dropped.message.starts_with("14 constraint(s) not written"), "{}", dropped.message);
+    assert!(dropped.message.starts_with("13 constraint(s) not written"), "{}", dropped.message);
     for why in [
-        "fabrik",
+        "fabrik on a bone without a child bone",
         "ccd",
         "distance",
         "path",
@@ -223,7 +223,6 @@ fn unmapped_constraints_and_rig_data_are_reported() {
         "slider",
         "fixed",
         "driver",
-        "several spaces",
         "world-point",
         "without a child",
         "root bone",
@@ -240,8 +239,10 @@ fn unmapped_constraints_and_rig_data_are_reported() {
     assert_eq!(c.iter().filter(|x| **x == "EXPORT_OPAQUE_CONSTRAINTS_DROPPED").count(), 1, "{text}");
     // validate (the export plan) says the same.
     let b = import(&o).scene;
-    assert_eq!(b.rig.constraints.len(), 1, "only the last aim");
-    assert_eq!(b.rig.constraints[0].name, "aim_14");
+    // The two-space child_of (ADR-0056 amendment) and the last aim are written.
+    assert_eq!(b.rig.constraints.len(), 2, "{:?}", b.rig.constraints.iter().map(|c| &c.name).collect::<Vec<_>>());
+    assert!(matches!(&b.rig.constraints[0].kind, K::ChildOf { spaces, active: 1, .. } if spaces.len() == 2), "{:?}", b.rig.constraints[0].kind);
+    assert_eq!(b.rig.constraints[1].name, "aim_14");
 }
 
 /// A Maya-style file: constraints Bonewrite did not write (no markers),

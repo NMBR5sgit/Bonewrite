@@ -11,8 +11,14 @@
 //! |---|---|---|
 //! | `aim` | `Aim` | Constrained Object, Aim At Object, World Up Object |
 //! | `copy_transform`, one channel | `Position From Positions`, `Rotation From Rotations`, `Scale From Scales` | Constrained Object, Source |
-//! | `copy_transform`, several channels; `child_of`, one space | `Parent-Child` | Constrained object (Child), Source (Parent) |
-//! | `two_bone_ik` | `Single Chain IK` | First Joint, End Joint, Effector, Pole Vector Object |
+//! | `copy_transform`, several channels; `child_of`, one or more spaces | `Parent-Child` | Constrained object (Child), Source (Parent) per space |
+//! | `two_bone_ik`, `fabrik` (chain of n bones) | `Single Chain IK` | First Joint, End Joint, Effector, Pole Vector Object |
+//!
+//! What the IR kind cannot hold (Lock, per-axis `Affect*` flags, the
+//! `Translation`/`Rotation`/`Scaling` and aim `RotationOffset` offsets,
+//! per-source `<Name>.Weight`) lives in the IR constraint's property
+//! `fbx:constraint` (import) and is written back (export). rig-engine
+//! ignores it.
 //!
 //! Bone joint limits and `limit_rotation` constraints become the bone's
 //! `RotationMin` / `RotationMax` properties (with `RotationMinX` … flags),
@@ -40,6 +46,10 @@ pub(crate) const LIMITS_MARKER: &str = "bonewrite_limits";
 /// User property of a bone whose rotation limits are a `limit_rotation`
 /// constraint: `{id, order, name, enabled, influence, axes, properties?}`.
 pub(crate) const LIMIT_CONSTRAINT_MARKER: &str = "bonewrite_limit_constraint";
+/// Plugin property on an IR constraint: what the FBX constraint holds beyond
+/// its IR kind (lock, per-axis flags, offsets, source weights). rig-engine
+/// ignores it; the exporter writes it back.
+pub(crate) const FBX_KEY: &str = "fbx:constraint";
 const AXES: [&str; 3] = ["X", "Y", "Z"];
 /// Numbers within this of the stored copy are taken from the copy.
 const SNAP_TOL: f64 = 1e-9;
@@ -83,19 +93,37 @@ fn fbx_name(name: &str) -> String {
     name.chars().filter(|&c| c != '\0' && c != '\u{1}').collect()
 }
 
-/// Counts per reason, for one report line.
+/// Constraint names listed per reason in a report line; the count is exact.
+const NAMES_SHOWN: usize = 6;
+
+/// Counts per reason (with the first constraint names), for one report line.
 #[derive(Default)]
-struct Tally(BTreeMap<String, usize>);
+struct Tally(BTreeMap<String, (usize, Vec<String>)>);
 
 impl Tally {
     fn add(&mut self, why: impl Into<String>) {
-        *self.0.entry(why.into()).or_default() += 1;
+        self.add_named(why, "");
+    }
+    /// Counts `why` for the constraint `name` (empty: not named).
+    fn add_named(&mut self, why: impl Into<String>, name: &str) {
+        let e = self.0.entry(why.into()).or_default();
+        e.0 += 1;
+        if !name.is_empty() && e.1.len() < NAMES_SHOWN && !e.1.iter().any(|n| n == name) {
+            e.1.push(name.to_string());
+        }
     }
     fn total(&self) -> usize {
-        self.0.values().sum()
+        self.0.values().map(|e| e.0).sum()
     }
     fn text(&self) -> String {
-        self.0.iter().map(|(why, n)| format!("{why} ({n})")).collect::<Vec<_>>().join("; ")
+        let one = |(why, (n, names)): (&String, &(usize, Vec<String>))| {
+            if names.is_empty() {
+                format!("{why} ({n})")
+            } else {
+                format!("{why} ({n}: {}{})", names.join(", "), if *n > names.len() { ", ..." } else { "" })
+            }
+        };
+        self.0.iter().map(one).collect::<Vec<_>>().join("; ")
     }
 }
 
@@ -188,15 +216,25 @@ type Mapped = (&'static str, Vec<Node>, Vec<(Obj, &'static str)>);
 
 /// One IR constraint as an FBX Constraint object (type, properties without
 /// Weight/Active/marker, connections), or why it has none.
-fn map_one(cx: &Ctx<'_>, (s, b): (usize, usize), k: &Value, marker: &mut Map<String, Value>, approx: &mut Tally) -> Result<Mapped, String> {
+fn map_one(cx: &Ctx<'_>, (s, b): (usize, usize), k: &Value, fx: &Value, marker: &mut Map<String, Value>, approx: &mut Tally) -> Result<Mapped, String> {
     let owner = Obj::Bone(s, b);
     let ty = k.get("type").and_then(Value::as_str).unwrap_or("");
-    let affect = |prefix: &str, on: bool| AXES.iter().map(|a| p_bool(&format!("{prefix}{a}"), on)).collect::<Vec<_>>();
+    // Per-axis flags kept from an FBX import (`fbx:constraint`.affect.<channel>), else all on.
+    let axes_on = |chan: &str, default: bool| -> [bool; 3] {
+        let a = fx.get("affect").and_then(|a| a.get(chan)).and_then(Value::as_array).filter(|a| a.len() == 3);
+        std::array::from_fn(|i| a.map_or(default, |a| a[i].as_bool().unwrap_or(default)))
+    };
+    let affect = |prefix: &str, on: [bool; 3]| AXES.iter().enumerate().map(|(i, a)| p_bool(&format!("{prefix}{a}"), on[i])).collect::<Vec<_>>();
+    let offset = |key: &str| vec3(fx.get("offset").and_then(|o| o.get(key)));
+    let deg = |v: [f64; 3]| v.map(f64::to_degrees);
     match ty {
         "aim" => {
             let target = cx.obj(k.get("target"))?;
             let up = cx.opt_obj(k.get("up_target"))?;
-            let mut props = affect("Affect", true);
+            let mut props = affect("Affect", axes_on("rotation", true));
+            if let Some(r) = offset("r") {
+                props.push(p_vector("RotationOffset", deg(r)));
+            }
             props.push(p_vector("AimVector", vec3(k.get("aim_axis")).unwrap_or([0.0, 1.0, 0.0])));
             props.push(p_vector("UpVector", vec3(k.get("up_axis")).unwrap_or([0.0, 0.0, 1.0])));
             // WorldUpType 0: scene up (+Y, the IR look-at default); 1: towards the up object.
@@ -215,59 +253,95 @@ fn map_one(cx: &Ctx<'_>, (s, b): (usize, usize), k: &Value, marker: &mut Map<Str
                 _ => None,
             };
             Ok(match single {
-                Some(t) => (t, affect("Affect", true), vec![(owner, "Constrained Object"), (source, "Source")]),
+                Some(t) => {
+                    let (chan, off) = match t {
+                        "Position From Positions" => ("translation", "Translation"),
+                        "Rotation From Rotations" => ("rotation", "Rotation"),
+                        _ => ("scale", "Scaling"),
+                    };
+                    let mut props = affect("Affect", axes_on(chan, true));
+                    let key = &chan[..1];
+                    if let Some(v) = offset(key) {
+                        props.push(p_vector(off, if key == "r" { deg(v) } else { v }));
+                    }
+                    (t, props, vec![(owner, "Constrained Object"), (source, "Source")])
+                }
                 None => {
-                    let mut props = affect("AffectTranslation", l);
-                    props.extend(affect("AffectRotation", r));
-                    props.extend(affect("AffectScale", s));
+                    let mut props = affect("AffectTranslation", axes_on("translation", l));
+                    props.extend(affect("AffectRotation", axes_on("rotation", r)));
+                    props.extend(affect("AffectScale", axes_on("scale", s)));
                     ("Parent-Child", props, vec![(owner, "Constrained object (Child)"), (source, "Source (Parent)")])
                 }
             })
         }
         "child_of" => {
             let spaces = arr(Some(k), "spaces");
-            if spaces.len() != 1 {
-                return Err("child_of with several spaces (an FBX Parent-Child constraint blends its sources instead of switching)".into());
+            if spaces.is_empty() {
+                return Err("child_of without spaces".into());
             }
-            let source = cx.obj(spaces.first())?;
-            let off = arr(Some(k), "offsets").first();
-            let t = vec3(off.and_then(|o| o.get("t"))).unwrap_or([0.0; 3]);
-            let s = vec3(off.and_then(|o| o.get("s"))).unwrap_or([1.0; 3]);
-            let q = off
-                .and_then(|o| o.get("r"))
-                .and_then(Value::as_array)
-                .filter(|a| a.len() == 4)
-                .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect::<Vec<_>>());
-            let r = q.map_or([0.0; 3], |q| euler_xyz_deg([q[0], q[1], q[2], q[3]]));
-            if index(k.get("active")).is_some_and(|a| a != 0) {
-                approx.add("child_of whose active space index is not 0 written with its only space");
+            let active = index(k.get("active")).filter(|&a| a < spaces.len()).unwrap_or(0);
+            // Per-source weights (0-100): kept from an FBX import, else the active space alone.
+            let kept: Vec<f64> = arr(Some(fx), "weights").iter().filter_map(Value::as_f64).collect();
+            let mut props = affect("AffectTranslation", axes_on("translation", true));
+            props.extend(affect("AffectRotation", axes_on("rotation", true)));
+            props.extend(affect("AffectScale", axes_on("scale", true)));
+            let mut links = vec![(owner, "Constrained object (Child)")];
+            let mut seen = HashSet::new();
+            for (i, sp) in spaces.iter().enumerate() {
+                let source = cx.obj(Some(sp))?;
+                let n = cx.name(source);
+                if !seen.insert(n.clone()) {
+                    return Err("child_of with two spaces of the same name (FBX names the per-source properties after the object)".into());
+                }
+                let off = arr(Some(k), "offsets").get(i);
+                let t = vec3(off.and_then(|o| o.get("t"))).unwrap_or([0.0; 3]);
+                let s = vec3(off.and_then(|o| o.get("s"))).unwrap_or([1.0; 3]);
+                let q = off
+                    .and_then(|o| o.get("r"))
+                    .and_then(Value::as_array)
+                    .filter(|a| a.len() == 4)
+                    .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect::<Vec<_>>());
+                let r = q.map_or([0.0; 3], |q| euler_xyz_deg([q[0], q[1], q[2], q[3]]));
+                props.push(p_vector(&format!("{n}.Offset T"), t));
+                props.push(p_vector(&format!("{n}.Offset R"), r));
+                props.push(p_vector(&format!("{n}.Offset S"), s));
+                let w = if kept.len() == spaces.len() { kept[i] } else if i == active { 100.0 } else { 0.0 };
+                props.push(p_number(&format!("{n}.Weight"), w));
+                links.push((source, "Source (Parent)"));
             }
-            let n = cx.name(source);
-            let mut props = affect("AffectTranslation", true);
-            props.extend(affect("AffectRotation", true));
-            props.extend(affect("AffectScale", true));
-            props.push(p_vector(&format!("{n}.Offset T"), t));
-            props.push(p_vector(&format!("{n}.Offset R"), r));
-            props.push(p_vector(&format!("{n}.Offset S"), s));
+            if spaces.len() > 1 && kept.len() != spaces.len() {
+                approx.add("child_of with several spaces written as an FBX Parent-Child with only the active space at weight 100 (FBX blends sources by weight; Bonewrite switches)");
+            }
             marker.insert("type".into(), json!("child_of"));
-            Ok(("Parent-Child", props, vec![(owner, "Constrained object (Child)"), (source, "Source (Parent)")]))
+            Ok(("Parent-Child", props, links))
         }
-        "two_bone_ik" => {
+        "two_bone_ik" | "fabrik" => {
             let target = cx.obj(k.get("target"))?;
-            let pole = cx.opt_obj(k.get("pole"))?;
+            let (pole, chain) = if ty == "fabrik" {
+                let n = index(k.get("chain_len")).filter(|&n| n >= 2).ok_or("fabrik with a chain shorter than two bones (FBX IK needs a first joint above the owner)")?;
+                approx.add("fabrik written as a Single Chain IK over the same bones (FBX has no solver choice; the solver is the reader's)");
+                (None, n)
+            } else {
+                (cx.opt_obj(k.get("pole"))?, 2)
+            };
             let bones = &cx.skels[s].1;
-            let parent = usize::try_from(bones[b].parent_index)
-                .ok()
-                .filter(|&p| p < bones.len())
-                .ok_or("two_bone_ik on a root bone (FBX IK needs a first joint above the owner)")?;
+            // The first joint: `chain - 1` bones above the owner.
+            let mut first = b;
+            for _ in 1..chain {
+                first = usize::try_from(bones[first].parent_index)
+                    .ok()
+                    .filter(|&p| p < bones.len())
+                    .ok_or_else(|| format!("{ty} on a root bone or a chain that runs past the root (FBX IK needs a first joint above the owner)"))?;
+            }
+            let parent = first;
             let tail = [0.0, bones[b].length, 0.0];
             let dist = |c: usize| bw_math::length(bw_math::sub(bones[c].rest_local.t, tail));
             let end = (0..bones.len())
                 .filter(|&c| bones[c].parent_index == b as i32)
                 .min_by(|&x, &y| dist(x).total_cmp(&dist(y)))
-                .ok_or("two_bone_ik on a bone without a child bone (FBX IK needs an end joint at the owner's tail)")?;
+                .ok_or_else(|| format!("{ty} on a bone without a child bone (FBX IK needs an end joint at the owner's tail)"))?;
             if dist(end) > 1e-6 + 1e-4 * bones[b].length.abs() {
-                approx.add("two_bone_ik whose owner's nearest child bone is not at its tail (FBX IK reaches the effector with that child's head)");
+                approx.add("IK whose owner's nearest child bone is not at its tail (FBX IK reaches the effector with that child's head)");
             }
             let mut links = vec![(Obj::Bone(s, parent), "First Joint"), (Obj::Bone(s, end), "End Joint"), (target, "Effector")];
             links.extend(pole.map(|p| (p, "Pole Vector Object")));
@@ -339,8 +413,12 @@ pub(crate) fn plan(rig: Option<&Value>, skels: &[(String, Vec<BoneInfo>)], nodes
             continue;
         }
 
-        match map_one(&cx, (s, b), k, &mut marker, &mut approx) {
+        let fx = c.get("properties").and_then(|p| p.get(FBX_KEY)).unwrap_or(&Value::Null);
+        match map_one(&cx, (s, b), k, fx, &mut marker, &mut approx) {
             Ok((type_name, mut props, links)) => {
+                if fx.get("lock").and_then(Value::as_bool).unwrap_or(false) {
+                    props.push(p_bool("Lock", true));
+                }
                 marker.insert("influence".into(), json!(influence));
                 marker.insert("kind".into(), k.clone());
                 props.splice(0..0, [p_number("Weight", influence * 100.0), p_bool("Active", enabled)]);
@@ -526,6 +604,12 @@ pub(crate) struct Scope<'a> {
     pub(crate) refs: HashMap<u32, Ref>,
     /// Skeleton handle → (bone nodes in bone order, parent bone index of each).
     pub(crate) skeletons: BTreeMap<i32, (Vec<&'a ufbx::Node>, Vec<Option<u32>>)>,
+    /// Metres per file unit: lengths in constraint properties (offsets, pole
+    /// vectors) are raw file numbers, ufbx converts nodes only.
+    pub(crate) unit: f64,
+    /// The file's up axis is +Y, so vectors in constraint properties are
+    /// already in canonical axes (other files: those numbers are not imported).
+    pub(crate) y_up: bool,
 }
 
 /// Rig data for `set_rig_json` and the report lines.
@@ -648,34 +732,65 @@ pub(crate) fn import(sc: &ufbx::Scene, scope: &Scope<'_>) -> Imported {
                 strongest = Some(t);
             }
         }
-        if !is_ik && c.targets.len() > 1 {
-            approx.add("constraint blending several targets imported with its strongest one");
+        // Targets with weight: a parent-child constraint whose weights switch
+        // between its sources keeps them all (child_of); any other blend of
+        // several sources has no IR kind and keeps its strongest source.
+        let blended = !is_ik && c.targets.iter().filter(|t| t.weight > 0.0).count() > 1;
+        if blended && ty != ufbx::ConstraintType::Parent {
+            approx.add_named(format!("{} blending several weighted sources imported with its strongest source", c.type_name), &name);
         }
         let weight = if is_ik { c.weight } else { c.weight * strongest.map_or(1.0, |t| t.weight) };
         let source = strongest.and_then(|t| look(&t.node));
         let owner = bone(c.node.as_deref());
         let all = |a: [bool; 3]| a.iter().all(|&x| x);
         let any = |a: [bool; 3]| a.iter().any(|&x| x);
+        // What the IR kind cannot hold, as numbers only (`fbx:constraint`).
+        let mut carry = Map::new();
+        let prop = |n: &str| ufbx::find_prop(&e.props, n).filter(|p| !(p.flags & ufbx::PropFlags::NOT_FOUND).any());
+        let vec_prop = |n: &str| prop(n).map(|p| [p.value_vec4.x, p.value_vec4.y, p.value_vec4.z]);
+        if prop("Lock").is_some_and(|p| p.value_int != 0) {
+            carry.insert("lock".into(), json!(true));
+        }
+        // Per-axis flags of one channel, only when some but not all axes are on.
+        let mut partial = Map::new();
+        // An offset in the constraint's own properties; None when identity.
+        let offset_of = |what: &str, id: [f64; 3]| -> Option<[f64; 3]> { vec_prop(what).filter(|v| *v != id) };
+        let mut unconverted = false;
         let kind: Got = match ty {
             ufbx::ConstraintType::Aim => (|| -> Got {
                 let owner = owner.ok_or("an aim constraint on an object that is not a bone")?;
                 let target = source.ok_or("an aim constraint whose target object is not imported")?;
+                let up_node = c.aim_up_node.as_deref().and_then(look);
+                // World-up modes (FbxConstraintAim::EWorldUp): 0 scene up, 1 object up,
+                // 2 object rotation up, 3 vector, 4 none.
                 let up = match c.aim_up_type {
                     ufbx::ConstraintAimUpType::Scene => None,
                     ufbx::ConstraintAimUpType::ToNode => {
-                        let up = c.aim_up_node.as_deref().and_then(look);
-                        if up.is_none() {
-                            approx.add("aim world-up object not imported; scene up used");
+                        if up_node.is_none() {
+                            approx.add_named("aim world-up object not imported; scene up used", &name);
                         }
-                        up
+                        up_node
                     }
-                    _ => {
-                        approx.add("aim world-up mode (object rotation up, vector or none) imported as scene up");
+                    ufbx::ConstraintAimUpType::AlignNode => {
+                        approx.add_named("aim 'object rotation up' imported as up towards the object (its rotation is not used)", &name);
+                        up_node
+                    }
+                    ufbx::ConstraintAimUpType::Vector => {
+                        approx.add_named("aim world-up vector imported as scene up (the vector is not read)", &name);
+                        None
+                    }
+                    ufbx::ConstraintAimUpType::None => {
+                        approx.add_named("aim without a world-up reference imported as scene up", &name);
                         None
                     }
                 };
                 if !all(c.constrain_rotation) {
-                    approx.add("aim affecting only some axes imported as a full aim");
+                    partial.insert("rotation".into(), json!(c.constrain_rotation));
+                    approx.add_named("aim affecting only some axes imported as a full aim (the axes are kept for FBX export)", &name);
+                }
+                if let Some(v) = offset_of("RotationOffset", [0.0; 3]) {
+                    carry.insert("offset".into(), json!({ "r": v.map(f64::to_radians) }));
+                    approx.add_named("aim rotation offset kept for FBX export only (the IR aim has none)", &name);
                 }
                 Ok((
                     owner,
@@ -685,17 +800,29 @@ pub(crate) fn import(sc: &ufbx::Scene, scope: &Scope<'_>) -> Imported {
             ufbx::ConstraintType::Position | ufbx::ConstraintType::Rotation | ufbx::ConstraintType::Scale => (|| -> Got {
                 let owner = owner.ok_or("a position/rotation/scale constraint on an object that is not a bone")?;
                 let source = source.ok_or("a position/rotation/scale constraint whose source object is not imported")?;
-                let (axes, l, r, s) = match ty {
-                    ufbx::ConstraintType::Position => (c.constrain_translation, true, false, false),
-                    ufbx::ConstraintType::Rotation => (c.constrain_rotation, false, true, false),
-                    _ => (c.constrain_scale, false, false, true),
+                let (axes, l, r, s, chan, off, id) = match ty {
+                    ufbx::ConstraintType::Position => (c.constrain_translation, true, false, false, "translation", "Translation", [0.0; 3]),
+                    ufbx::ConstraintType::Rotation => (c.constrain_rotation, false, true, false, "rotation", "Rotation", [0.0; 3]),
+                    _ => (c.constrain_scale, false, false, true, "scale", "Scaling", [1.0; 3]),
                 };
                 if !all(axes) {
-                    approx.add("constraint affecting only some axes imported as affecting all three");
+                    partial.insert(chan.into(), json!(axes));
+                    approx.add_named("constraint affecting only some axes imported as affecting all three (the axes are kept for FBX export)", &name);
                 }
-                let o = &c.transform_offset;
-                if v3(o.translation) != [0.0; 3] || v3(o.scale) != [1.0; 3] || [o.rotation.x, o.rotation.y, o.rotation.z] != [0.0; 3] {
-                    approx.add("constraint offset not imported (copy_transform has none)");
+                if let Some(v) = offset_of(off, id) {
+                    // Offsets are in the constrained object's frame: lengths in file units, angles in degrees.
+                    let key = match chan {
+                        "translation" => ("t", v.map(|x| x * scope.unit)),
+                        "rotation" => ("r", v.map(f64::to_radians)),
+                        _ => ("s", v),
+                    };
+                    if scope.y_up || chan == "scale" {
+                        carry.insert("offset".into(), json!({ key.0: key.1 }));
+                        approx.add_named("constraint offset kept for FBX export only (copy_transform has none)", &name);
+                    } else {
+                        unconverted = true;
+                        approx.add_named("constraint offset not imported (the file's up axis is not +Y)", &name);
+                    }
                 }
                 Ok((owner, json!({ "type": "copy_transform", "source": source.target(), "location": l, "rotation": r, "scale": s })))
             })(),
@@ -703,26 +830,52 @@ pub(crate) fn import(sc: &ufbx::Scene, scope: &Scope<'_>) -> Imported {
                 (|| -> Got {
                     let owner = owner.ok_or("a parent-child constraint on an object that is not a bone")?;
                     let source = source.ok_or("a parent-child constraint whose parent object is not imported")?;
-                    let t = &strongest.expect("a resolved source has a target").transform;
-                    let identity = v3(t.translation) == [0.0; 3] && v3(t.scale) == [1.0; 3] && [t.rotation.x, t.rotation.y, t.rotation.z] == [0.0; 3];
-                    let child_of = marker.as_ref().is_some_and(|m| m.get("type").and_then(Value::as_str) == Some("child_of")) || !identity;
+                    // Every source that is imported, in file order. The strongest is active:
+                    // weights that switch between sources are a parent switch (child_of).
+                    let mut spaces: Vec<(Ref, &ufbx::Transform, f64)> = Vec::new();
+                    for t in c.targets.iter() {
+                        match look(&t.node) {
+                            Some(r) => spaces.push((r, &t.transform, t.weight)),
+                            None => approx.add_named("parent-child source that is not imported dropped", &name),
+                        }
+                    }
+                    let active = spaces.iter().enumerate().fold(None::<usize>, |best, (i, s)| if best.is_none_or(|b| s.2 > spaces[b].2) { Some(i) } else { best });
+                    let active = active.filter(|&i| spaces[i].0 == source).ok_or("a parent-child constraint whose strongest parent is not imported")?;
+                    let identity = |t: &ufbx::Transform| v3(t.translation) == [0.0; 3] && v3(t.scale) == [1.0; 3] && [t.rotation.x, t.rotation.y, t.rotation.z] == [0.0; 3];
+                    let child_of =
+                        spaces.len() > 1 || marker.as_ref().is_some_and(|m| m.get("type").and_then(Value::as_str) == Some("child_of")) || !spaces.iter().all(|s| identity(s.1));
                     let (ct, cr, cs) = (c.constrain_translation, c.constrain_rotation, c.constrain_scale);
+                    for (chan, a) in [("translation", ct), ("rotation", cr), ("scale", cs)] {
+                        if any(a) && !all(a) {
+                            partial.insert(chan.into(), json!(a));
+                        }
+                    }
                     if child_of {
                         if !(all(ct) && all(cr) && all(cs)) {
-                            approx.add("parent-child constraint with an offset and not affecting every channel imported as child_of (which follows the full transform)");
+                            approx.add_named("parent-child constraint with an offset or several sources and not affecting every channel imported as child_of (which follows the full transform)", &name);
                         }
-                        let mut q = [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w];
-                        if q[3] < 0.0 {
-                            q = q.map(|x| -x);
-                        }
-                        let offset = json!({ "t": v3(t.translation), "r": q, "s": v3(t.scale) });
-                        Ok((owner, json!({ "type": "child_of", "spaces": [source.target()], "offsets": [offset], "active": 0 })))
-                    } else {
-                        for a in [ct, cr, cs] {
-                            if any(a) && !all(a) {
-                                approx.add("parent-child constraint affecting only some axes of a channel imported as affecting all three");
-                                break;
+                        let mut offsets = Vec::new();
+                        for (_, t, _) in &spaces {
+                            if !scope.y_up && !identity(t) {
+                                unconverted = true;
+                                approx.add_named("parent-child offset not imported (the file's up axis is not +Y)", &name);
+                                offsets.push(json!({ "t": [0.0, 0.0, 0.0], "r": [0.0, 0.0, 0.0, 1.0], "s": [1.0, 1.0, 1.0] }));
+                                continue;
                             }
+                            let mut q = [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w];
+                            if q[3] < 0.0 {
+                                q = q.map(|x| -x);
+                            }
+                            offsets.push(json!({ "t": v3(t.translation).map(|x| x * scope.unit), "r": q, "s": v3(t.scale) }));
+                        }
+                        if blended {
+                            carry.insert("weights".into(), json!(spaces.iter().map(|s| s.2).collect::<Vec<_>>()));
+                        }
+                        let spaces_json: Vec<Value> = spaces.iter().map(|s| s.0.target()).collect();
+                        Ok((owner, json!({ "type": "child_of", "spaces": spaces_json, "offsets": offsets, "active": active })))
+                    } else {
+                        if !partial.is_empty() {
+                            approx.add_named("parent-child constraint affecting only some axes of a channel imported as affecting all three (the axes are kept for FBX export)", &name);
                         }
                         Ok((owner, json!({ "type": "copy_transform", "source": source.target(), "location": any(ct), "rotation": any(cr), "scale": any(cs) })))
                     }
@@ -748,14 +901,21 @@ pub(crate) fn import(sc: &ufbx::Scene, scope: &Scope<'_>) -> Imported {
                 if len < 2 {
                     return Err("an IK constraint whose first joint is its end joint's parent (a one-bone chain)".into());
                 }
-                let pole = c.targets.first().and_then(|t| look(&t.node));
+                let pole = c.targets.first().and_then(|t| look(&t.node)).map(Ref::target);
                 if c.targets.len() > usize::from(pole.is_some()) {
-                    approx.add("IK pole objects that are not imported, or more than one, dropped");
+                    approx.add_named("IK pole objects that are not imported, or more than one, dropped", &name);
+                }
+                if pole.is_none() && prop("PoleVectorType").is_some_and(|p| p.value_int == 0) {
+                    approx.add_named("IK pole given as a vector (PoleVector) not imported", &name);
                 }
                 let kind = if len == 2 {
-                    json!({ "type": "two_bone_ik", "target": effector.target(), "pole": pole.map(Ref::target) })
+                    json!({ "type": "two_bone_ik", "target": effector.target(), "pole": pole })
                 } else {
-                    approx.add("IK chain that is not two bones long imported as FABRIK over the same bones (the pole is dropped)");
+                    if pole.is_some() {
+                        approx.add_named("IK chain that is not two bones long imported as FABRIK over the same bones (the pole is dropped)", &name);
+                    } else {
+                        approx.add_named("IK chain that is not two bones long imported as FABRIK over the same bones", &name);
+                    }
                     json!({ "type": "fabrik", "target": effector.target(), "chain_len": len })
                 };
                 Ok(((s, owner), kind))
@@ -763,7 +923,19 @@ pub(crate) fn import(sc: &ufbx::Scene, scope: &Scope<'_>) -> Imported {
             _ => Err(format!("the constraint type '{}'", &*c.type_name)),
         };
         match kind {
-            Ok((owner, kind)) => entries.push(entry(name, owner, c.active, weight, kind, marker.as_ref())),
+            Ok((owner, kind)) => {
+                if !partial.is_empty() {
+                    carry.insert("affect".into(), Value::Object(partial));
+                }
+                let mut en = entry(name, owner, c.active, weight, kind, marker.as_ref());
+                if !carry.is_empty() && !unconverted {
+                    let props = en.value.entry("properties").or_insert_with(|| json!({}));
+                    if let Some(p) = props.as_object_mut() {
+                        p.entry(FBX_KEY).or_insert(Value::Object(carry));
+                    }
+                }
+                entries.push(en);
+            }
             Err(why) => unsupported.add(why),
         }
     }

@@ -1,10 +1,10 @@
-# Bonewrite 1.5.0 user guide
+# Bonewrite 1.6.0 user guide
 
 Bonewrite is a standalone desktop studio for rigging 3D models. You import a mesh,
 build or generate a skeleton, bind and paint skin weights, test the pose, and export
 to another format. It does not need Blender or any other 3D program.
 
-This guide describes what the 1.5.0 build does. Things that are not there are
+This guide describes what the 1.6.0 build does. Things that are not there are
 marked as limitations. New to rigging? Start with the tutorials in
 [Getting started](GETTING_STARTED.md). The Studio shows both under **Help** (`F1`).
 
@@ -90,7 +90,7 @@ The install and the command line were tested in containers. The graphical Studio
 
 ### macOS
 
-Not supported in 1.5.0. There is no macOS build.
+Not supported in 1.6.0. There is no macOS build.
 
 ### Build from source
 
@@ -711,15 +711,16 @@ What happens to constraints, rig attributes and joint limits depends on the form
 - **FBX** writes the kinds that FBX has a Constraint object for:
   - aim → Aim;
   - copy transforms → Position/Rotation/Scale From or Parent-Child;
-  - child-of with one space → Parent-Child with offset;
-  - two-bone IK → Single Chain IK.
+  - child-of (several spaces: one weight per source, the active one at 100) → Parent-Child with offset;
+  - two-bone IK and FABRIK → Single Chain IK.
 
   Joint limits and rotation-limit constraints become the bone's rotation limits. Everything
-  else (FABRIK, CCD, distance, path, physics joints, drivers, multi-space child-of, world-point
-  targets) is listed under `FBX_CONSTRAINT_DROPPED`. Use glTF or a `.bonewrite` project to keep those.
+  else (CCD, distance, path, physics joints, drivers, world-point targets) is listed under `FBX_CONSTRAINT_DROPPED`. Use glTF or a `.bonewrite` project to keep those.
 - **FBX import** reads constraints and rotation limits from Maya, MotionBuilder and other tools.
   The report lists what it simplified (`FBX_CONSTRAINT_APPROXIMATED`) and what it could not
-  read (`FBX_CONSTRAINT_UNSUPPORTED`).
+  read (`FBX_CONSTRAINT_UNSUPPORTED`), naming the constraints. What Bonewrite cannot solve (lock,
+  per-axis flags, offsets, source weights) is kept and written back on FBX export. Constraints on
+  nodes and blends of several weighted sources are not imported.
 
 ### Export profiles
 
@@ -1374,7 +1375,7 @@ If the Studio finds no user data folder, it says so on stderr and autosave is of
 ## 6. Crash reports
 
 If any Bonewrite program panics, it writes a small report file (ADR-0034). The report
-stays on your machine. Nothing is sent anywhere: there is no upload in 1.5.0.
+stays on your machine. Nothing is sent anywhere: there is no upload in 1.6.0.
 
 - The report holds the product and version, the OS and CPU type, the thread name, the panic
   message and location, a backtrace and a UTC time. Your home folder path is replaced by `~`.

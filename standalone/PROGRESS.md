@@ -609,3 +609,10 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Gaps: relationship/connection list-ops kept flat (prepend re-encodes as explicit); reference/payload layer offsets and customData reported, not read; .usdz export keeps a text root layer.
 - Version 1.5.0; round-trip table re-blessed (version string only besides the new column).
 - Gate v66: check/test/clippy exit 0, 1,642 tests passed; changed crates pass in the CI Linux container.
+## 2026-12-27: FBX constraint fidelity (ADR-0056 amendment); version 1.6.0
+
+- Gap: FBX constraints lost Lock, per-axis flags, offsets and extra sources; 3+-bone Single Chain IK was not written back. Now Position/Rotation/Scale From import as copy_transform and aim as aim with axes, offsets and Lock carried in fbx:constraint and written back; multi-source Parent-Child becomes child_of over all sources with per-source weights; 3+-bone Single Chain IK exports as Single Chain IK. FBX -> Bonewrite -> FBX gives identical constraints and byte-identical re-export.
+- Property names only from real files (two Maya 2020 FBX 7.5 ASCII files from the ufbx repository, used under its Unlicense alternative, committed under assets/fixtures/fbxcon with a LICENSES.md row) or ufbx's source; unconfirmed names (WorldUpVector, IK Twist, vector pole meaning) not used.
+- Still reported: constraints owned by nodes (IR owners are bones), weighted multi-source copy constraints (strongest source imported), offsets/partial axes/aim RotationOffset/world-up types 2-4/vector pole not solved (would need new solver semantics), HumanIK, constraint-weight animation; evaluation order may differ from Maya's dependency graph.
+- Version 1.6.0; round-trip table re-blessed (version string only).
+- Gate v67: check/test/clippy exit 0, 1,648 tests passed; changed crates pass in the CI Linux container (179 tests).

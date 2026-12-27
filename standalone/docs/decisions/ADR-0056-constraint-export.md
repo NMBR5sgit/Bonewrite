@@ -129,3 +129,42 @@ Status: ACCEPTED (2026-12-25). The owner asked for M11 IK/constraint metadata: g
   - glTF and VRM have no joint limits: `EXPORT_BONE_LIMITS_DROPPED` is reported.
   - Opaque constraints and attributes are not written to FBX (`EXPORT_OPAQUE_CONSTRAINTS_DROPPED`, `EXPORT_ATTRIBUTES_DROPPED`).
 - The FBX rotation-limit mapping is exact for Bonewrite's own files and approximate for others: FBX clamps absolute Euler angles, and the IR uses angles relative to rest.
+
+
+## Amendment (1.5.0): real Maya files, kept FBX details, several spaces, IK chains
+
+Checked against two real Maya 2020 files (FBX 7.5 ASCII) from the ufbx repository's `data/`, kept in `assets/fixtures/fbxcon` (`maya_constraint_zoo_7500_ascii.fbx`, `maya_constraint_multi_7500_ascii.fbx`; MIT or public domain, see the README there). This closes part of "Not done" above: FBX verification against a real Maya export now exists for import; Maya or MotionBuilder have still not opened a Bonewrite-written file.
+
+**Property names, and where each was seen.** None is invented.
+
+| Property | Used for | Seen in |
+|---|---|---|
+| `Active`, `Lock`, `Weight` (0-100) | enabled, locked (kept), influence | zoo file (every constraint) |
+| `AffectX/Y/Z` | per-axis flags of Position/Rotation/Scale/Aim | zoo file (`AffectY` 0 on `joint10_aimConstraint1`) |
+| `AffectTranslation/Rotation/ScaleX/Y/Z` | per-axis flags of Parent-Child | Bonewrite's existing writer; ufbx `ufbxi_constraint_props` (not in a Maya file) |
+| `Translation`, `Rotation`, `Scaling` | offset of Position/Rotation/Scale From | zoo file (all identity there); ufbx `ufbxi_get_constraint_transform` |
+| `RotationOffset` | aim offset (degrees) | zoo file (`0,0,3` on `joint2_aimConstraint1`) |
+| `<Object>.Weight` | per-source weight | multi file (`TargetA.Weight` 100, `TargetB.Weight` 200) |
+| `<Parent>.Offset T/R/S` | Parent-Child offset | zoo file (`Parent.Offset R` = `0,0,90`) |
+| `WorldUpType` (0 scene, 1 object, ...) | aim up | zoo file (0 and 1); ufbx `ConstraintAimUpType` for the other values |
+| `PoleVectorType`, `PoleVector`, `Pole.Weight` | IK pole | zoo file (type 1 with an object); the meaning of type 0 / `PoleVector` is **not** read |
+
+Not used because no file or source here confirms them: `WorldUpVector`, an IK `Twist`. The Autodesk FBX SDK reference pages for `FbxConstraintAim` / `FbxConstraintSingleChainIK` could not be fetched; only the old `KFbx*` reference was reachable (enum names `ePOLE_VECTOR_TYPE_VECTOR` / `_OBJECT`, `EWorldUp`), so no value is claimed from the SDK.
+
+**Done.**
+- Import keeps what the IR kind cannot hold in the IR constraint property `fbx:constraint` (`lock`, `affect.<channel>`, `offset.t/r/s`, `weights`). rig-engine ignores it; the FBX exporter writes it back, so FBX -> Bonewrite -> FBX keeps it and the written file re-imports to the same constraints. Offsets are converted to metres/radians; they are not imported when the file's up axis is not +Y.
+- `child_of` with several spaces is written as a Parent-Child with one `<Object>.Weight` and offset per source (the active space at 100 unless the FBX weights were kept). FBX blends by weight and Bonewrite switches, so this is reported as approximated.
+- `fabrik` over n bones is written as a Single Chain IK from the bone n-1 above the owner (approximated: the solver is the reader's). A three-bone IK of a Maya file now survives a round trip.
+- Every `FBX_CONSTRAINT_APPROXIMATED` entry names its constraints.
+- Aim world-up types 2 (object rotation up), 3 (vector) and 4 (none) are imported as object-up / scene-up and reported.
+
+**Evaluated.** Per-constraint pose checks against hand-computed values (1e-9 m / rad) in `formats/fbx/src/tests_maya.rs`. Maya's baked aim in the zoo file is 3.0 degrees off the engine's aim: that is its `RotationOffset`, kept but not solved.
+
+**Still reported, and what each needs.**
+- A constraint on a Null/node owner (the multi file's Position constraint): IR owners are bones. Needs node owners.
+- A Position/Rotation/Scale constraint blending several weighted sources: no IR kind (needs a multi-source weighted copy). Imported with its strongest source. In the multi file Maya's baked node position is the weighted average (2*1 - 2*2)/3 cm.
+- Aim `RotationOffset`, partial axes, copy offsets, IK pole given as a vector, and world-up types 2-4: no solver semantic in the IR. Kept for FBX export only (not solved), or reported.
+- HumanIK (`FBX_CHARACTERS_DROPPED`), constraint-weight animation, Maya `ikHandle`/spline IK: unchanged.
+- Order: Maya evaluates by dependency graph, rig-engine by list order; a scene with chained constraints can differ.
+
+Blender 5.3 (`-b`) imports a written zoo file without errors (it ignores FBX constraints).

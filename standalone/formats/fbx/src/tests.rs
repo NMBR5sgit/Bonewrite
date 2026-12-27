@@ -29,9 +29,9 @@ pub(crate) fn codes(r: &bw_core::FidelityReport) -> Vec<&str> {
     r.entries.iter().map(|e| e.code.as_str()).collect()
 }
 
-struct Tmp(PathBuf);
+pub(crate) struct Tmp(PathBuf);
 impl Tmp {
-    fn new(tag: &str) -> Self {
+    pub(crate) fn new(tag: &str) -> Self {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let p = std::env::temp_dir().join(format!("bw_fbx_{tag}_{}_{n}", std::process::id()));
@@ -39,7 +39,7 @@ impl Tmp {
         std::fs::create_dir_all(&p).unwrap();
         Self(p)
     }
-    fn path(&self, name: &str) -> PathBuf {
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
     fn write(&self, name: &str, data: impl AsRef<[u8]>) -> PathBuf {
@@ -65,7 +65,7 @@ fn glb_fixtures() -> Vec<PathBuf> {
     v
 }
 
-fn export_fbx(scene: &IrScene, out: &Path) -> bw_core::FidelityReport {
+pub(crate) fn export_fbx(scene: &IrScene, out: &Path) -> bw_core::FidelityReport {
     reg().export(scene, out, OpOptions::default()).unwrap_or_else(|e| panic!("export {}: {e:?}", out.display())).report
 }
 

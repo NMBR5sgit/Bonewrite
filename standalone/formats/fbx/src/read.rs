@@ -428,7 +428,7 @@ fn rig_data(im: &mut Imp<'_>, sc: &ufbx::Scene, g: &Graph<'_>, skels: &[Skel], i
             (k.handle, (k.bones.iter().map(|&i| g.nodes[i]).collect(), parents))
         })
         .collect();
-    let got = crate::constraints::import(sc, &Scope { refs, skeletons });
+    let got = crate::constraints::import(sc, &Scope { refs, skeletons, unit: file_unit(sc), y_up: file_up_is_y(sc) });
     if im.w.host().version() < RIG_API_V3 {
         let limited = got.bones.len() + got.constraints.iter().filter(|c| c.pointer("/kind/type").and_then(Value::as_str) == Some("limit_rotation")).count();
         let c = sc.constraints.len();
@@ -453,6 +453,24 @@ fn rig_data(im: &mut Imp<'_>, sc: &ufbx::Scene, g: &Graph<'_>, skels: &[Skel], i
         }
     }
     Ok(())
+}
+
+fn raw_setting(sc: &ufbx::Scene, k: &str) -> Option<i64> {
+    ufbx::find_prop(&sc.settings.props, k).filter(|p| !(p.flags & ufbx::PropFlags::NOT_FOUND).any()).map(|p| p.value_int)
+}
+
+/// Metres per unit of the file's own numbers (GlobalSettings; cm by default).
+fn file_unit(sc: &ufbx::Scene) -> f64 {
+    ufbx::find_prop(&sc.settings.props, "UnitScaleFactor")
+        .filter(|p| !(p.flags & ufbx::PropFlags::NOT_FOUND).any())
+        .map(|p| p.value_vec4.x * 0.01)
+        .filter(|u| u.is_finite() && *u > 0.0)
+        .unwrap_or(0.01)
+}
+
+/// The file's own up axis is +Y (the axes of numbers ufbx does not convert).
+fn file_up_is_y(sc: &ufbx::Scene) -> bool {
+    raw_setting(sc, "UpAxis") == Some(1) && raw_setting(sc, "UpAxisSign").unwrap_or(1) >= 0
 }
 
 fn metadata(im: &mut Imp<'_>, sc: &ufbx::Scene) -> R<()> {

@@ -3,6 +3,15 @@
 All notable changes to Bonewrite. Decisions are in `docs/decisions/`; the
 per-milestone log is `PROGRESS.md`.
 
+## 1.6.0 (2026-12-27)
+
+### Added
+- **FBX constraints from Maya files, kept and written back** (ADR-0056, amendment). Checked against two real Maya 2020 files in `assets/fixtures/fbxcon`.
+  - Lock, per-axis flags, offsets (Position/Rotation/Scale From, aim `RotationOffset`) and source weights are kept in the constraint's `fbx:constraint` property and written back. FBX -> Bonewrite -> FBX gives the same constraints.
+  - A Parent-Child with several sources imports as `child_of` over all of them. `child_of` with several spaces now exports as one Parent-Child with a weight per source.
+  - A Single Chain IK over three or more bones (imported as `fabrik`) is written back as a Single Chain IK.
+  - Reports name the constraints they mention. Aim world-up types are reported.
+  - Still reported: constraints on nodes, blends of several weighted sources, HumanIK.
 ## 1.5.0 (2026-12-27)
 
 ### Added

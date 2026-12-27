@@ -17,6 +17,8 @@ serde_json = { workspace = true }
 bw_plugin_host = { path = "../../crates/plugin-host" }
 bw_ir = { path = "../../crates/ir" }
 bw_core = { path = "../../crates/core" }
+# Test-only: evaluates imported constraints against the source tool's baked pose.
+bw_rig_engine = { path = "../../crates/rig-engine" }
 # Test-only: glTF fixtures as IR sources for FBX round trips.
 fmt_gltf = { path = "../gltf" }
 

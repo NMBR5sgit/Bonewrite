@@ -1,0 +1,152 @@
+{
+  "format": "bonewrite.conformance.expected/1",
+  "report": [
+    {
+      "category": "converted",
+      "code": "FBX_SPACE_CONVERTED"
+    },
+    {
+      "category": "approximated",
+      "code": "FBX_CONSTRAINT_APPROXIMATED"
+    },
+    {
+      "category": "dropped",
+      "code": "FBX_CONSTRAINT_UNSUPPORTED"
+    }
+  ],
+  "scene": {
+    "animations": [
+      {
+        "channels": [],
+        "name": "Take 001"
+      }
+    ],
+    "diagnostics": [],
+    "extensions": {
+      "data": {
+        "fbx:source": {
+          "ascii": true,
+          "creator": "FBX SDK/FBX Plugins version 2020.1",
+          "unit_meters": 0.01,
+          "up_axis": "y",
+          "version": 7500
+        }
+      }
+    },
+    "materials": [],
+    "meshes": [],
+    "nodes": [
+      {
+        "id": 0,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            -0.00666666666666667,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": null,
+        "name": "Node",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 1,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            0.02,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": null,
+        "name": "TargetA",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      },
+      {
+        "id": 2,
+        "local": {
+          "r": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "s": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "t": [
+            -0.02,
+            0.0,
+            0.0
+          ]
+        },
+        "mesh": null,
+        "name": "TargetB",
+        "parent": null,
+        "skeleton": null,
+        "tags": [],
+        "visible": true
+      }
+    ],
+    "rig": {
+      "attributes": [],
+      "constraints": [],
+      "rigid": [],
+      "selection_sets": [],
+      "symmetry": {
+        "linked": false,
+        "normal": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "offset": 0.0,
+        "tolerance": 0.001
+      }
+    },
+    "schema_version": "1.4",
+    "skeletons": [],
+    "source_metadata": {
+      "adapter_id": "bonewrite.fbx",
+      "adapter_version": "0.1.0",
+      "format": "fbx",
+      "import_options": {},
+      "source_path": null,
+      "source_unit_scale_meters": 0.01,
+      "source_up_axis": "y"
+    },
+    "source_right_handed": true,
+    "unit_scale_meters": 1.0,
+    "up_axis": "y"
+  }
+}
