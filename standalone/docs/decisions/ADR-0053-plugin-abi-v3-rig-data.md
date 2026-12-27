@@ -64,4 +64,4 @@ Status: ACCEPTED (2026-12-25). The owner asked that native plugins be able to re
 - The JSON is parsed at the boundary, so a plugin needs a JSON library. In return the C header stays small, and old plugins never see a new field.
 - Validation lives in one place (`crates/plugin-host/src/rig_json.rs`), and `bw_ir::validate` still runs after every import, so a v3 importer cannot inject references that point nowhere.
 - A v3 exporter that ignores the rig data now loses it without a host report. The conformance suite's silent-loss checks and this ADR make that the exporter's responsibility, as for v2.
-- Spec §9.7 lists v2; the owner decides when to update it.
+- Spec §9.7 lists v2; the owner decides when to update it. (Updated at the owner's request on 2026-12-27: §9.7 now describes v3 and v4.)

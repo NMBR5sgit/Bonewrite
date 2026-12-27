@@ -634,3 +634,6 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Known issue: the rig's own shoulder pivot can sit a few cm off the model's arm axis (female: 6 cm, right shoulder lands high); arms-down models are left alone.
 - Version 1.8.0; round-trip table re-blessed (version string only).
 - Gate v69: check/test/clippy exit 0, 1,663 tests passed on Windows and in the CI Linux container.
+## 2026-12-27: Spec 9.6/9.7 brought up to ABI v4
+
+- At the owner's request: spec 9.6 manifest example shows api_version = "4" ("1" to "3" still load); 9.7 shows RIG_API_VERSION 4 / MIN 1 and gains a v3 subsection (scene_get_rig_json / scene_set_rig_json, bonewrite.rig/1, RIG_HOST_V2_SIZE) and a v4 subsection (RigSuggesterV1, rig_get_suggester, RIG_KIND_SUGGESTER, worker-only, model_licence / model_sha256, compatibility). Wording taken from ADR-0053, ADR-0066 and bonewrite_plugin.h; no behaviour change. ADR-0053 and ADR-0066 note it.
