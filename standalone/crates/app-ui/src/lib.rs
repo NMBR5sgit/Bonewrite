@@ -18,6 +18,7 @@ pub mod document_vrm;
 pub mod document_workflow;
 pub mod help;
 pub mod fit_skeleton;
+pub mod gizmo_math;
 pub mod merge_skeletons;
 pub mod paint_mode;
 pub mod pose_mode;
@@ -116,5 +117,11 @@ mod tests_merge_skeletons;
 mod tests_fit_skeleton;
 #[cfg(test)]
 mod tests_viewport_gpu;
+#[cfg(test)]
+mod tests_gizmo_math;
+#[cfg(test)]
+mod tests_gizmo;
+#[cfg(test)]
+mod tests_gizmo_gpu;
 #[cfg(test)]
 mod tests_zip_import;

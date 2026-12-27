@@ -81,6 +81,11 @@ pub struct Settings {
     /// After importing a model that sits clearly off the grid, offer to
     /// place it on the grid (ADR-0067). Never moves anything by itself.
     pub offer_place_on_grid: bool,
+    /// Gizmo snap increments, used while Ctrl is held and by the keyboard
+    /// nudge (ADR-0074): world distance, degrees and scale factor.
+    pub gizmo_snap_distance: f32,
+    pub gizmo_snap_degrees: f32,
+    pub gizmo_snap_scale: f32,
 }
 
 impl Default for Settings {
@@ -93,9 +98,15 @@ impl Default for Settings {
             show_textures: true,
             show_getting_started: true,
             offer_place_on_grid: true,
+            gizmo_snap_distance: 0.1,
+            gizmo_snap_degrees: 15.0,
+            gizmo_snap_scale: 0.1,
         }
     }
 }
+
+/// Gizmo snap increments must be finite and in this range.
+pub const GIZMO_STEP_RANGE: std::ops::RangeInclusive<f32> = 0.0001..=1000.0;
 
 /// The result of reading settings: always usable, plus what to tell the user.
 #[derive(Debug, Clone, PartialEq)]
@@ -110,7 +121,19 @@ pub fn clamp_scale(s: f32) -> f32 {
     if s.is_finite() { s.clamp(MIN_UI_SCALE, MAX_UI_SCALE) } else { 1.0 }
 }
 
-const KNOWN: [&str; 8] = ["version", "theme", "palette", "ui_scale", "reduce_motion", "show_textures", "show_getting_started", "offer_place_on_grid"];
+const KNOWN: [&str; 11] = [
+    "version",
+    "theme",
+    "palette",
+    "ui_scale",
+    "reduce_motion",
+    "show_textures",
+    "show_getting_started",
+    "offer_place_on_grid",
+    "gizmo_snap_distance",
+    "gizmo_snap_degrees",
+    "gizmo_snap_scale",
+];
 
 impl Settings {
     /// Parse the file text. Each field is read on its own so one bad value
@@ -176,6 +199,14 @@ impl Settings {
             match v.as_bool() {
                 Some(b) => s.offer_place_on_grid = b,
                 None => notes.push(format!("settings: invalid offer_place_on_grid {v}; using true")),
+            }
+        }
+        for (key, slot) in [("gizmo_snap_distance", &mut s.gizmo_snap_distance), ("gizmo_snap_degrees", &mut s.gizmo_snap_degrees), ("gizmo_snap_scale", &mut s.gizmo_snap_scale)] {
+            if let Some(v) = obj.get(key) {
+                match v.as_f64().map(|x| x as f32).filter(|x| x.is_finite() && GIZMO_STEP_RANGE.contains(x)) {
+                    Some(x) => *slot = x,
+                    None => notes.push(format!("settings: invalid {key} {v}; using {slot}")),
+                }
             }
         }
         let unknown: Vec<&str> = obj.keys().map(String::as_str).filter(|k| !KNOWN.contains(k)).collect();

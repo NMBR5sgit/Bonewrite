@@ -196,6 +196,8 @@ pub struct Studio {
     pub fit: Option<crate::fit_skeleton::FitDialog>,
     /// Save as template, while its dialog is open (ADR-0073).
     pub save_template: Option<crate::fit_skeleton::SaveTemplateDialog>,
+    /// The viewport transform gizmo (ADR-0074).
+    pub(crate) gizmo: gizmo_mode::GizmoUi,
     /// UI scale draft while the slider is being dragged.
     scale_draft: Option<f32>,
     /// The look last applied to the egui context.
@@ -265,6 +267,7 @@ impl Studio {
             help: crate::help::HelpUi::default(),
             fit: None,
             save_template: None,
+            gizmo: gizmo_mode::GizmoUi::default(),
             scale_draft: None,
             applied_look: None,
         }
@@ -551,6 +554,9 @@ impl Studio {
 
     /// Commit the inspector's open transaction once its widget is released.
     fn settle_edit(&mut self, ctx: &egui::Context) {
+        if self.gizmo.drag.is_some() {
+            return; // a gizmo drag owns its transaction until the release
+        }
         let Some(id) = self.buffers.tx_widget else {
             self.doc.end_edit();
             return;
@@ -652,6 +658,22 @@ impl Studio {
                 Action::FrameAll => self.frame_all(),
                 Action::PlayPause => self.timeline_action(crate::timeline::TimelineAction::PlayPause),
                 Action::Help => self.help_for_context(ui.ctx()),
+                Action::GizmoSelect => self.gizmo_set_mode(None),
+                Action::GizmoMove => self.gizmo_set_mode(Some(crate::gizmo_math::Mode::Translate)),
+                Action::GizmoRotate => self.gizmo_set_mode(Some(crate::gizmo_math::Mode::Rotate)),
+                Action::GizmoScale => self.gizmo_set_mode(Some(crate::gizmo_math::Mode::Scale)),
+                Action::NudgeXNeg | Action::NudgeXPos | Action::NudgeYNeg | Action::NudgeYPos | Action::NudgeZNeg | Action::NudgeZPos => {
+                    let (axis, sign) = match action {
+                        Action::NudgeXNeg => (0, -1.0),
+                        Action::NudgeXPos => (0, 1.0),
+                        Action::NudgeYNeg => (1, -1.0),
+                        Action::NudgeYPos => (1, 1.0),
+                        Action::NudgeZNeg => (2, -1.0),
+                        _ => (2, 1.0),
+                    };
+                    let fine = ui.input(|i| i.modifiers.shift);
+                    self.gizmo_nudge(axis, sign, fine);
+                }
                 // Viewport keys are read below; `Info` rows have no key.
                 _ => {}
             }
@@ -1450,7 +1472,9 @@ impl Studio {
     // ------------------------------------------------------------------ viewport
 
     fn viewport(&mut self, ui: &mut egui::Ui, render: Option<&RenderState>) {
+        self.gizmo_toolbar(ui);
         let size = ui.available_size();
+        self.gizmo.view_pts = Some(Vec2::new(size.x, size.y));
         let tex = render.and_then(|rs| {
             let ppp = ui.ctx().pixels_per_point();
             let px = [((size.x * ppp).round() as u32).max(1), ((size.y * ppp).round() as u32).max(1)];
@@ -1514,7 +1538,11 @@ impl Studio {
         let d = resp.drag_delta();
         let d = Vec2::new(d.x, d.y);
         let shift = ui.input(|i| i.modifiers.shift);
-        let painted = self.paint_input(ui, resp, size);
+        let mut painted = self.paint_input(ui, resp, size);
+        // The gizmo comes before camera and picking; a click on a handle
+        // must not select what is behind it.
+        let gizmo = !painted && self.gizmo_input(ui, resp, size);
+        painted |= gizmo;
         if painted {
         } else if resp.dragged_by(egui::PointerButton::Primary) && !shift {
             self.camera.orbit(d);
@@ -1585,6 +1613,7 @@ impl Studio {
         // nothing changed.
         self.evaluate();
         self.update_heatmap();
+        let gizmo_lines = self.gizmo_lines(px);
         let (device, queue) = (&rs.device, &rs.queue);
         let gpu = self.gpu.get_or_insert_with(|| Gpu {
             viewport: Viewport::new(device),
@@ -1686,6 +1715,7 @@ impl Studio {
             }
         }
         overlay.extend(self.assist.preview_lines(extent));
+        overlay.extend(gizmo_lines);
         let aspect = px[0] as f32 / px[1] as f32;
         let frame = Frame {
             view_proj: self.camera.view_proj(aspect),
@@ -1749,6 +1779,8 @@ mod grid_notice;
 pub mod zip_picker;
 #[path = "settings_window.rs"]
 mod settings_window;
+#[path = "gizmo_mode.rs"]
+mod gizmo_mode;
 pub use assist_panel::AssistUi;
 pub use plugin_manager::PendingInstall;
 pub use skin_panel::{TABLE_PAGE, TableFilter};

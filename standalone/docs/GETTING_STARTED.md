@@ -94,7 +94,8 @@ snake, fish, tentacle, mech arm, vehicle, robot, face and generic limbs.
    the body. Tick **show** to see the markers.
 4. Press **Generate new skeleton**.
 5. Fix any bone that is off: select it and edit its **Head** and **Tail** fields in the
-   **Rig** tab. Bones are placed with the tools and number fields; there is no drag gizmo.
+   **Rig** tab, or select it and drag the arrows, rings and cubes of the gizmo in the viewport
+   (`W`, `E` and `R` choose move, rotate and scale; `Esc` cancels a drag).
 6. Bind it. In the **Skin** tab, select the mesh, choose the skeleton, keep the method
    **Auto** and press **Bind with automatic weights**. A progress bar shows the stages.
 7. Test it with **Workflows → Test motion** or bake a clip as in Tutorial 3.

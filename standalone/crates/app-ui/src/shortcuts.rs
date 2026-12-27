@@ -31,6 +31,18 @@ pub enum Action {
     PanDown,
     ZoomIn,
     ZoomOut,
+    /// Gizmo modes (ADR-0074): none (select only), move, rotate, scale.
+    GizmoSelect,
+    GizmoMove,
+    GizmoRotate,
+    GizmoScale,
+    /// Keyboard nudge of the selected bones along a gizmo axis (-/+).
+    NudgeXNeg,
+    NudgeXPos,
+    NudgeYNeg,
+    NudgeYPos,
+    NudgeZNeg,
+    NudgeZPos,
     Info,
 }
 
@@ -73,6 +85,7 @@ const NONE: Modifiers = Modifiers::NONE;
 const SHIFT: Modifiers = Modifiers::SHIFT;
 const CMD: Modifiers = Modifiers::COMMAND;
 const CMD_SHIFT: Modifiers = Modifiers { shift: true, command: true, ..Modifiers::NONE };
+const ALT: Modifiers = Modifiers::ALT;
 
 const fn key(action: Action, mods: Modifiers, key: Key, description: &'static str, context: &'static str, when: When) -> Shortcut {
     Shortcut { action, keys: Keys::Key { mods, key }, description, context, when }
@@ -100,6 +113,16 @@ pub const SHORTCUTS: &[Shortcut] = &[
     key(Action::Help, NONE, Key::F1, "Open help for the panel under the pointer or with the focus", "Windows and help", When::Always),
     text("Esc", "Close the Settings, Help, Keyboard shortcuts or About window", "Windows and help"),
     key(Action::FrameAll, NONE, Key::F, "Frame the whole scene", "Viewport", When::NotTyping),
+    key(Action::GizmoSelect, NONE, Key::Q, "Gizmo off: select only", "Viewport", When::NotTyping),
+    key(Action::GizmoMove, NONE, Key::W, "Gizmo: move the selected bones", "Viewport", When::NotTyping),
+    key(Action::GizmoRotate, NONE, Key::E, "Gizmo: rotate the selected bones", "Viewport", When::NotTyping),
+    key(Action::GizmoScale, NONE, Key::R, "Gizmo: scale the selected bones", "Viewport", When::NotTyping),
+    key(Action::NudgeXNeg, ALT, Key::ArrowLeft, "Nudge the selected bones along -X by one snap step (add Shift: a tenth); moves, rotates or scales like the gizmo mode", "Viewport", When::NothingFocused),
+    key(Action::NudgeXPos, ALT, Key::ArrowRight, "Nudge the selected bones along +X by one snap step (add Shift: a tenth)", "Viewport", When::NothingFocused),
+    key(Action::NudgeYNeg, ALT, Key::ArrowDown, "Nudge the selected bones along -Y by one snap step (add Shift: a tenth)", "Viewport", When::NothingFocused),
+    key(Action::NudgeYPos, ALT, Key::ArrowUp, "Nudge the selected bones along +Y by one snap step (add Shift: a tenth)", "Viewport", When::NothingFocused),
+    key(Action::NudgeZNeg, ALT, Key::PageDown, "Nudge the selected bones along -Z by one snap step (add Shift: a tenth)", "Viewport", When::NothingFocused),
+    key(Action::NudgeZPos, ALT, Key::PageUp, "Nudge the selected bones along +Z by one snap step (add Shift: a tenth)", "Viewport", When::NothingFocused),
     key(Action::OrbitLeft, NONE, Key::ArrowLeft, "Orbit the viewport", "Viewport", When::NothingFocused),
     key(Action::OrbitRight, NONE, Key::ArrowRight, "Orbit the viewport", "Viewport", When::NothingFocused),
     key(Action::OrbitUp, NONE, Key::ArrowUp, "Orbit the viewport", "Viewport", When::NothingFocused),
@@ -114,6 +137,9 @@ pub const SHORTCUTS: &[Shortcut] = &[
     key(Action::PlayPause, NONE, Key::Space, "Play or pause the selected clip (Timeline panel open, scene has clips)", "Timeline", When::TimelineClips),
     text("Esc (while dragging a stroke)", "Cancel the stroke; nothing is changed", "Weight paint"),
     text("Alt+drag", "Orbit instead of paint", "Weight paint"),
+    text("Esc or right-click (while dragging a gizmo handle)", "Cancel the transform; the bones return to where they were", "Viewport"),
+    text("Ctrl+drag (a gizmo handle)", "Snap to the steps in Settings (distance, degrees, scale)", "Mouse"),
+    text("Drag a gizmo handle", "Move, rotate or scale the selected bones; one drag is one undo step", "Mouse"),
     text("Left-drag", "Orbit the viewport", "Mouse"),
     text("Right-drag, middle-drag or Shift+left-drag", "Pan the viewport", "Mouse"),
     text("Mouse wheel", "Zoom the viewport", "Mouse"),

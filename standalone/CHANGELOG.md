@@ -3,6 +3,18 @@
 All notable changes to Bonewrite. Decisions are in `docs/decisions/`; the
 per-milestone log is `PROGRESS.md`.
 
+## 1.4.0 (2026-12-27)
+
+### Added
+- **Transform gizmo for bones in the viewport** (ADR-0074): drag a selected bone with Move, Rotate or Scale handles instead of typing numbers.
+  - Move: axis arrows, three plane squares and a centre handle (view plane). Rotate: three axis rings and a view ring. Scale: three axes and a uniform centre cube. Handles keep one size on screen and light up on hover. In rest mode a diamond at the tail of a single selected bone moves the tail.
+  - Space (Local, Parent or World) and pivot (bone head or selection centre) in the new row above the viewport. Several selected bones move together.
+  - Hold `Ctrl` to snap to the steps in **Settings → Gizmo snap** (distance 0.1, angle 15°, scale 0.1).
+  - Rest mode uses the same command as the Inspector fields. Pose mode edits the pose (no auto-key exists, so no key is set). One drag is one undo step. `Esc` or a right-click cancels and puts everything back exactly. The status bar shows the numbers while you drag.
+  - `Q`, `W`, `E`, `R` pick Select, Move, Rotate or Scale. `Alt`+arrow keys and `Alt`+`PageUp`/`PageDown` nudge the selected bones one step along X, Y and Z (add `Shift` for a tenth), the keyboard alternative to dragging.
+  - Axes also differ in shape and in the letters X, Y and Z on the handles, not only in colour. The colour-blind palette gives them Okabe-Ito colours; the High contrast theme draws heavier lines.
+  - The gizmo does not act while painting weights, placing landmarks, or playing a motion or clip.
+
 ## 1.3.0 (2026-12-27)
 
 ### Changed

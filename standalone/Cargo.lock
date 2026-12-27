@@ -513,7 +513,7 @@ dependencies = [
 
 [[package]]
 name = "bonewrite_wasm_guest"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -532,7 +532,7 @@ dependencies = [
 
 [[package]]
 name = "bw_app_ui"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_autorig",
  "bw_builtins",
@@ -561,7 +561,7 @@ dependencies = [
 
 [[package]]
 name = "bw_autorig"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -576,7 +576,7 @@ dependencies = [
 
 [[package]]
 name = "bw_bench"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_app_ui",
  "bw_autorig",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "bw_builtins"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -625,7 +625,7 @@ dependencies = [
 
 [[package]]
 name = "bw_cli"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_autorig",
  "bw_builtins",
@@ -648,7 +648,7 @@ dependencies = [
 
 [[package]]
 name = "bw_conformance"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_autorig",
  "bw_core",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "bw_core"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_builtins",
  "bw_ir",
@@ -684,7 +684,7 @@ dependencies = [
 
 [[package]]
 name = "bw_crash"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "serde",
@@ -701,21 +701,21 @@ dependencies = [
 
 [[package]]
 name = "bw_example_wasm_mirror_names"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bonewrite_wasm_guest",
 ]
 
 [[package]]
 name = "bw_example_wasm_ply"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bonewrite_wasm_guest",
 ]
 
 [[package]]
 name = "bw_ir"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_math",
  "serde",
@@ -724,14 +724,14 @@ dependencies = [
 
 [[package]]
 name = "bw_math"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "bw_mcp"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_autorig",
  "bw_builtins",
@@ -748,18 +748,18 @@ dependencies = [
 
 [[package]]
 name = "bw_platform"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
 ]
 
 [[package]]
 name = "bw_plugin_abi"
-version = "1.3.0"
+version = "1.4.0"
 
 [[package]]
 name = "bw_plugin_host"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -774,7 +774,7 @@ dependencies = [
 
 [[package]]
 name = "bw_plugin_wasm"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bonewrite_wasm_guest",
  "bw_core",
@@ -789,7 +789,7 @@ dependencies = [
 
 [[package]]
 name = "bw_project"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "blake3",
  "bw_core",
@@ -802,7 +802,7 @@ dependencies = [
 
 [[package]]
 name = "bw_render"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_math",
  "bytemuck",
@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "bw_rig_engine"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_ir",
  "bw_math",
@@ -822,7 +822,7 @@ dependencies = [
 
 [[package]]
 name = "bw_roundtrip"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_builtins",
  "bw_core",
@@ -838,7 +838,7 @@ dependencies = [
 
 [[package]]
 name = "bw_skinning"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -850,7 +850,7 @@ dependencies = [
 
 [[package]]
 name = "bw_templates"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -862,7 +862,7 @@ dependencies = [
 
 [[package]]
 name = "bw_worker"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_crash",
@@ -878,7 +878,7 @@ dependencies = [
 
 [[package]]
 name = "bw_worker_testplugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "serde_json",
@@ -1870,7 +1870,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_3mf"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -1884,7 +1884,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_3mf_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -1893,7 +1893,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_abc"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -1907,7 +1907,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_abc_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -1916,7 +1916,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_blend"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_ir",
  "bw_math",
@@ -1932,7 +1932,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_blend_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -1941,7 +1941,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_bvh"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -1953,7 +1953,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_bvh_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -1962,7 +1962,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_dae"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -1976,7 +1976,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_dae_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -1985,7 +1985,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_fbx"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -1999,7 +1999,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_fbx_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -2009,7 +2009,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_gltf"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -2022,7 +2022,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_gltf_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -2031,7 +2031,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_obj"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -2043,7 +2043,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_obj_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -2052,7 +2052,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_ply"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -2064,7 +2064,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_ply_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -2073,7 +2073,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_pmx"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -2090,7 +2090,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_pmx_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -2099,7 +2099,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_stl"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -2111,7 +2111,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_stl_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -2120,7 +2120,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_urdf"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -2138,7 +2138,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_urdf_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -2147,7 +2147,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_usd"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -2163,7 +2163,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_usd_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",
@@ -2173,7 +2173,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_x3d"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_core",
  "bw_ir",
@@ -2189,7 +2189,7 @@ dependencies = [
 
 [[package]]
 name = "fmt_x3d_plugin"
-version = "1.3.0"
+version = "1.4.0"
 dependencies = [
  "bw_plugin_abi",
  "bw_plugin_host",

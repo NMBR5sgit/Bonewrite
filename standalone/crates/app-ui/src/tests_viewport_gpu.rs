@@ -13,12 +13,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// GPU tests take turns (see `bw_render`'s tests).
-fn gpu_lock() -> std::sync::MutexGuard<'static, ()> {
+pub(crate) fn gpu_lock() -> std::sync::MutexGuard<'static, ()> {
     static GPU: std::sync::Mutex<()> = std::sync::Mutex::new(());
     GPU.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn render_state() -> Option<RenderState> {
+pub(crate) fn render_state() -> Option<RenderState> {
     // No debug labels: old Mesa lavapipe (the CI container) advertises
     // VK_EXT_debug_utils but cannot load its command functions, and wgpu-hal
     // panics on the first labelled render pass.

@@ -1,10 +1,10 @@
-# Bonewrite 1.3.0 user guide
+# Bonewrite 1.4.0 user guide
 
 Bonewrite is a standalone desktop studio for rigging 3D models. You import a mesh,
 build or generate a skeleton, bind and paint skin weights, test the pose, and export
 to another format. It does not need Blender or any other 3D program.
 
-This guide describes what the 1.3.0 build does. Things that are not there are
+This guide describes what the 1.4.0 build does. Things that are not there are
 marked as limitations. New to rigging? Start with the tutorials in
 [Getting started](GETTING_STARTED.md). The Studio shows both under **Help** (`F1`).
 
@@ -90,7 +90,7 @@ The install and the command line were tested in containers. The graphical Studio
 
 ### macOS
 
-Not supported in 1.3.0. There is no macOS build.
+Not supported in 1.4.0. There is no macOS build.
 
 ### Build from source
 
@@ -184,6 +184,7 @@ reference and the MCP guide.
 
 The keyboard controls work only while no text field or other widget has the focus.
 
+With a bone selected, the left button on a gizmo handle moves the bone instead of orbiting.
 Click a bone to select it. If no bone is near the click, the click selects the mesh under
 the cursor. Click empty space to clear the selection. **Ctrl+click** adds a bone to the
 selection or removes it. In the Outliner, Ctrl+click also adds bones.
@@ -318,8 +319,55 @@ Every edit is one undo step (`Ctrl+Z`).
    size or shape, use **File → Load skeleton and fit to model…** (see
    [Reuse a rig on another model](#reuse-a-rig-on-another-model)).
 
-There is no gizmo for dragging bones in the viewport in 1.3.0. You place bones with the
-tools and number fields. For landmarks you click on the model (see Templates).
+You can also drag bones in the viewport with the gizmo (see
+[Move bones with the gizmo](#move-bones-with-the-gizmo)). For landmarks you click on the
+model (see Templates).
+
+### Move bones with the gizmo
+
+Select a bone and a gizmo appears at its head, in the viewport. It has the same size on
+screen at any zoom. The row above the viewport chooses what it does:
+
+| Button | Key | Handles |
+|---|---|---|
+| **Select** | `Q` | No gizmo: clicks only select. |
+| **Move** | `W` (the default) | Arrows move along an axis. The squares between the arrows move in a plane. The centre diamond moves in the view plane. In rig mode, with one bone selected, the diamond at the tail moves the tail only. |
+| **Rotate** | `E` | The three rings turn the bone about an axis. The outer ring turns it about the viewing direction. |
+| **Scale** | `R` | The cube ends scale along an axis. The centre cube scales on all axes. |
+
+Axes are marked with the letters X, Y and Z at the arrow tips and on the rings, and by shape
+(arrows, rings, cubes), so you do not need to tell the colours apart. The colour-blind
+palette (Settings) changes the axis colours; the High contrast theme draws heavier lines.
+The handle under the pointer turns yellow (white with the colour-blind palette).
+
+- **Space** (next to the buttons): **World**, **Local** (the bone's own axes) or **Parent**
+  (the axes of its parent). **Pivot**: the head of the active bone or the **Selection
+  centre**.
+- **Drag** a handle to transform the selected bones. The bones move while you drag, and the
+  status bar shows the numbers (distance, angle or scale factor). One drag is one undo step.
+- **Esc** or a **right-click** during a drag cancels it. The bones go back exactly where
+  they were and nothing is added to the undo list.
+- Hold **Ctrl** while dragging to snap to steps. The steps are in **Settings → Gizmo snap**:
+  distance 0.1, angle 15° and scale 0.1 by default. There is no snapping to the grid.
+- With several bones selected, they move together about the pivot. A selected bone below
+  another selected bone follows its parent and is not moved twice.
+- In **rig mode** the gizmo changes the rest transform, the same edit as the Inspector
+  fields (so a linked mirror partner follows). In **pose mode** it changes the pose; the
+  pose is not saved and not part of undo, and no key is made.
+- A move is exact. A rotation or scale under a parent that is both rotated and scaled
+  unevenly can shear the bone, which a bone transform cannot hold; the nearest transform is
+  used and the status bar says it is approximate.
+- The gizmo does not act while you paint weights, while a landmark waits to be placed, or
+  while a test motion or clip plays. A click on a handle never selects the bone behind it.
+
+**Keyboard alternative.** Without a mouse, select the bone and press `Alt` with an arrow
+key to nudge it by one step along the gizmo axes of the current mode: `Alt+Right` and
+`Alt+Left` along +X and -X, `Alt+Up` and `Alt+Down` along +Y and -Y, `Alt+PageUp` and
+`Alt+PageDown` along +Z and -Z. In Move mode a step is the snap distance, in Rotate mode the
+snap angle, in Scale mode the snap scale. Add `Shift` for a tenth of a step. Each key press
+is one undo step and the status bar tells what changed. Choose Move, Rotate or Scale with
+`W`, `E` and `R`, or with the buttons, which `Tab` reaches. Like the other viewport keys,
+these work only when no widget has the keyboard focus.
 
 ### Reuse a rig on another model
 
@@ -1320,7 +1368,7 @@ If the Studio finds no user data folder, it says so on stderr and autosave is of
 ## 6. Crash reports
 
 If any Bonewrite program panics, it writes a small report file (ADR-0034). The report
-stays on your machine. Nothing is sent anywhere: there is no upload in 1.3.0.
+stays on your machine. Nothing is sent anywhere: there is no upload in 1.4.0.
 
 - The report holds the product and version, the OS and CPU type, the thread name, the panic
   message and location, a backtrace and a UTC time. Your home folder path is replaced by `~`.
@@ -1375,6 +1423,16 @@ These are all the shortcuts in the Studio. `Ctrl` is the Control key.
 | `Shift` + arrow keys | Pan the viewport |
 | `+` or `=`, `-` | Zoom in, zoom out |
 | `Ctrl+click` (bone) | Add or remove a bone from the selection |
+| `Q` | Gizmo off: clicks only select |
+| `W` | Gizmo: move the selected bones |
+| `E` | Gizmo: rotate the selected bones |
+| `R` | Gizmo: scale the selected bones |
+| `Alt+Left`, `Alt+Right` | Nudge the selected bones along -X, +X by one snap step (add `Shift`: a tenth) |
+| `Alt+Down`, `Alt+Up` | Nudge along -Y, +Y |
+| `Alt+PageDown`, `Alt+PageUp` | Nudge along -Z, +Z |
+| Drag a gizmo handle | Move, rotate or scale the selected bones; one drag is one undo step |
+| `Ctrl+drag` (gizmo handle) | Snap to the steps in Settings |
+| `Esc` or right-click (while dragging a gizmo handle) | Cancel; the bones go back exactly |
 | `Alt+drag` (weight paint mode) | Orbit instead of paint |
 | `Space` (Timeline open, scene has clips) | Play or pause the selected clip |
 
@@ -1393,6 +1451,8 @@ Mouse: see [Viewport navigation](#viewport-navigation).
   heatmap.
 - **UI scale**: from 0.75× to 2×.
 - **Reduce motion**: switches off interface animations.
+- **Gizmo snap**: the distance, angle (degrees) and scale steps for `Ctrl`+drag on the
+  gizmo and for the `Alt`+arrow nudge.
 - **Reset to defaults** and **Close** (or `Esc`).
 
 Changes apply at once and are saved in `settings.json` in the data folder.
@@ -1403,7 +1463,10 @@ Other accessibility features:
 - The interface exposes labels to screen readers through AccessKit. The Settings
   controls carry the group in their name, such as "Theme: Dark". The viewport has a text
   summary with the number of meshes, skeletons and bones and the selected item.
-- The viewport can be used from the keyboard (orbit, pan, zoom, frame).
+- The viewport can be used from the keyboard (orbit, pan, zoom, frame). Bones can be
+  moved, rotated and scaled from the keyboard with `Alt`+arrow keys (see
+  [Move bones with the gizmo](#move-bones-with-the-gizmo)). The gizmo's axes are told apart
+  by letters and shapes as well as colour.
 - Settings controls can be reached with `Tab` and used with `Space`.
 
 **Limitation**: tests check that the labels exist and that the keyboard reaches the
@@ -1491,7 +1554,8 @@ See [Crash reports](#6-crash-reports).
 - The viewport uses the base colour and emissive textures. Normal, occlusion and
   metallic-roughness maps are kept and exported but not drawn. Transparent parts are not
   depth-sorted.
-- No bone gizmo in the viewport. Bones are placed with tools and number fields.
+- The bone gizmo has no typed numbers during a drag (use the Inspector fields), no trackball
+  rotation, no snapping to the grid and no auto-key.
 - Pose mode edits are not saved.
 - No opt-in crash upload. Reports stay local.
 - Screen reader behaviour is not verified in the running window.

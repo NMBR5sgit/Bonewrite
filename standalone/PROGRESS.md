@@ -593,3 +593,10 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Tests: scaled copy recovered to 5.2e-8 m without landmarks, landmarks exact, per-axis 7e-9 m, template round trip 6.8e-16 m, retargeted clip plays on the fitted rig. Owner smoke (read-only): Mixamo skeleton fitted onto four owner models, all ok. Gaps: no viewport markers for fit landmarks; facing not detected (needs forward or landmarks).
 - Version 1.3.0 (owner: bump as needed without asking): Cargo workspace, README, CLI_REFERENCE, USER_GUIDE, CHANGELOG section 1.3.0 (2026-12-27), plugin example lockfiles; round-trip table re-blessed (only the FBX creator version string changed). AUR recipe stays at the published 1.2.0 until a 1.3.0 release exists.
 - Gate v64: check/test/clippy exit 0, 1,590 tests passed; changed crates pass in the CI Linux container (496 tests).
+## 2026-12-27: Viewport bone gizmo (ADR-0074); version 1.4.0
+
+- Gap: no way to drag bones in the viewport. New gizmo_math.rs (pure f64 maths) and gizmo_mode.rs: move (axes, planes, view-plane centre, rest-mode tail handle via rig_tools::move_tail), rotate (axis rings, view ring), scale (axes, uniform); constant screen size; Local/Parent/World and head/selection-centre pivot; Ctrl snapping (Settings > Gizmo snap: 0.1, 15 degrees, 0.1). Rest edits go through Document::set_rest like the Inspector; one drag = one undo step; Esc/right-click restores exactly; gizmo picked before bones/meshes; stands down while painting, placing landmarks or playing.
+- Shortcuts Q/W/E/R; keyboard alternative Alt+arrows / Alt+PageUp/PageDown nudges (Shift = tenth), one undo step each. Axis letters and distinct shapes so colour is never the only cue; Okabe-Ito colour-blind palette; heavier lines in High contrast.
+- Gaps: no typed values during a drag, no trackball ring, no grid snap or auto-key (neither exists); real-window feel untested (ISSUE-003).
+- Version 1.4.0 (new feature after 1.3.0); round-trip table re-blessed (FBX creator version string only).
+- Gate v65: check/test/clippy exit 0, 1,630 tests passed; bw_app_ui passes in the CI Linux container (273 tests) with the gizmo GPU tests running on llvmpipe.

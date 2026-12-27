@@ -55,6 +55,9 @@ pub struct BoneSegment {
     pub tail: Vec3,
     /// World matrix of the bone (node × posed skeleton space).
     pub world: Mat4,
+    /// World matrix of the bone's parent (the skeleton's node for a root):
+    /// what the bone's local transform is relative to (ADR-0074).
+    pub parent_world: Mat4,
     /// Drawn length (zero-length bones get a stub).
     pub length: f32,
 }
@@ -484,11 +487,15 @@ pub fn bone_segments(scene: &IrScene, pose: &ScenePose, worlds: &[DMat4]) -> Vec
                 continue;
             }
             let w = mat4_mul(&parent, m);
+            let parent_world = match usize::try_from(bone.parent_index).ok().and_then(|p| bw.get(p)) {
+                Some(pm) => mat4_mul(&parent, pm),
+                None => parent,
+            };
             let len = if bone.length > 1e-9 { bone.length } else { bw_core::placement::BONE_STUB_LENGTH };
             let head = mat4_transform_point(&w, [0.0; 3]);
             let tail = mat4_transform_point(&w, [0.0, len, 0.0]);
             let f = |p: [f64; 3]| Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32);
-            out.push(BoneSegment { bone: BoneRef { skeleton: s, bone: b }, head: f(head), tail: f(tail), world: to_glam(&w), length: len as f32 });
+            out.push(BoneSegment { bone: BoneRef { skeleton: s, bone: b }, head: f(head), tail: f(tail), world: to_glam(&w), parent_world: to_glam(&parent_world), length: len as f32 });
         }
     }
     out

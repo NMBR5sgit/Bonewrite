@@ -62,6 +62,21 @@ impl Studio {
                 ui.checkbox(&mut s.offer_place_on_grid, "Offer to place imported models on the grid")
                     .on_hover_text("After opening a model that sits clearly off the grid, ask whether to move it there (it never moves by itself)");
                 ui.end_row();
+
+                ui.label("Gizmo snap");
+                ui.horizontal(|ui| {
+                    let fields = [
+                        (&mut s.gizmo_snap_distance, "", 0.01, "distance", "Move step in scene units (Ctrl+drag and Alt+arrow nudge)"),
+                        (&mut s.gizmo_snap_degrees, "°", 0.5, "angle", "Rotate step in degrees"),
+                        (&mut s.gizmo_snap_scale, "", 0.01, "scale", "Scale step as a factor"),
+                    ];
+                    for (v, suffix, speed, name, tip) in fields {
+                        let r = ui.add(egui::DragValue::new(v).speed(speed).range(settings::GIZMO_STEP_RANGE).suffix(suffix).max_decimals(4)).on_hover_text(tip);
+                        let value = *v;
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, format!("Gizmo snap {name}: {value}")));
+                    }
+                });
+                ui.end_row();
             });
             ui.separator();
             ui.horizontal(|ui| {
