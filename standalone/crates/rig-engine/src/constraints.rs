@@ -228,7 +228,7 @@ fn solve(st: &mut State<'_>, pose: &mut ScenePose, c: &IrConstraint, s: usize, o
         ConstraintKind::TwoBoneIk { target, pole } => {
             let t = tpos(st, target)?;
             let pole = pole.as_ref().map(|p| tpos(st, p)).transpose()?;
-            two_bone(st, pose, s, chain[0], owner, len, t, pole)
+            two_bone(st, pose, s, chain[0], owner, [0.0, len, 0.0], t, pole)
         }
         ConstraintKind::Fabrik { target, iterations, tolerance, .. } => {
             let t = tpos(st, target)?;
@@ -389,11 +389,58 @@ fn solve(st: &mut State<'_>, pose: &mut ScenePose, c: &IrConstraint, s: usize, o
     }
 }
 
+/// The two-bone IK solver of [`ConstraintKind::TwoBoneIk`] on skeleton `s`
+/// of `pose`, outside any constraint (foot locking, ADR-0071): turns `upper`
+/// and then `lower` (a descendant of `upper`) so that the point `end` of
+/// `lower` (in `lower`'s local frame; a constraint uses its tail, `[0, length,
+/// 0]`) lands on `target`, bending towards `pole` (else the current knee).
+/// `target` and `pole` are in the skeleton's space. Returns whether the
+/// target was in reach (out of reach the chain points at it). A failure
+/// leaves the pose unchanged.
 #[allow(clippy::too_many_arguments)]
-fn two_bone(st: &mut State<'_>, pose: &mut ScenePose, s: usize, upper: usize, lower: usize, len: f64, t: Vec3, pole: Option<Vec3>) -> Result<bool, Problem> {
+pub fn solve_two_bone(
+    scene: &IrScene,
+    pose: &mut ScenePose,
+    s: usize,
+    upper: usize,
+    lower: usize,
+    end: Vec3,
+    target: Vec3,
+    pole: Option<Vec3>,
+) -> Result<bool, Problem> {
+    let sk = scene.skeletons.get(s).ok_or(Problem::OwnerMissing)?;
+    let descends = {
+        let mut i = lower;
+        loop {
+            match usize::try_from(sk.bones.get(i).ok_or(Problem::OwnerMissing)?.parent_index).ok().filter(|&p| p < i) {
+                Some(p) if p == upper => break true,
+                Some(p) => i = p,
+                None => break false,
+            }
+        }
+    };
+    if !descends || pose.skeletons.get(s).is_none_or(|p| p.locals.len() != sk.bones.len()) {
+        return Err(Problem::OwnerMissing);
+    }
+    let before = (pose.skeletons[s].locals[upper], pose.skeletons[s].locals[lower]);
+    let mut st = State::new(scene, pose);
+    let out = two_bone(&mut st, pose, s, upper, lower, end, target, pole);
+    let l = &pose.skeletons[s].locals;
+    let out = match out {
+        Ok(_) if !(finite_trs(&l[upper]) && finite_trs(&l[lower])) => Err(Problem::NonFinite),
+        o => o,
+    };
+    if out.is_err() {
+        (pose.skeletons[s].locals[upper], pose.skeletons[s].locals[lower]) = before;
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn two_bone(st: &mut State<'_>, pose: &mut ScenePose, s: usize, upper: usize, lower: usize, end: Vec3, t: Vec3, pole: Option<Vec3>) -> Result<bool, Problem> {
     let wu = st.world[s][upper];
     let wl = st.world[s][lower];
-    let (a, m, e) = (head(&wu), head(&wl), tail(&wl, len));
+    let (a, m, e) = (head(&wu), head(&wl), mat4_transform_point(&wl, end));
     let (l1, l2) = (length(sub(m, a)), length(sub(e, m)));
     if l1 < 1e-9 || l2 < 1e-9 {
         return Err(Problem::Degenerate);
@@ -418,7 +465,7 @@ fn two_bone(st: &mut State<'_>, pose: &mut ScenePose, s: usize, upper: usize, lo
     let elbow = add(a, add(scale(dir, l1 * cos_a), scale(bend, l1 * sin_a)));
     st.set_world(pose, s, upper, &rotate_about(&wu, quat_from_to(sub(m, a), sub(elbow, a)), a));
     let wl = st.world[s][lower];
-    let (m2, e2) = (head(&wl), tail(&wl, len));
+    let (m2, e2) = (head(&wl), mat4_transform_point(&wl, end));
     let goal = add(a, scale(dir, d));
     st.set_world(pose, s, lower, &rotate_about(&wl, quat_from_to(sub(e2, m2), sub(goal, m2)), m2));
     Ok(reached)

@@ -6,6 +6,12 @@ per-milestone log is `PROGRESS.md`.
 ## Unreleased
 
 ### Added
+- **Foot locking after retargeting** (ADR-0071), off by default.
+  - What it does: feet (and optionally hands) in ground contact are pinned to the middle of where they slid. The leg is re-solved with the existing two-bone IK, the knee stays in the motion's bend plane, and the result is baked as ordinary keys.
+  - Contact detection: the foot must be low (0.05 leg lengths) and slow (0.5 leg lengths per second). Hysteresis (release ×2) and a 0.1 s shortest contact stop flicker. 3 blend keys ease the foot in and out.
+  - Report: `RETARGET_FOOT_LOCKED` gives contacts, locked keys, the largest correction and sliding before → after per effector. `RETARGET_FOOT_LOCK_SKIPPED` and `RETARGET_FOOT_LOCK_CLAMPED` cover effectors it could not find and keys out of the leg's reach (the pelvis is not lowered).
+  - Where to set it: Studio **Retarget → Foot locking**, `--retarget-options '{"foot_lock": true}'`, and MCP `retarget` `options.foot_lock`.
+  - With it off, retarget output is bit-identical to before.
 - **`.zip` model archives** (ADR-0070): open a download such as a Sketchfab or CGTrader archive directly. Bonewrite reads the model and resolves its `.bin`, `.mtl` and texture files from the archive.
   - Which model is used: a deterministic rule picks it (rig formats first, then the shallowest folder, then `scene.*`). The others are reported (`ZIP_OTHER_MODELS`).
   - Textures elsewhere in the archive, such as a root `textures/` folder beside `source/model.fbx`, are found by file name (`ZIP_IMAGES_FROM_ARCHIVE`). Up to two levels of nested `.zip` are opened (a model in `source/a.zip` inside `b.zip` inside the download), within the same limits and a 1 GiB cap on nested archives held in memory (`ZIP_LIMIT_NESTED_MEMORY`); deeper ones are skipped and reported.

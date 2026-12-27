@@ -139,6 +139,65 @@ fn the_retarget_button_adds_one_clip_as_one_undo_step() {
     assert!(s.doc.scene.animations.iter().all(|c| c.name != "bvh_walk"));
 }
 
+/// The centre of the first node labelled `label`, whatever its role.
+fn centre_of(out: &egui::FullOutput, label: &str) -> egui::Pos2 {
+    let (_, n) = nodes(out).iter().find(|(_, n)| n.label() == Some(label)).unwrap_or_else(|| panic!("no {label:?} in {:?}", labels(out)));
+    let b = n.bounds().expect("bounds");
+    egui::pos2((b.x0 + b.x1) as f32 / 2.0, (b.y0 + b.y1) as f32 / 2.0)
+}
+
+/// Foot locking (ADR-0071) through the panel: off by default, opened and
+/// turned on with the pointer, its settings reach the request, and the
+/// retarget reports what it locked.
+#[test]
+fn foot_locking_is_set_in_the_panel_and_reported() {
+    let (mut s, ctx) = panel_studio();
+    let reg = registry();
+    s.retarget.load(&reg, &bvh()).unwrap();
+    s.retarget.name = "locked_walk".into();
+    assert!(!s.retarget.request().options.foot_lock.enabled, "off by default");
+    let out = settle(&mut s, &ctx);
+    click_tall(&mut s, &ctx, centre_of(&out, "Foot locking"));
+    let out = settle(&mut s, &ctx);
+    let enable = "Lock feet in contact (pin them with two-bone IK)";
+    click_tall(&mut s, &ctx, rect_of(&out, egui::accesskit::Role::CheckBox, enable).center());
+    assert!(s.retarget.foot_lock.enabled, "the checkbox turns it on");
+    let out = settle(&mut s, &ctx);
+    let l = labels(&out);
+    for want in [
+        "Left foot",
+        "Right foot",
+        "Left hand",
+        "Right hand",
+        "Contact height (leg lengths)",
+        "Contact speed (leg lengths per second)",
+        "Release factor (hysteresis)",
+        "Shortest contact (seconds)",
+        "Blend keys",
+        "Set the ground height (otherwise the lowest rest joint)",
+    ] {
+        assert!(l.iter().any(|x| x == want), "missing accessible label {want:?} in {l:?}");
+    }
+    // Hands are off by default; a click adds one.
+    click_tall(&mut s, &ctx, rect_of(&out, egui::accesskit::Role::CheckBox, "Left hand").center());
+    assert_eq!(s.retarget.foot_lock.effectors, [bw_rig_engine::Effector::LeftFoot, bw_rig_engine::Effector::RightFoot, bw_rig_engine::Effector::LeftHand]);
+    s.retarget.foot_lock.effectors.retain(|e| e.is_foot());
+    s.retarget.foot_lock.blend_frames = 2;
+    s.retarget.use_ground = true;
+    s.retarget.ground = 0.0;
+    let req = s.retarget.request();
+    assert_eq!((req.options.foot_lock.enabled, req.options.foot_lock.blend_frames, req.options.foot_lock.ground), (true, 2, Some(0.0)));
+
+    let out = settle(&mut s, &ctx);
+    let steps = s.doc.history.undo_labels().len();
+    click_tall(&mut s, &ctx, rect_of(&out, egui::accesskit::Role::Button, "Retarget clip").center());
+    assert_eq!(s.doc.history.undo_labels().len(), steps + 1, "one undo step");
+    assert!(s.doc.scene.animations.iter().any(|c| c.name == "locked_walk"));
+    let text = s.doc.reports.last().unwrap().to_text();
+    assert!(text.contains("RETARGET_FOOT_LOCK"), "{text}");
+    assert!(s.status.contains("contact(s) locked"), "{}", s.status);
+}
+
 #[test]
 fn resampling_is_one_undo_step_and_a_failure_is_reported() {
     let mut d = biped();

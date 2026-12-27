@@ -11,6 +11,7 @@ use crate::command::Cmd;
 use crate::report::FidelityReport;
 use bw_ir::{AnimTarget, IrAnimationClip, IrScene, IrSkeleton};
 use bw_math::{Vec3, mat4_inverse, mat4_transform_point, sub};
+use bw_rig_engine::foot_lock::{Effector, FootLockOptions, FootLockReport};
 use bw_rig_engine::retarget::{
     BoneMap, ForwardCue, MapRule, RetargetError, RetargetOptions, RetargetReport, RootScaleRule, Sampling, SourceRest, resample_clip, retarget_clip,
     strip_namespace,
@@ -103,15 +104,77 @@ pub struct RetargetRequest {
 }
 
 /// The keys [`request_from_json`] accepts.
-pub const REQUEST_KEYS: [&str; 11] =
-    ["clip", "map", "source_skeleton", "target_skeleton", "fps", "in_place", "root_scale", "copy_translations", "align_rest", "source_rest", "name"];
+pub const REQUEST_KEYS: [&str; 12] = [
+    "clip",
+    "map",
+    "source_skeleton",
+    "target_skeleton",
+    "fps",
+    "in_place",
+    "root_scale",
+    "copy_translations",
+    "align_rest",
+    "source_rest",
+    "name",
+    "foot_lock",
+];
+
+/// The keys of a `foot_lock` object (ADR-0071).
+pub const FOOT_LOCK_KEYS: [&str; 8] = ["enabled", "effectors", "height", "speed", "release", "min_contact", "blend_frames", "ground"];
+
+/// `foot_lock`: `true`/`false`, or an object of [`FOOT_LOCK_KEYS`] (all
+/// optional; an object without `enabled` turns locking on).
+fn foot_lock_from_json(v: &Value) -> Result<FootLockOptions, RetargetError> {
+    let bad = |m: String| err("RETARGET_OPTION_INVALID", format!("foot_lock: {m}"));
+    let mut o = FootLockOptions::default();
+    let obj = match v {
+        Value::Bool(b) => {
+            o.enabled = *b;
+            return Ok(o);
+        }
+        Value::Object(obj) => obj,
+        _ => return Err(bad("must be true, false or an object".into())),
+    };
+    if let Some(k) = obj.keys().find(|k| !FOOT_LOCK_KEYS.contains(&k.as_str())) {
+        return Err(bad(format!("unknown key '{k}' (known: {})", FOOT_LOCK_KEYS.join(", "))));
+    }
+    let number = |k: &str| obj.get(k).map(|x| x.as_f64().ok_or_else(|| bad(format!("'{k}' must be a number")))).transpose();
+    o.enabled = match obj.get("enabled") {
+        None => true,
+        Some(x) => x.as_bool().ok_or_else(|| bad("'enabled' must be true or false".into()))?,
+    };
+    if let Some(e) = obj.get("effectors") {
+        let ids: Vec<&str> = Effector::ALL.iter().map(|e| e.id()).collect();
+        let list = e.as_array().ok_or_else(|| bad(format!("'effectors' must be a list of {}", ids.join(", "))))?;
+        o.effectors = list
+            .iter()
+            .map(|x| x.as_str().and_then(Effector::from_id).ok_or_else(|| bad(format!("effector {x} is not one of {}", ids.join(", ")))))
+            .collect::<Result<_, _>>()?;
+    }
+    o.height = number("height")?.unwrap_or(o.height);
+    o.speed = number("speed")?.unwrap_or(o.speed);
+    o.release = number("release")?.unwrap_or(o.release);
+    o.min_contact = number("min_contact")?.unwrap_or(o.min_contact);
+    if let Some(b) = obj.get("blend_frames") {
+        o.blend_frames = b.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| bad("'blend_frames' must be a whole number".into()))?;
+    }
+    o.ground = match obj.get("ground") {
+        None | Some(Value::Null) => None,
+        Some(x) => Some(x.as_f64().ok_or_else(|| bad("'ground' must be a number or null".into()))?),
+    };
+    o.validate()?;
+    Ok(o)
+}
 
 /// Parse a JSON object of retarget options (all keys optional):
 ///
 /// `{"clip": "walk", "map": {"upperarm.L": "LeftArm", "tail": null},
 ///   "source_skeleton": 0, "target_skeleton": 0, "fps": 30, "in_place": false,
 ///   "root_scale": 1.0, "copy_translations": false, "align_rest": true,
-///   "source_rest": "rest" | "first_frame", "name": "walk"}`
+///   "source_rest": "rest" | "first_frame", "name": "walk",
+///   "foot_lock": true | {"effectors": ["left_foot", "right_foot"],
+///     "height": 0.05, "speed": 0.5, "release": 2, "min_contact": 0.1,
+///     "blend_frames": 3, "ground": null}}`
 ///
 /// Unknown keys and wrong types are `RETARGET_OPTION_INVALID`.
 pub fn request_from_json(v: &Value) -> Result<RetargetRequest, RetargetError> {
@@ -156,6 +219,9 @@ pub fn request_from_json(v: &Value) -> Result<RetargetRequest, RetargetError> {
         o.source_rest = SourceRest::from_id(&s).ok_or_else(|| bad(format!("'source_rest' must be \"rest\" or \"first_frame\", got '{s}'")))?;
     }
     o.name = string("name")?.unwrap_or_default();
+    if let Some(f) = obj.get("foot_lock") {
+        o.foot_lock = foot_lock_from_json(f)?;
+    }
     Ok(r)
 }
 
@@ -354,14 +420,92 @@ fn describe(source: &IrScene, clip: &IrAnimationClip, target: &IrScene, r: &Reta
         "RETARGET_SAMPLED",
         format!("{} key(s) per channel from {:.3} s to {:.3} s, {sampling}, linear; {} channel(s) written", r.keys, r.start, r.end, out.channels.len()),
     );
-    rep.approximated(
-        "RETARGET_NO_CONTACT_SOLVE",
-        "rotations transfer by rest-relative world deltas; no foot locking, ground contact or finger-curl solving, so feet may slide when proportions differ",
-    );
+    match &r.foot_lock {
+        None => rep.approximated(
+            "RETARGET_NO_CONTACT_SOLVE",
+            "rotations transfer by rest-relative world deltas; no foot locking (option foot_lock is off), ground contact or finger-curl solving, so feet may slide when proportions differ",
+        ),
+        Some(fl) => {
+            describe_foot_lock(&mut rep, fl, target.unit_scale_meters);
+            rep.approximated(
+                "RETARGET_NO_CONTACT_SOLVE",
+                "rotations transfer by rest-relative world deltas; contacts are locked by foot_lock, but there is no pelvis adjustment, ground-shape or finger-curl solving",
+            );
+        }
+    }
     if replaces {
         rep.warning("RETARGET_CLIP_REPLACED", format!("the target's clip '{}' is replaced (undo restores it)", out.name));
     }
     rep
+}
+
+/// Report entries of foot locking (ADR-0071); `unit` = metres per scene unit.
+fn describe_foot_lock(rep: &mut FidelityReport, fl: &FootLockReport, unit: f64) {
+    let m = |v: f64| format!("{:.4} m", v * unit);
+    let ground = if fl.ground_given { format!("given ground y = {}", m(fl.ground)) } else { format!("ground y = {} (lowest deforming rest joint)", m(fl.ground)) };
+    let locked: Vec<String> = fl
+        .effectors
+        .iter()
+        .filter(|e| e.skipped.is_none())
+        .map(|e| {
+            format!(
+                "{} ({}): {} contact(s), {} key(s) locked, {} blended, max correction {}, sliding in contact {} -> {}",
+                e.effector.id(),
+                e.chain.last().map_or("", String::as_str),
+                e.contacts.len(),
+                e.frames_locked,
+                e.frames_blended,
+                m(e.max_correction),
+                m(e.slide_before),
+                m(e.slide_after)
+            )
+        })
+        .collect();
+    if !locked.is_empty() {
+        rep.converted("RETARGET_FOOT_LOCKED", format!("contacts pinned by two-bone IK over {} key(s), {ground}: {}", fl.keys, locked.join("; ")));
+    }
+    for e in fl.effectors.iter().filter(|e| e.skipped.is_some()) {
+        rep.warning("RETARGET_FOOT_LOCK_SKIPPED", format!("{} is not locked: {}", e.effector.id(), e.skipped.as_deref().unwrap_or("")));
+    }
+    let clamped: Vec<String> = fl.effectors.iter().filter(|e| e.clamped_frames > 0).map(|e| format!("{} {}", e.effector.id(), e.clamped_frames)).collect();
+    if !clamped.is_empty() {
+        rep.approximated(
+            "RETARGET_FOOT_LOCK_CLAMPED",
+            format!("key(s) whose lock is out of the leg's reach (the leg points at it, the pelvis is not lowered, the foot may still slide): {}", clamped.join(", ")),
+        );
+    }
+    let failed: Vec<String> = fl.effectors.iter().filter(|e| e.failed_frames > 0).map(|e| format!("{} {}", e.effector.id(), e.failed_frames)).collect();
+    if !failed.is_empty() {
+        rep.warning("RETARGET_FOOT_LOCK_FAILED", format!("key(s) whose leg solve failed (degenerate chain) and were left unlocked: {}", failed.join(", ")));
+    }
+    if fl.rekeyed_channels > 0 {
+        rep.converted("RETARGET_FOOT_LOCK_REKEYED", format!("{} chain channel(s) re-keyed linearly at the clip's key times", fl.rekeyed_channels));
+    }
+}
+
+/// Foot locking as JSON (`null` when it was off).
+pub fn foot_lock_json(fl: Option<&FootLockReport>) -> Value {
+    let Some(fl) = fl else { return Value::Null };
+    json!({
+        "ground": fl.ground,
+        "ground_given": fl.ground_given,
+        "keys": fl.keys,
+        "contacts": fl.contacts(),
+        "clamped_frames": fl.clamped_frames(),
+        "effectors": fl.effectors.iter().map(|e| json!({
+            "effector": e.effector.id(),
+            "chain": e.chain,
+            "skipped": e.skipped,
+            "contacts": e.contacts.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>(),
+            "frames_locked": e.frames_locked,
+            "frames_blended": e.frames_blended,
+            "clamped_frames": e.clamped_frames,
+            "failed_frames": e.failed_frames,
+            "max_correction": e.max_correction,
+            "slide_before": e.slide_before,
+            "slide_after": e.slide_after,
+        })).collect::<Vec<_>>(),
+    })
 }
 
 /// A resample ready to apply.
@@ -431,6 +575,7 @@ pub fn result_json(plan: &RetargetPlan) -> Value {
         "start": r.start,
         "end": r.end,
         "map": map_json(&r.map),
+        "foot_lock": foot_lock_json(r.foot_lock.as_ref()),
     })
 }
 
@@ -580,6 +725,51 @@ mod tests {
         let plan = plan_request(&motion, &target, &req).unwrap();
         assert_eq!(plan.result.map.entries[2].rule, Some(MapRule::Override));
         assert!(plan.result.unmapped_targets.is_empty());
+    }
+
+    #[test]
+    fn foot_lock_options_parse_and_report() {
+        let r = request_from_json(&json!({ "foot_lock": true })).unwrap();
+        assert_eq!(r.options.foot_lock, FootLockOptions { enabled: true, ..FootLockOptions::default() });
+        assert!(!request_from_json(&json!({ "foot_lock": false })).unwrap().options.foot_lock.enabled);
+        assert!(!request_from_json(&json!({})).unwrap().options.foot_lock.enabled, "off by default");
+        let r = request_from_json(&json!({ "foot_lock": { "effectors": ["left_foot", "right_hand"], "height": 0.1, "speed": 0.8, "release": 1.5, "min_contact": 0.2, "blend_frames": 5, "ground": -0.5 } })).unwrap();
+        let f = &r.options.foot_lock;
+        assert!(f.enabled, "an object turns it on");
+        assert_eq!(f.effectors, [Effector::LeftFoot, Effector::RightHand]);
+        assert_eq!((f.height, f.speed, f.release, f.min_contact, f.blend_frames, f.ground), (0.1, 0.8, 1.5, 0.2, 5, Some(-0.5)));
+        assert!(!request_from_json(&json!({ "foot_lock": { "enabled": false, "height": 0.2 } })).unwrap().options.foot_lock.enabled);
+        for bad in [
+            json!({ "foot_lock": 1 }),
+            json!({ "foot_lock": { "hight": 0.1 } }),
+            json!({ "foot_lock": { "effectors": ["left_toe"] } }),
+            json!({ "foot_lock": { "effectors": "left_foot" } }),
+            json!({ "foot_lock": { "height": -1 } }),
+            json!({ "foot_lock": { "blend_frames": 1.5 } }),
+            json!({ "foot_lock": { "blend_frames": 61 } }),
+            json!({ "foot_lock": { "release": 0.5 } }),
+            json!({ "foot_lock": { "ground": "floor" } }),
+            json!({ "foot_lock": { "effectors": [] } }),
+        ] {
+            assert_eq!(request_from_json(&bad).unwrap_err().code, "RETARGET_OPTION_INVALID", "{bad}");
+        }
+
+        // A rig without feet: the effectors are reported as skipped and the
+        // result says so; off, there is no foot-lock data at all.
+        let mut motion = scene(sk(&["Hips", "LeftUpLeg", "LeftLeg"]));
+        motion.animations.push(IrAnimationClip { name: "walk".into(), channels: vec![rot(1, 30.0)] });
+        let target = scene(sk(&["hips", "thigh.L", "shin.L"]));
+        let on = request_from_json(&json!({ "foot_lock": true })).unwrap();
+        let plan = plan_request(&motion, &target, &on).unwrap();
+        let codes: Vec<&str> = plan.report.entries.iter().map(|e| e.code.as_str()).collect();
+        assert_eq!(codes.iter().filter(|c| **c == "RETARGET_FOOT_LOCK_SKIPPED").count(), 2, "{codes:?}");
+        assert!(codes.contains(&"RETARGET_NO_CONTACT_SOLVE") && !codes.contains(&"RETARGET_FOOT_LOCKED"), "{codes:?}");
+        let j = result_json(&plan);
+        assert_eq!(j["foot_lock"]["effectors"][0]["effector"], "left_foot");
+        assert!(j["foot_lock"]["effectors"][1]["skipped"].as_str().unwrap().contains("rightFoot"));
+        let off = plan_request(&motion, &target, &request_from_json(&Value::Null).unwrap()).unwrap();
+        assert_eq!(result_json(&off)["foot_lock"], Value::Null);
+        assert!(off.report.entries.iter().all(|e| !e.code.starts_with("RETARGET_FOOT_LOCK")));
     }
 
     #[test]

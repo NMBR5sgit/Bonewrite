@@ -34,6 +34,7 @@
 
 use crate::clip::{MAX_BAKE_KEYS, sample_clip};
 use crate::constraints::skeleton_node_world;
+use crate::foot_lock::{FootLockOptions, FootLockReport, continuous_sign, lock_contacts};
 use crate::pose::{Pose, node_world_matrices};
 use bw_ir::{AnimPath, AnimTarget, BoneSide, ConstraintKind, Interpolation, IrAnimChannel, IrAnimationClip, IrBone, IrScene, IrSkeleton, Target};
 use bw_math::{
@@ -213,7 +214,7 @@ pub fn humanoid_alias(bone: &IrBone) -> Option<String> {
     }
 }
 
-fn humanoid_explicit(bone: &IrBone) -> Option<&str> {
+pub(crate) fn humanoid_explicit(bone: &IrBone) -> Option<&str> {
     bone.standard_map.get("humanoid").map(String::as_str).filter(|s| !s.is_empty())
 }
 
@@ -451,6 +452,8 @@ pub struct RetargetOptions {
     pub source_ends: BTreeMap<u32, Vec3>,
     /// Name of the new clip; empty = the source clip's name.
     pub name: String,
+    /// Contact cleanup of the result (ADR-0071); off by default.
+    pub foot_lock: FootLockOptions,
 }
 
 impl Default for RetargetOptions {
@@ -467,6 +470,7 @@ impl Default for RetargetOptions {
             source_rest: SourceRest::Rest,
             source_ends: BTreeMap::new(),
             name: String::new(),
+            foot_lock: FootLockOptions::default(),
         }
     }
 }
@@ -637,6 +641,8 @@ pub struct RetargetReport {
     pub sampling: Sampling,
     pub in_place: bool,
     pub source_rest: SourceRest,
+    /// What foot locking did; `None` when it was off.
+    pub foot_lock: Option<FootLockReport>,
 }
 
 /// Result of [`retarget_clip`].
@@ -665,7 +671,7 @@ fn qdot(a: Quat, b: Quat) -> f64 {
 }
 
 /// Scene-space world matrices of skeleton `s` with `locals`.
-fn worlds(node: &Mat4, sk: &IrSkeleton, locals: &[Trs]) -> Vec<Mat4> {
+pub(crate) fn worlds(node: &Mat4, sk: &IrSkeleton, locals: &[Trs]) -> Vec<Mat4> {
     Pose { locals: locals.to_vec() }.world(sk).iter().map(|w| mat4_mul(node, w)).collect()
 }
 
@@ -692,10 +698,26 @@ enum Follow {
     Rigid { with: usize },
 }
 
+/// World and local transform of the IK control `tb` keyed as `f` in the
+/// target pose `wt` (scene space; `nt` carries the skeleton).
+fn follow_pose(tsk: &IrSkeleton, nt: &Mat4, wt: &[Mat4], wt_rest: &[Mat4], tb: usize, f: Follow) -> (Mat4, Trs) {
+    let rest = wt_rest[tb];
+    let world = match f {
+        Follow::End { owner, len } => {
+            let r = quat_mul(quat_mul(rot_of(&wt[owner]), quat_conj(rot_of(&wt_rest[owner]))), rot_of(&rest));
+            Trs { t: mat4_transform_point(&wt[owner], [0.0, len, 0.0]), r: quat_normalize(r).unwrap_or(QUAT_IDENTITY), s: Trs::from_mat4(&rest).0.s }.to_mat4()
+        }
+        Follow::Rigid { with } => mat4_inverse(&wt_rest[with]).map_or(rest, |inv| mat4_mul(&mat4_mul(&wt[with], &inv), &rest)),
+    };
+    let pw = parent_of(tsk, tb).map_or(*nt, |p| wt[p]);
+    let local = mat4_inverse(&pw).map_or(tsk.bones[tb].rest_local, |inv| Trs::from_mat4(&mat4_mul(&inv, &world)).0);
+    (world, local)
+}
+
 /// Lowest world Y of the deforming bones (all bones when none deforms):
 /// their heads and the ends of the childless ones (`ends`, else the tail
 /// along +Y), so a toe or a BVH End Site under the ankle counts.
-fn lowest_joint(sk: &IrSkeleton, w: &[Mat4], ends: &BTreeMap<u32, Vec3>) -> f64 {
+pub(crate) fn lowest_joint(sk: &IrSkeleton, w: &[Mat4], ends: &BTreeMap<u32, Vec3>) -> f64 {
     let any_deform = sk.bones.iter().any(|b| b.deform);
     let mut lo = f64::INFINITY;
     for (i, (m, b)) in w.iter().zip(&sk.bones).enumerate() {
@@ -865,6 +887,7 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
     {
         return Err(RetargetError::new("RETARGET_OPTION_INVALID", format!("root_scale {r} must be a positive number")));
     }
+    opts.foot_lock.validate()?;
     for (what, u) in [("source", source.unit_scale_meters), ("target", target.unit_scale_meters)] {
         if !(u.is_finite() && u > 0.0) {
             return Err(RetargetError::new("RETARGET_UNITS_INVALID", format!("the {what} scene's unit scale {u} is not a positive number")));
@@ -1256,17 +1279,7 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
             wt.push(mat4_mul(&pw, &local.to_mat4()));
         }
         for &(tb, f) in &followers {
-            let rest = wt_rest[tb];
-            let world = match f {
-                Follow::End { owner, len } => {
-                    let r = quat_mul(quat_mul(rot_of(&wt[owner]), quat_conj(rot_of(&wt_rest[owner]))), rot_of(&rest));
-                    Trs { t: mat4_transform_point(&wt[owner], [0.0, len, 0.0]), r: quat_normalize(r).unwrap_or(QUAT_IDENTITY), s: Trs::from_mat4(&rest).0.s }
-                        .to_mat4()
-                }
-                Follow::Rigid { with } => mat4_inverse(&wt_rest[with]).map_or(rest, |inv| mat4_mul(&mat4_mul(&wt[with], &inv), &rest)),
-            };
-            let pw = parent_of(tsk, tb).map_or(nt, |p| wt[p]);
-            let local = mat4_inverse(&pw).map_or(tsk.bones[tb].rest_local, |inv| Trs::from_mat4(&mat4_mul(&inv, &world)).0);
+            let (world, local) = follow_pose(tsk, &nt, &wt, &wt_rest, tb, f);
             let mut q = quat_normalize(local.r).unwrap_or(QUAT_IDENTITY);
             if let Some(p) = prev[tb]
                 && qdot(p, q) < 0.0
@@ -1311,6 +1324,44 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
     } else {
         opts.name.trim().to_string()
     };
+    let mut clip = IrAnimationClip { name, channels };
+    let foot_lock = if opts.foot_lock.enabled {
+        let locked = lock_contacts(target, ti, &clip, &opts.foot_lock)?;
+        clip = locked.clip;
+        // The IK controls ride on the locked chains again.
+        if !locked.changed.is_empty() && !followers.is_empty() {
+            let find = |clip: &IrAnimationClip, b: usize, path: AnimPath| {
+                let target = AnimTarget::Bone { skeleton: tsk.id, bone_id: tsk.bones[b].id };
+                clip.channels.iter().position(|c| c.target == target && c.path == path)
+            };
+            for &f in &locked.changed {
+                let mut locals = sample_clip(target, &clip, locked.times[f]).pose.skeletons[ti].locals.clone();
+                for &(tb, _) in &followers {
+                    locals[tb] = tsk.bones[tb].rest_local;
+                }
+                let mut wt = worlds(&nt, tsk, &locals);
+                for &(tb, fw) in &followers {
+                    let (world, local) = follow_pose(tsk, &nt, &wt, &wt_rest, tb, fw);
+                    let q = quat_normalize(local.r).unwrap_or(QUAT_IDENTITY);
+                    if let Some(i) = find(&clip, tb, AnimPath::Rotation) {
+                        clip.channels[i].values[4 * f..4 * f + 4].copy_from_slice(&q.map(|x| x as f32));
+                    }
+                    if let Some(i) = find(&clip, tb, AnimPath::Translation) {
+                        clip.channels[i].values[3 * f..3 * f + 3].copy_from_slice(&local.t.map(|x| x as f32));
+                    }
+                    wt[tb] = world;
+                }
+            }
+            for &(tb, _) in &followers {
+                if let Some(i) = find(&clip, tb, AnimPath::Rotation) {
+                    continuous_sign(&mut clip.channels[i].values);
+                }
+            }
+        }
+        Some(locked.report)
+    } else {
+        None
+    };
     let report = RetargetReport {
         source_skeleton: si,
         target_skeleton: ti,
@@ -1340,9 +1391,10 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
         sampling,
         in_place: opts.in_place,
         source_rest: opts.source_rest,
+        foot_lock,
         map,
     };
-    Ok(Retargeted { clip: IrAnimationClip { name, channels }, report })
+    Ok(Retargeted { clip, report })
 }
 
 // ------------------------------------------------------------------ resample

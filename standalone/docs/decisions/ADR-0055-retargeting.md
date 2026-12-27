@@ -43,7 +43,7 @@ Status: ACCEPTED (2026-12-25). The owner asked for M11 retargeting: a bone map w
 ## Consequences
 
 - Any clip Bonewrite can import plays on any rigged skeleton whose bones can be matched; the map is visible and editable before anything changes.
-- **Not done:** no foot-contact or IK solve (feet can slide when leg proportions differ; reported as `RETARGET_NO_CONTACT_SOLVE`), no per-bone twist distribution, no finger-curl remapping beyond matching names, no retargeting of morph or node channels, and no scale channels. These are left for later decisions.
+- **Not done:** no foot-contact or IK solve (feet can slide when leg proportions differ; reported as `RETARGET_NO_CONTACT_SOLVE`; ADR-0071 adds opt-in foot locking), no per-bone twist distribution, no finger-curl remapping beyond matching names, no retargeting of morph or node channels, and no scale channels. These are left for later decisions.
 - Mapping rules are heuristics. A wrong automatic match is fixed with an override; the `rule` of every row says why it was chosen.
 - The facing is a heuristic too. With no toe bones on a skeleton (and, for the source, no travel or knee bend) its forward is assumed and reported; a rig whose left/right labels are swapped relative to its anatomy then walks backwards, which the report says how to recognise. There is no option to force the facing yet.
 - Bones the source cannot drive (hands and toes under a BVH that has none, an extra neck bone) keep their rest local pose and are listed in `RETARGET_TARGET_UNMAPPED`.

@@ -492,9 +492,29 @@ the limb back to the control's rest position (`RETARGET_IK_TARGETS_FOLLOW`). Oth
 constraints on moved bones, such as aim or copy-transform, still act on top of the clip; the
 report lists them (`RETARGET_CONSTRAINTS_ACTIVE`) so you can disable them if they fight it.
 
-What retargeting does not do: it does not lock the feet to the ground
-(`RETARGET_NO_CONTACT_SOLVE`), so a character with very different leg proportions can slide.
-Fix that afterwards with a lower **root motion scale**, or by hand.
+**Foot locking** (off by default). A character with very different leg proportions can
+slide its feet (`RETARGET_NO_CONTACT_SOLVE`). Open **Foot locking** and tick **Lock feet in
+contact** to pin each foot while it is on the ground. The leg is re-solved with two-bone IK,
+the knee keeps bending the way the motion bends it, and the result is ordinary keys.
+- A foot is *in contact* while it is low and slow:
+  - **Contact height**: 0.05 leg lengths above the ground by default.
+  - **Contact speed**: 0.5 leg lengths per second by default.
+  - The thresholds are in leg lengths, so they suit any character size.
+- **Release factor** (2 by default) makes it let go only at twice those values, so a
+  jittery foot does not flicker.
+- **Shortest contact** (0.1 s) ignores brief touches.
+- **Blend keys** (3) eases the foot into and out of the lock, so it does not pop.
+- The locked spot is the middle of where the foot slid.
+- The ground is your character's lowest rest joint; after **Place on grid** that is the
+  grid. Tick **Set the ground height** to give another one.
+- **Left hand** and **Right hand** lock hand plants, such as in a crawl.
+
+The report says what was locked (`RETARGET_FOOT_LOCKED`): contacts, locked keys, the
+largest correction and the sliding before and after. It also lists effectors it could not
+find (`RETARGET_FOOT_LOCK_SKIPPED`), and keys where the leg was too short to reach the
+locked spot (`RETARGET_FOOT_LOCK_CLAMPED`). The pelvis is not lowered, so such a foot still
+slides a little; a lower **root motion scale** helps there. A contact that runs across the
+end and start of a looping clip is not locked.
 
 **Resample a clip** (at the bottom of the panel) re-keys the clip selected in the Timeline at
 a fixed rate, for example a 120 fps capture at 30 fps. Stepped keys stay stepped; smooth

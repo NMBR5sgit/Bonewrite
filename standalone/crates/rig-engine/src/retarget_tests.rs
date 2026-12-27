@@ -572,6 +572,65 @@ fn a_source_end_aligns_a_leaf_whose_target_continues() {
     assert_eq!(run(BTreeMap::from([(id("foot.L"), [0.0, 0.0, 0.2])])), 1);
 }
 
+/// FNV-1a over every bit of a clip's channels (targets, paths, keys).
+pub(crate) fn clip_hash(clip: &IrAnimationClip) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut eat = |bytes: &[u8]| {
+        for b in bytes {
+            h = (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    eat(clip.name.as_bytes());
+    for c in &clip.channels {
+        eat(format!("{:?}{:?}{:?}", c.target, c.path, c.interpolation).as_bytes());
+        c.times.iter().for_each(|t| eat(&t.to_bits().to_le_bytes()));
+        c.values.iter().for_each(|v| eat(&v.to_bits().to_le_bytes()));
+    }
+    h
+}
+
+/// With foot locking off (the default) the output is the one before foot
+/// locking existed (ADR-0071): hashes recorded from that code.
+#[test]
+fn retarget_output_without_foot_lock_is_unchanged() {
+    let src = scene(rig(MIXAMO, false, 100.0, QUAT_IDENTITY), 0.01);
+    let tgt = scene(rig(BLENDER, true, 0.9, rz(-40.0)), 1.0);
+    let a = retarget_clip(&src, &walk(100.0), &tgt, &RetargetOptions { fps: Some(24.0), copy_translations: true, ..RetargetOptions::default() }).unwrap();
+    let b = retarget_clip(&biped(0.0, false), &biped_walk(), &biped(90.0, true), &RetargetOptions::default()).unwrap();
+    let c = retarget_clip(&biped(0.0, false), &biped_walk(), &ik_leg_biped(), &RetargetOptions::default()).unwrap();
+    assert_eq!(c.report.ik_followers, ["ik_foot.L"]);
+    let got = [clip_hash(&a.clip), clip_hash(&b.clip), clip_hash(&c.clip)];
+    // Recorded on x86_64 Windows; other C runtimes may round a sin/acos of
+    // the slerp differently in the last bit.
+    if cfg!(all(windows, target_arch = "x86_64")) {
+        assert_eq!(got, [0xaa7d_5f03_4c5a_a354, 0x7d17_a600_54b0_cf62, 0xb4ba_7f87_8794_498a], "{got:x?}");
+    }
+}
+
+/// [`biped`] with a free `ik_foot.L` control driving a two-bone IK on the
+/// left leg (shin owner, two-bone chain).
+fn ik_leg_biped() -> IrScene {
+    use bw_ir::{BoneKey, ConstraintKind, IrConstraint, Target};
+    let mut s = biped(0.0, false);
+    let sk = &mut s.skeletons[0];
+    let id = sk.bones.len() as u32;
+    let mut b = IrBone::new(id, -1, "ik_foot.L", Trs { t: [0.1, 0.1, 0.0], ..Trs::IDENTITY }, 0.1);
+    b.deform = false;
+    sk.bones.push(b);
+    sk.recount_roots();
+    let shin = bone(&s, "shin.L") as u32;
+    s.rig.constraints.push(IrConstraint {
+        id: 0,
+        name: "leg_ik".into(),
+        owner: BoneKey { skeleton: 0, bone: shin },
+        enabled: true,
+        influence: 1.0,
+        kind: ConstraintKind::TwoBoneIk { target: Target::Bone { skeleton: 0, bone: id }, pole: None },
+        properties: Default::default(),
+    });
+    s
+}
+
 #[test]
 fn ik_targets_follow_and_other_constraints_are_reported() {
     use bw_ir::{BoneKey, ConstraintKind, IrConstraint, Target};

@@ -164,7 +164,7 @@ another character) on your character.
 | `input` | required | The rigged character that receives the clip. |
 | `motion` | required | The file the clip comes from. |
 | `output` | required | Where to write the character with the new clip. |
-| `options` | automatic | The same object as the CLI's `--retarget-options`: `clip`, `map`, `fps`, `in_place`, `root_scale`, `copy_translations`, `align_rest`, `source_rest`, `source_skeleton`, `target_skeleton`, `name`. See the [CLI reference](CLI_REFERENCE.md#retargeting---retarget-and---resample). |
+| `options` | automatic | The same object as the CLI's `--retarget-options`: `clip`, `map`, `fps`, `in_place`, `root_scale`, `copy_translations`, `align_rest`, `source_rest`, `source_skeleton`, `target_skeleton`, `name`, `foot_lock`. See the [CLI reference](CLI_REFERENCE.md#retargeting---retarget-and---resample). |
 | `resample_fps` | none | Afterwards, resample every clip of the character at this rate (1 to 240). |
 | `importer`, `import_options` | probe | For `input` only; the motion file is always probed. |
 | `exporter`, `export_options`, `overwrite`, `force` | | As for the other tools. |
@@ -175,7 +175,10 @@ another character) on your character.
   `humanoid_alias`, `name`, `structure`), or `null` when it is unmapped.
 - **Motion.** Rotations transfer as world-space changes from each rest pose; the root
   follows the source hips, scaled by the hip-height ratio. Unmapped bones keep their rest
-  pose. Feet are not locked to the ground (`RETARGET_NO_CONTACT_SOLVE`).
+  pose. Feet are not locked to the ground (`RETARGET_NO_CONTACT_SOLVE`) unless
+  `options.foot_lock` is set (ADR-0071). Then feet in contact are pinned with two-bone IK,
+  and `retarget.foot_lock` reports contacts, locked keys, the largest correction, clamped
+  keys and sliding before and after, per effector.
 - **Result.** `retarget` (clip name, map, mapped count, root, root scale, keys), `fidelity`
   (the retarget report, `RETARGET_*` codes), `resample`, `import`, `motion_import`,
   `export` and the scene summary.

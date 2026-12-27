@@ -194,8 +194,23 @@ Options of `--retarget-options` (the MCP tool `retarget` takes the same object a
   same name without trailing digits (`spine_02` and `Spine`). Each source bone is used once.
 - **What a key holds.** Each mapped bone gets the source bone's world rotation change from
   its rest pose. Unmapped target bones keep their rest pose. The root (the hips) follows
-  the source hips, scaled by the hip-height ratio and converted to metres; feet are not
-  locked to the ground. Keys are linear.
+  the source hips, scaled by the hip-height ratio and converted to metres. Keys are linear.
+- **Foot locking** (ADR-0071, off by default). `"foot_lock": true`, or an object, which also
+  turns it on unless it has `"enabled": false`. The object's keys, all optional:
+  - `effectors`: `left_foot`, `right_foot`, `left_hand`, `right_hand`; default both feet.
+  - `height` and `speed`: the contact thresholds, in leg lengths and leg lengths per
+    second; defaults 0.05 and 0.5.
+  - `release`: hysteresis factor, default 2.
+  - `min_contact`: seconds, default 0.1.
+  - `blend_frames`: 0 to 60, default 3.
+  - `ground`: world Y; default the lowest rest joint.
+
+  Feet in contact are pinned to their mean position with two-bone IK and baked as keys.
+  `result.foot_lock` lists, per effector, `contacts`, `frames_locked`, `frames_blended`,
+  `max_correction`, `clamped_frames`, `slide_before` and `slide_after`. The report has
+  `RETARGET_FOOT_LOCKED`, `RETARGET_FOOT_LOCK_SKIPPED` and `RETARGET_FOOT_LOCK_CLAMPED` (the
+  leg cannot reach; the pelvis is not lowered). Example:
+  `--retarget-options '{"foot_lock": {"blend_frames": 4}}'`.
 - **Facing and sides.** The two characters' frames (left, up, forward) are lined up first,
   so a target that faces another way, or whose `.L` side lies where the source's right is,
   still walks towards its toes with each left bone driving its left-labelled bone

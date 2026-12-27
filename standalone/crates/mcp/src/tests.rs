@@ -524,6 +524,19 @@ fn retarget_a_bvh_walk_onto_the_rigged_humanoid_corpus() {
     assert_eq!(sc["export"]["fidelity"]["ok"], true);
     let i = call(&mut s, "inspect_model", json!({ "path": out }));
     assert_eq!(i["structuredContent"]["scene"]["animations"].as_array().map(Vec::len).unwrap_or(0), 1, "{i}");
+    assert_eq!(sc["retarget"]["foot_lock"], Value::Null, "off by default");
+
+    // Foot locking (ADR-0071) reports per effector.
+    let locked = dir.join("locked.glb");
+    let r = call(&mut s, "retarget", json!({ "input": rigged, "motion": motion, "output": locked, "options": { "foot_lock": { "blend_frames": 2 } } }));
+    assert_eq!(r["isError"], false, "{r}");
+    let fl = &r["structuredContent"]["retarget"]["foot_lock"];
+    assert_eq!(fl["effectors"].as_array().map(Vec::len), Some(2), "{fl}");
+    assert_eq!(fl["effectors"][0]["effector"], "left_foot", "{fl}");
+    assert!(fl["effectors"][0]["skipped"].is_null(), "{fl}");
+    assert!(r["structuredContent"]["fidelity"].to_string().contains("RETARGET_FOOT_LOCKED"), "{}", r["structuredContent"]["fidelity"]);
+    let bad = call(&mut s, "retarget", json!({ "input": rigged, "motion": motion, "output": dir.join("x.glb"), "options": { "foot_lock": { "height": 0 } } }));
+    assert!(bad["structuredContent"]["error"].as_str().unwrap().contains("RETARGET_OPTION_INVALID"), "{bad}");
 
     // Mistakes come back as actionable errors and write nothing.
     let x = dir.join("x.glb");

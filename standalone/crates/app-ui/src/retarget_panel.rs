@@ -8,6 +8,7 @@ use bw_core::FidelityReport;
 use bw_core::retarget::{self as rt, RetargetRequest};
 use bw_ir::IrScene;
 use bw_plugin_host::Registry;
+use bw_rig_engine::foot_lock::{Effector, FootLockOptions, MAX_BLEND_FRAMES};
 use bw_rig_engine::retarget::{BoneMap, RetargetOptions, SourceRest, auto_map};
 use eframe::egui;
 use std::collections::BTreeMap;
@@ -36,6 +37,10 @@ pub struct RetargetUi {
     pub align_rest: bool,
     pub first_frame_rest: bool,
     pub name: String,
+    /// Foot locking (ADR-0071); `ground` is used only with `use_ground`.
+    pub foot_lock: FootLockOptions,
+    pub use_ground: bool,
+    pub ground: f64,
     /// User choices by target bone name: `Some(name)` = that source bone,
     /// `None` = unmapped. Bones not listed use the automatic map.
     pub overrides: BTreeMap<String, Option<String>>,
@@ -59,6 +64,9 @@ impl Default for RetargetUi {
             align_rest: true,
             first_frame_rest: false,
             name: String::new(),
+            foot_lock: FootLockOptions::default(),
+            use_ground: false,
+            ground: 0.0,
             overrides: BTreeMap::new(),
             resample_fps: 30.0,
             error: None,
@@ -106,6 +114,7 @@ impl RetargetUi {
                 // Filled from the source scene by `plan_retarget`.
                 source_ends: BTreeMap::new(),
                 name: self.name.clone(),
+                foot_lock: FootLockOptions { ground: self.use_ground.then_some(self.ground), ..self.foot_lock.clone() },
             },
         }
     }
@@ -205,6 +214,48 @@ impl Studio {
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "New clip name"));
         });
 
+        egui::CollapsingHeader::new("Foot locking").default_open(false).show(ui, |ui| {
+            let u = &mut self.retarget;
+            ui.checkbox(&mut u.foot_lock.enabled, "Lock feet in contact (pin them with two-bone IK)");
+            if !u.foot_lock.enabled {
+                ui.small("Off: feet keep the transferred motion and may slide when proportions differ.");
+                return;
+            }
+            ui.label("Effectors");
+            ui.horizontal_wrapped(|ui| {
+                for (e, label) in
+                    [(Effector::LeftFoot, "Left foot"), (Effector::RightFoot, "Right foot"), (Effector::LeftHand, "Left hand"), (Effector::RightHand, "Right hand")]
+                {
+                    let mut on = u.foot_lock.effectors.contains(&e);
+                    if ui.checkbox(&mut on, label).changed() {
+                        u.foot_lock.effectors.retain(|x| *x != e);
+                        if on {
+                            u.foot_lock.effectors.push(e);
+                            u.foot_lock.effectors.sort();
+                        }
+                    }
+                }
+            });
+            ui.small("Thresholds are in leg (or arm) lengths, so they suit any character size.");
+            number(ui, "Contact height (leg lengths)", &mut u.foot_lock.height, 0.001..=1.0, 0.005);
+            number(ui, "Contact speed (leg lengths per second)", &mut u.foot_lock.speed, 0.01..=10.0, 0.01);
+            number(ui, "Release factor (hysteresis)", &mut u.foot_lock.release, 1.0..=10.0, 0.05);
+            number(ui, "Shortest contact (seconds)", &mut u.foot_lock.min_contact, 0.0..=5.0, 0.01);
+            ui.horizontal(|ui| {
+                let label = "Blend keys";
+                ui.label(label);
+                let r = ui.add(egui::DragValue::new(&mut u.foot_lock.blend_frames).range(0..=MAX_BLEND_FRAMES));
+                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, label));
+            });
+            ui.checkbox(&mut u.use_ground, "Set the ground height (otherwise the lowest rest joint)");
+            if u.use_ground {
+                number(ui, "Ground height", &mut u.ground, -1.0e6..=1.0e6, 0.01);
+            }
+            if u.foot_lock.effectors.is_empty() {
+                ui.colored_label(ui.visuals().warn_fg_color, "Choose at least one effector.");
+            }
+        });
+
         let preview = self.retarget.preview(&self.doc.scene);
         egui::CollapsingHeader::new("Bone map").default_open(true).show(ui, |ui| match &preview {
             Err(e) => {
@@ -261,8 +312,11 @@ impl Studio {
                     self.retarget.error = None;
                     self.timeline.selected = Some(plan.clip_name.clone());
                     let r = &plan.result;
+                    let locked = r.foot_lock.as_ref().map_or(String::new(), |f| {
+                        format!(", {} contact(s) locked, {} clamped key(s)", f.contacts(), f.clamped_frames())
+                    });
                     self.status = format!(
-                        "Retargeted '{}': {} of {} bones mapped, {} keys (one undo step; see the report)",
+                        "Retargeted '{}': {} of {} bones mapped, {} keys{locked} (one undo step; see the report)",
                         plan.clip_name,
                         r.map.mapped(),
                         r.map.entries.len(),

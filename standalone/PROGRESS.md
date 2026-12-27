@@ -569,3 +569,10 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - ZIP: two nesting levels (ADR-0070 amendment), all nested archives held in memory capped at 1 GiB (ZIP_LIMIT_NESTED_MEMORY); a third level is still skipped.
 - Owner's archives: 41 of 43 import; the other two contain only RAR5 files (not supported).
 - Gate v61: check/test/clippy exit 0, 1,544 tests passed; round-trip table unchanged; changed crates pass in the CI Linux container.
+## 2026-12-26: Foot locking in retargeting (ADR-0071)
+
+- Gap from ADR-0055. bw_rig_engine::foot_lock::lock_contacts runs last in retarget_clip at the clip's key times. Contact: height <= 0.05 leg lengths above ground + ankle rest height and speed <= 0.5 leg lengths/s, release at 2x, minimum 0.1 s; ground defaults to the lowest rest joint (y = 0 after Place on grid). Pin at the contact's mean position; existing two-bone IK (now public solve_two_bone, constraint unchanged) with the pole from the animated knee; 3-key smoothstep blends; baked as ordinary keys, IK follower controls re-keyed.
+- Off by default; off output bit-identical (golden hashes, engine and CLI, checked on x86_64 Windows). Options via Studio Retarget > Foot locking, CLI --retarget-options foot_lock, MCP retarget options.foot_lock. Report: per-effector contacts, locked/blended frames, max correction, clamped frames, sliding before/after.
+- Measured: synthetic walk 6.8 cm -> 5e-8 m; BVH fixture right foot 10.6 cm -> 0.55 cm (90% humanoid), 12.4 cm -> 1.96 cm (A-pose), remainder from clamped near-straight stance keys.
+- Gaps: no pelvis drop, no contacts across loop points, flat ground only, Studio locks only during retarget.
+- Gate v62: check/test/clippy exit 0, 1,554 tests passed; changed crates pass in the CI Linux container (536 tests).

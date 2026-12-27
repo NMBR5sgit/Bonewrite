@@ -369,6 +369,108 @@ fn bvh_walk_onto_a_mirrored_a_pose_rig_keeps_world_directions() {
     }
 }
 
+/// FNV-1a over every bit of a clip's channels.
+fn clip_hash(clip: &bw_ir::IrAnimationClip) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut eat = |bytes: &[u8]| {
+        for b in bytes {
+            h = (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    eat(clip.name.as_bytes());
+    for c in &clip.channels {
+        eat(format!("{:?}{:?}{:?}", c.target, c.path, c.interpolation).as_bytes());
+        c.times.iter().for_each(|t| eat(&t.to_bits().to_le_bytes()));
+        c.values.iter().for_each(|v| eat(&v.to_bits().to_le_bytes()));
+    }
+    h
+}
+
+/// Foot locking off (the default) leaves the BVH fixture's retarget
+/// bit-identical to the output before foot locking existed (ADR-0071).
+#[test]
+fn bvh_retarget_without_foot_lock_matches_the_recorded_output() {
+    let source = import(&fixtures().join("walk_cycle.bvh"));
+    let clip = bw_core::retarget::pick_clip(&source, None).unwrap();
+    let opts = bw_rig_engine::RetargetOptions::default();
+    let got: Vec<u64> = [humanoid_target(), mirrored_target(0.0)]
+        .iter()
+        .map(|t| match bw_core::retarget::plan_retarget(&source, clip, t, &opts).unwrap().cmd {
+            bw_core::Cmd::SetClip { clip: Some(c), .. } => clip_hash(&c),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    // Recorded on x86_64 Windows (other C runtimes may differ in a last bit).
+    if cfg!(all(windows, target_arch = "x86_64")) {
+        assert_eq!(got, [0x2fa4_5e28_ef39_52d0, 0xe3d8_0019_7c8e_95dc], "{got:x?}");
+    }
+}
+
+/// Largest travel of `bone`'s head from where each contact starts, in the
+/// first clip of `scene` (measured on the exported file, not the report).
+fn sliding(scene: &IrScene, bone: &str, contacts: &[(f32, f32)]) -> f64 {
+    let clip = &scene.animations[0];
+    let times: Vec<f32> = clip.channels[0].times.clone();
+    let at = |t: f32| head_of(&world_m(scene, &sample_clip(scene, clip, t).pose.skeletons[0].locals, bone));
+    let mut worst: f64 = 0.0;
+    for &(a, b) in contacts {
+        let p0 = at(a);
+        for &t in times.iter().filter(|t| **t >= a && **t <= b) {
+            worst = worst.max(bw_math::length(bw_math::sub(at(t), p0)));
+        }
+    }
+    worst
+}
+
+/// Foot locking on the BVH fixture, through `--retarget-options`: the
+/// stance feet slide before and stay put after (ADR-0071).
+#[test]
+fn bvh_walk_with_foot_lock_pins_the_stance_feet() {
+    let bvh = fixtures().join("walk_cycle.bvh").to_string_lossy().into_owned();
+    for (tag, target) in [("human", humanoid_target()), ("mirror", mirrored_target(0.0))] {
+        let t = Tmp::new(&format!("lock_{tag}"));
+        let char_path = t.p("char.bonewrite");
+        bw_project::save(&target, Path::new(&char_path)).unwrap();
+        let (off, on) = (t.p("off.bonewrite"), t.p("on.bonewrite"));
+        let o = bw(&["--import", &char_path, "--retarget", &bvh, "--export", &off, "--report", "json"]);
+        assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+        let o = bw(&["--import", &char_path, "--retarget", &bvh, "--retarget-options", r#"{"foot_lock": true}"#, "--export", &on, "--report", "json"]);
+        assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
+        let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+        let fl = &v["retarget"]["result"]["foot_lock"];
+        let codes = v["retarget"]["report"].to_string();
+        assert!(codes.contains("RETARGET_FOOT_LOCKED"), "{codes}");
+        let (off, _) = bw_project::load(Path::new(&off)).unwrap();
+        let (on, _) = bw_project::load(Path::new(&on)).unwrap();
+        let mut total = 0;
+        for e in fl["effectors"].as_array().unwrap() {
+            assert!(e["skipped"].is_null(), "{e}");
+            let foot = e["chain"][2].as_str().unwrap();
+            let contacts: Vec<(f32, f32)> =
+                e["contacts"].as_array().unwrap().iter().map(|c| (c[0].as_f64().unwrap() as f32, c[1].as_f64().unwrap() as f32)).collect();
+            total += contacts.len();
+            let (before, after) = (sliding(&off, foot, &contacts), sliding(&on, foot, &contacts));
+            eprintln!("{tag} {foot}: {} contact(s) {contacts:?}, sliding {before:.5} -> {after:.6} m, clamped {}", contacts.len(), e["clamped_frames"]);
+            assert!((before - e["slide_before"].as_f64().unwrap()).abs() < 1e-4, "{e}");
+            if e["clamped_frames"] == 0 {
+                assert!(after <= 1e-4, "{tag} {foot}: {after}");
+            } else {
+                assert!(codes.contains("RETARGET_FOOT_LOCK_CLAMPED"), "{codes}");
+            }
+            // The fixture's stance leg is almost straight, so part of the
+            // stance is out of reach (clamped: the leg points at the lock,
+            // the pelvis is not lowered); the slide still shrinks.
+            if !contacts.is_empty() {
+                assert!(after < 0.25 * before, "{tag} {foot}: {before} -> {after}");
+            }
+        }
+        // The fixture is one 24-key cycle: the right stance is inside it, the
+        // left one straddles the loop seam (two keys at the end, shorter
+        // than min_contact, so it is not locked).
+        assert!(total >= 1, "{fl}");
+    }
+}
+
 #[test]
 fn resample_options_and_failures() {
     let t = Tmp::new("opts");

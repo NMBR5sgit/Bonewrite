@@ -209,7 +209,9 @@ BATCH EXPORT (every input to every target; each input in a fresh scene):
     --retarget-options <json>    Options for --retarget: {{\"clip\", \"map\": {{target: source|null}},
                                  \"fps\", \"in_place\", \"root_scale\", \"copy_translations\", \"align_rest\",
                                  \"source_rest\": \"rest\"|\"first_frame\", \"source_skeleton\",
-                                 \"target_skeleton\", \"name\"}}
+                                 \"target_skeleton\", \"name\", \"foot_lock\": true|{{\"effectors\",
+                                 \"height\", \"speed\", \"release\", \"min_contact\", \"blend_frames\",
+                                 \"ground\"}}}} (foot_lock: pin feet in contact, off by default)
     --resample <fps>             Resample every clip at <fps> keys per second (1..240), after --retarget
     --force                      Export even when the pre-flight report has errors
     --plugin-dir <dir>           Load plugin packages from <dir>; repeatable
