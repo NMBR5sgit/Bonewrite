@@ -11,6 +11,9 @@
 //!   offsets on this skeleton are saved. Morph bindings refer to meshes,
 //!   which are not in the file, so they stay in the project; the save
 //!   report says so. Files without the field (1.0) load unchanged.
+//! * (file version 1.2) the box of the meshes skinned to the skeleton, in
+//!   skeleton space, so Fit to model (ADR-0073) can map the source mesh
+//!   onto another one. Older files have none and fit by their bones.
 //!
 //! Loading gives one undoable command that adds the skeleton under a fresh
 //! id. Every reference to the saved skeleton is renumbered to that id, and
@@ -28,7 +31,14 @@ use serde::{Deserialize, Serialize};
 use crate::ProjectError;
 
 /// Major version this build reads; minor bumps add optional fields only.
-pub const SKELETON_FILE_VERSION: &str = "1.1";
+pub const SKELETON_FILE_VERSION: &str = "1.2";
+
+/// Axis-aligned box `(min, max)` of the source mesh, skeleton space.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SourceBounds {
+    pub min: [f64; 3],
+    pub max: [f64; 3],
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct SkeletonFile {
@@ -44,6 +54,9 @@ struct SkeletonFile {
     /// Version 1.1: bone-pose parts of expressions (no morph bindings).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     expressions: Vec<IrExpression>,
+    /// Version 1.2: the skinned meshes' box when saved (bind pose).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_bounds: Option<SourceBounds>,
     /// Top-level fields from newer minor versions: reported, not kept.
     #[serde(flatten, skip_serializing)]
     unknown: std::collections::BTreeMap<String, serde_json::Value>,
@@ -106,13 +119,46 @@ pub fn save_skeleton(scene: &IrScene, id: SkeletonId) -> Result<(Vec<u8>, Fideli
     if partial > 0 {
         report.warning("SKELETON_EXPRESSION_PARTIAL", format!("{partial} expression(s) saved with their bone offsets only (morph bindings and other skeletons' bones stay in the project)"));
     }
+    let source_bounds = skinned_bounds(scene, id);
+    if source_bounds.is_none() {
+        report.read("SKELETON_NO_SOURCE_MESH", "no mesh is skinned to this skeleton: the file carries no source-mesh box, so Fit to model will scale by the bones");
+    }
     report.read(
         "SKELETON_SAVED",
         format!("{} bones, {} constraints, {} attributes, {} selection sets, {} expressions", skeleton.bones.len(), constraints.len(), attributes.len(), selection_sets.len(), expressions.len()),
     );
-    let file = SkeletonFile { format: SKELETON_FORMAT_ID.into(), version: SKELETON_FILE_VERSION.into(), skeleton, constraints, attributes, selection_sets, expressions, unknown: Default::default() };
+    let file = SkeletonFile { format: SKELETON_FORMAT_ID.into(), version: SKELETON_FILE_VERSION.into(), skeleton, constraints, attributes, selection_sets, expressions, source_bounds, unknown: Default::default() };
     let bytes = serde_json::to_vec_pretty(&file).map_err(|e| ProjectError::Json(e.to_string()))?;
     Ok((bytes, report))
+}
+
+/// Box of the bind-pose vertices of every mesh skinned to skeleton `id`
+/// (skinned geometry lives in skeleton space, ADR-0012).
+fn skinned_bounds(scene: &IrScene, id: SkeletonId) -> Option<SourceBounds> {
+    let mut b: Option<SourceBounds> = None;
+    for m in scene.meshes.iter().filter(|m| m.skin.as_ref().is_some_and(|s| s.skeleton == id)) {
+        for p in &m.positions {
+            let p = [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])];
+            if !p.iter().all(|c| c.is_finite()) {
+                continue;
+            }
+            let x = b.get_or_insert(SourceBounds { min: p, max: p });
+            for (k, c) in p.iter().enumerate() {
+                x.min[k] = x.min[k].min(*c);
+                x.max[k] = x.max[k].max(*c);
+            }
+        }
+    }
+    b
+}
+
+/// The source-mesh box a skeleton file carries (version 1.2+), if any.
+pub fn skeleton_source_bounds(bytes: &[u8]) -> Result<Option<SourceBounds>, ProjectError> {
+    let file: SkeletonFile = serde_json::from_slice(bytes).map_err(|e| ProjectError::Json(e.to_string()))?;
+    if file.format != SKELETON_FORMAT_ID {
+        return Err(ProjectError::Format(format!("not a skeleton file (format '{}')", file.format)));
+    }
+    Ok(file.source_bounds)
 }
 
 fn remap_target(t: &mut Target, from: SkeletonId, to: SkeletonId) {

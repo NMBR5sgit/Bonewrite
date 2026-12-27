@@ -1,10 +1,10 @@
-# Bonewrite 1.2.0 user guide
+# Bonewrite 1.3.0 user guide
 
 Bonewrite is a standalone desktop studio for rigging 3D models. You import a mesh,
 build or generate a skeleton, bind and paint skin weights, test the pose, and export
 to another format. It does not need Blender or any other 3D program.
 
-This guide describes what the 1.2.0 build does. Things that are not there are
+This guide describes what the 1.3.0 build does. Things that are not there are
 marked as limitations. New to rigging? Start with the tutorials in
 [Getting started](GETTING_STARTED.md). The Studio shows both under **Help** (`F1`).
 
@@ -90,7 +90,7 @@ The install and the command line were tested in containers. The graphical Studio
 
 ### macOS
 
-Not supported in 1.2.0. There is no macOS build.
+Not supported in 1.3.0. There is no macOS build.
 
 ### Build from source
 
@@ -313,10 +313,73 @@ Every edit is one undo step (`Ctrl+Z`).
    and **Selection sets** cover bone display shape and roles, constraints between bones,
    named attributes, and saved selections.
 7. **File → Save skeleton…** and **Load skeleton…** write and read a skeleton file
-   with its rig data on its own, to reuse it in another scene.
+   (`.bwskel`) with its rig data on its own, to reuse it in another scene. **Load skeleton**
+   puts the skeleton back exactly where it was saved. To put it onto a model of another
+   size or shape, use **File → Load skeleton and fit to model…** (see
+   [Reuse a rig on another model](#reuse-a-rig-on-another-model)).
 
-There is no gizmo for dragging bones in the viewport in 1.2.0. You place bones with the
+There is no gizmo for dragging bones in the viewport in 1.3.0. You place bones with the
 tools and number fields. For landmarks you click on the model (see Templates).
+
+### Reuse a rig on another model
+
+Build a rig once, then put it on other characters of any size.
+
+1. Bind your rig to its model, then **File → Save skeleton…**. The file also stores the size
+   of the model the rig was bound to; that is how the fit knows how big the rig is meant to be.
+2. Open the other model and choose **File → Load skeleton and fit to model…**. For a skeleton
+   that is already in the scene, use **Edit → Fit skeleton to model…** instead.
+3. In the **Fit skeleton to model** window:
+   - **Target meshes**: the meshes to fit to. All visible unrigged meshes are ticked.
+   - **Scale**: **Uniform** keeps the rig's proportions and scales it to the model's height (or
+     length, for a lying creature). **Per axis** matches width, height and depth separately.
+   - **Keep joints inside the mesh** moves joints that end up outside back in.
+   - **Mirror landmarks on a symmetric model**: a landmark you place on one side also places
+     its partner on the other side.
+   - **Bind with automatic weights** binds the meshes in the same step.
+   - **Landmarks**: the important joints (hips, hands, feet, head, and so on). Each says **auto**
+     until you press **Place** and click the model; the point snaps to the inside of the
+     volume. Placed joints go exactly there and the others follow smoothly. **Auto** forgets a
+     placed point.
+4. Press **Apply**. The fit is one undo step (`Ctrl+Z`). The status line and the notes give the
+   scale, the landmarks used, joints moved into the mesh, joints still outside, and pairs that
+   are not mirror images. They also warn when the model is very different from the rig's own
+   (for example a much wider body).
+
+Without landmarks the rig is scaled, grounded and centred on the model, so it fits a model
+with the same proportions. For a model with other proportions, place a few landmarks
+(hands, feet, head). Names, hierarchy, constraints, attributes, selection sets and roles stay
+as they are. IK targets and poles move with the rig, and distances scale. Animation
+retargeted to the original rig plays on the fitted one.
+
+A skeleton that is already bound to a mesh is not refitted (that would distort its mesh):
+**Edit → Fit skeleton to model…** adds a copy and fits the copy.
+
+Skeleton files saved before this version have no model size. They still fit, scaled by the
+bones instead (a little larger than exact); the notes say so.
+
+**Save as template.** **Rig → Save as template…** turns the selected bone's skeleton into
+a template of your own:
+- choose an id and a name, and tick the joints that should be landmarks;
+- the file goes to the `templates` folder in your user data folder;
+- it then appears in **Workflows → Templates** next to the built-in ones, and generating it
+  at its default size gives back the same skeleton;
+- the notes list what a template cannot keep (for example joint limits or constraints other
+  than IK, limits, hinge, ball, slider, fixed and aim);
+- a template cannot use the id of a built-in template, and **Replace** is needed to overwrite
+  your own.
+
+From the command line:
+
+```
+bonewrite --import model.fbx --fit-skeleton biped.bwskel --fit-options '{"bind": true}' --export rigged.glb
+bonewrite --import "models/*.obj" --fit-skeleton biped.bwskel --target glb --out-dir rigged
+bonewrite --import rigged.glb --save-template my_biped
+```
+
+`--fit-options` takes `meshes`, `scale` (`uniform` or `per_axis`), `landmarks`
+(`{"hand.L": [x, y, z]}`, world positions; `"bone#tail"` for a tail), `forward`,
+`snap_to_volume`, `mirror` and `bind`. See `docs/CLI_REFERENCE.md`.
 
 ### Automatic assistance (Assist panel)
 
@@ -1257,7 +1320,7 @@ If the Studio finds no user data folder, it says so on stderr and autosave is of
 ## 6. Crash reports
 
 If any Bonewrite program panics, it writes a small report file (ADR-0034). The report
-stays on your machine. Nothing is sent anywhere: there is no upload in 1.2.0.
+stays on your machine. Nothing is sent anywhere: there is no upload in 1.3.0.
 
 - The report holds the product and version, the OS and CPU type, the thread name, the panic
   message and location, a backtrace and a UTC time. Your home folder path is replaced by `~`.

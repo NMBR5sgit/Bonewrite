@@ -245,6 +245,19 @@ fn skeleton_files_round_trip_and_renumber() {
     assert!(report.entries.iter().any(|e| e.code == "SKELETON_EXTERNAL_TARGET"), "node targets are flagged");
     assert_eq!(save_skeleton(&s, 3).unwrap().0, bytes, "deterministic");
     assert!(matches!(save_skeleton(&s, 42), Err(ProjectError::Format(_))));
+    // 1.2: the source mesh box is optional; a file without it (older or
+    // with no skinned mesh) still loads.
+    let has_skin = s.meshes.iter().any(|m| m.skin.as_ref().is_some_and(|k| k.skeleton == 3));
+    assert_eq!(crate::skeleton_source_bounds(&bytes).unwrap().is_some(), has_skin);
+    if !has_skin {
+        assert!(report.entries.iter().any(|e| e.code == "SKELETON_NO_SOURCE_MESH"), "{}", report.to_text());
+    }
+    let mut old: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    old.as_object_mut().unwrap().remove("source_bounds");
+    old["version"] = "1.1".into();
+    let old = serde_json::to_vec(&old).unwrap();
+    assert!(crate::skeleton_source_bounds(&old).unwrap().is_none());
+    assert!(load_skeleton(&IrScene::default(), &old).is_ok());
 
     // Into an empty scene: same skeleton, constraints owned by it.
     let empty = IrScene::default();
@@ -398,7 +411,7 @@ fn skeleton_files_carry_bone_parts_of_expressions() {
     assert!(codes.contains(&"SKELETON_EXPRESSIONS_NOT_SAVED") && codes.contains(&"SKELETON_EXPRESSION_PARTIAL"), "{codes:?}");
     assert_eq!(save_skeleton(&s, 3).unwrap().0, bytes, "deterministic");
     let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(v["version"], "1.1");
+    assert_eq!(v["version"], "1.2");
     assert_eq!(v["expressions"].as_array().unwrap().len(), 1);
     assert_eq!(v["expressions"][0]["morphs"].as_array().unwrap().len(), 0);
 

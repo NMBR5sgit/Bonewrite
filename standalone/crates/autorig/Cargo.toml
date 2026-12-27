@@ -17,5 +17,8 @@ bw_rig_engine = { path = "../rig-engine" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 
+[dev-dependencies]
+bw_project = { path = "../project" }
+
 [lints]
 workspace = true

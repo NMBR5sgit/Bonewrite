@@ -25,6 +25,8 @@ fn main() -> std::process::ExitCode {
         studio.enable_layout_file(&d.join("layout.json"));
         // Theme, palette, UI scale, reduced motion (ADR-0037).
         studio.enable_settings_file(&d.join(bw_app_ui::settings::SETTINGS_FILE));
+        // User templates: Save as template, Workflows > Templates (ADR-0073).
+        studio.enable_user_templates(&d.join(bw_templates::USER_TEMPLATE_DIR));
     }
     match data {
         Some(d) => studio.enable_recovery(&d.join("recovery")),

@@ -17,6 +17,7 @@ pub mod document_skin;
 pub mod document_vrm;
 pub mod document_workflow;
 pub mod help;
+pub mod fit_skeleton;
 pub mod merge_skeletons;
 pub mod paint_mode;
 pub mod pose_mode;
@@ -111,6 +112,8 @@ mod tests_batch_export_panel;
 mod tests_place_on_grid;
 #[cfg(test)]
 mod tests_merge_skeletons;
+#[cfg(test)]
+mod tests_fit_skeleton;
 #[cfg(test)]
 mod tests_viewport_gpu;
 #[cfg(test)]

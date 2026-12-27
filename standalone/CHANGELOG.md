@@ -3,12 +3,22 @@
 All notable changes to Bonewrite. Decisions are in `docs/decisions/`; the
 per-milestone log is `PROGRESS.md`.
 
-## Unreleased
+## 1.3.0 (2026-12-27)
 
 ### Changed
 - **glTF and VRM import: skins that list the same joint nodes are one skeleton** (ADR-0072). Before, each skin became its own skeleton and a shared joint was duplicated (`VRM_SHARED_JOINTS`, spring bones and constraints moving only one copy). Now the skins of one connected group share a skeleton and every mesh keeps its own inverse bind matrices, so each mesh deforms exactly as before. Animation channels are written once per joint. `GLTF_SKINS_MERGED` reports the counts, `GLTF_SKIN_IBM_DIFFERS` the joints whose matrices differ between skins. Import option `merge_skeletons` (default `true`) set to `false` keeps one skeleton per skin as before. Files whose skins share no joints import unchanged.
 
 ### Added
+- **Fit skeleton to model and Save as template** (ADR-0073): reuse a saved or in-scene skeleton on another model, and turn a rig into a template of your own.
+  - Fit: the skeleton is grounded, centred and scaled onto the target from the source model's box, uniformly by default or per axis. A scaled copy of the source model is recovered exactly.
+  - Landmarks (optional): named joints are placed exactly and the others follow smoothly. Mirror partners follow on a symmetric model, straight chains stay straight, and joints are kept inside the mesh. Bone frames turn with the bones, so retargeted motion still plays.
+  - What stays: names, hierarchy, constraints, attributes, selection sets and roles. IK targets and poles move with the rig; distances scale.
+  - Optional bind with automatic weights, in the same undo step.
+  - Report: scale, landmarks, joints moved into or still outside the mesh, symmetry violations, and a warning for very different targets.
+  - A bound in-scene skeleton is fitted as a copy.
+  - `.bwskel` files are now version 1.2 and store the bind-pose box of the meshes skinned to the skeleton (`source_bounds`, optional). Older files load and fit by their bones (reported).
+  - Save as template writes an ADR-0021 template to `<user data>/templates/<id>.toml`: one module per chain, chosen joints as landmarks, IK and joint constraints kept. It is validated by the template loader and regenerates the skeleton at the same size (round trip within 1e-5 m). What a template cannot carry is listed in the notes. User templates appear in **Workflows → Templates**.
+  - Studio: **File → Load skeleton and fit to model…**, **Edit → Fit skeleton to model…**, **Rig → Save as template…**. CLI: `--fit-skeleton <file.bwskel>`, `--fit-options <json>` (works per input in a batch) and `--save-template <id|file.toml>`; JSON report sections `fit_skeleton` and `save_template`; exit code 10 on failure. Core: `bw_autorig::fit_skeleton`, `bw_templates::save_template`. No MCP tool.
 - **Merge skeletons** (ADR-0072): skeletons that are the same rig become one, as one undo step. Bones match by name path, transforms and properties; each mesh keeps its own inverse bind matrices; clip channels, constraints, selection sets, expressions, rigid attachments, symmetry partners and extension entries follow the bones. Conflicts (different keys on a shared bone, different transforms or properties) skip that merge and are reported with the reason.
   - Studio: **Edit → Merge skeletons**. CLI: `--merge-skeletons` (JSON report section `merge_skeletons`; exit code 10 on failure). Core: `bw_core::skeleton_merge::merge_skeletons`. No MCP tool, as for place on grid.
 - **Foot locking after retargeting** (ADR-0071), off by default.

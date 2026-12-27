@@ -18,7 +18,8 @@
 //! refused or failed, 9 `plugin test` found failing conformance checks,
 //! 10 `--propose`/`--apply` failed (no mesh, unknown proposal id, the
 //! proposal did not apply), or `--animate`, `--retarget` or `--resample`
-//! failed (ADR-0055), or `--place-on-grid` was refused (ADR-0067), or `--merge-skeletons` failed (ADR-0072). The
+//! failed (ADR-0055), or `--place-on-grid` was refused (ADR-0067), or `--merge-skeletons` failed (ADR-0072),
+//! or `--fit-skeleton` / `--save-template` failed (ADR-0073). The
 //! first failure decides.
 //!
 //! Batch mode (ADR-0069): several `--import` inputs (files, folders or
@@ -52,6 +53,7 @@ pub const EXIT_STORE: i32 = 8;
 pub const EXIT_CONFORMANCE: i32 = 9;
 pub const EXIT_AUTOMATION: i32 = 10;
 
+pub mod fit_cmd;
 pub mod plugin_cmd;
 pub mod propose_cmd;
 
@@ -136,6 +138,12 @@ pub struct Args {
     pub place_on_grid: bool,
     /// Merge skeletons that share bones by name right after import (ADR-0072).
     pub merge_skeletons: bool,
+    /// `.bwskel` to load and fit to the imported model (ADR-0073).
+    pub fit_skeleton: Option<PathBuf>,
+    /// JSON options for `--fit-skeleton` (checked at parse time).
+    pub fit_options: Option<String>,
+    /// `--save-template <id|file.toml>`: save the rig as a user template.
+    pub save_template: Option<String>,
     pub help: bool,
     pub version: bool,
 }
@@ -192,6 +200,21 @@ BATCH EXPORT (every input to every target; each input in a fresh scene):
                                  match. Each mesh keeps its own inverse bind matrices; conflicting animation
                                  or properties skip that merge and are reported (glTF skins sharing joint
                                  nodes are already merged by the importer: --import-options with the glTF option merge_skeletons=false keeps them)
+    --fit-skeleton <file.bwskel> After --merge-skeletons/--place-on-grid, load this skeleton and fit it to the
+                                 imported model: grounded, centred and scaled from the mesh box stored in the
+                                 file (older files: the bone box), then landmarks placed exactly with the other
+                                 joints following, joints kept inside the mesh, one undo step. Works per input
+                                 in a batch
+    --fit-options <json>         Options for --fit-skeleton: {{\"meshes\": [name|id, ...] (default: every visible
+                                 unskinned mesh), \"scale\": \"uniform\"|\"per_axis\", \"landmarks\":
+                                 {{\"joint\": [x, y, z]}} (world positions; \"bone\" = head, \"bone#tail\" = tail),
+                                 \"forward\": [x, y, z] (the model's facing; default: the skeleton's),
+                                 \"snap_to_volume\", \"mirror\" (default true), \"bind\" (auto weights, default false)}}
+    --save-template <id|file>    After every other step, save the rig as a template (format
+                                 bonewrite.template/1): a .toml path, or an id written to
+                                 <user data>/templates/<id>.toml, which Studio lists in Workflows > Templates.
+                                 The fitted skeleton when --fit-skeleton ran (its landmarks become the
+                                 template's), else the first skeleton. What a template cannot carry is listed
     --propose <list>             Run automation analysers (all, or a comma list of
                                  symmetry,skeleton,humanoid,rigid,weights) and print the proposals
     --apply <proposal-id>        Apply this proposal before exporting; repeatable, in order.
@@ -237,7 +260,8 @@ EXIT CODES:
     7 a round trip changed data that no report entry mentions,
     8 a `plugin` store command was refused or failed,
     9 `plugin test` found failing conformance checks,
-    10 --place-on-grid/--merge-skeletons/--propose/--apply/--animate/--retarget/--resample failed
+    10 --place-on-grid/--merge-skeletons/--fit-skeleton/--propose/--apply/--animate/--retarget/--resample/
+       --save-template failed
 "
     )
 }
@@ -263,6 +287,30 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
             "--list-profiles" => a.list_profiles = true,
             "--place-on-grid" => a.place_on_grid = true,
             "--merge-skeletons" => a.merge_skeletons = true,
+            "--fit-skeleton" => {
+                if a.fit_skeleton.is_some() {
+                    return Err("--fit-skeleton given more than once (one skeleton per run)".into());
+                }
+                a.fit_skeleton = Some(value(&mut it, &arg)?.into());
+            }
+            "--fit-options" => {
+                if a.fit_options.is_some() {
+                    return Err("--fit-options given more than once".into());
+                }
+                let v = value(&mut it, &arg)?;
+                fit_cmd::parse_fit_options(&v)?;
+                a.fit_options = Some(v);
+            }
+            "--save-template" => {
+                if a.save_template.is_some() {
+                    return Err("--save-template given more than once".into());
+                }
+                let v = value(&mut it, &arg)?;
+                if !v.to_ascii_lowercase().ends_with(".toml") && v.contains(['/', '\\']) {
+                    return Err(format!("--save-template: '{v}' is neither a template id nor a .toml file"));
+                }
+                a.save_template = Some(v);
+            }
             "--profile" => {
                 if a.profile.is_some() {
                     return Err("--profile given more than once (use --export-profile after an --export for a second profile)".into());
@@ -448,6 +496,12 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     if a.import.is_none() && a.merge_skeletons {
         return Err("--merge-skeletons needs an --import".into());
     }
+    if a.import.is_none() && (a.fit_skeleton.is_some() || a.save_template.is_some()) {
+        return Err("--fit-skeleton and --save-template need an --import".into());
+    }
+    if a.fit_skeleton.is_none() && a.fit_options.is_some() {
+        return Err("--fit-options needs --fit-skeleton".into());
+    }
     if a.import.is_none() && a.animate.is_some() {
         return Err("--animate needs an --import".into());
     }
@@ -480,6 +534,9 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
         }
         if !a.round_trips.is_empty() {
             return Err("--round-trip is not available in a batch export".into());
+        }
+        if a.save_template.is_some() {
+            return Err("--save-template writes one template; it is not available in a batch".into());
         }
         if a.zip_entry.is_some() {
             return Err("--zip-entry picks the model of one .zip --import; a batch reads each archive's rule choice".into());
@@ -848,6 +905,13 @@ fn run_steps(reg: &Registry, a: &Args, scene: &mut IrScene, doc: &mut Value, out
         doc["place_on_grid"] = v;
         all_ok &= ok;
     }
+    let mut fitted = None;
+    if let Some(file) = &a.fit_skeleton {
+        let (v, ok, f) = fit_cmd::run_fit_skeleton(scene, file, a.fit_options.as_deref(), out, err, text);
+        doc["fit_skeleton"] = v;
+        all_ok &= ok;
+        fitted = f;
+    }
     if let Some(kinds) = &a.propose {
         let input = match &a.suggester {
             Some(id) => {
@@ -884,6 +948,18 @@ fn run_steps(reg: &Registry, a: &Args, scene: &mut IrScene, doc: &mut Value, out
         let (v, ok) = run_resample(scene, fps, out, err, text);
         doc["resample"] = v;
         all_ok &= ok;
+    }
+    if let Some(spec) = &a.save_template {
+        // A failed fit saves nothing rather than some other skeleton.
+        if a.fit_skeleton.is_some() && fitted.is_none() {
+            let _ = writeln!(err, "error: --save-template: skipped because --fit-skeleton failed");
+            doc["save_template"] = json!({ "ok": false, "error": "skipped because --fit-skeleton failed" });
+            all_ok = false;
+        } else {
+            let (v, ok) = fit_cmd::run_save_template(scene, spec, fitted, out, err, text);
+            doc["save_template"] = v;
+            all_ok &= ok;
+        }
     }
     all_ok
 }
@@ -949,7 +1025,7 @@ fn run_batch(reg: &Registry, a: &Args, plan: BatchPlan, run: &mut Run, out: &mut
     let n = plan.inputs.len();
     let opts = BatchOptions { overwrite: a.overwrite, force: a.force, importer: a.importer.clone(), import_options: a.import_options.clone() };
     let mut br = BatchRun::new(plan.inputs.into_iter().map(Source::File).collect(), plan.targets, &plan.out_dir, &plan.pattern, opts);
-    let has_steps = a.place_on_grid || a.merge_skeletons || a.propose.is_some() || a.animate.is_some() || a.retarget.is_some() || a.resample.is_some();
+    let has_steps = a.place_on_grid || a.merge_skeletons || a.fit_skeleton.is_some() || a.propose.is_some() || a.animate.is_some() || a.retarget.is_some() || a.resample.is_some();
     loop {
         match br.step(reg) {
             Event::Imported(i) => {

@@ -63,6 +63,7 @@ mod library;
 mod model;
 mod params;
 mod resolve;
+mod save;
 mod validate;
 
 pub use error::{TemplateError, TemplateIssue};
@@ -75,4 +76,5 @@ pub use model::{
 };
 pub use params::{Cond, Num, ParamValue, ParamValues};
 pub use resolve::{Resolved, SIZE_RANGE};
+pub use save::{SavedTemplate, USER_TEMPLATE_DIR, save_template, template_id, write_template};
 pub use validate::{IMPLICIT_PARAMS, MAX_COUNT, MODULE_CONSTRAINTS};

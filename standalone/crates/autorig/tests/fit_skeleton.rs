@@ -1,0 +1,351 @@
+//! Fit skeleton to model (ADR-0073): a biped template skeleton, bound to
+//! the test humanoid and saved as `.bwskel`, fitted to other meshes.
+
+use std::collections::BTreeMap;
+
+use bw_autorig::Limits;
+use bw_autorig::fit_skeleton::{FitOptions, Fitted, ScaleMode, SourceBoundsFrom, default_landmarks, fit_after, fit_skeleton, joint_positions};
+use bw_autorig::testmesh::{TriMesh, humanoid, scene_of};
+use bw_autorig::weights::{WeightSettings, propose_weights};
+use bw_core::History;
+use bw_ir::{AnimPath, AnimTarget, Interpolation, IrAnimChannel, IrAnimationClip, IrScene, SkeletonId};
+use bw_math::{Quat, Trs, Vec3, length, mat4_transform_point, quat_from_axis_angle, sub};
+use bw_rig_engine::retarget::{RetargetOptions, retarget_clip};
+use bw_templates::{LandmarkPositions, ParamValues, Target, builtin, generate};
+
+/// Biped landmarks for the test humanoid (T-pose, 1.8 tall, faces +Z).
+fn biped_landmarks() -> LandmarkPositions {
+    [
+        ("pelvis", [0.0, 0.95, 0.0]),
+        ("chest", [0.0, 1.40, 0.0]),
+        ("head_base", [0.0, 1.58, 0.0]),
+        ("head_top", [0.0, 1.78, 0.0]),
+        ("shoulder", [0.22, 1.42, 0.0]),
+        ("elbow", [0.5, 1.42, 0.0]),
+        ("wrist", [0.74, 1.42, 0.0]),
+        ("hand_tip", [0.79, 1.42, 0.0]),
+        ("hip", [0.1, 0.9, 0.0]),
+        ("knee", [0.1, 0.5, 0.0]),
+        ("ankle", [0.1, 0.08, 0.0]),
+        ("ball", [0.1, 0.05, 0.14]),
+        ("toe", [0.1, 0.05, 0.24]),
+    ]
+    .into_iter()
+    .map(|(n, p)| (n.to_string(), p))
+    .collect()
+}
+
+/// The test humanoid with a fitted biped bound to it. Returns the scene
+/// and the skeleton id.
+fn source_scene() -> (IrScene, SkeletonId) {
+    let mut scene = scene_of(vec![humanoid(3)]);
+    let biped = builtin().find("biped").expect("built-in biped").clone();
+    let g = generate(&scene, &biped, &ParamValues::default(), &biped_landmarks(), Target::NewSkeleton { name: "biped".into() }).expect("generates");
+    g.cmd.apply(&mut scene).expect("applies");
+    let w = propose_weights(&scene, &WeightSettings { mesh: Some(1), skeleton: Some(g.skeleton), ..WeightSettings::default() }, &Limits::default())
+        .expect("weights");
+    w.cmd.apply(&mut scene).expect("binds");
+    (scene, g.skeleton)
+}
+
+fn bwskel() -> Vec<u8> {
+    let (scene, id) = source_scene();
+    bw_project::save_skeleton(&scene, id).expect("saves").0
+}
+
+fn source_bounds(bytes: &[u8]) -> Option<(Vec3, Vec3)> {
+    bw_project::skeleton_source_bounds(bytes).expect("reads").map(|b| (b.min, b.max))
+}
+
+fn affine(s: Vec3, t: Vec3) -> impl Fn(Vec3) -> Vec3 {
+    move |p| [p[0] * s[0] + t[0], p[1] * s[1] + t[1], p[2] * s[2] + t[2]]
+}
+
+/// The humanoid transformed by per-axis scale `s` then translation `t`.
+fn target_scene(s: Vec3, t: Vec3) -> IrScene {
+    let m = Trs { t, r: bw_math::QUAT_IDENTITY, s }.to_mat4();
+    scene_of(vec![TriMesh::transformed(&humanoid(3), &m)])
+}
+
+fn fit_file(target: &IrScene, bytes: &[u8], opts: &FitOptions) -> Fitted {
+    let (cmd, _) = bw_project::load_skeleton(target, bytes).expect("loads");
+    fit_after(target, cmd, source_bounds(bytes), opts, &Limits::default()).expect("fits")
+}
+
+fn applied(scene: &IrScene, f: &Fitted) -> IrScene {
+    let mut s = scene.clone();
+    f.cmd.clone().apply(&mut s).expect("applies");
+    s
+}
+
+fn joints(scene: &IrScene, id: SkeletonId) -> BTreeMap<String, Vec3> {
+    joint_positions(scene, id).into_iter().collect()
+}
+
+#[test]
+fn bwskel_carries_the_source_mesh_box() {
+    let bytes = bwskel();
+    let (lo, hi) = source_bounds(&bytes).expect("1.2 file has bounds");
+    let mesh = humanoid(3);
+    let b = bw_autorig::analysis::Bounds::of(mesh.positions.iter().map(|p| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]));
+    assert!(length(sub(lo, b.min)) < 1e-6 && length(sub(hi, b.max)) < 1e-6, "{lo:?} {hi:?} vs {b:?}");
+    let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(v["version"], "1.2");
+}
+
+#[test]
+fn scaled_copy_is_recovered_without_landmarks() {
+    let (src, sid) = source_scene();
+    let before = joints(&src, sid);
+    let bytes = bw_project::save_skeleton(&src, sid).unwrap().0;
+    let (s, t) = ([1.3; 3], [2.0, 0.5, -1.0]);
+    let target = target_scene(s, t);
+    let f = fit_file(&target, &bytes, &FitOptions::default());
+    assert_eq!(f.report.source_bounds_from, SourceBoundsFrom::File);
+    assert!((f.report.scale[1] - 1.3).abs() < 1e-6, "{:?}", f.report.scale);
+    let out = applied(&target, &f);
+    let id = f.report.skeleton;
+    let after = joints(&out, id);
+    let map = affine(s, t);
+    let mut worst: f64 = 0.0;
+    for (name, p) in &before {
+        worst = worst.max(length(sub(after[name], map(*p))));
+    }
+    eprintln!("scaled copy: max joint error {worst:.3e} m, projected {:?}", f.report.projected);
+    assert!(worst < 1e-4, "max joint error {worst}");
+    assert!(f.report.projected.is_empty() && f.report.outside.is_empty(), "{:?} {:?}", f.report.projected, f.report.outside);
+    assert!(f.report.symmetric && f.report.symmetry_violations.is_empty(), "{:?}", f.report.symmetry_violations);
+    // Names, hierarchy and constraints identical.
+    let (a, b) = (src.skeleton(sid).unwrap(), out.skeleton(id).unwrap());
+    let shape = |sk: &bw_ir::IrSkeleton| {
+        sk.bones.iter().map(|x| (x.name.clone(), x.parent_index, x.role, x.side, x.deform, x.semantic_tags.clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(shape(a), shape(b));
+    let kinds = |sc: &IrScene, k: SkeletonId| {
+        sc.rig.constraints.iter().filter(|c| c.owner.skeleton == k).map(|c| (c.name.clone(), std::mem::discriminant(&c.kind))).collect::<Vec<_>>()
+    };
+    assert_eq!(kinds(&src, sid), kinds(&out, id));
+    // Lengths scale.
+    for (x, y) in a.bones.iter().zip(&b.bones) {
+        assert!((y.length - 1.3 * x.length).abs() < 1e-4, "{} {} {}", x.name, x.length, y.length);
+    }
+    // IK poles follow the rig.
+    for (c0, c1) in src.rig.constraints.iter().filter(|c| c.owner.skeleton == sid).zip(out.rig.constraints.iter().filter(|c| c.owner.skeleton == id)) {
+        if let (
+            bw_ir::ConstraintKind::TwoBoneIk { pole: Some(bw_ir::Target::Point { position: p0 }), .. },
+            bw_ir::ConstraintKind::TwoBoneIk { pole: Some(bw_ir::Target::Point { position: p1 }), .. },
+        ) = (&c0.kind, &c1.kind)
+        {
+            assert!(length(sub(*p1, map(*p0))) < 1e-4, "{}", c0.name);
+        }
+    }
+}
+
+#[test]
+fn stretched_copy_with_landmarks_puts_them_exactly() {
+    let (src, sid) = source_scene();
+    let before = joints(&src, sid);
+    let bytes = bw_project::save_skeleton(&src, sid).unwrap().0;
+    // Taller and slimmer: per-axis stretch the uniform scale cannot follow.
+    let (s, t) = ([0.9, 1.25, 1.1], [0.0, 0.0, 0.0]);
+    let target = target_scene(s, t);
+    let map = affine(s, t);
+    let names = default_landmarks(src.skeleton(sid).unwrap());
+    assert!(names.len() >= 10, "{names:?}");
+    // Place the left side only: the right side is mirrored.
+    let landmarks: BTreeMap<String, Vec3> = names.iter().filter(|n| !n.ends_with(".R") && !n.contains(".R#")).map(|n| (n.clone(), map(before[n]))).collect();
+    let opts = FitOptions { landmarks: landmarks.clone(), ..FitOptions::default() };
+    let f = fit_file(&target, &bytes, &opts);
+    let out = applied(&target, &f);
+    let after = joints(&out, f.report.skeleton);
+    eprintln!(
+        "stretched: {} landmarks, {} mirrored, landmark error {:.3e}, projected {:?}, outside {:?}, straightened {}",
+        landmarks.len(),
+        f.report.mirrored_landmarks.len(),
+        f.report.landmark_error,
+        f.report.projected,
+        f.report.outside,
+        f.report.straightened
+    );
+    for (n, p) in &landmarks {
+        assert!(length(sub(after[n], *p)) < 1e-9, "{n}: {:?} vs {p:?}", after[n]);
+    }
+    assert!(f.report.landmark_error < 1e-9);
+    assert!(!f.report.mirrored_landmarks.is_empty(), "right side mirrored");
+    // IK controls stay on the joints they drive.
+    let fsk = out.skeleton(f.report.skeleton).unwrap();
+    let ends = joint_positions(&out, f.report.skeleton);
+    let mut iks = 0;
+    for c in out.rig.constraints.iter().filter(|c| c.owner.skeleton == f.report.skeleton) {
+        if let bw_ir::ConstraintKind::TwoBoneIk { target: bw_ir::Target::Bone { bone, .. }, .. } = c.kind {
+            let owner = &fsk.bones[fsk.index_of(c.owner.bone).unwrap()];
+            let ctl = &fsk.bones[fsk.index_of(bone).unwrap()];
+            let tail = ends.iter().find(|(n, _)| *n == format!("{}#tail", owner.name)).map(|(_, p)| *p).unwrap_or_else(|| {
+                let child = fsk.bones.iter().find(|b| b.parent_index == fsk.index_of(owner.id).unwrap() as i32).unwrap();
+                after[&child.name]
+            });
+            assert!(length(sub(after[&ctl.name], tail)) < 1e-9, "{} drifted off {}", ctl.name, owner.name);
+            iks += 1;
+        }
+    }
+    assert!(iks >= 4, "{iks} IK constraints checked");
+    assert!(f.report.symmetric && f.report.symmetry_violations.is_empty(), "{:?}", f.report.symmetry_violations);
+    // Mirror pairs are exact mirror images about X = 0.
+    for (n, p) in &after {
+        if let Some(stem) = n.strip_suffix(".L") {
+            let q = after[&format!("{stem}.R")];
+            assert!(length(sub(*p, [-q[0], q[1], q[2]])) < 1e-6, "{n}");
+        }
+    }
+    // Uniform scale + landmarks: the others follow by inverse-distance
+    // weighting, close to the stretch.
+    let (worst, at) = before.iter().map(|(n, p)| (length(sub(after[n], map(*p))), n.clone())).fold((0.0, String::new()), |a, b| if b.0 > a.0 { b } else { a });
+    eprintln!("stretched, uniform + landmarks: max joint distance from the stretched source {worst:.3e} m ({at})");
+    assert!(worst < 0.1, "{worst} at {at}");
+    assert!(f.report.outside.is_empty(), "{:?}", f.report.outside);
+
+    // Per-axis scale recovers the stretch exactly, landmarks or not.
+    let f = fit_file(&target, &bytes, &FitOptions { scale: ScaleMode::PerAxis, ..opts });
+    let after = joints(&applied(&target, &f), f.report.skeleton);
+    let worst = before.iter().map(|(n, p)| length(sub(after[n], map(*p)))).fold(0.0, f64::max);
+    eprintln!("stretched, per axis + landmarks: max joint error {worst:.3e} m");
+    assert!(worst < 1e-4, "{worst}");
+}
+
+#[test]
+fn retargeted_motion_plays_on_the_fitted_rig() {
+    let (src, sid) = source_scene();
+    let bytes = bw_project::save_skeleton(&src, sid).unwrap().0;
+    let target = target_scene([0.8; 3], [0.0; 3]);
+    let f = fit_file(&target, &bytes, &FitOptions { bind: true, ..FitOptions::default() });
+    assert_eq!(f.report.bound, vec!["mesh1".to_string()]);
+    let out = applied(&target, &f);
+    let sk = src.skeleton(sid).unwrap();
+    let id_of = |n: &str| sk.bones.iter().find(|b| b.name == n).unwrap_or_else(|| panic!("{n}")).id;
+    let rot = |q: Quat| q.map(|x| x as f32).to_vec();
+    let ch = |bone: u32, path, values: Vec<f32>| IrAnimChannel {
+        target: AnimTarget::Bone { skeleton: sid, bone_id: bone },
+        path,
+        interpolation: Interpolation::Linear,
+        times: vec![0.0, 1.0],
+        values,
+    };
+    let arm = id_of("upperarm.L");
+    let thigh = id_of("thigh.L");
+    let hips = sk.bones.iter().find(|b| b.parent_index < 0 && b.deform).unwrap();
+    let clip = IrAnimationClip {
+        name: "wave".into(),
+        channels: vec![
+            ch(arm, AnimPath::Rotation, [rot(sk.bones[sk.index_of(arm).unwrap()].rest_local.r), rot(quat_from_axis_angle([0.0, 0.0, 1.0], 0.6))].concat()),
+            ch(thigh, AnimPath::Rotation, [rot(sk.bones[sk.index_of(thigh).unwrap()].rest_local.r), rot(quat_from_axis_angle([1.0, 0.0, 0.0], 0.4))].concat()),
+            ch(
+                hips.id,
+                AnimPath::Translation,
+                [hips.rest_local.t, bw_math::add(hips.rest_local.t, [0.0, 0.0, 0.5])].concat().into_iter().map(|x| x as f32).collect(),
+            ),
+        ],
+    };
+    let mut source = src.clone();
+    source.animations.push(clip.clone());
+    let ti = out.skeletons.iter().position(|s| s.id == f.report.skeleton).unwrap();
+    let r = retarget_clip(&source, &clip, &out, &RetargetOptions { target_skeleton: ti, ..RetargetOptions::default() }).expect("retargets");
+    assert!(r.report.unmapped_animated_sources.is_empty(), "RETARGET_SOURCE_UNMAPPED: {:?}", r.report.unmapped_animated_sources);
+    assert!(!r.clip.channels.is_empty());
+    let mut played = out.clone();
+    played.animations.push(r.clip.clone());
+    let sample = bw_rig_engine::sample_clip(&played, &r.clip, 1.0);
+    assert!(sample.pose.skeletons.iter().all(|p| p.locals.iter().all(|t| t.t.iter().chain(&t.r).all(|v| v.is_finite()))));
+}
+
+#[test]
+fn old_file_without_bounds_loads_and_fits_by_its_bones() {
+    let bytes = bwskel();
+    let mut v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    v.as_object_mut().unwrap().remove("source_bounds");
+    v["version"] = "1.1".into();
+    let old = serde_json::to_vec_pretty(&v).unwrap();
+    assert!(source_bounds(&old).is_none());
+    let target = target_scene([1.0; 3], [0.0; 3]);
+    let f = fit_file(&target, &old, &FitOptions::default());
+    assert_eq!(f.report.source_bounds_from, SourceBoundsFrom::Bones);
+    assert!(f.report.assumptions.iter().any(|a| a.contains("older file")), "{:?}", f.report.assumptions);
+    // Joints sit inside the mesh, so the bone box is smaller: scale >= 1.
+    assert!(f.report.scale[1] >= 1.0 && f.report.scale[1] < 1.2, "{:?}", f.report.scale);
+    let out = applied(&target, &f);
+    assert!(out.skeleton(f.report.skeleton).is_some());
+}
+
+#[test]
+fn fit_is_one_undo_step_and_deterministic() {
+    let bytes = bwskel();
+    let target = target_scene([1.1; 3], [0.3, 0.0, 0.0]);
+    let opts = FitOptions { bind: true, ..FitOptions::default() };
+    let a = fit_file(&target, &bytes, &opts);
+    let b = fit_file(&target, &bytes, &opts);
+    assert_eq!(serde_json::to_string(&a.report).unwrap(), serde_json::to_string(&b.report).unwrap());
+    assert_eq!(format!("{:?}", a.cmd), format!("{:?}", b.cmd), "same commands");
+    let mut h = History::new();
+    let mut scene = target.clone();
+    h.execute(&mut scene, a.cmd.clone()).expect("runs");
+    let done = scene.clone();
+    assert_eq!(done.skeletons.len(), 1);
+    assert!(done.meshes[0].skin.is_some());
+    assert_eq!(h.undo_labels().len(), 1, "one undo step");
+    assert!(h.undo(&mut scene).unwrap());
+    assert_eq!(scene.skeletons.len(), 0);
+    assert!(scene.meshes[0].skin.is_none());
+    assert_eq!(serde_json::to_string(&scene).unwrap(), serde_json::to_string(&target).unwrap());
+    assert!(h.redo(&mut scene).unwrap());
+    assert_eq!(serde_json::to_string(&scene).unwrap(), serde_json::to_string(&done).unwrap());
+}
+
+#[test]
+fn in_scene_skeleton_fits_in_place_and_bound_ones_are_refused() {
+    let (src, sid) = source_scene();
+    // Bound: refused with a clear message.
+    let e = fit_skeleton(&src, sid, None, &FitOptions::default(), &Limits::default()).unwrap_err();
+    assert!(e.to_string().contains("bound"), "{e}");
+    // Unbound copy in a scene with a second, larger model.
+    let mut s = src.clone();
+    s.meshes[0].skin = None;
+    let mut big = humanoid(3).transformed(&Trs { t: [3.0, 0.0, 0.0], r: bw_math::QUAT_IDENTITY, s: [1.5; 3] }.to_mat4()).to_mesh(2, "big");
+    big.name = "big".into();
+    s.meshes.push(big);
+    s.nodes.push(bw_ir::IrNode { id: 2, name: "big".into(), parent: None, local: Trs::IDENTITY, mesh: Some(2), skeleton: None, tags: vec![], visible: true });
+    let f = fit_skeleton(&s, sid, None, &FitOptions { meshes: vec![2], scale: ScaleMode::Uniform, ..FitOptions::default() }, &Limits::default()).expect("fits");
+    assert_eq!(f.report.targets, vec!["big".to_string()]);
+    assert!((f.report.scale[1] - 1.5).abs() < 0.2, "{:?}", f.report.scale);
+    let out = applied(&s, &f);
+    // The big model spans x 1.8 .. 4.2; the original one x -0.8 .. 0.8.
+    let all = joints(&out, sid);
+    assert!(all.values().all(|p| p[0] > 1.7), "moved onto the big model: {all:?}");
+}
+
+#[test]
+fn bad_landmarks_are_rejected() {
+    let bytes = bwskel();
+    let target = target_scene([1.0; 3], [0.0; 3]);
+    let (cmd, _) = bw_project::load_skeleton(&target, &bytes).unwrap();
+    let opts = FitOptions { landmarks: [("nope".to_string(), [0.0; 3])].into(), ..FitOptions::default() };
+    let e = fit_after(&target, cmd.clone(), None, &opts, &Limits::default()).unwrap_err();
+    assert!(e.to_string().contains("nope"), "{e}");
+    let opts = FitOptions { landmarks: [("hand.L".to_string(), [f64::NAN, 0.0, 0.0])].into(), ..FitOptions::default() };
+    assert!(fit_after(&target, cmd, None, &opts, &Limits::default()).is_err());
+}
+
+#[test]
+fn turning_to_a_forward_direction() {
+    let bytes = bwskel();
+    // The humanoid faces +Z; a copy turned to face +X.
+    let r = quat_from_axis_angle([0.0, 1.0, 0.0], std::f64::consts::FRAC_PI_2);
+    let target = scene_of(vec![humanoid(3).transformed(&Trs { t: [0.0; 3], r, s: [1.0; 3] }.to_mat4())]);
+    let f = fit_file(&target, &bytes, &FitOptions { forward: Some([1.0, 0.0, 0.0]), ..FitOptions::default() });
+    assert!((f.report.turn_degrees - 90.0).abs() < 1.0, "{}", f.report.turn_degrees);
+    let out = applied(&target, &f);
+    let j = joints(&out, f.report.skeleton);
+    let (src, sid) = source_scene();
+    let before = joints(&src, sid);
+    let worst = before.iter().map(|(n, p)| length(sub(j[n], mat4_transform_point(&Trs { t: [0.0; 3], r, s: [1.0; 3] }.to_mat4(), *p)))).fold(0.0, f64::max);
+    eprintln!("turned: max joint error {worst:.3e} m");
+    assert!(worst < 1e-3, "{worst}");
+}

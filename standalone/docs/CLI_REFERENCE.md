@@ -1,6 +1,6 @@
 # Bonewrite command line reference
 
-`bonewrite` is the headless command line of Bonewrite 1.2.0. It never opens a window.
+`bonewrite` is the headless command line of Bonewrite 1.3.0. It never opens a window.
 It imports one asset, can run the automation analysers on it, writes it to one or more
 files and prints a fidelity report for every step.
 
@@ -11,6 +11,7 @@ The text of `bonewrite --help` is the source of truth for flags. A test
 - [Conversion options](#conversion-options)
 - [Merging skeletons: `--merge-skeletons`](#merging-skeletons---merge-skeletons)
 - [Placement: `--place-on-grid`](#placement---place-on-grid)
+- [Reusing a rig: `--fit-skeleton` and `--save-template`](#reusing-a-rig---fit-skeleton-and---save-template)
 - [Automation: `--propose` and `--apply`](#automation---propose-and---apply)
 - [Animation: `--animate`](#animation---animate)
 - [Reports and JSON output](#reports-and-json-output)
@@ -39,8 +40,8 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 - Every flag that takes a value needs a value that does not start with `--`.
   A value such as a JSON string is fine; a path that begins with `--` is not.
 - Without `--import`, only `--help`, `--version`, `--list-plugins` and `--list-profiles` are accepted.
-  `--export`, `--round-trip`, `--place-on-grid`, `--propose`, `--apply`, `--suggest`, `--suggester`, `--animate`,
-  `--retarget` and `--resample` need an `--import`.
+  `--export`, `--round-trip`, `--place-on-grid`, `--fit-skeleton`, `--save-template`, `--propose`, `--apply`, `--suggest`,
+  `--suggester`, `--animate`, `--retarget` and `--resample` need an `--import`.
 
 ## Conversion options
 
@@ -117,6 +118,45 @@ Notes:
   `skeletons_after`, `bones_unified`, `merged` and `skipped` (each with `code` and
   `reason`). A failure is exit code `10`.
 
+## Reusing a rig: `--fit-skeleton` and `--save-template`
+
+| Flag | Argument | Meaning |
+|---|---|---|
+| `--fit-skeleton` | `<file.bwskel>` | After `--merge-skeletons` and `--place-on-grid`, before automation: add the skeleton saved in the file and fit it to the imported model (ADR-0073). Once per run. Works per input in a batch. |
+| `--fit-options` | `<json>` | Options for `--fit-skeleton`. Checked when the arguments are read (a bad value is exit code `2`). Needs `--fit-skeleton`. |
+| `--save-template` | `<id\|file.toml>` | After every other step, save the rig as a template (`bonewrite.template/1`). A path ending in `.toml` is written as given; otherwise the value is an id and the file is `<user data>/templates/<id>.toml`, which Studio lists in Workflows > Templates. Not available in a batch. |
+
+`--fit-options` keys (all optional):
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `meshes` | array of names or ids | every visible mesh with triangles that is not skinned | The target model. |
+| `scale` | `"uniform"` or `"per_axis"` | `"uniform"` | One factor from the source's tallest dimension, or one factor per axis. |
+| `landmarks` | `{ "joint": [x, y, z] }` | none | World positions where joints go exactly. `"bone"` is the head of a bone, `"bone#tail"` its tail. The other joints follow by inverse-distance weighting. |
+| `forward` | `[x, y, z]` | the skeleton's own facing | The direction the model faces; the skeleton is turned about Y to match. |
+| `snap_to_volume` | boolean | `true` | Move deforming joints that end up outside the mesh back inside. |
+| `mirror` | boolean | `true` | On a mirror-symmetric model, mirror placed landmarks to their partners. |
+| `bind` | boolean | `false` | Bind the target meshes with automatic weights, in the same undo step. |
+
+- The size comes from the source mesh box stored in the `.bwskel` file (version 1.2). An older file has no
+  box; the fit uses the bone box and says so in `assumptions`.
+- `--save-template` saves the fitted skeleton when `--fit-skeleton` ran (its landmarks, or the default
+  landmark joints, become the template's landmarks), else the first skeleton. If `--fit-skeleton` failed,
+  nothing is saved. What a template cannot carry is listed in `notes`.
+- The JSON report has a `fit_skeleton` section: `ok`, `applied`, `file`, `skeleton`, `skeleton_name`,
+  `targets`, `scale`, `scale_mode`, `turn_degrees`, `source_bounds`, `source_bounds_from` (`file`,
+  `skinned_meshes` or `bones`), `target_bounds`, `landmarks`, `mirrored_landmarks`, `landmark_error`,
+  `straightened`, `projected`, `outside`, `symmetric`, `symmetry_plane`, `symmetry_confidence`,
+  `symmetry_violations`, `scaled`, `bound`, `assumptions`, `warnings` and `load_report`. A
+  `save_template` section has `ok`, `path`, `id`, `name`, `modules`, `landmarks`, `max_joint_error`
+  and `notes`. A failure of either is exit code `10`.
+
+```
+bonewrite --import model.fbx --fit-skeleton biped.bwskel --fit-options '{"bind": true}' --export rigged.glb
+bonewrite --import model.fbx --fit-skeleton biped.bwskel --fit-options '{"landmarks": {"hand.L": [0.71, 1.38, 0.02]}}' --save-template my_biped
+bonewrite --import "models/*.obj" --fit-skeleton biped.bwskel --target glb --out-dir rigged
+```
+
 ## Placement: `--place-on-grid`
 
 | Flag | Argument | Meaning |
@@ -155,7 +195,7 @@ Notes:
 | `--suggester-options` | `<json>` | Options for `--suggester`, validated against the plugin's schema. File options the manifest lists in `[suggester] path_options` must exist; the plugin may read their folder (with its `read_files` approval). Needs `--suggester`. |
 | `--use-suggested-weights` | | With `--suggest` or `--suggester`: once `skeleton.learned` is applied, also propose the suggestion's own weights as `weights.learned`. They are checked with `check_skin`; rejected ones are named with `LEARNED_WEIGHTS_REJECTED` on `weights.auto`. Needs `--suggest` or `--suggester`. |
 
-Proposal ids in 1.2.0: `symmetry.plane`, `skeleton.curve`, `humanoid.biped`, `rigid.parts`,
+Proposal ids in 1.3.0: `symmetry.plane`, `skeleton.curve`, `humanoid.biped`, `rigid.parts`,
 `weights.auto`, and with `--suggest` or `--suggester`: `skeleton.learned`, `weights.learned`. An analyser that
 has nothing to propose is listed as "not proposed" with its reason. Which proposals exist
 depends on the mesh, so read the printed ids first.
@@ -441,6 +481,8 @@ Top-level keys of a conversion run:
 | `import` | object | `{ "path", "plugin", "ok", "report" }`. On failure: `{ "path", "ok": false, "error", "report" }` (`report` can be `null`). |
 | `merge_skeletons` | object | Only with `--merge-skeletons`. See [Merging skeletons](#merging-skeletons---merge-skeletons). |
 | `place_on_grid` | object | Only with `--place-on-grid`. See [Placement](#placement---place-on-grid). |
+| `fit_skeleton` | object | Only with `--fit-skeleton`. See [Reusing a rig](#reusing-a-rig---fit-skeleton-and---save-template). |
+| `save_template` | object | Only with `--save-template`. See [Reusing a rig](#reusing-a-rig---fit-skeleton-and---save-template). |
 | `suggester` | object | Only with `--suggester`: `{ "plugin", "mesh", "ok", "bytes", "report" }`; on failure `{ "plugin", "mesh", "ok": false, "error", "report" }` (`report` can be `null`). `mesh` is the IR mesh id it ran on. |
 | `automation` | object | Only with `--propose` or `--apply`. See below. |
 | `animation` | object | Only with `--animate`: `{ "ok", "clips": [{ "name", "channels", "keys", "duration_seconds", "notes" }] }`, or `{ "ok": false, "error" }`. |
@@ -560,7 +602,7 @@ The first failure decides the exit code. Later failures do not replace it.
 | `7` | `EXIT_SILENT_LOSS` | A `--round-trip` changed data that no report entry mentions. |
 | `8` | `EXIT_STORE` | A `plugin` store command was refused or failed (invalid package, conflict, not installed, i/o). |
 | `9` | `EXIT_CONFORMANCE` | `plugin test` found failing conformance checks. |
-| `10` | `EXIT_AUTOMATION` | `--place-on-grid` was refused, `--merge-skeletons` failed, or `--propose`, `--apply`, `--animate`, `--retarget` or `--resample` failed: no mesh to analyse, a `--suggest` file that cannot be read, a `--suggester` that is unknown, got invalid options, failed or crashed, unknown proposal id, the proposal did not apply, a motion could not be baked (no skeleton, or the rig lacks the bones it needs), or a clip could not be retargeted or resampled. |
+| `10` | `EXIT_AUTOMATION` | `--place-on-grid` was refused, `--merge-skeletons` failed, `--fit-skeleton` or `--save-template` failed (unreadable file, unknown landmark joint or mesh, nothing to fit to, the template could not be written), or `--propose`, `--apply`, `--animate`, `--retarget` or `--resample` failed: no mesh to analyse, a `--suggest` file that cannot be read, a `--suggester` that is unknown, got invalid options, failed or crashed, unknown proposal id, the proposal did not apply, a motion could not be baked (no skeleton, or the rig lacks the bones it needs), or a clip could not be retargeted or resampled. |
 
 A panic writes a local crash report and says where on stderr
 (see the user guide, "Crash reports").

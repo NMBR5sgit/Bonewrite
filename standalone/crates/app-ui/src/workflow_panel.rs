@@ -53,6 +53,9 @@ pub(crate) struct WorkflowUi {
     pub show_landmarks: bool,
     /// Module of the template to drop on the selected bone.
     pub module: usize,
+    /// User templates folder (`<user data>/templates`, ADR-0073); `None` =
+    /// none (tests inject one). Save as template writes here.
+    pub user_dir: Option<std::path::PathBuf>,
 }
 
 impl WorkflowUi {
@@ -64,6 +67,24 @@ impl WorkflowUi {
     pub fn load_library(&mut self, registry: &bw_plugin_host::Registry) {
         let current = self.current_template().map(|t| t.id.clone());
         let mut lib = builtin();
+        // User templates (Save as template, ADR-0073); a missing folder is
+        // simply empty.
+        if let Some(dir) = self.user_dir.as_ref().filter(|d| d.is_dir()) {
+            match bw_templates::load_dir(dir) {
+                Err(error) => lib.errors.push(bw_templates::LoadError { file: dir.display().to_string(), error }),
+                Ok(user) => {
+                    lib.errors.extend(user.errors);
+                    for t in user.templates {
+                        if lib.find(&t.id).is_some() {
+                            let issue = bw_templates::TemplateIssue::new("id", format!("template id '{}' is already a built-in template; rename the user template", t.id));
+                            lib.errors.push(bw_templates::LoadError { file: dir.display().to_string(), error: bw_templates::TemplateError::Invalid { source: t.id.clone(), issues: vec![issue] } });
+                        } else {
+                            lib.templates.push(t);
+                        }
+                    }
+                }
+            }
+        }
         for p in registry.plugins().iter().filter(|p| p.has_kind("template_pack") || p.has_kind("rig_template")) {
             let Some(dir) = p.package.as_ref().map(|d| d.join("templates")) else { continue };
             match bw_templates::load_dir(&dir) {
@@ -147,6 +168,7 @@ impl Default for WorkflowUi {
             placing: None,
             show_landmarks: true,
             module: 0,
+            user_dir: None,
         }
     }
 }

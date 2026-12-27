@@ -128,6 +128,15 @@ impl Studio {
                     self.expanded_skeletons.insert(b.skeleton);
                 }
             }
+            let skeleton = self.doc.selected_bone().map(|b| b.skeleton).or((!self.doc.scene.skeletons.is_empty()).then_some(0));
+            if ui
+                .add_enabled(skeleton.is_some(), egui::Button::new("Save as template…"))
+                .on_hover_text("Save the selected bone's skeleton as a user template (Workflows > Templates), with chosen joints as landmarks")
+                .clicked()
+                && let Some(s) = skeleton
+            {
+                self.open_save_template(s);
+            }
         });
         if let Some(p) = &mut self.pose {
             if ui.button("Reset pose").on_hover_text("Every bone back to its rest transform").clicked() {

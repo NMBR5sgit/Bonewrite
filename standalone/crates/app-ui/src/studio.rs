@@ -192,6 +192,10 @@ pub struct Studio {
     pub zip_pick: Option<zip_picker::ZipPick>,
     /// The help, Keyboard shortcuts and About windows (ADR-0052).
     pub help: crate::help::HelpUi,
+    /// Fit skeleton to model, while its dialog is open (ADR-0073).
+    pub fit: Option<crate::fit_skeleton::FitDialog>,
+    /// Save as template, while its dialog is open (ADR-0073).
+    pub save_template: Option<crate::fit_skeleton::SaveTemplateDialog>,
     /// UI scale draft while the slider is being dragged.
     scale_draft: Option<f32>,
     /// The look last applied to the egui context.
@@ -259,6 +263,8 @@ impl Studio {
             grid_notice: None,
             zip_pick: None,
             help: crate::help::HelpUi::default(),
+            fit: None,
+            save_template: None,
             scale_draft: None,
             applied_look: None,
         }
@@ -295,6 +301,14 @@ impl Studio {
     /// Enable crash reports under `dir` (normally `<user data>/crashes`,
     /// ADR-0034): load the pending reports and start the unclean-exit
     /// session marker. The panic hook itself is installed by the binary.
+    /// Use `dir` (normally `<user data>/templates`, ADR-0073) for user
+    /// templates: they join Workflows > Templates, and Save as template
+    /// writes there.
+    pub fn enable_user_templates(&mut self, dir: &Path) {
+        self.workflow.user_dir = Some(dir.to_path_buf());
+        self.workflow.load_library(&self.registry);
+    }
+
     pub fn enable_crash(&mut self, dir: &Path) {
         self.crash_dir = Some(dir.to_path_buf());
         match bw_crash::Session::start(dir) {
@@ -606,6 +620,8 @@ impl Studio {
         self.help_windows(ui.ctx());
         self.settings_window(ui.ctx());
         self.batch_window(ui.ctx());
+        self.fit_window(ui.ctx());
+        self.save_template_window(ui.ctx());
         // One batch-export step per frame, so progress shows and Cancel works.
         if self.tick_batch() {
             ui.ctx().request_repaint();
@@ -785,6 +801,16 @@ impl Studio {
                     ui.close();
                     self.load_skeleton_dialog();
                 }
+                if ui
+                    .add_enabled(!self.doc.scene.meshes.is_empty(), egui::Button::new("Load skeleton and fit to model…"))
+                    .on_hover_text("Add a saved skeleton scaled and placed onto the model, landmarks optional (one undo step)")
+                    .clicked()
+                {
+                    ui.close();
+                    if let Some(p) = rfd::FileDialog::new().add_filter(format!("{PRODUCT} skeleton"), &[SKELETON_EXTENSION]).pick_file() {
+                        self.open_fit_file(&p);
+                    }
+                }
                 ui.separator();
                 if ui.button("Quit").clicked() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
@@ -822,6 +848,16 @@ impl Studio {
                 {
                     ui.close();
                     self.merge_skeletons();
+                }
+                let skeleton = self.doc.selected_bone().map(|b| b.skeleton).or((!self.doc.scene.skeletons.is_empty()).then_some(0));
+                if ui
+                    .add_enabled(skeleton.is_some() && !self.doc.scene.meshes.is_empty(), egui::Button::new("Fit skeleton to model…"))
+                    .on_hover_text("Scale and place the selected bone's skeleton onto a model, landmarks optional; a bound skeleton is fitted as a copy (one undo step)")
+                    .clicked()
+                    && let Some(s) = skeleton
+                {
+                    ui.close();
+                    self.open_fit_in_scene(s);
                 }
             });
             ui.menu_button("View", |ui| {
@@ -1497,7 +1533,7 @@ impl Studio {
         {
             let local = p - resp.rect.min;
             let local = Vec2::new(local.x, local.y);
-            if !self.place_landmark_at(local, size) {
+            if !self.place_fit_landmark_at(local, size) && !self.place_landmark_at(local, size) {
                 let toggle = ui.input(|i| i.modifiers.command);
                 self.select_at_toggle(local, size, toggle);
             }
