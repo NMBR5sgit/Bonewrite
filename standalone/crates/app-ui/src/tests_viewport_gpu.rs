@@ -194,6 +194,35 @@ fn a_document_opened_mid_frame_or_dropped_is_drawn() {
 }
 
 #[test]
+fn deleting_a_mesh_node_and_undoing_it_redraws_without_panicking() {
+    // The GPU mesh handles were rebuilt only for a new document, so an
+    // edit that removed a mesh (Delete on a mesh node, Merge meshes, or
+    // their undo) left one handle too many and the vertex update indexed
+    // past the scene's meshes ("index out of bounds: the len is 29 but the
+    // index is 29", studio.rs, 1.2.0).
+    let _gpu = gpu_lock();
+    let Some(rs) = render_state() else { return };
+    let mut s = studio();
+    assert!(s.open_path(&mesh_fixture()), "{}", s.status);
+    let before = covered(&s.render_viewport_pixels(&rs, PX).expect("viewport rendered"));
+    let meshes = s.doc.scene.meshes.len();
+    assert!(meshes >= 1 && before > 0);
+    // The node of the first mesh: deleting it shifts every later mesh down
+    // one slot as well as shortening the list.
+    let first = s.doc.scene.meshes[0].id;
+    let node = s.doc.scene.nodes.iter().find(|n| n.mesh == Some(first)).map(|n| n.id).expect("a mesh node");
+    s.doc.delete_node(node).unwrap();
+    assert_eq!(s.doc.scene.meshes.len(), meshes - 1);
+    s.render_viewport_pixels(&rs, PX).expect("viewport rendered after the delete");
+    assert!(s.doc.undo().unwrap());
+    assert_eq!(s.doc.scene.meshes.len(), meshes);
+    let undone = covered(&s.render_viewport_pixels(&rs, PX).expect("viewport rendered after the undo"));
+    assert_eq!(undone, before, "the undone scene draws as before");
+    assert!(s.doc.redo().unwrap());
+    s.render_viewport_pixels(&rs, PX).expect("viewport rendered after the redo");
+}
+
+#[test]
 fn owner_models_render() {
     let Some(list) = std::env::var_os("BW_VIEW_MODELS") else { return };
     let _gpu = gpu_lock();

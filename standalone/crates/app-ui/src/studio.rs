@@ -93,6 +93,11 @@ struct Gpu {
     texture: Option<egui::TextureId>,
     generation: u64,
     uploaded: Option<u64>,
+    /// (mesh id, vertex count, index count) of each scene mesh the handles
+    /// were made for: an edit inside the document that adds, removes,
+    /// reorders or reshapes a mesh (Delete, Merge meshes, their undo)
+    /// re-uploads instead of updating handles that no longer match.
+    layout: Vec<(bw_ir::MeshId, usize, usize)>,
     vertices_revision: Option<u64>,
     /// (epoch, history revision) the images, materials and mesh parts were
     /// last synced for.
@@ -1622,6 +1627,7 @@ impl Studio {
             texture: None,
             generation: 0,
             uploaded: None,
+            layout: Vec::new(),
             vertices_revision: None,
             content_key: None,
         });
@@ -1632,7 +1638,9 @@ impl Studio {
             crate::scene_materials::fill_uvs(&mut v, &scene.meshes[i]);
             v
         };
-        if gpu.uploaded != Some(self.epoch) {
+        let layout: Vec<(bw_ir::MeshId, usize, usize)> = scene.meshes.iter().map(|m| (m.id, m.positions.len(), m.indices.len())).collect();
+        if gpu.uploaded != Some(self.epoch) || gpu.layout != layout {
+            gpu.layout = layout;
             gpu.viewport.clear_meshes();
             gpu.handles = (0..scene.meshes.len())
                 .map(|i| {
