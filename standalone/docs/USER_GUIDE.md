@@ -1,10 +1,10 @@
-# Bonewrite 1.6.0 user guide
+# Bonewrite 1.7.0 user guide
 
 Bonewrite is a standalone desktop studio for rigging 3D models. You import a mesh,
 build or generate a skeleton, bind and paint skin weights, test the pose, and export
 to another format. It does not need Blender or any other 3D program.
 
-This guide describes what the 1.6.0 build does. Things that are not there are
+This guide describes what the 1.7.0 build does. Things that are not there are
 marked as limitations. New to rigging? Start with the tutorials in
 [Getting started](GETTING_STARTED.md). The Studio shows both under **Help** (`F1`).
 
@@ -90,7 +90,7 @@ The install and the command line were tested in containers. The graphical Studio
 
 ### macOS
 
-Not supported in 1.6.0. There is no macOS build.
+Not supported in 1.7.0. There is no macOS build.
 
 ### Build from source
 
@@ -375,6 +375,8 @@ Build a rig once, then put it on other characters of any size.
 
 1. Bind your rig to its model, then **File → Save skeleton…**. The file also stores the size
    of the model the rig was bound to; that is how the fit knows how big the rig is meant to be.
+   It also stores which way the rig faces, read from its toes (or, without toes, from the
+   bound model).
 2. Open the other model and choose **File → Load skeleton and fit to model…**. For a skeleton
    that is already in the scene, use **Edit → Fit skeleton to model…** instead.
 3. In the **Fit skeleton to model** window:
@@ -385,12 +387,21 @@ Build a rig once, then put it on other characters of any size.
    - **Mirror landmarks on a symmetric model**: a landmark you place on one side also places
      its partner on the other side.
    - **Bind with automatic weights** binds the meshes in the same step.
+   - **Model faces**: **Detect** (the default) works out which way the model faces from its
+     mirror plane and its feet, and turns the rig to face the same way. The line under it says
+     what was found and how sure it is. When the model's facing is unclear (no clear mirror
+     plane, no feet, a posed or non-human model), the rig is not turned, and the line and the
+     notes say so: then choose **+X**, **-X**, **+Z** or **-Z**, or place two or more landmarks
+     (they decide the turn). A turn is a quarter turn unless the model is clearly mirrored
+     about a plane at another angle.
    - **Landmarks**: the important joints (hips, hands, feet, head, and so on). Each says **auto**
-     until you press **Place** and click the model; the point snaps to the inside of the
-     volume. Placed joints go exactly there and the others follow smoothly. **Auto** forgets a
-     placed point.
+     with the position the fit gives it, until you press **Place** and click the model; the
+     point snaps to the inside of the volume. Placed joints go exactly there and the others
+     follow smoothly. **Auto** forgets a placed point. With **show** ticked the landmarks are
+     drawn in the viewport while the window is open: green when placed, grey when automatic,
+     orange for the one waiting for your click. The list says the same in text.
 4. Press **Apply**. The fit is one undo step (`Ctrl+Z`). The status line and the notes give the
-   scale, the landmarks used, joints moved into the mesh, joints still outside, and pairs that
+   scale, the facing turn, the landmarks used, joints moved into the mesh, joints still outside, and pairs that
    are not mirror images. They also warn when the model is very different from the rig's own
    (for example a much wider body).
 
@@ -404,7 +415,9 @@ A skeleton that is already bound to a mesh is not refitted (that would distort i
 **Edit → Fit skeleton to model…** adds a copy and fits the copy.
 
 Skeleton files saved before this version have no model size. They still fit, scaled by the
-bones instead (a little larger than exact); the notes say so.
+bones instead (a little larger than exact); the notes say so. Files without a stored facing
+read it from the rig's toes; a rig without toes is then only turned when you choose the
+facing.
 
 **Save as template.** **Rig → Save as template…** turns the selected bone's skeleton into
 a template of your own:
@@ -1375,7 +1388,7 @@ If the Studio finds no user data folder, it says so on stderr and autosave is of
 ## 6. Crash reports
 
 If any Bonewrite program panics, it writes a small report file (ADR-0034). The report
-stays on your machine. Nothing is sent anywhere: there is no upload in 1.6.0.
+stays on your machine. Nothing is sent anywhere: there is no upload in 1.7.0.
 
 - The report holds the product and version, the OS and CPU type, the thread name, the panic
   message and location, a backtrace and a UTC time. Your home folder path is replaced by `~`.

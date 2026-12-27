@@ -1,4 +1,4 @@
-//! `bonewrite` headless command line (spec Â§9.12).
+//! `bonewrite` headless command line (spec §9.12).
 //!
 //! Imports one asset (any registered importer, or a native `.bonewrite`
 //! project), optionally exports it to one or more targets, and prints every
@@ -208,7 +208,8 @@ BATCH EXPORT (every input to every target; each input in a fresh scene):
     --fit-options <json>         Options for --fit-skeleton: {{\"meshes\": [name|id, ...] (default: every visible
                                  unskinned mesh), \"scale\": \"uniform\"|\"per_axis\", \"landmarks\":
                                  {{\"joint\": [x, y, z]}} (world positions; \"bone\" = head, \"bone#tail\" = tail),
-                                 \"forward\": [x, y, z] (the model's facing; default: the skeleton's),
+                                 \"forward\": [x, y, z] (the model's facing; default: detected from the
+                                 landmarks, else the mirror plane and feet; not turned when unclear),
                                  \"snap_to_volume\", \"mirror\" (default true), \"bind\" (auto weights, default false)}}
     --save-template <id|file>    After every other step, save the rig as a template (format
                                  bonewrite.template/1): a .toml path, or an id written to

@@ -292,7 +292,7 @@ impl Document {
     /// Write skeleton `index` and its rig data to a `.bwskel` file.
     pub fn save_skeleton_file(&mut self, index: usize, path: &Path) -> Result<(), String> {
         let id = self.scene.skeletons.get(index).ok_or("no such skeleton")?.id;
-        let (bytes, report) = bw_project::save_skeleton(&self.scene, id).map_err(|e| e.to_string())?;
+        let (bytes, report) = crate::fit_skeleton::save_skeleton_bytes(&self.scene, id)?;
         std::fs::write(path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         self.reports.push(report);
         Ok(())

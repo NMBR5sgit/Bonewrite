@@ -8,8 +8,10 @@
 //! **Stage 1, align and scale.** The source bounds (the source mesh's box
 //! stored in the `.bwskel` file, else the meshes skinned to the skeleton,
 //! else the bones' own extent) are mapped onto the target meshes' box:
-//! optionally turned about +Y so the source forward faces the requested
-//! forward, scaled (uniform by the source's dominant axis, or per axis) and
+//! turned about +Y so the source forward faces the target's (the
+//! `forward` option, else the placed landmarks, else the target's facing
+//! detected by [`crate::facing`] when it is clear; quarter turns unless the
+//! evidence is strong), scaled (uniform by the source's dominant axis, or per axis) and
 //! moved so the base centres match (grounded like Place on grid,
 //! ADR-0067). A scaled copy of the source mesh is recovered exactly.
 //!
@@ -50,9 +52,10 @@ use bw_templates::{Fit, Frame, LandmarkDecl, LandmarkPositions, Template};
 use serde::{Deserialize, Serialize};
 
 use crate::analysis::{Bounds, mesh_instances, world_geometry};
+use crate::facing::{LateralFrom, MeshFacing, mesh_facing, snap_quarter, turn_between};
 use crate::proposal::{AutoError, Limits};
 use crate::raycast::{RayMesh, ray_hits, volume_snap};
-use crate::symmetry::{SymmetryOptions, detect_symmetry_in};
+use crate::symmetry::{SymmetryOptions, SymmetryResult, detect_symmetry_in};
 use crate::weights::{WeightSettings, propose_weights};
 
 /// Undo label of a fit.
@@ -109,8 +112,13 @@ pub struct FitOptions {
     /// Joint name (bone name = head, `bone#tail` = tail) to world position.
     pub landmarks: BTreeMap<String, Vec3>,
     /// The direction the target faces (horizontal part is used). `None`:
-    /// the target faces the same way as the source; no turn.
+    /// read from the landmarks, else detected on the target mesh
+    /// ([`crate::facing`]); no turn when that is unclear.
     pub forward: Option<Vec3>,
+    /// The source's forward in skeleton space, as saved in the `.bwskel`
+    /// file (1.3 `source_facing`). `None`: estimated from the bones, else
+    /// from the meshes skinned to the skeleton.
+    pub source_forward: Option<Vec3>,
     /// Move deform joints that end up outside the target into its volume.
     pub snap_to_volume: bool,
     /// With landmarks on a symmetric target, keep mirror pairs mirrored.
@@ -121,7 +129,16 @@ pub struct FitOptions {
 
 impl Default for FitOptions {
     fn default() -> Self {
-        Self { meshes: Vec::new(), scale: ScaleMode::Uniform, landmarks: BTreeMap::new(), forward: None, snap_to_volume: true, mirror: true, bind: false }
+        Self {
+            meshes: Vec::new(),
+            scale: ScaleMode::Uniform,
+            landmarks: BTreeMap::new(),
+            forward: None,
+            source_forward: None,
+            snap_to_volume: true,
+            mirror: true,
+            bind: false,
+        }
     }
 }
 
@@ -148,6 +165,68 @@ impl SourceBoundsFrom {
     }
 }
 
+/// A turn found automatically (mesh or landmarks) is rounded to the
+/// nearest quarter turn when it is within this many degrees of one.
+pub const QUARTER_SNAP_DEGREES: f64 = 20.0;
+
+/// Symmetry confidence from which a mesh facing that is not near a quarter
+/// turn is used at its exact angle.
+pub const EXACT_TURN_SYMMETRY: f64 = 0.8;
+
+/// Where the source facing came from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceFacingFrom {
+    /// Saved in the skeleton file.
+    File,
+    /// The bones (toes ahead of the feet, across the mirror pairs).
+    Bones,
+    /// Not known.
+    #[default]
+    Unknown,
+}
+
+/// Where the target facing came from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TargetFacingFrom {
+    /// The `forward` option.
+    Forward,
+    /// The placed landmarks.
+    Landmarks,
+    /// Detected on the target meshes.
+    Mesh,
+    /// Unclear: not turned.
+    #[default]
+    Unclear,
+}
+
+/// How the fit decided the facing turn.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct FacingReport {
+    /// World, horizontal unit.
+    pub source_forward: Option<Vec3>,
+    pub source_from: SourceFacingFrom,
+    /// World, horizontal unit.
+    pub target_forward: Option<Vec3>,
+    pub target_from: TargetFacingFrom,
+    /// Confidence of the target facing (1 for `forward`).
+    pub confidence: f64,
+    /// A non-zero turn was applied.
+    pub turned: bool,
+    pub evidence: Vec<String>,
+}
+
+/// A skeleton's facing to store in its file: skeleton-space horizontal
+/// forward, where it came from (`bones` or `mesh`) and its confidence.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SourceFacing {
+    pub forward: Vec3,
+    pub from: String,
+    pub confidence: f64,
+    pub evidence: String,
+}
+
 /// What a fit did, for the UI, the CLI JSON and the tests.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FitReport {
@@ -160,6 +239,9 @@ pub struct FitReport {
     pub scale_mode: ScaleMode,
     /// Turn about +Y applied first, degrees.
     pub turn_degrees: f64,
+    /// How the turn was decided.
+    #[serde(default)]
+    pub facing: FacingReport,
     pub source_bounds: Aabb,
     pub source_bounds_from: SourceBoundsFrom,
     pub target_bounds: Aabb,
@@ -187,6 +269,27 @@ pub struct FitReport {
     pub bound: Vec<String>,
     pub assumptions: Vec<String>,
     pub warnings: Vec<String>,
+}
+
+impl FitReport {
+    /// One line on the facing turn, for the status, notes and CLI text.
+    pub fn facing_summary(&self) -> String {
+        let f = &self.facing;
+        let dir = |v: Option<Vec3>| v.map_or_else(|| "unknown".to_string(), |v| format!("({:.2}, {:.2}, {:.2})", v[0], v[1], v[2]));
+        let source = match f.source_from {
+            SourceFacingFrom::File => "saved in the file",
+            SourceFacingFrom::Bones => "read from its bones",
+            SourceFacingFrom::Unknown => "unknown",
+        };
+        let target = match f.target_from {
+            TargetFacingFrom::Forward => "the forward option".to_string(),
+            TargetFacingFrom::Landmarks => format!("the landmarks (agreement {:.2})", f.confidence),
+            TargetFacingFrom::Mesh => format!("detected on the mesh (confidence {:.2})", f.confidence),
+            TargetFacingFrom::Unclear => format!("unclear (confidence {:.2})", f.confidence),
+        };
+        let head = if f.turned { format!("turned {:.0}°", self.turn_degrees) } else { "not turned".to_string() };
+        format!("Facing: {head}; source faces {} ({source}), target faces {} ({target})", dir(f.source_forward), dir(f.target_forward))
+    }
 }
 
 /// The fit: one undoable command and its report.
@@ -428,6 +531,125 @@ pub fn estimate_forward(sk: &IrSkeleton) -> Option<Vec3> {
     (n > 0).then(|| normalize(scale(sum, 1.0 / n as f64))).flatten().filter(|_| length(sum) / n as f64 > 0.5)
 }
 
+fn flat(v: Vec3) -> Option<Vec3> {
+    normalize([v[0], 0.0, v[2]])
+}
+
+/// Facing of a skeleton from its bones, in skeleton space: a horizontal
+/// unit forward and what it was read from.
+///
+/// - The *cue* is the humanoid toes ahead of the feet (standard map or
+///   humanoid names: foot head to toes head, else to the foot's tail),
+///   else [`estimate_forward`] (chain ends near the ground).
+/// - With mirror pairs, forward is the horizontal direction across their
+///   left-right axis, on the cue's side (the cue must lie within 60° of
+///   it). The `.L`/`.R` labels give the axis only, never its sign: rigs
+///   put their `.L` side on either side of the facing (ADR-0055).
+pub fn skeleton_forward(sk: &IrSkeleton) -> Option<(Vec3, String)> {
+    let j = Joints::of(sk);
+    let hum: BTreeMap<String, usize> = sk.bones.iter().enumerate().filter_map(|(i, b)| humanoid_of(b).map(|h| (h, i))).collect();
+    let mut toes = [0.0; 3];
+    let mut n = 0;
+    for (foot, toe) in [("leftFoot", "leftToes"), ("rightFoot", "rightToes")] {
+        let Some(&f) = hum.get(foot) else { continue };
+        let tip = hum.get(toe).map_or(j.pos[j.tail[f]], |&t| j.pos[t]);
+        let d = sub(tip, j.pos[f]);
+        if length([d[0], 0.0, d[2]]) > 0.3 * length(d)
+            && let Some(u) = flat(d)
+        {
+            toes = add(toes, u);
+            n += 1;
+        }
+    }
+    let (cue, how) = match (n > 0).then(|| normalize(toes)).flatten() {
+        Some(c) => (c, "the toes ahead of the feet"),
+        None => (estimate_forward(sk).and_then(flat)?, "the chain ends at the bottom of the skeleton"),
+    };
+    let mut lateral = [0.0; 3];
+    for (a, b) in mirror_pairs(sk) {
+        let d = sub(j.pos[a], j.pos[b]);
+        let d = [d[0], 0.0, d[2]];
+        lateral = if dot(d, lateral) < 0.0 { sub(lateral, d) } else { add(lateral, d) };
+    }
+    let size = length(extent(aabb_of(j.pos.iter().copied()))).max(1e-9);
+    if length(lateral) > 1e-6 * size
+        && let Some(across) = normalize(cross(Y, lateral))
+    {
+        let s = dot(cue, across);
+        if s.abs() >= 0.5 {
+            return Some((scale(across, s.signum()), format!("{how}, across the left/right pairs")));
+        }
+    }
+    Some((cue, how.to_string()))
+}
+
+/// Box-free scratch scene holding the meshes skinned to `skeleton`, in
+/// skeleton space (skinned geometry lives there, ADR-0012).
+fn skinned_scratch(scene: &IrScene, skeleton: SkeletonId) -> Option<IrScene> {
+    let meshes: Vec<_> = scene
+        .meshes
+        .iter()
+        .filter(|m| m.skin.as_ref().is_some_and(|s| s.skeleton == skeleton) && m.indices.len() >= 3)
+        .map(|m| {
+            let mut m = m.clone();
+            m.skin = None;
+            m
+        })
+        .collect();
+    (!meshes.is_empty()).then(|| IrScene { meshes, ..IrScene::default() })
+}
+
+/// Facing of the meshes skinned to `skeleton` (skeleton space), if clear.
+fn skinned_facing(scene: &IrScene, skeleton: SkeletonId, limits: &Limits) -> Result<Option<MeshFacing>, AutoError> {
+    let Some(scratch) = skinned_scratch(scene, skeleton) else { return Ok(None) };
+    let g = world_geometry(&scratch, None, limits)?;
+    if g.tris.is_empty() {
+        return Ok(None);
+    }
+    let sym = detect_symmetry_in(&g, &SymmetryOptions::default(), limits)?;
+    let f = mesh_facing(&g, Some(&sym), limits)?;
+    Ok(f.confident().then_some(f))
+}
+
+/// The facing to save with skeleton `skeleton` (Save skeleton, `.bwskel`
+/// 1.3): from its bones ([`skeleton_forward`]), else from the meshes
+/// skinned to it ([`crate::facing::mesh_facing`], when confident), else
+/// `None`.
+pub fn source_facing(scene: &IrScene, skeleton: SkeletonId, limits: &Limits) -> Result<Option<SourceFacing>, AutoError> {
+    let sk = scene.skeleton(skeleton).ok_or_else(|| unsuitable(format!("skeleton {skeleton} is not in the scene")))?;
+    if let Some((f, how)) = skeleton_forward(sk) {
+        return Ok(Some(SourceFacing { forward: f, from: "bones".into(), confidence: 1.0, evidence: how }));
+    }
+    Ok(skinned_facing(scene, skeleton, limits)?.and_then(|m| {
+        let f = m.forward?;
+        Some(SourceFacing { forward: f, from: "mesh".into(), confidence: m.confidence, evidence: m.evidence.join("; ") })
+    }))
+}
+
+/// The turn about +Y (radians) that best takes the source joints `from`
+/// onto the placed landmark positions `to` (horizontal Procrustes about
+/// their centroids), when the landmarks spread out horizontally (at least
+/// 5 % of `size`) and agree on one turn (fit quality at least 0.7).
+fn landmark_turn(pairs: &[(Vec3, Vec3)], size: f64) -> Option<(f64, f64)> {
+    if pairs.len() < 2 {
+        return None;
+    }
+    let n = pairs.len() as f64;
+    let ca = scale(pairs.iter().fold([0.0; 3], |s, p| add(s, p.0)), 1.0 / n);
+    let cb = scale(pairs.iter().fold([0.0; 3], |s, p| add(s, p.1)), 1.0 / n);
+    let (mut sc, mut sd, mut norms, mut spread) = (0.0, 0.0, 0.0, 0.0f64);
+    for (a, b) in pairs {
+        let (a, b) = (sub(*a, ca), sub(*b, cb));
+        let (a, b) = ([a[0], 0.0, a[2]], [b[0], 0.0, b[2]]);
+        sc += cross(a, b)[1];
+        sd += dot(a, b);
+        norms += length(a) * length(b);
+        spread = spread.max(length(a));
+    }
+    let quality = sc.hypot(sd) / norms.max(1e-300);
+    (spread >= 0.05 * size && quality >= 0.7).then(|| (sc.atan2(sd), quality))
+}
+
 /// Target mesh ids: the requested ones, else every visible placed mesh with
 /// triangles that is not skinned to `skeleton`.
 fn target_meshes(scene: &IrScene, skeleton: SkeletonId, wanted: &[MeshId]) -> Result<Vec<MeshId>, AutoError> {
@@ -514,6 +736,110 @@ fn base((lo, hi): Aabb) -> Vec3 {
     [0.5 * (lo[0] + hi[0]), lo[1], 0.5 * (lo[2] + hi[2])]
 }
 
+/// What the facing decision reads.
+struct FacingInput<'a> {
+    sk: &'a IrSkeleton,
+    skel_world: &'a Mat4,
+    opts: &'a FitOptions,
+    geometry: &'a crate::analysis::WorldGeometry,
+    sym: &'a SymmetryResult,
+    /// Source joint (world, before the fit) and its placed landmark.
+    pairs: Vec<(Vec3, Vec3)>,
+    source_size: f64,
+    limits: &'a Limits,
+}
+
+fn world_dir(m: &Mat4, v: Vec3) -> Option<Vec3> {
+    flat(sub(mat4_transform_point(m, v), mat4_transform_point(m, [0.0; 3])))
+}
+
+fn rounded_note(raw: f64, a: f64) -> String {
+    if (a - raw).abs() > 1e-9 { format!(", rounded to {:.0}°", a.to_degrees()) } else { String::new() }
+}
+
+/// The facing turn (radians about +Y) and how it was decided, plus the
+/// assumptions to report. Order: the `forward` option, then the placed
+/// landmarks, then the target mesh's detected facing (only when confident
+/// and the source facing is known); otherwise no turn.
+fn decide_facing(i: &FacingInput<'_>) -> Result<(f64, (FacingReport, Vec<String>)), AutoError> {
+    let mut r = FacingReport::default();
+    let mut notes = Vec::new();
+    let source = match i.opts.source_forward.and_then(|v| world_dir(i.skel_world, v)) {
+        Some(v) => {
+            r.evidence.push("source: the facing saved in the skeleton file".into());
+            Some((v, SourceFacingFrom::File))
+        }
+        None => skeleton_forward(i.sk).and_then(|(v, how)| {
+            let w = world_dir(i.skel_world, v)?;
+            r.evidence.push(format!("source: {how}"));
+            Some((w, SourceFacingFrom::Bones))
+        }),
+    };
+    if let Some((v, from)) = source {
+        r.source_forward = Some(v);
+        r.source_from = from;
+    }
+    if let Some(f) = i.opts.forward {
+        let ft = flat(f).ok_or_else(|| unsuitable("forward must have a horizontal component"))?;
+        let fs = match source {
+            Some((v, _)) => v,
+            None => {
+                notes.push("the source forward could not be read from its file or bones; the template convention (-Z) is assumed".to_string());
+                [0.0, 0.0, -1.0]
+            }
+        };
+        let a = turn_between(fs, ft).unwrap_or(0.0);
+        r.target_forward = Some(ft);
+        r.target_from = TargetFacingFrom::Forward;
+        r.confidence = 1.0;
+        r.turned = a != 0.0;
+        r.evidence.push("target: the forward option".into());
+        return Ok((a, (r, notes)));
+    }
+    if let Some((raw, quality)) = landmark_turn(&i.pairs, i.source_size) {
+        let a = snap_quarter(raw, QUARTER_SNAP_DEGREES).unwrap_or(raw);
+        r.target_from = TargetFacingFrom::Landmarks;
+        r.confidence = quality;
+        r.target_forward = source.map(|(v, _)| quat_rotate(quat_from_axis_angle(Y, a), v));
+        r.turned = a != 0.0;
+        r.evidence.push(format!("target: the placed landmarks turn the source by {:.1}° (agreement {quality:.2}){}", raw.to_degrees(), rounded_note(raw, a)));
+        return Ok((a, (r, notes)));
+    }
+    let m = mesh_facing(i.geometry, Some(i.sym), i.limits)?;
+    r.confidence = m.confidence;
+    r.target_forward = m.forward;
+    r.evidence.extend(m.evidence.iter().map(|e| format!("target: {e}")));
+    if !m.confident() {
+        let why: Vec<&str> = m.warnings.iter().map(String::as_str).filter(|w| !w.starts_with("the facing is unclear")).collect();
+        let why = if why.is_empty() { String::new() } else { format!(": {}", why.join("; ")) };
+        notes.push(format!(
+            "the target's facing is unclear (confidence {:.2}{why}), so the skeleton was not turned; set the forward direction or place landmarks if it faces another way",
+            m.confidence
+        ));
+        return Ok((0.0, (r, notes)));
+    }
+    r.target_from = TargetFacingFrom::Mesh;
+    let (Some((fs, _)), Some(ft)) = (source, m.forward) else {
+        notes.push("the source facing is unknown (no toes and none saved), so the skeleton was not turned; set the forward direction if the target faces another way".to_string());
+        return Ok((0.0, (r, notes)));
+    };
+    let raw = turn_between(fs, ft).unwrap_or(0.0);
+    let a = match snap_quarter(raw, QUARTER_SNAP_DEGREES) {
+        Some(q) => q,
+        None if m.lateral_from == Some(LateralFrom::Symmetry) && i.sym.confidence >= EXACT_TURN_SYMMETRY => raw,
+        None => {
+            notes.push(format!(
+                "the detected turn of {:.0}° is not near a quarter turn and the target's mirror plane is not strong enough to trust it, so the skeleton was not turned; set the forward direction",
+                raw.to_degrees()
+            ));
+            return Ok((0.0, (r, notes)));
+        }
+    };
+    r.turned = a != 0.0;
+    r.evidence.push(format!("turn: {:.1}° from the source's forward to the target's{}", raw.to_degrees(), rounded_note(raw, a)));
+    Ok((a, (r, notes)))
+}
+
 /// The skeleton a load command adds (the first `AddSkeleton` in it).
 pub fn added_skeleton(cmd: &Cmd) -> Option<SkeletonId> {
     match cmd {
@@ -592,27 +918,41 @@ pub fn fit_skeleton(scene: &IrScene, skeleton: SkeletonId, source: Option<Aabb>,
     };
     let source_world = transform_aabb(&skel_world, source_local);
 
+    // Symmetry of the target.
+    let sym = detect_symmetry_in(&geometry, &SymmetryOptions::default(), limits)?;
+    let plane = (sym.plane.normal, sym.plane.offset);
+    let symmetric = sym.confidence >= SYMMETRIC_CONFIDENCE && !sym.ambiguous;
+
+    // Landmarks (parsed here: they also tell the facing).
+    let mut placed: BTreeMap<usize, Vec3> = BTreeMap::new();
+    for (name, q) in &opts.landmarks {
+        let j = joints
+            .find(&sk, name)
+            .ok_or_else(|| unsuitable(format!("landmark '{name}' is not a bone of '{}' (use a bone name, or 'bone{TAIL_SUFFIX}' for its tail)", sk.name)))?;
+        if !finite(*q) {
+            return Err(unsuitable(format!("landmark '{name}' must be a finite position")));
+        }
+        if placed.insert(j, *q).is_some() {
+            return Err(unsuitable(format!("landmark '{name}' names a joint that is already placed")));
+        }
+    }
+
     // Facing.
     let pivot = scale(add(source_world.0, source_world.1), 0.5);
-    let (turn, turn_degrees) = match opts.forward {
-        None => {
-            assumptions.push("the target is assumed to face the same way as the source (set a forward direction to turn it)".to_string());
-            (QUAT_IDENTITY, 0.0)
-        }
-        Some(f) => {
-            let ft = normalize([f[0], 0.0, f[2]]).ok_or_else(|| unsuitable("forward must have a horizontal component"))?;
-            let fs = match estimate_forward(&sk) {
-                Some(v) => normalize(sub(mat4_transform_point(&skel_world, v), mat4_transform_point(&skel_world, [0.0; 3]))).unwrap_or(v),
-                None => {
-                    assumptions.push("the source forward could not be read from its feet; the template convention (-Z) is assumed".to_string());
-                    [0.0, 0.0, -1.0]
-                }
-            };
-            let fs = normalize([fs[0], 0.0, fs[2]]).unwrap_or([0.0, 0.0, -1.0]);
-            let angle = cross(fs, ft)[1].atan2(dot(fs, ft));
-            (quat_from_axis_angle(Y, angle), angle.to_degrees())
-        }
-    };
+    let source_size = length(extent(source_world)).max(1e-9);
+    let (angle, facing) = decide_facing(&FacingInput {
+        sk: &sk,
+        skel_world: &skel_world,
+        opts,
+        geometry: &geometry,
+        sym: &sym,
+        pairs: placed.iter().map(|(&j, &q)| (p0[j], q)).collect(),
+        source_size,
+        limits,
+    })?;
+    assumptions.extend(facing.1);
+    let facing = facing.0;
+    let (turn, turn_degrees) = (quat_from_axis_angle(Y, angle), angle.to_degrees());
     let turned = aabb_of(corners(source_world).map(|c| add(quat_rotate(turn, sub(c, pivot)), pivot)));
 
     // Scale.
@@ -656,10 +996,6 @@ pub fn fit_skeleton(scene: &IrScene, skeleton: SkeletonId, source: Option<Aabb>,
     let mut p: Vec<Vec3> = p0.iter().map(|q| align.point(*q)).collect();
     let size = length(et).max(1e-9);
 
-    // Symmetry of the target.
-    let sym = detect_symmetry_in(&geometry, &SymmetryOptions::default(), limits)?;
-    let plane = (sym.plane.normal, sym.plane.offset);
-    let symmetric = sym.confidence >= SYMMETRIC_CONFIDENCE && !sym.ambiguous;
     let pairs = mirror_pairs(&sk);
     let nb = sk.bones.len();
     let mut joint_pairs: Vec<(usize, usize)> = pairs.clone();
@@ -671,18 +1007,6 @@ pub fn fit_skeleton(scene: &IrScene, skeleton: SkeletonId, source: Option<Aabb>,
     }
 
     // Landmarks.
-    let mut placed: BTreeMap<usize, Vec3> = BTreeMap::new();
-    for (name, q) in &opts.landmarks {
-        let j = joints
-            .find(&sk, name)
-            .ok_or_else(|| unsuitable(format!("landmark '{name}' is not a bone of '{}' (use a bone name, or 'bone{TAIL_SUFFIX}' for its tail)", sk.name)))?;
-        if !finite(*q) {
-            return Err(unsuitable(format!("landmark '{name}' must be a finite position")));
-        }
-        if placed.insert(j, *q).is_some() {
-            return Err(unsuitable(format!("landmark '{name}' names a joint that is already placed")));
-        }
-    }
     let user_placed: BTreeSet<usize> = placed.keys().copied().collect();
     let mut mirrored_landmarks = Vec::new();
     let mut straightened = 0usize;
@@ -963,6 +1287,7 @@ pub fn fit_skeleton(scene: &IrScene, skeleton: SkeletonId, source: Option<Aabb>,
         scale: s,
         scale_mode: opts.scale,
         turn_degrees,
+        facing,
         source_bounds: source_world,
         source_bounds_from: from,
         target_bounds,

@@ -3,6 +3,17 @@
 All notable changes to Bonewrite. Decisions are in `docs/decisions/`; the
 per-milestone log is `PROGRESS.md`.
 
+## 1.7.0 (2026-12-27)
+
+### Added
+- **Fit skeleton to model detects which way the model faces** (ADR-0073, amendment). The left/right axis comes from the mirror plane, the front from the feet and toes. A clear facing turns the rig (quarter turns, or the exact angle on a strong mirror plane); an unclear one leaves it unturned and says so. The `forward` option and placed landmarks still decide first. The report gains `facing` (source and target facing, where each came from, confidence, evidence).
+- **`.bwskel` 1.3 stores the source facing** (`source_facing`), read from the bones (toes ahead of the feet) or else the bound mesh. Optional: 1.2 and older files load and fit as before, with the facing read from the bones.
+- **Fit landmarks in the viewport**: while the Fit skeleton to model window is open, its landmarks are drawn the way template landmarks are (ADR-0021): placed green, automatic grey, waiting orange. A **show** toggle turns them off; the list gives each landmark's state and position in text.
+- **Model faces** choice in the Fit window (Detect, +X, -X, +Z, -Z) and a line with the detected facing.
+
+### Changed
+- Without `forward`, Fit skeleton to model no longer assumes the target faces the same way as the source; it detects the facing (see above). Studio's **Save skeleton** writes `.bwskel` 1.3. The CLI's `--fit-skeleton` uses the facing stored in the file and prints a facing line.
+
 ## 1.6.0 (2026-12-27)
 
 ### Added

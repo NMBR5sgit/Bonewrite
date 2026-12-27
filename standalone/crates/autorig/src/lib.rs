@@ -31,6 +31,7 @@ pub mod skeleton;
 pub mod classify;
 pub mod humanoid;
 pub mod fit_region;
+pub mod facing;
 pub mod fit_skeleton;
 pub mod learned;
 pub mod suite;

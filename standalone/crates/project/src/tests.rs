@@ -258,6 +258,27 @@ fn skeleton_files_round_trip_and_renumber() {
     let old = serde_json::to_vec(&old).unwrap();
     assert!(crate::skeleton_source_bounds(&old).unwrap().is_none());
     assert!(load_skeleton(&IrScene::default(), &old).is_ok());
+    // 1.3: the facing is optional too; without one the save says so.
+    assert!(crate::skeleton_source_facing(&bytes).unwrap().is_none());
+    assert!(report.entries.iter().any(|e| e.code == "SKELETON_NO_FACING"), "{}", report.to_text());
+    let facing = crate::SavedFacing { forward: [0.0, 0.0, 1.0], from: "bones".into(), confidence: 1.0, evidence: "toes".into() };
+    let (with, r) = crate::save_skeleton_with_facing(&s, 3, Some(facing.clone())).unwrap();
+    assert!(r.entries.iter().any(|e| e.code == "SKELETON_FACING_SAVED"), "{}", r.to_text());
+    assert_eq!(crate::skeleton_source_facing(&with).unwrap(), Some(facing));
+    let (cmd_a, _) = load_skeleton(&IrScene::default(), &with).unwrap();
+    let (cmd_b, _) = load_skeleton(&IrScene::default(), &bytes).unwrap();
+    assert_eq!(format!("{cmd_a:?}"), format!("{cmd_b:?}"), "the facing does not change what loads");
+    // A vertical facing is refused, and reported, not saved.
+    let up = crate::SavedFacing { forward: [0.0, 1.0, 0.0], from: "bones".into(), confidence: 1.0, evidence: String::new() };
+    let (no, r) = crate::save_skeleton_with_facing(&s, 3, Some(up)).unwrap();
+    assert!(crate::skeleton_source_facing(&no).unwrap().is_none());
+    assert!(r.entries.iter().any(|e| e.code == "SKELETON_FACING_INVALID" && e.category == Category::Dropped), "{}", r.to_text());
+    // A 1.2 build reads a 1.3 file: same major version; the facing is an
+    // unknown field it reports. Emulated: a 1.2 file still loads here.
+    let mut v12: serde_json::Value = serde_json::from_slice(&with).unwrap();
+    v12.as_object_mut().unwrap().remove("source_facing");
+    v12["version"] = "1.2".into();
+    assert!(load_skeleton(&IrScene::default(), &serde_json::to_vec(&v12).unwrap()).is_ok());
 
     // Into an empty scene: same skeleton, constraints owned by it.
     let empty = IrScene::default();
@@ -411,7 +432,7 @@ fn skeleton_files_carry_bone_parts_of_expressions() {
     assert!(codes.contains(&"SKELETON_EXPRESSIONS_NOT_SAVED") && codes.contains(&"SKELETON_EXPRESSION_PARTIAL"), "{codes:?}");
     assert_eq!(save_skeleton(&s, 3).unwrap().0, bytes, "deterministic");
     let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(v["version"], "1.2");
+    assert_eq!(v["version"], "1.3");
     assert_eq!(v["expressions"].as_array().unwrap().len(), 1);
     assert_eq!(v["expressions"][0]["morphs"].as_array().unwrap().len(), 0);
 

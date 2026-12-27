@@ -14,6 +14,10 @@
 //! * (file version 1.2) the box of the meshes skinned to the skeleton, in
 //!   skeleton space, so Fit to model (ADR-0073) can map the source mesh
 //!   onto another one. Older files have none and fit by their bones.
+//! * (file version 1.3) the direction the source faces, in skeleton space
+//!   (`source_facing`, from its bones or its skinned mesh, ADR-0073
+//!   amendment), so the fit can turn it to face the target. Older files
+//!   have none; the fit reads the facing from the bones then.
 //!
 //! Loading gives one undoable command that adds the skeleton under a fresh
 //! id. Every reference to the saved skeleton is renumbered to that id, and
@@ -31,13 +35,33 @@ use serde::{Deserialize, Serialize};
 use crate::ProjectError;
 
 /// Major version this build reads; minor bumps add optional fields only.
-pub const SKELETON_FILE_VERSION: &str = "1.2";
+pub const SKELETON_FILE_VERSION: &str = "1.3";
 
 /// Axis-aligned box `(min, max)` of the source mesh, skeleton space.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SourceBounds {
     pub min: [f64; 3],
     pub max: [f64; 3],
+}
+
+/// Which way the source faces (file version 1.3): a horizontal unit
+/// forward in skeleton space, what it was read from (`bones` or `mesh`)
+/// and how sure that reading was (0..=1).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedFacing {
+    pub forward: [f64; 3],
+    pub from: String,
+    #[serde(default)]
+    pub confidence: f64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub evidence: String,
+}
+
+impl SavedFacing {
+    /// A usable facing: finite, with a horizontal part.
+    fn usable(&self) -> bool {
+        self.forward.iter().all(|c| c.is_finite()) && self.forward[0].hypot(self.forward[2]) > 1e-9
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -57,6 +81,9 @@ struct SkeletonFile {
     /// Version 1.2: the skinned meshes' box when saved (bind pose).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source_bounds: Option<SourceBounds>,
+    /// Version 1.3: which way the source faces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_facing: Option<SavedFacing>,
     /// Top-level fields from newer minor versions: reported, not kept.
     #[serde(flatten, skip_serializing)]
     unknown: std::collections::BTreeMap<String, serde_json::Value>,
@@ -66,9 +93,17 @@ fn foreign_refs(c: &IrConstraint, own: SkeletonId) -> usize {
     c.kind.targets().iter().filter(|t| !matches!(t, Target::Bone { skeleton, .. } if *skeleton == own) && !matches!(t, Target::Point { .. })).count()
 }
 
-/// Serialize skeleton `id` and its rig data. The report lists references
-/// that will not resolve when the file is loaded elsewhere.
+/// Serialize skeleton `id` and its rig data, without a facing (see
+/// [`save_skeleton_with_facing`]). The report lists references that will
+/// not resolve when the file is loaded elsewhere.
 pub fn save_skeleton(scene: &IrScene, id: SkeletonId) -> Result<(Vec<u8>, FidelityReport), ProjectError> {
+    save_skeleton_with_facing(scene, id, None)
+}
+
+/// [`save_skeleton`], also storing which way the source faces (measured by
+/// the caller, e.g. `bw_autorig::fit_skeleton::source_facing`). An
+/// unusable facing (not finite, or vertical) is not stored and reported.
+pub fn save_skeleton_with_facing(scene: &IrScene, id: SkeletonId, facing: Option<SavedFacing>) -> Result<(Vec<u8>, FidelityReport), ProjectError> {
     let skeleton = scene.skeleton(id).ok_or_else(|| ProjectError::Format(format!("skeleton {id} does not exist")))?.clone();
     let mut report = FidelityReport::new("export", SKELETON_FORMAT_ID);
     let constraints: Vec<IrConstraint> = scene.rig.constraints.iter().filter(|c| c.owner.skeleton == id).cloned().collect();
@@ -123,11 +158,36 @@ pub fn save_skeleton(scene: &IrScene, id: SkeletonId) -> Result<(Vec<u8>, Fideli
     if source_bounds.is_none() {
         report.read("SKELETON_NO_SOURCE_MESH", "no mesh is skinned to this skeleton: the file carries no source-mesh box, so Fit to model will scale by the bones");
     }
+    let source_facing = match facing {
+        Some(f) if f.usable() => {
+            report.read("SKELETON_FACING_SAVED", format!("faces ({:.3}, {:.3}, {:.3}) in skeleton space, read from its {}", f.forward[0], f.forward[1], f.forward[2], f.from));
+            Some(f)
+        }
+        Some(f) => {
+            report.dropped("SKELETON_FACING_INVALID", format!("the facing ({:?}) is not a horizontal direction and was not saved", f.forward));
+            None
+        }
+        None => {
+            report.read("SKELETON_NO_FACING", "no facing is saved: Fit to model reads it from the bones (toes) when it can");
+            None
+        }
+    };
     report.read(
         "SKELETON_SAVED",
         format!("{} bones, {} constraints, {} attributes, {} selection sets, {} expressions", skeleton.bones.len(), constraints.len(), attributes.len(), selection_sets.len(), expressions.len()),
     );
-    let file = SkeletonFile { format: SKELETON_FORMAT_ID.into(), version: SKELETON_FILE_VERSION.into(), skeleton, constraints, attributes, selection_sets, expressions, source_bounds, unknown: Default::default() };
+    let file = SkeletonFile {
+        format: SKELETON_FORMAT_ID.into(),
+        version: SKELETON_FILE_VERSION.into(),
+        skeleton,
+        constraints,
+        attributes,
+        selection_sets,
+        expressions,
+        source_bounds,
+        source_facing,
+        unknown: Default::default(),
+    };
     let bytes = serde_json::to_vec_pretty(&file).map_err(|e| ProjectError::Json(e.to_string()))?;
     Ok((bytes, report))
 }
@@ -159,6 +219,16 @@ pub fn skeleton_source_bounds(bytes: &[u8]) -> Result<Option<SourceBounds>, Proj
         return Err(ProjectError::Format(format!("not a skeleton file (format '{}')", file.format)));
     }
     Ok(file.source_bounds)
+}
+
+/// The source facing a skeleton file carries (version 1.3+), if any and
+/// usable.
+pub fn skeleton_source_facing(bytes: &[u8]) -> Result<Option<SavedFacing>, ProjectError> {
+    let file: SkeletonFile = serde_json::from_slice(bytes).map_err(|e| ProjectError::Json(e.to_string()))?;
+    if file.format != SKELETON_FORMAT_ID {
+        return Err(ProjectError::Format(format!("not a skeleton file (format '{}')", file.format)));
+    }
+    Ok(file.source_facing.filter(SavedFacing::usable))
 }
 
 fn remap_target(t: &mut Target, from: SkeletonId, to: SkeletonId) {

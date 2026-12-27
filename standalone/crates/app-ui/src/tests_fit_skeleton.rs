@@ -17,9 +17,9 @@ use crate::document::Document;
 use crate::studio::Studio;
 use crate::tests::registry;
 
-struct Tmp(PathBuf);
+pub(crate) struct Tmp(pub(crate) PathBuf);
 impl Tmp {
-    fn new(tag: &str) -> Self {
+    pub(crate) fn new(tag: &str) -> Self {
         let p = std::env::temp_dir().join(format!("bw_ui_fit_{tag}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
@@ -64,21 +64,114 @@ fn rigged() -> IrScene {
     scene
 }
 
-fn model(s: f64) -> IrScene {
+pub(crate) fn model(s: f64) -> IrScene {
     scene_of(vec![TriMesh::transformed(&humanoid(3), &Trs { t: [0.0; 3], r: bw_math::QUAT_IDENTITY, s: [s; 3] }.to_mat4())])
 }
 
-fn studio(s: IrScene) -> Studio {
+pub(crate) fn studio(s: IrScene) -> Studio {
     let mut st = Studio::new(registry());
     st.doc = Document::from_scene(s, None);
     st
 }
 
-fn bwskel(dir: &std::path::Path) -> PathBuf {
+pub(crate) fn bwskel(dir: &std::path::Path) -> PathBuf {
     let src = rigged();
     let p = dir.join("rig.bwskel");
     std::fs::write(&p, bw_project::save_skeleton(&src, src.skeletons[0].id).unwrap().0).unwrap();
     p
+}
+
+/// The humanoid turned `degrees` about +Y (it faces +Z unturned).
+fn turned_model(degrees: f64) -> IrScene {
+    let r = bw_math::quat_from_axis_angle([0.0, 1.0, 0.0], degrees.to_radians());
+    scene_of(vec![TriMesh::transformed(&humanoid(3), &Trs { t: [0.0; 3], r, s: [1.0; 3] }.to_mat4())])
+}
+
+#[test]
+fn save_skeleton_stores_the_facing_and_a_turned_model_is_fitted_facing_it() {
+    let t = Tmp::new("facing");
+    // Save skeleton (Studio) writes the facing read from the toes: +Z.
+    let mut d = Document::from_scene(rigged(), None);
+    let file = t.0.join("saved.bwskel");
+    d.save_skeleton_file(0, &file).unwrap();
+    let bytes = std::fs::read(&file).unwrap();
+    let f = bw_project::skeleton_source_facing(&bytes).unwrap().expect("saved facing");
+    assert!(length(sub(f.forward, [0.0, 0.0, 1.0])) < 1e-6 && f.from == "bones", "{f:?}");
+    assert!(d.reports.last().unwrap().entries.iter().any(|e| e.code == "SKELETON_FACING_SAVED"));
+
+    // Fit onto the humanoid turned to face +X: detected, no forward set.
+    let mut s = studio(turned_model(90.0));
+    assert!(s.open_fit_file(&file), "{}", s.status);
+    assert_eq!(s.fit.as_ref().unwrap().forward, None, "Detect by default");
+    s.refresh_fit_preview();
+    let p = s.fit.as_ref().unwrap().preview.clone().expect("a preview");
+    assert!(p.line.starts_with("Facing: turned 90°"), "{}", p.line);
+    assert!(p.line.contains("saved in the file") && p.line.contains("detected on the mesh"), "{}", p.line);
+    assert!(s.apply_fit(), "{}", s.status);
+    assert!(s.doc.notes.iter().any(|n| n.starts_with("Facing: turned 90°")), "{:?}", s.doc.notes);
+    // The hand turned with the model: the arm tip that was at +X is at -Z.
+    let id = s.doc.scene.skeletons[0].id;
+    let hand = joint_positions(&s.doc.scene, id).into_iter().find(|(n, _)| n == "hand.L").unwrap().1;
+    assert!(hand[2] < -0.6 && hand[0].abs() < 0.1, "hand.L at {hand:?}");
+
+    // Facing set by hand wins: -X turns the other way.
+    let mut s = studio(turned_model(90.0));
+    assert!(s.open_fit_file(&file));
+    s.fit.as_mut().unwrap().forward = Some([-1.0, 0.0, 0.0]);
+    s.refresh_fit_preview();
+    let line = s.fit.as_ref().unwrap().preview.as_ref().unwrap().line.clone();
+    assert!(line.starts_with("Facing: turned -90°") && line.contains("the forward option"), "{line}");
+}
+
+#[test]
+fn fit_markers_follow_the_dialog() {
+    let t = Tmp::new("markers");
+    let file = bwskel(&t.0);
+    let mut s = studio(model(1.0));
+    s.workflow.show_landmarks = false;
+    assert!(s.fit_marker_lines().is_empty(), "no dialog, no markers");
+    assert!(s.open_fit_file(&file));
+    let n = s.fit.as_ref().unwrap().landmarks.len();
+    // Before a preview the automatic positions are unknown: no markers.
+    assert!(s.fit.as_ref().unwrap().markers().is_empty());
+    s.refresh_fit_preview();
+    let d = s.fit.as_ref().unwrap();
+    let m = d.markers();
+    assert_eq!(m.len(), n, "one marker per landmark row");
+    assert!(m.iter().all(|(_, _, placed)| !placed));
+    let r = d.preview.as_ref().unwrap().radius;
+    assert!((r - 0.015 * 1.8).abs() < 0.01, "{r}");
+    // Automatic markers sit where the fit puts the joints.
+    let hand = m.iter().find(|x| x.0 == "hand.L").expect("hand.L is a landmark").1;
+    assert!((hand[0] - 0.75).abs() < 0.1 && (hand[1] - 1.42).abs() < 0.1, "{hand:?}");
+    let lines = s.fit_marker_lines();
+    assert!(!lines.is_empty() && lines.iter().all(|v| v.color == crate::scene_view::LANDMARK_DEFAULT_COLOR), "all grey");
+
+    // Place one (green), arm another (orange).
+    let d = s.fit.as_mut().unwrap();
+    let placed_at = [0.6, 1.4, 0.0];
+    d.landmarks.iter_mut().find(|l| l.joint == "hand.L").unwrap().at = Some(placed_at);
+    d.placing = Some("hand.R".into());
+    s.refresh_fit_preview();
+    let d = s.fit.as_ref().unwrap();
+    assert!(d.markers().contains(&("hand.L".to_string(), placed_at, true)));
+    let lines = s.fit_marker_lines();
+    let count = |c: [f32; 4]| lines.iter().filter(|v| v.color == c).count();
+    let per = count(crate::scene_view::ACTIVE_COLOR);
+    assert!(per > 0 && count(crate::scene_view::LANDMARK_PLACED_COLOR) == per, "one orange, one green marker");
+    assert_eq!(count(crate::scene_view::LANDMARK_DEFAULT_COLOR), per * (n - 2));
+    // The text rows say the same (what a screen reader reads).
+    assert_eq!(crate::fit_skeleton::landmark_row("hand.L", Some(placed_at), None, false), "hand.L  placed (0.600, 1.400, 0.000)");
+    assert_eq!(crate::fit_skeleton::landmark_row("hand.R", None, Some([-0.75, 1.42, 0.0]), true), "hand.R  auto (-0.750, 1.420, 0.000)  (click the model)");
+
+    // "show" off: nothing drawn, rows unchanged.
+    s.fit.as_mut().unwrap().show_markers = false;
+    assert!(s.fit_marker_lines().is_empty());
+    assert_eq!(s.fit.as_ref().unwrap().markers().len(), n);
+    // Closing the dialog removes them.
+    s.fit.as_mut().unwrap().show_markers = true;
+    s.fit = None;
+    assert!(s.fit_marker_lines().is_empty());
 }
 
 #[test]

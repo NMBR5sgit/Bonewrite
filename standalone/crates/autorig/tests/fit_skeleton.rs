@@ -4,7 +4,10 @@
 use std::collections::BTreeMap;
 
 use bw_autorig::Limits;
-use bw_autorig::fit_skeleton::{FitOptions, Fitted, ScaleMode, SourceBoundsFrom, default_landmarks, fit_after, fit_skeleton, joint_positions};
+use bw_autorig::fit_skeleton::{
+    FitOptions, Fitted, ScaleMode, SourceBoundsFrom, SourceFacingFrom, TargetFacingFrom, default_landmarks, fit_after, fit_skeleton, joint_positions, skeleton_forward,
+    source_facing,
+};
 use bw_autorig::testmesh::{TriMesh, humanoid, scene_of};
 use bw_autorig::weights::{WeightSettings, propose_weights};
 use bw_core::History;
@@ -53,6 +56,20 @@ fn bwskel() -> Vec<u8> {
     bw_project::save_skeleton(&scene, id).expect("saves").0
 }
 
+/// As Studio's Save skeleton writes it: with the source facing (1.3).
+fn bwskel_with_facing() -> Vec<u8> {
+    let (scene, id) = source_scene();
+    let f = source_facing(&scene, id, &Limits::default()).expect("reads").expect("the biped's toes give its facing");
+    let saved = bw_project::SavedFacing { forward: f.forward, from: f.from, confidence: f.confidence, evidence: f.evidence };
+    bw_project::save_skeleton_with_facing(&scene, id, Some(saved)).expect("saves").0
+}
+
+/// The humanoid turned `degrees` about +Y.
+fn turned_target(degrees: f64) -> (IrScene, bw_math::Mat4) {
+    let m = Trs { t: [0.0; 3], r: quat_from_axis_angle([0.0, 1.0, 0.0], degrees.to_radians()), s: [1.0; 3] }.to_mat4();
+    (scene_of(vec![humanoid(3).transformed(&m)]), m)
+}
+
 fn source_bounds(bytes: &[u8]) -> Option<(Vec3, Vec3)> {
     bw_project::skeleton_source_bounds(bytes).expect("reads").map(|b| (b.min, b.max))
 }
@@ -90,7 +107,101 @@ fn bwskel_carries_the_source_mesh_box() {
     let b = bw_autorig::analysis::Bounds::of(mesh.positions.iter().map(|p| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]));
     assert!(length(sub(lo, b.min)) < 1e-6 && length(sub(hi, b.max)) < 1e-6, "{lo:?} {hi:?} vs {b:?}");
     let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(v["version"], "1.2");
+    assert_eq!(v["version"], "1.3");
+    assert!(v.get("source_facing").is_none(), "plain save_skeleton stores no facing");
+}
+
+#[test]
+fn source_facing_is_read_from_the_toes_and_saved() {
+    let (scene, id) = source_scene();
+    // The biped is generated with its toes at +Z, like the humanoid.
+    let (f, how) = skeleton_forward(scene.skeleton(id).unwrap()).expect("toes");
+    assert!(length(sub(f, [0.0, 0.0, 1.0])) < 1e-6, "{f:?} ({how})");
+    let bytes = bwskel_with_facing();
+    let saved = bw_project::skeleton_source_facing(&bytes).unwrap().expect("1.3 facing");
+    assert!(length(sub(saved.forward, [0.0, 0.0, 1.0])) < 1e-6 && saved.from == "bones", "{saved:?}");
+    // Not turned on an unturned copy.
+    let f = fit_file(&target_scene([1.0; 3], [0.0; 3]), &bytes, &FitOptions { source_forward: Some(saved.forward), ..FitOptions::default() });
+    assert_eq!(f.report.facing.source_from, SourceFacingFrom::File);
+    assert_eq!(f.report.facing.target_from, TargetFacingFrom::Mesh);
+    assert!(!f.report.facing.turned && f.report.turn_degrees.abs() < 1e-9, "{}", f.report.facing_summary());
+}
+
+/// Max joint distance of the fit of `bytes` onto the humanoid turned by
+/// `degrees`, from the source joints turned the same way.
+fn turned_error(bytes: &[u8], degrees: f64, opts: &FitOptions) -> (f64, Fitted) {
+    let (target, m) = turned_target(degrees);
+    let f = fit_file(&target, bytes, opts);
+    let j = joints(&applied(&target, &f), f.report.skeleton);
+    let (src, sid) = source_scene();
+    let worst = joints(&src, sid).iter().map(|(n, p)| length(sub(j[n], mat4_transform_point(&m, *p)))).fold(0.0, f64::max);
+    (worst, f)
+}
+
+#[test]
+fn turned_copies_are_detected_without_forward() {
+    let bytes = bwskel_with_facing();
+    let saved = bw_project::skeleton_source_facing(&bytes).unwrap().map(|f| f.forward);
+    for degrees in [90.0, 180.0, 270.0] {
+        // With the saved facing (as Studio and the CLI pass it) and, for an
+        // older file, from the bones alone.
+        for (opts, from) in [
+            (FitOptions { source_forward: saved, ..FitOptions::default() }, SourceFacingFrom::File),
+            (FitOptions::default(), SourceFacingFrom::Bones),
+        ] {
+            let (worst, f) = turned_error(&bytes, degrees, &opts);
+            let r = &f.report;
+            eprintln!("turned {degrees}° ({from:?}): max joint error {worst:.3e} m; {}", r.facing_summary());
+            assert!(worst < 1e-4, "{degrees}°: {worst}");
+            assert_eq!(r.facing.source_from, from);
+            assert_eq!(r.facing.target_from, TargetFacingFrom::Mesh);
+            assert!(r.facing.turned && r.facing.confidence >= bw_autorig::facing::FACING_CONFIDENT, "{}", r.facing_summary());
+            let d = (r.turn_degrees - degrees).rem_euclid(360.0);
+            assert!(d.min(360.0 - d) < 1e-6, "{degrees}° turned {}", r.turn_degrees);
+            assert!(r.projected.is_empty() && r.outside.is_empty(), "{:?} {:?}", r.projected, r.outside);
+        }
+    }
+}
+
+#[test]
+fn unclear_facing_is_reported_and_not_turned() {
+    let bytes = bwskel_with_facing();
+    let saved = bw_project::skeleton_source_facing(&bytes).unwrap().map(|f| f.forward);
+    let opts = FitOptions { source_forward: saved, ..FitOptions::default() };
+    // Chiral clutter (no mirror plane) and an upright cylinder (mirrored
+    // about every vertical plane): neither tells a front.
+    for (name, mesh) in [("asymmetric", bw_autorig::testmesh::asymmetric()), ("cylinder", TriMesh::tube([0.0; 3], [0.0, 1.8, 0.0], 0.3, 12, 24))] {
+        let target = scene_of(vec![mesh]);
+        let f = fit_file(&target, &bytes, &opts);
+        let r = &f.report;
+        eprintln!("{name}: {}; {:?}", r.facing_summary(), r.assumptions);
+        assert!(r.facing.confidence < bw_autorig::facing::FACING_CONFIDENT, "{name}: {}", r.facing.confidence);
+        assert_eq!(r.facing.target_from, TargetFacingFrom::Unclear);
+        assert!(!r.facing.turned && r.turn_degrees == 0.0, "{name}");
+        assert!(r.assumptions.iter().any(|a| a.contains("facing is unclear")), "{name}: {:?}", r.assumptions);
+    }
+}
+
+#[test]
+fn forward_and_landmarks_win_over_detection() {
+    let bytes = bwskel_with_facing();
+    let saved = bw_project::skeleton_source_facing(&bytes).unwrap().map(|f| f.forward);
+    // The target turned 90° but forward says it faces -X: forward wins.
+    let opts = FitOptions { source_forward: saved, forward: Some([-1.0, 0.0, 0.0]), ..FitOptions::default() };
+    let (target, _) = turned_target(90.0);
+    let f = fit_file(&target, &bytes, &opts);
+    assert_eq!(f.report.facing.target_from, TargetFacingFrom::Forward);
+    assert!((f.report.turn_degrees + 90.0).abs() < 1e-6, "{}", f.report.turn_degrees);
+    // On a cylinder (unclear) placed landmarks tell the turn: 180°.
+    let (src, sid) = source_scene();
+    let before = joints(&src, sid);
+    let half = quat_from_axis_angle([0.0, 1.0, 0.0], std::f64::consts::PI);
+    let landmarks: BTreeMap<String, Vec3> =
+        ["hand.L", "hand.R", "foot.L"].iter().map(|n| (n.to_string(), bw_math::quat_rotate(half, before[*n]))).collect();
+    let target = scene_of(vec![humanoid(3).transformed(&Trs { t: [0.0; 3], r: half, s: [1.0; 3] }.to_mat4())]);
+    let f = fit_file(&target, &bytes, &FitOptions { source_forward: saved, landmarks, ..FitOptions::default() });
+    assert_eq!(f.report.facing.target_from, TargetFacingFrom::Landmarks, "{}", f.report.facing_summary());
+    assert!((f.report.turn_degrees.abs() - 180.0).abs() < 1e-6, "{}", f.report.turn_degrees);
 }
 
 #[test]

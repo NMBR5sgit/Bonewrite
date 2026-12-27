@@ -1614,6 +1614,7 @@ impl Studio {
         self.evaluate();
         self.update_heatmap();
         let gizmo_lines = self.gizmo_lines(px);
+        let fit_markers = self.fit_marker_lines();
         let (device, queue) = (&rs.device, &rs.queue);
         let gpu = self.gpu.get_or_insert_with(|| Gpu {
             viewport: Viewport::new(device),
@@ -1702,18 +1703,10 @@ impl Studio {
             // Template landmarks (spec §6.2.1 Guided Preset markers): placed
             // ones green, defaults grey, the one being placed orange.
             let r = 0.015 * self.workflow.template_size() as f32;
-            for (name, p, placed) in self.workflow.landmark_markers() {
-                let color = if self.workflow.placing.as_deref() == Some(name.as_str()) {
-                    crate::scene_view::ACTIVE_COLOR
-                } else if placed {
-                    [0.3, 1.0, 0.4, 1.0]
-                } else {
-                    [0.6, 0.6, 0.6, 0.6]
-                };
-                let c = Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32);
-                overlay.extend(crate::scene_view::brush_lines(c, r, color));
-            }
+            overlay.extend(crate::scene_view::landmark_lines(&self.workflow.landmark_markers(), self.workflow.placing.as_deref(), r));
         }
+        // Fit skeleton to model landmarks, the same way (ADR-0073).
+        overlay.extend(fit_markers);
         overlay.extend(self.assist.preview_lines(extent));
         overlay.extend(gizmo_lines);
         let aspect = px[0] as f32 / px[1] as f32;

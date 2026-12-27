@@ -23,7 +23,9 @@ use zip::write::SimpleFileOptions;
 mod buffers;
 use buffers::{BufferStore, Dtype};
 mod skeleton_file;
-pub use skeleton_file::{SKELETON_FILE_VERSION, SourceBounds, load_skeleton, save_skeleton, skeleton_source_bounds};
+pub use skeleton_file::{
+    SKELETON_FILE_VERSION, SavedFacing, SourceBounds, load_skeleton, save_skeleton, save_skeleton_with_facing, skeleton_source_bounds, skeleton_source_facing,
+};
 
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Refuse to read archives whose total uncompressed size exceeds this

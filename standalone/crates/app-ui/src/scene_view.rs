@@ -466,6 +466,30 @@ pub fn brush_lines(center: Vec3, radius: f32, color: [f32; 4]) -> Vec<LineVertex
     seg.into_iter().flat_map(|[a, b]| [LineVertex { position: (center + a).to_array(), color }, LineVertex { position: (center + b).to_array(), color }]).collect()
 }
 
+/// Colour of a placed landmark marker (ADR-0021).
+pub const LANDMARK_PLACED_COLOR: [f32; 4] = [0.3, 1.0, 0.4, 1.0];
+/// Colour of a landmark still at its default or automatic position.
+pub const LANDMARK_DEFAULT_COLOR: [f32; 4] = [0.6, 0.6, 0.6, 0.6];
+
+/// Landmark markers (spec §6.2.1 Guided Preset markers, ADR-0021): one
+/// sphere outline per `(name, world position, placed)`, placed ones green,
+/// the others grey, the one named `armed` (waiting for a click) orange.
+/// Shared by template landmarks and Fit skeleton to model landmarks.
+pub fn landmark_lines(markers: &[(String, [f64; 3], bool)], armed: Option<&str>, radius: f32) -> Vec<LineVertex> {
+    let mut out = Vec::new();
+    for (name, p, placed) in markers {
+        let color = if armed == Some(name.as_str()) {
+            ACTIVE_COLOR
+        } else if *placed {
+            LANDMARK_PLACED_COLOR
+        } else {
+            LANDMARK_DEFAULT_COLOR
+        };
+        out.extend(brush_lines(Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32), radius, color));
+    }
+    out
+}
+
 /// `hidden[i]`: node i or one of its ancestors is not visible. Shared with
 /// the drawn bounds of place on grid, so both agree on what is drawn.
 pub use bw_core::placement::hidden_nodes;

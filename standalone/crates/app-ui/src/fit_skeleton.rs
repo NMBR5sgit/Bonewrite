@@ -54,9 +54,56 @@ pub struct FitDialog {
     pub snap_to_volume: bool,
     pub mirror: bool,
     pub bind: bool,
+    /// Which way the target faces; `None` = detect it.
+    pub forward: Option<Vec3>,
+    /// Draw the landmarks in the viewport.
+    pub show_markers: bool,
+    /// Where the joints land with the current choices (no volume snap, no
+    /// bind), refreshed when they change.
+    pub preview: Option<FitPreview>,
 }
 
+/// A dry run of the fit for the markers and the facing line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FitPreview {
+    /// The options it was computed for.
+    pub key: FitOptions,
+    /// Joint name to world position after the fit.
+    pub joints: Vec<(String, Vec3)>,
+    /// Marker radius (1.5 % of the target height).
+    pub radius: f64,
+    /// Facing summary, or why the preview failed.
+    pub line: String,
+}
+
+/// Facing choices of the dialog: label and forward (`None` = detect).
+pub const FACING_CHOICES: [(&str, Option<Vec3>); 5] = [
+    ("Detect", None),
+    ("+X", Some([1.0, 0.0, 0.0])),
+    ("-X", Some([-1.0, 0.0, 0.0])),
+    ("+Z", Some([0.0, 0.0, 1.0])),
+    ("-Z", Some([0.0, 0.0, -1.0])),
+];
+
 impl FitDialog {
+    /// Each landmark row's marker: joint, position (placed, else where the
+    /// preview puts it), placed. Rows without a position yet are left out.
+    pub fn markers(&self) -> Vec<(String, Vec3, bool)> {
+        self.landmarks
+            .iter()
+            .filter_map(|l| match l.at {
+                Some(p) => Some((l.joint.clone(), p, true)),
+                None => self.preview.as_ref()?.joints.iter().find(|(n, _)| *n == l.joint).map(|(_, p)| (l.joint.clone(), *p, false)),
+            })
+            .collect()
+    }
+
+    /// The options a preview is keyed by (volume snap and bind do not move
+    /// the markers enough to be worth the cost).
+    fn preview_key(&self) -> FitOptions {
+        FitOptions { snap_to_volume: false, bind: false, ..self.options() }
+    }
+
     fn new(scene: &IrScene, source: FitSource, sk: &bw_ir::IrSkeleton) -> Self {
         let skinned_here = |m: &bw_ir::IrMesh| matches!(source, FitSource::Scene { skeleton } if m.skin.as_ref().is_some_and(|s| s.skeleton == skeleton));
         let visible = |id: u32| scene.nodes.iter().any(|n| n.mesh == Some(id) && n.visible);
@@ -77,6 +124,9 @@ impl FitDialog {
             snap_to_volume: d.snap_to_volume,
             mirror: d.mirror,
             bind: d.bind,
+            forward: d.forward,
+            show_markers: true,
+            preview: None,
         }
     }
 
@@ -86,7 +136,8 @@ impl FitDialog {
             meshes: self.meshes.iter().filter(|m| m.2).map(|m| m.0).collect(),
             scale: if self.per_axis { ScaleMode::PerAxis } else { ScaleMode::Uniform },
             landmarks: self.landmarks.iter().filter_map(|l| l.at.map(|p| (l.joint.clone(), p))).collect(),
-            forward: None,
+            forward: self.forward,
+            source_forward: None,
             snap_to_volume: self.snap_to_volume,
             mirror: self.mirror,
             bind: self.bind,
@@ -105,10 +156,43 @@ pub struct SaveTemplateDialog {
     pub overwrite: bool,
 }
 
+/// Save skeleton `id` as `.bwskel` bytes with its facing (file version
+/// 1.3, read from its bones, else from its skinned mesh). A facing that
+/// cannot be read is reported, and the file is saved without it.
+pub fn save_skeleton_bytes(scene: &IrScene, id: SkeletonId) -> Result<(Vec<u8>, bw_core::FidelityReport), String> {
+    let (facing, problem) = match bw_autorig::fit_skeleton::source_facing(scene, id, &Limits::default()) {
+        Ok(f) => (f.map(|f| bw_project::SavedFacing { forward: f.forward, from: f.from, confidence: f.confidence, evidence: f.evidence }), None),
+        Err(e) => (None, Some(e.to_string())),
+    };
+    let (bytes, mut report) = bw_project::save_skeleton_with_facing(scene, id, facing).map_err(|e| e.to_string())?;
+    if let Some(e) = problem {
+        report.warning("SKELETON_FACING_UNREAD", format!("the facing could not be read ({e}); the file is saved without it"));
+    }
+    Ok((bytes, report))
+}
+
+/// The source facing a `.bwskel` file carries (skeleton space), if any.
+fn file_forward(bytes: &[u8]) -> Result<Option<Vec3>, String> {
+    Ok(bw_project::skeleton_source_facing(bytes).map_err(|e| e.to_string())?.map(|f| f.forward))
+}
+
+/// The text of one landmark row (also what a screen reader reads): joint,
+/// state and position.
+pub fn landmark_row(joint: &str, at: Option<Vec3>, auto: Option<Vec3>, waiting: bool) -> String {
+    let xyz = |p: Vec3| format!("({:.3}, {:.3}, {:.3})", p[0], p[1], p[2]);
+    let state = match (at, auto) {
+        (Some(p), _) => format!("placed {}", xyz(p)),
+        (None, Some(p)) => format!("auto {}", xyz(p)),
+        (None, None) => "auto".to_string(),
+    };
+    format!("{joint}  {state}{}", if waiting { "  (click the model)" } else { "" })
+}
+
 /// Status and notes lines of a fit.
 pub fn fit_lines(r: &FitReport) -> Vec<String> {
     let s = r.scale;
     let mut v = vec![format!("Fitted '{}' to {}: scale ({:.3}, {:.3}, {:.3}) {}", r.skeleton_name, r.targets.join(", "), s[0], s[1], s[2], r.scale_mode.id())];
+    v.push(r.facing_summary());
     if !r.landmarks.is_empty() {
         v.push(format!("{} landmark(s) placed, {} mirrored, largest landmark error {:.2e} m", r.landmarks.len(), r.mirrored_landmarks.len(), r.landmark_error));
     }
@@ -201,30 +285,7 @@ impl Studio {
             return false;
         }
         self.doc.end_edit();
-        let opts = d.options();
-        let limits = Limits::default();
-        let scene = &self.doc.scene;
-        let result = match &d.source {
-            FitSource::File { bytes, .. } => bw_project::load_skeleton(scene, bytes).map_err(|e| e.to_string()).and_then(|(cmd, report)| {
-                let source = bw_project::skeleton_source_bounds(bytes).map_err(|e| e.to_string())?.map(|b| (b.min, b.max));
-                fit_after(scene, cmd, source, &opts, &limits).map(|f| (f, Some(report))).map_err(|e| e.to_string())
-            }),
-            FitSource::Scene { skeleton } => {
-                let bound = scene.meshes.iter().any(|m| m.skin.as_ref().is_some_and(|s| s.skeleton == *skeleton));
-                if bound {
-                    // Fit a copy: the bound one keeps its skin.
-                    bw_project::save_skeleton(scene, *skeleton)
-                        .and_then(|(bytes, _)| bw_project::load_skeleton(scene, &bytes).map(|(cmd, _)| (cmd, bytes)))
-                        .map_err(|e| e.to_string())
-                        .and_then(|(cmd, bytes)| {
-                            let source = bw_project::skeleton_source_bounds(&bytes).map_err(|e| e.to_string())?.map(|b| (b.min, b.max));
-                            fit_after(scene, cmd, source, &opts, &limits).map(|f| (f, None)).map_err(|e| e.to_string())
-                        })
-                } else {
-                    fit_skeleton(scene, *skeleton, None, &opts, &limits).map(|f| (f, None)).map_err(|e| e.to_string())
-                }
-            }
-        };
+        let result = self.compute_fit(&d, d.options());
         let (fitted, load_report) = match result {
             Ok(x) => x,
             Err(e) => {
@@ -255,6 +316,74 @@ impl Studio {
                 false
             }
         }
+    }
+
+    /// Recompute the open fit dialog's preview (marker positions and the
+    /// facing line) when its choices changed since the last one.
+    pub fn refresh_fit_preview(&mut self) {
+        let Some(d) = self.fit.as_ref() else { return };
+        let key = d.preview_key();
+        if d.preview.as_ref().is_some_and(|p| p.key == key) {
+            return;
+        }
+        let preview = if !d.meshes.iter().any(|m| m.2) {
+            FitPreview { key, joints: Vec::new(), radius: 0.0, line: "Tick a target mesh to see where the joints go".into() }
+        } else {
+            match self.compute_fit(d, key.clone()) {
+                Ok((fitted, _)) => {
+                    let mut work = self.doc.scene.clone();
+                    let joints = match fitted.cmd.apply(&mut work) {
+                        Ok(_) => bw_autorig::fit_skeleton::joint_positions(&work, fitted.report.skeleton),
+                        Err(_) => Vec::new(),
+                    };
+                    let (lo, hi) = fitted.report.target_bounds;
+                    FitPreview { key, joints, radius: 0.015 * (hi[1] - lo[1]).max(1e-6), line: fitted.report.facing_summary() }
+                }
+                Err(e) => FitPreview { key, joints: Vec::new(), radius: 0.0, line: format!("The fit would fail: {e}") },
+            }
+        };
+        if let Some(d) = self.fit.as_mut() {
+            d.preview = Some(preview);
+        }
+    }
+
+    /// The fit the dialog `d` stands for with `opts`, on the current scene
+    /// (not applied), and the load report of a file source.
+    fn compute_fit(&self, d: &FitDialog, mut opts: FitOptions) -> Result<(bw_autorig::fit_skeleton::Fitted, Option<bw_core::FidelityReport>), String> {
+        let limits = Limits::default();
+        let scene = &self.doc.scene;
+        match &d.source {
+            FitSource::File { bytes, .. } => bw_project::load_skeleton(scene, bytes).map_err(|e| e.to_string()).and_then(|(cmd, report)| {
+                let source = bw_project::skeleton_source_bounds(bytes).map_err(|e| e.to_string())?.map(|b| (b.min, b.max));
+                opts.source_forward = file_forward(bytes)?;
+                fit_after(scene, cmd, source, &opts, &limits).map(|f| (f, Some(report))).map_err(|e| e.to_string())
+            }),
+            FitSource::Scene { skeleton } => {
+                let bound = scene.meshes.iter().any(|m| m.skin.as_ref().is_some_and(|s| s.skeleton == *skeleton));
+                if bound {
+                    // Fit a copy: the bound one keeps its skin.
+                    save_skeleton_bytes(scene, *skeleton)
+                        .and_then(|(bytes, _)| bw_project::load_skeleton(scene, &bytes).map(|(cmd, _)| (cmd, bytes)).map_err(|e| e.to_string()))
+                        .and_then(|(cmd, bytes)| {
+                            let source = bw_project::skeleton_source_bounds(&bytes).map_err(|e| e.to_string())?.map(|b| (b.min, b.max));
+                            opts.source_forward = file_forward(&bytes)?;
+                            fit_after(scene, cmd, source, &opts, &limits).map(|f| (f, None)).map_err(|e| e.to_string())
+                        })
+                } else {
+                    fit_skeleton(scene, *skeleton, None, &opts, &limits).map(|f| (f, None)).map_err(|e| e.to_string())
+                }
+            }
+        }
+    }
+
+    /// The fit landmarks as viewport markers while the dialog is open and
+    /// "show" is on (ADR-0021 colours: placed green, automatic grey, the
+    /// one waiting for a click orange).
+    pub(crate) fn fit_marker_lines(&self) -> Vec<bw_render::LineVertex> {
+        let Some(d) = self.fit.as_ref().filter(|d| d.show_markers) else { return Vec::new() };
+        let r = d.preview.as_ref().map_or(0.0, |p| p.radius);
+        let r = if r > 0.0 { r } else { 0.015 * self.view.bounds().map_or(1.0, |(lo, hi)| f64::from((hi - lo).y.max(1e-3))) };
+        crate::scene_view::landmark_lines(&d.markers(), d.placing.as_deref(), r as f32)
     }
 
     /// Open Save as template for skeleton `index`.
@@ -340,10 +469,29 @@ impl Studio {
             ui.checkbox(&mut d.snap_to_volume, "Keep joints inside the mesh");
             ui.checkbox(&mut d.mirror, "Mirror landmarks on a symmetric model");
             ui.checkbox(&mut d.bind, "Bind with automatic weights").on_hover_text("Same undo step as the fit");
+            ui.horizontal(|ui| {
+                ui.label("Model faces");
+                let current = FACING_CHOICES.iter().find(|c| c.1 == d.forward).map_or("Detect", |c| c.0);
+                egui::ComboBox::from_id_salt("fit_facing").selected_text(current).show_ui(ui, |ui| {
+                    for (label, f) in FACING_CHOICES {
+                        ui.selectable_value(&mut d.forward, f, label);
+                    }
+                })
+                .response
+                .on_hover_text("Detect reads it from the mirror plane and the feet; choose an axis when the detection is unclear");
+            });
+            if let Some(p) = &d.preview {
+                ui.label(&p.line);
+            }
             ui.separator();
-            ui.label("Landmarks: Place, then click the model; the others follow");
+            ui.horizontal(|ui| {
+                ui.label("Landmarks: Place, then click the model; the others follow");
+                ui.checkbox(&mut d.show_markers, "show").on_hover_text("Draw the landmarks in the viewport: placed green, automatic grey, waiting orange");
+            });
+            let auto_at = |joint: &str| d.preview.as_ref().and_then(|p| p.joints.iter().find(|(n, _)| n == joint).map(|(_, q)| *q));
+            let auto: Vec<Option<Vec3>> = d.landmarks.iter().map(|l| auto_at(&l.joint)).collect();
             egui::ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
-                for l in &mut d.landmarks {
+                for (l, auto) in d.landmarks.iter_mut().zip(auto) {
                     ui.horizontal(|ui| {
                         let waiting = d.placing.as_deref() == Some(l.joint.as_str());
                         if ui.selectable_label(waiting, "Place").clicked() {
@@ -352,8 +500,7 @@ impl Studio {
                         if ui.add_enabled(l.at.is_some(), egui::Button::new("Auto")).clicked() {
                             l.at = None;
                         }
-                        let at = l.at.map_or_else(|| "auto".to_string(), |p| format!("({:.3}, {:.3}, {:.3})", p[0], p[1], p[2]));
-                        ui.label(format!("{}  {at}", l.joint));
+                        ui.label(landmark_row(&l.joint, l.at, auto, waiting));
                     });
                 }
             });
@@ -365,6 +512,7 @@ impl Studio {
         });
         if open && !cancel {
             self.fit = Some(d);
+            self.refresh_fit_preview();
         }
         if apply {
             self.apply_fit();

@@ -616,3 +616,12 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Still reported: constraints owned by nodes (IR owners are bones), weighted multi-source copy constraints (strongest source imported), offsets/partial axes/aim RotationOffset/world-up types 2-4/vector pole not solved (would need new solver semantics), HumanIK, constraint-weight animation; evaluation order may differ from Maya's dependency graph.
 - Version 1.6.0; round-trip table re-blessed (version string only).
 - Gate v67: check/test/clippy exit 0, 1,648 tests passed; changed crates pass in the CI Linux container (179 tests).
+## 2026-12-27: Fit skeleton: facing detection and viewport landmarks (ADR-0073 amendment); version 1.7.0
+
+- autorig/src/facing.rs: lateral axis from the mirror plane (or widest horizontal span), front from foot/toe offsets vs the shins; confidence threshold 0.5 (arm span alone never turns); turns rounded to quarter turns within 20 degrees, other angles only with a strong mirror plane. Order: forward option, then two or more landmarks, then detection. FitReport.facing and a one-line summary.
+- .bwskel 1.3: optional source_facing (from toes, else the bound mesh); older files get it from the bones.
+- Studio Fit window: Model faces (Detect, +X, -X, +Z, -Z); fit landmarks drawn with the shared template landmark code (placed green, auto grey, armed orange; auto positions from a dry run), show toggle, screen-reader rows.
+- Tests: turned copies at 90/180/270 degrees fit to 1.1e-15 m without forward; ambiguous meshes not turned; GPU marker probe. Owner smoke: Wonder Woman T-pose detected +X (confidence 1.00), joints outside 6 -> 0; others correct or reported unclear.
+- Known issue (next): an A-pose source on a T-pose target leaves the arms far from the model and the volume snap pulls hands to the torso.
+- Version 1.7.0.
+- Gate v68: check/test/clippy exit 0, 1,657 tests passed; changed crates pass in the CI Linux container (492 tests).

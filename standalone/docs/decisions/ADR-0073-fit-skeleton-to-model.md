@@ -70,7 +70,7 @@ Only joint positions, bone orientations and lengths, and distance-valued data ch
 
 ### `.bwskel` 1.2
 
-`source_bounds: { min, max }` is optional. It is the skeleton-space box of the bind-pose vertices of every mesh skinned to the skeleton, written by Save skeleton. With no skinned mesh it is absent and the save report says `SKELETON_NO_SOURCE_MESH`. `SKELETON_FILE_VERSION` is `"1.2"`. The field is optional: 1.1 files load unchanged, and 1.1 builds load a 1.2 file, reporting `source_bounds` as an unknown field from a newer minor version (the major version is unchanged). Facing is not stored; it is estimated when needed.
+`source_bounds: { min, max }` is optional. It is the skeleton-space box of the bind-pose vertices of every mesh skinned to the skeleton, written by Save skeleton. With no skinned mesh it is absent and the save report says `SKELETON_NO_SOURCE_MESH`. `SKELETON_FILE_VERSION` is `"1.2"`. The field is optional: 1.1 files load unchanged, and 1.1 builds load a 1.2 file, reporting `source_bounds` as an unknown field from a newer minor version (the major version is unchanged). Facing is not stored; it is estimated when needed (superseded: 1.3 stores it, see the amendment).
 
 ### Save as template (`bw_templates::save_template`)
 
@@ -152,3 +152,90 @@ User templates live in `<user data>/templates/<id>.toml` (`USER_TEMPLATE_DIR`). 
   - fit + bind + save template + export;
   - per input in a batch;
   - exit codes 10 and 2.
+
+## Amendment: detected facing, `.bwskel` 1.3 and landmark markers
+
+Closes the two follow-ups of the first slice: no turn without `forward` (Stage 1 above), and no viewport markers for the fit landmarks. Where this section and the text above differ, this section wins.
+
+### Target facing (`bw_autorig::facing::mesh_facing`)
+
+Deterministic, reusing the existing analysers; up is canonical +Y.
+
+- **Left/right axis.** The horizontal part of the mirror plane normal (`detect_symmetry_in`) when the target is clearly symmetric: confidence ≥ 0.5, not ambiguous, and the normal within 17° of horizontal (|n_y| ≤ 0.3). Otherwise the horizontal principal axis of the surface when its variance is at least 2× the other one (the arm span of a T- or A-pose), at weight `ARM_SPAN_WEIGHT` = 0.45. Neither: unknown.
+- **Front** (sign of the horizontal direction across that axis), from the feet. This is the cue the humanoid analyser already trusts (ADR-0031), measured on area-weighted surface samples:
+  - *feet*: the mean of the lowest 6 % of the height minus the mean of 12–30 % (the shins), over the height;
+  - *toes*: within the lowest 6 %, (furthest ahead − shins) − (shins − furthest behind), over the height.
+- **Confidence** = `w · clamp(|feet + toes| / 0.04) · agreement`, where `w` is 1 for a mirror-plane axis and 0.45 for an arm-span axis, and `agreement` is 0.5 when the cues have opposite signs and both exceed 0.5 % of the height. The facing is used from `FACING_CONFIDENT` = 0.5.
+- **Arm span alone never turns.** Its weight is below the threshold on purpose: chiral clutter has a widest direction too. The `asymmetric()` test mesh measured 0.60 at weight 0.6 and was turned 180°; at 0.45 it reports 0.45 and is not turned. No measured character relied on the arm-span axis: every confident one had a mirror plane with confidence ≥ 0.88.
+- **Rejected cue.** A head or nose cue (the face reaching ahead of the skull) was measured on owner models and pointed the wrong way on two of them (Angry −0.093, Juri Han −0.045 of the height), because hair and ponytails reach further back than the nose reaches forward. Mirror-pair labels (`.L`/`.R`) give the axis only, never its sign: rigs put their left side on either side of their facing (ADR-0055).
+
+### Source facing
+
+At fit time, first found:
+
+1. `FitOptions::source_forward` (skeleton space), which Studio and the CLI read from the file;
+2. the bones (`skeleton_forward`): humanoid feet to toes (else the foot's tail), else `estimate_forward` (chain ends near the ground). With mirror pairs, the result is snapped to the horizontal direction across their axis on the cue's side;
+3. unknown.
+
+`source_facing(scene, skeleton, limits)` is what Save skeleton stores: the bones, else the meshes skinned to the skeleton through `mesh_facing` (in skeleton space, only when confident), else nothing.
+
+### Turn
+
+Explicit input always wins. In order:
+
+1. **`forward`**: the exact angle from the source facing to it, as before. An unknown source facing assumes -Z and says so.
+2. **Placed landmarks**: a horizontal Procrustes fit of the source joints onto the placed positions. It needs ≥ 2 landmarks spread over at least 5 % of the source size, and agreement (|Σ cross, Σ dot| / Σ |a||b|) ≥ 0.7. The angle is rounded to a quarter turn within 20°, else used as is (the user placed them).
+3. **Detection**: only when the target facing is confident *and* the source facing is known. The angle is rounded to a multiple of 90° within `QUARTER_SNAP_DEGREES` = 20°. Further from a quarter turn, the exact angle is used only when the axis came from a mirror plane with confidence ≥ `EXACT_TURN_SYMMETRY` = 0.8; otherwise there is no turn and the report says why.
+4. **Otherwise no turn.** An assumption names the reason (low confidence and its warnings, or unknown source facing) and tells the user to set the facing or place landmarks.
+
+**Why quarter turns.** Models come from tools that face them along an axis (+Z glTF, −Z Bonewrite template, +X some exports). The feet cue gives a sign, not a precise angle, so a quarter turn is the honest reading. An off-axis model is only trusted at its exact angle when a strong mirror plane pins the axis to well under a degree.
+
+`FitReport.facing` (`#[serde(default)]`) has `source_forward`, `source_from` (file, bones, unknown), `target_forward`, `target_from` (forward, landmarks, mesh, unclear), `confidence`, `turned` and `evidence`. `FitReport::facing_summary()` is the one-line text that Studio's status and notes, the dialog and the CLI's text output all show. The old assumption "the target is assumed to face the same way as the source" is gone.
+
+### `.bwskel` 1.3
+
+`SKELETON_FILE_VERSION` is `"1.3"`. The optional `source_facing: { forward, from, confidence, evidence }` holds a horizontal unit forward in skeleton space; `from` is `bones` or `mesh`.
+
+- `save_skeleton` writes none and reports `SKELETON_NO_FACING`.
+- `save_skeleton_with_facing` writes it (`SKELETON_FACING_SAVED`). A non-finite or vertical facing is not written and is reported as dropped (`SKELETON_FACING_INVALID`).
+- `skeleton_source_facing(bytes)` reads it.
+- Studio's Save skeleton, and its bound-copy path, write it through `source_facing`. A facing that cannot be read is a warning (`SKELETON_FACING_UNREAD`) and the file is saved without it.
+- Compatibility follows the minor-version rule: 1.2 and older files load and fit unchanged (facing from the bones), and a 1.2 build reports `source_facing` as an unknown field.
+- `bw_project` cannot depend on `bw_autorig`, so the caller measures the facing and passes it in.
+
+### Studio
+
+- **Model faces**: Detect (default), +X, −X, +Z, −Z. A preview line shows `facing_summary()` for the current choices.
+- The preview is a dry run of the fit: no volume snap, no bind. It is recomputed only when the options change, and it also gives the automatic landmark positions.
+- **Markers.** While the Fit window is open, its landmarks are drawn with the ADR-0021 template landmark code, now shared as `scene_view::landmark_lines`: placed green, automatic (at the preview's joint position) grey, the one waiting for a click orange (`ACTIVE_COLOR`). The radius is 1.5 % of the target height. They go off with the **show** toggle and when the window closes.
+- **Text list.** Each row reads `joint  placed|auto (x, y, z)  (click the model)`, so a screen reader gets the same information as the markers.
+
+### Verification (amendment)
+
+- `crates/autorig/tests/fit_skeleton.rs`:
+  - all earlier fit tests pass unchanged;
+  - the biped's toes give +Z and are saved as `bones`;
+  - the humanoid turned 90°, 180° and 270° is fitted without `forward` within 1e-4 m (measured ≤ 1.1e-15 m), both with the saved facing and from the bones alone (an older file), with no joint projected or outside;
+  - chiral clutter (confidence 0.45) and an upright cylinder (ambiguous mirror plane, no widest direction, 0.00) are reported unclear and not turned;
+  - `forward` beats detection, and landmarks decide on their own (180°).
+- `crates/autorig/src/facing.rs`: the humanoid's facing at every quarter turn, and quarter snapping.
+- `crates/project/src/tests.rs`: 1.3 round-trip, no facing by default, a vertical facing dropped and reported, the facing not changing what loads, and a 1.2 file loading.
+- `crates/app-ui/src/tests_fit_skeleton.rs`:
+  - Save skeleton stores the facing;
+  - a model turned 90° is fitted turned 90° with Detect;
+  - choosing −X wins;
+  - the markers follow placement, arming and **show**, with the matching row text.
+- `crates/app-ui/src/tests_fit_markers_gpu.rs`: renders Studio's viewport offscreen and probes the pixels: placed (149, 255, 170), armed (255, 203, 0), automatic (202, 202, 202). The image without the dialog is identical to the one with **show** off.
+- **Smoke** on owner models (read-only, not in the repo). Skeleton saved from `Angry.fbx`: 65 bones, facing +Z from its bones.
+
+  | Target | Detected facing | Turn | Joints outside | Hands |
+  |---|---|---|---|---|
+  | Wonder Woman T-pose | +X, confidence 1.00 (mirror 0.88) | 90° | 6 → 0 | from the body centre (0 % of the half-span) to 68 % out, as on Juri Han (70 %), which needs no turn |
+  | Female T-pose | +Z, 1.00 | 0° | unchanged | — |
+  | Juri Han | +Z, 1.00 | 0° | unchanged | — |
+  | johnny-5 | confidence 0.00 (mirror 0.14, no widest axis) | none | unchanged | — |
+  | Wonder Woman realistic (posed) | 0.13 (no mirror plane, arm span) | none | unchanged | — |
+
+  The two low-confidence models are reported unclear rather than guessed.
+
+- **Known gap, not about facing.** On the female T-pose the volume snap pulls the forearms and hands to the torso centre, with or without a turn (44 joints projected). The cause was not investigated in this slice; landmarks on the hands should work around it.

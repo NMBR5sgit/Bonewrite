@@ -78,6 +78,7 @@ fn resolve(scene: &IrScene, o: &FitOptionsJson) -> Result<FitOptions, String> {
         scale: o.scale.as_deref().and_then(|s| ScaleMode::ALL.iter().find(|(id, _)| *id == s).map(|(_, m)| *m)).unwrap_or(d.scale),
         landmarks: o.landmarks.clone(),
         forward: o.forward,
+        source_forward: None,
         snap_to_volume: o.snap_to_volume.unwrap_or(d.snap_to_volume),
         mirror: o.mirror.unwrap_or(d.mirror),
         bind: o.bind.unwrap_or(d.bind),
@@ -102,7 +103,7 @@ pub fn run_fit_skeleton(
         Ok(o) => o.unwrap_or_default(),
         Err(e) => return fail(err, e),
     };
-    let opts = match resolve(scene, &o) {
+    let mut opts = match resolve(scene, &o) {
         Ok(x) => x,
         Err(e) => return fail(err, e),
     };
@@ -116,6 +117,10 @@ pub fn run_fit_skeleton(
     };
     let source = match bw_project::skeleton_source_bounds(&bytes) {
         Ok(b) => b.map(|b| (b.min, b.max)),
+        Err(e) => return fail(err, format!("{}: {e}", file.display())),
+    };
+    opts.source_forward = match bw_project::skeleton_source_facing(&bytes) {
+        Ok(f) => f.map(|f| f.forward),
         Err(e) => return fail(err, format!("{}: {e}", file.display())),
     };
     let fitted = match fit_after(scene, load, source, &opts, &Limits::default()) {
@@ -149,6 +154,7 @@ pub fn run_fit_skeleton(
             r.symmetry_violations.len(),
             if r.bound.is_empty() { String::new() } else { format!(", bound to {}", r.bound.join(", ")) }
         );
+        let _ = writeln!(out, "    {}", r.facing_summary());
         for a in &r.assumptions {
             let _ = writeln!(out, "    assumption: {a}");
         }

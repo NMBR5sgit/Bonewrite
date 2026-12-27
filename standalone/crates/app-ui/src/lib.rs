@@ -124,4 +124,6 @@ mod tests_gizmo;
 #[cfg(test)]
 mod tests_gizmo_gpu;
 #[cfg(test)]
+mod tests_fit_markers_gpu;
+#[cfg(test)]
 mod tests_zip_import;
