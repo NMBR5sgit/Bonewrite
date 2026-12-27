@@ -147,7 +147,8 @@ Notes:
 - The JSON report has a `fit_skeleton` section: `ok`, `applied`, `file`, `skeleton`, `skeleton_name`,
   `targets`, `scale`, `scale_mode`, `turn_degrees`, `source_bounds`, `source_bounds_from` (`file`,
   `skinned_meshes` or `bones`), `target_bounds`, `landmarks`, `mirrored_landmarks`, `landmark_error`,
-  `straightened`, `facing`, `arms`, `projected`, `outside`, `symmetric`, `symmetry_plane`, `symmetry_confidence`,
+  `straightened`, `facing`, `arms` (per side: `side`, `source_degrees`, `target_degrees`,
+  `rotated_degrees`, `confidence`, `shoulder_offset`), `projected`, `outside`, `symmetric`, `symmetry_plane`, `symmetry_confidence`,
   `symmetry_violations`, `scaled`, `bound`, `assumptions`, `warnings` and `load_report`. A
   `save_template` section has `ok`, `path`, `id`, `name`, `modules`, `landmarks`, `max_joint_error`
   and `notes`. A `save_skeleton` section has `ok`, `path`, `skeleton`, `name`, `bones`, `source_bounds`

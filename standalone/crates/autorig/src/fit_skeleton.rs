@@ -93,6 +93,16 @@ pub const ARM_TURN_MIN_DEGREES: f64 = 5.0;
 /// detection probably found something other than the arm.
 pub const ARM_TURN_MAX_DEGREES: f64 = 110.0;
 
+/// The skeleton's shoulder is the rig's own pivot, scaled, so it can sit a
+/// few centimetres off the model's arm. After the turn the arm is moved
+/// across its direction onto the model's arm axis when the offset is at
+/// least this fraction of the arm's reach (smaller is noise) ...
+pub const SHOULDER_OFFSET_MIN: f64 = 0.02;
+
+/// ... and at most this fraction (more is probably not the same shoulder:
+/// a raised shoulder pad, a cape, a prop).
+pub const SHOULDER_OFFSET_MAX: f64 = 0.2;
+
 /// How the skeleton is scaled onto the target box.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -258,6 +268,11 @@ pub struct ArmPoseMatch {
     pub rotated_degrees: f64,
     /// Share of the candidate vertices that vote for the model's arm (0..1).
     pub confidence: f64,
+    /// How far the arm was moved sideways (across its own direction) onto
+    /// the model's arm axis, in scene units (0 when it was already on it,
+    /// or the offset was outside the limits).
+    #[serde(default)]
+    pub shoulder_offset: f64,
 }
 
 /// What a fit did, for the UI, the CLI JSON and the tests.
@@ -976,6 +991,7 @@ fn match_arm_poses(i: &ArmInput<'_>) -> ArmResult {
     }
     let mid = if chains.len() == 2 { scale(add(i.p[chains[0].1[0]], i.p[chains[1].1[0]]), 0.5) } else { base(i.target_bounds) };
     let mut targets: BTreeMap<usize, Vec3> = BTreeMap::new();
+    let mut offsets: BTreeMap<usize, Vec3> = BTreeMap::new();
     for (side, [u, l, h]) in chains {
         let ps = i.p[u];
         let reach = descendants(i.sk, h).iter().flat_map(|&b| [i.p[b], i.p[i.joints.tail[b]]]).map(|q| length(sub(q, ps))).fold(0.0, f64::max);
@@ -995,32 +1011,47 @@ fn match_arm_poses(i: &ArmInput<'_>) -> ArmResult {
             target_degrees: elevation_degrees(t.dir),
             rotated_degrees: 0.0,
             confidence: t.confidence,
+            shoulder_offset: 0.0,
         };
-        if angle < ARM_TURN_MIN_DEGREES {
-            res.matches.push(m);
-            continue;
-        }
         if angle > ARM_TURN_MAX_DEGREES {
             res.notes.push(format!("the {side} arm was not matched to the model's arm pose: it would have to turn {angle:.0}°, more than {ARM_TURN_MAX_DEGREES:.0}°"));
             continue;
         }
-        let rot = quat_from_to(src, t.dir);
-        for b in [u, l, h] {
-            let Some(d) = normalize(sub(i.joints.pos[i.joints.tail[b]], i.joints.pos[b])) else { continue };
-            // Skeleton space -> world -> Stage 1 frame, turned, and back.
-            let turned = quat_rotate(rot, i.align.vector(xform_vec(i.skel_world, d)));
-            if let Some(back) = normalize(xform_vec(i.skel_inv, i.align.unvector(turned))) {
-                targets.insert(b, back);
+        if angle >= ARM_TURN_MIN_DEGREES {
+            let rot = quat_from_to(src, t.dir);
+            for b in [u, l, h] {
+                let Some(d) = normalize(sub(i.joints.pos[i.joints.tail[b]], i.joints.pos[b])) else { continue };
+                // Skeleton space -> world -> Stage 1 frame, turned, and back.
+                let turned = quat_rotate(rot, i.align.vector(xform_vec(i.skel_world, d)));
+                if let Some(back) = normalize(xform_vec(i.skel_inv, i.align.unvector(turned))) {
+                    targets.insert(b, back);
+                }
             }
+            m.rotated_degrees = angle;
+            res.notes.push(format!(
+                "the {side} arm was turned {angle:.0}° about the shoulder to the model's arm (skeleton {:+.0}°, model {:+.0}° from the horizontal; confidence {:.2})",
+                m.source_degrees, m.target_degrees, m.confidence
+            ));
         }
-        m.rotated_degrees = angle;
-        res.notes.push(format!(
-            "the {side} arm was turned {angle:.0}° about the shoulder to the model's arm (skeleton {:+.0}°, model {:+.0}° from the horizontal; confidence {:.2})",
-            m.source_degrees, m.target_degrees, m.confidence
-        ));
+        // After the turn the arm runs along the model's arm direction from
+        // the rig's own shoulder; move it across that direction onto the
+        // model's arm axis (the along-arm position stays).
+        let r = sub(t.point, ps);
+        let off = sub(r, scale(t.dir, dot(r, t.dir)));
+        let d = length(off);
+        if d > SHOULDER_OFFSET_MAX * reach {
+            res.notes.push(format!(
+                "the {side} shoulder was not moved onto the model's arm: it is {d:.3} off it, more than {:.0} % of the arm's reach",
+                SHOULDER_OFFSET_MAX * 100.0
+            ));
+        } else if d >= SHOULDER_OFFSET_MIN * reach {
+            offsets.insert(u, xform_vec(i.skel_inv, i.align.unvector(off)));
+            m.shoulder_offset = d;
+            res.notes.push(format!("the {side} shoulder was moved {d:.3} onto the model's arm axis"));
+        }
         res.matches.push(m);
     }
-    if targets.is_empty() {
+    if targets.is_empty() && offsets.is_empty() {
         return res;
     }
     let Some(si) = i.scene.skeletons.iter().position(|s| s.id == i.sk.id) else { return res };
@@ -1028,6 +1059,21 @@ fn match_arm_poses(i: &ArmInput<'_>) -> ArmResult {
     for a in bw_rig_engine::motion::aim_bones(i.scene, si, &targets) {
         posed.bones[a.bone].rest_local = a.rest_local;
         posed.bones[a.bone].bind_local = a.rest_local;
+    }
+    // The shoulder move goes into the upper arm's rest translation, in its
+    // parent's frame, so the parent's tail and everything below follow.
+    let world = posed.world_rest_matrices();
+    for (&u, &d) in &offsets {
+        let local = match parent_of(&posed, u) {
+            Some(pi) => match mat4_inverse(&world[pi]) {
+                Some(inv) => xform_vec(&inv, d),
+                None => continue,
+            },
+            None => d,
+        };
+        let b = &mut posed.bones[u];
+        b.rest_local.t = add(b.rest_local.t, local);
+        b.bind_local = b.rest_local;
     }
     res.posed = Some(posed);
     res

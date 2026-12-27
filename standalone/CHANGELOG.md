@@ -8,6 +8,9 @@ per-milestone log is `PROGRESS.md`.
 ### Added
 - **`--save-skeleton <file.bwskel>`** on the command line: saves a skeleton with its rig data, the box of the mesh it is bound to and its facing, the same file as Studio's **Save skeleton** (one shared implementation). The fitted skeleton when `--fit-skeleton` ran, else the first skeleton. Not available in a batch.
 
+### Changed
+- **Fit skeleton to model moves the arm onto the model's arm.** After an arm is turned to the model's arm direction, it is also moved across onto the model's arm axis when the rig's shoulder sits beside it (2–20 % of the arm's reach), also when no turn was needed. The report's `arms` entries have a new `shoulder_offset`. On the owner models (rig from an A-pose FBX), the joints left outside fell from 19, 31 and 22 to 0, 12 and 6.
+
 ## 1.8.0 (2026-12-27)
 
 ### Added

@@ -281,4 +281,17 @@ The volume snap never moves a joint more than `SNAP_MAX` = 15 % of the target's 
   | Juri Han | −8.2° / −6.2°, 1.00 | 37.7° / 39.5° | 70 % → 90 % (y 0.27 against 0.27) | 0 → 22 |
 
   Before, the snap reported 0 joints outside because it had moved all 44, 40 and 41 joints, the arms across the body. Now the arms and hands sit on the model's arms (25, 9 and 19 joints are still snapped) and the joints that remain outside are fingers and forearms 1–4 cm off a thin arm, which no ray hits and which the limit refuses to carry across the torso (the warning names them). A wrist and an elbow landmark fixes them.
-- **Known limits.** The shoulder pivot is the rig's own, scaled, so it can sit a few centimetres off the model's arm axis (female: 6 cm); the turn corrects the direction, not that offset. A model with its arms down at its sides gives too few outward vertices and is left alone with a note.
+- **Known limits.** The shoulder pivot is the rig's own, scaled, so it can sit a few centimetres off the model's arm axis (female: 6 cm); the turn corrects the direction, not that offset (closed by the next amendment). A model with its arms down at its sides gives too few outward vertices and is left alone with a note.
+
+## Amendment: shoulder offset
+
+- **What.** `target_arm_direction` also returns `point`, the centre of the vertices the arm axis was fitted on (after the refinement), so a point on the model's arm axis. After the turn (or with no turn, when the arm already matched within 5°), the component of `point − shoulder` perpendicular to the model's arm direction is the shoulder offset.
+- **Applied** when it is between `SHOULDER_OFFSET_MIN` = 2 % (smaller is noise) and `SHOULDER_OFFSET_MAX` = 20 % of the arm's reach (more is probably not the same shoulder: a shoulder pad, a cape, a prop; a note says so and the arm is not moved). It is added to the upper arm's rest translation in its parent's frame, in the same working copy as the turn, so the clavicle's tail, the elbow, the hand and the fingers follow and no bone is stretched below the upper arm. The along-arm position is kept: the rig's arm length decides where the elbow and wrist are.
+- **Report.** `ArmPoseMatch.shoulder_offset` (scene units, 0 when not applied; `serde(default)` so older reports still read) and one assumption per moved arm.
+- **Verification.** `crates/autorig/tests/fit_skeleton.rs`: a T-pose rig on a T-pose humanoid whose arms are 6 cm higher moves the whole arm chain up with no turn (offset 0.060, every arm joint within 0.0000 m, limit 0.01; bone lengths kept); on the A-pose copy the 45° case now moves the arm 0.014 onto the mesh's arm tube (whose root is at x 0.20, while the test's expected joints turn about the rig's pivot at x 0.22), so its worst joint differs from that expectation by 0.014 m (limit 0.05) instead of 0.000. `crates/autorig/src/arm_pose.rs`: `point` lies within 5 mm of the tube's axis, not on the pivot 3 cm beside it. Smoke (read-only, `bonewrite --import Angry.fbx --save-skeleton`, then `--fit-skeleton` on each):
+
+  | Target | Offset left / right | Joints outside, before → after | Projected |
+  |---|---|---|---|
+  | Female T-pose | 0.074 / 0.067 | 19 → 0 | 24 |
+  | Wonder Woman T-pose | 0.064 / 0.063 | 31 → 12 | 26 |
+  | Juri Han | 0.036 / 0.028 | 22 → 6 | 32 |

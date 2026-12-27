@@ -546,6 +546,49 @@ fn a_pose_skeleton_on_a_t_pose_model_and_the_reverse_recover_the_arms() {
     assert!(r.outside.is_empty() && r.projected.is_empty(), "{:?} {:?}", r.outside, r.projected);
 }
 
+/// The T-pose test humanoid with its arms `dy` higher than the rig's
+/// shoulders (1.42).
+fn raised_arms_humanoid(dy: f64) -> TriMesh {
+    let (rings, segs) = (8, 12);
+    let tube = |a: Vec3, b: Vec3, r: f64| TriMesh::tube(a, b, r, rings, segs);
+    let mut parts = vec![tube([0.0, 0.9, 0.0], [0.0, 1.5, 0.0], 0.18), TriMesh::sphere([0.0, 1.68, 0.0], 0.12, rings, segs), tube([0.0, 1.68, 0.1], [0.0, 1.66, 0.17], 0.025)];
+    for side in [-1.0, 1.0] {
+        parts.push(tube([side * 0.2, 1.42 + dy, 0.0], [side * 0.8, 1.42 + dy, 0.0], 0.05));
+        parts.push(tube([side * 0.1, 0.92, 0.0], [side * 0.1, 0.06, 0.0], 0.07));
+        parts.push(tube([side * 0.1, 0.05, -0.04], [side * 0.1, 0.05, 0.26], 0.05));
+    }
+    TriMesh::union(&parts)
+}
+
+#[test]
+fn an_arm_beside_the_rigs_shoulder_is_moved_onto_the_models_arm() {
+    // Same arm direction (no turn), but the model's arms sit 6 cm higher
+    // than the rig's: the whole arm chain moves up onto the arm axis.
+    let dy = 0.06;
+    let (src, sid) = source_scene();
+    let before = joints(&src, sid);
+    let target = scene_of(vec![raised_arms_humanoid(dy)]);
+    let f = fit_file(&target, &bw_project::save_skeleton(&src, sid).unwrap().0, &FitOptions::default());
+    let r = &f.report;
+    let after = joints(&applied(&target, &f), r.skeleton);
+    // Every joint of the arm chain (upper-arm head included) moves up.
+    let (worst, at) = arm_error(&after, |p| [p[0], p[1] + dy, p[2]], &before);
+    eprintln!("raised arms: worst {worst:.4} m ({at}); arms {:?}", r.arms);
+    assert!(worst < 0.01, "{worst} at {at}");
+    assert_eq!(r.arms.len(), 2, "{:?}", r.arms);
+    for a in &r.arms {
+        assert_eq!(a.rotated_degrees, 0.0, "{a:?}");
+        assert!((a.shoulder_offset - dy).abs() < 0.01, "{a:?}");
+    }
+    assert!(r.assumptions.iter().any(|a| a.contains("shoulder was moved")), "{:?}", r.assumptions);
+    // The bone lengths are kept: the chain moves, it does not stretch.
+    let out = applied(&target, &f);
+    let (a, b) = (src.skeleton(sid).unwrap(), out.skeleton(r.skeleton).unwrap());
+    for (x, y) in a.bones.iter().zip(&b.bones).filter(|(x, _)| ["forearm", "hand"].iter().any(|k| x.name.starts_with(k))) {
+        assert!((y.length - x.length).abs() < 1e-4, "{} {} {}", x.name, x.length, y.length);
+    }
+}
+
 #[test]
 fn matching_arms_keeps_frames_so_retargeting_still_works() {
     // The fitted frames are the old ones turned, not rebuilt: the arm bones

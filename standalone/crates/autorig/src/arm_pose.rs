@@ -54,6 +54,8 @@ pub struct ArmDirection {
     pub confidence: f64,
     /// Vertices the axis was fitted on.
     pub support: usize,
+    /// A point on the arm's axis (the centre of those vertices), world.
+    pub point: Vec3,
 }
 
 /// Elevation of `d` above the horizontal, degrees.
@@ -143,7 +145,7 @@ pub fn target_arm_direction(
         at.to_radians().sin(),
         outward[2] * at.to_radians().cos(),
     ];
-    let (mut axis, centre, mut along, mut across) = principal_axis(&sel, guess)?;
+    let (mut axis, mut centre, mut along, mut across) = principal_axis(&sel, guess)?;
     // Refine on the vertices near the first axis.
     let near: Vec<Vec3> = cand
         .iter()
@@ -154,8 +156,8 @@ pub fn target_arm_direction(
         })
         .collect();
     if near.len() >= MIN_SUPPORT {
-        let (a, _, al, ac) = principal_axis(&near, axis)?;
-        (axis, along, across) = (a, al, ac);
+        let (a, c, al, ac) = principal_axis(&near, axis)?;
+        (axis, centre, along, across) = (a, c, al, ac);
         sel = near;
     }
     if across <= 1e-12 || along / across < MIN_ELONGATION {
@@ -170,6 +172,7 @@ pub fn target_arm_direction(
         dir,
         confidence,
         support: sel.len(),
+        point: centre,
     })
 }
 
@@ -210,6 +213,11 @@ mod tests {
             let a = target_arm_direction(&pts, shoulder, [1.0, 0.0, 0.0], 0.75).expect("clear arm");
             assert!(dot(a.dir, d) > 0.995, "{degrees}: {:?}", a.dir);
             assert!(a.confidence > 0.8);
+            // The point is on the tube's axis (through [0.2, 1.4, 0.03]),
+            // not on the shoulder pivot 3 cm beside it.
+            let r = sub(a.point, [0.2, 1.4, 0.03]);
+            let off = length(sub(r, scale(d, dot(r, d))));
+            assert!(off < 0.005, "{degrees}: point {:?} is {off} m off the axis", a.point);
         }
     }
 

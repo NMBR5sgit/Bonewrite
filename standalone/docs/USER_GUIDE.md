@@ -401,7 +401,9 @@ Build a rig once, then put it on other characters of any size.
    - **Arms**: when the rig is in an A-pose and the model in a T-pose (or the reverse), each arm
       is turned about its shoulder to the direction of the model's arm, read from the mesh, before
       the joints are moved into it. The notes give the angle turned per side (and the angles the
-      rig's and the model's arm had). When the model's arm is not clear (arms down at its sides,
+      rig's and the model's arm had). If the rig's shoulder sits a little beside the model's arm
+      (higher, lower, in front or behind), the whole arm is then moved across onto the model's arm,
+      also when no turn was needed; the notes give the distance. When the model's arm is not clear (arms down at its sides,
       no arms), or the rig has no humanoid arm, the arm is left alone and the notes say so.
       Placed wrists and elbows still win.
     - **Landmarks**: the important joints (hips, hands, feet, head, and so on). Each says **auto**
