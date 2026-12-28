@@ -644,3 +644,9 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Arms hanging at the sides: hanging_arm_direction reads horizontal cuts as outlines (cut segments chained by crossed mesh edge, even-odd inside test), runs down from the shoulder; ArmPoseMatch.reader outward/hanging. Lateral-interval design rejected on two owner models (arm overlaps hip in projection). Owner models with arms down were really facing-unclear cases; with forward set, outward reader matches them (outside 40 -> 1-2, 39 -> 18). Hanging reader verified on synthetic meshes only.
 - Studio crash (owner report): deleting a mesh node / Merge meshes / undo indexed past scene.meshes; Gpu now re-uploads when the mesh layout changes, not only the epoch. Test tests_viewport_gpu::deleting_a_mesh_node_and_undoing_it_redraws_without_panicking.
 - Gate: check/test/clippy exit 0, 1,672 tests passed on Windows and in the CI Linux container.
+## 2026-12-27: Folders and textures in nearby folders (ADR-0076); unreleased
+
+- Owner report: textures in a separate folder were not loaded and a dropped folder failed ("No importer for ...").
+- builtins/src/folder.rs: import_folder (archive rule over a sorted walk, 8 deep, 20,000 entries; links and hidden entries skipped; images filled by file name, model's own folder first) and fill_nearby (model's tree + texture-named sibling folders, 3 deep, 5,000 entries, 256 MiB/1 GiB). batch::import_one runs fill_nearby after every model-file import; import_zip uses the new import_plain (no search). Studio: folder drop, File > Open folder..., the archive picker for folders. The CLI keeps `--import <folder>` as a batch.
+- Fixed: zip found-image list was quoted twice.
+- Smoke: Ducati 1/1, Luna Moth 5/6 (sixth absent from the download).

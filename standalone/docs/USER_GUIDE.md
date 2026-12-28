@@ -239,6 +239,20 @@ On the command line, `--import model.zip` uses the suggested model, and
 reports every model and `.zip` in the folder without writing anything (see the CLI
 reference, "Batch inspection").
 
+#### Open a download's folder, and textures in a separate folder
+
+If you have already extracted a download, drop its folder on the window, or use
+**File → Open folder…**. The folder opens like a `.zip`: the model is picked by the same rule
+(an **Open from folder** window lists them when there are several), and every texture the
+model names is looked for anywhere in the folder by its file name, ignoring case. The report
+lists what was found (`TEXTURES_FOUND_NEARBY`) and what was skipped.
+
+When you open a model file itself and a texture is not next to it, Bonewrite also looks in
+the model's subfolders and in a folder beside it named `textures`, `texture`, `tex`, `maps`,
+`images` or `materials`. A download laid out as `source/model.fbx` + `textures/` gets its
+textures either way. A texture that is in neither place (or that the download does not
+include) stays missing, and the report names it.
+
 The Outliner lists nodes. Click a node to select it, click the checkbox to hide it
 (hiding a node hides its children), drag a node onto another to re-parent it, and use the
 right-click menu to rename it, make it a root, or delete it with its children.

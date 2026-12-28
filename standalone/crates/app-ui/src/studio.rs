@@ -385,10 +385,10 @@ impl Studio {
 
     /// Open a file now, discarding unsaved changes (callers that come from
     /// the UI go through [`Self::request_open`]).
-    /// A `.zip` with several model files opens the archive picker instead
-    /// (and returns false: nothing is open yet).
+    /// A `.zip` or a folder with several model files opens the picker
+    /// instead (and returns false: nothing is open yet).
     pub fn open_path(&mut self, path: &Path) -> bool {
-        if bw_builtins::archive::is_zip(path) && self.pick_from_archive(path) {
+        if (bw_builtins::archive::is_zip(path) || path.is_dir()) && self.pick_from_archive(path) {
             return false;
         }
         self.open_entry(path, None)
@@ -799,6 +799,12 @@ impl Studio {
                 if ui.add(egui::Button::new("Open…").shortcut_text(hint(Action::Open, mac))).clicked() {
                     ui.close();
                     self.request_open(None);
+                }
+                if ui.button("Open folder…").on_hover_text("Open a downloaded model's folder: the model is picked like from a .zip, and its textures are found anywhere in the folder").clicked() {
+                    ui.close();
+                    if let Some(d) = rfd::FileDialog::new().pick_folder() {
+                        self.request_open(Some(d));
+                    }
                 }
                 if ui.add(egui::Button::new("Save project").shortcut_text(hint(Action::Save, mac))).clicked() {
                     ui.close();

@@ -161,3 +161,36 @@ fn one_model_opens_directly_and_a_hostile_archive_opens_nothing() {
     // The file dialog offers archives.
     assert!(s.import_filter().contains(&"zip".to_string()));
 }
+
+#[test]
+fn a_dropped_folder_opens_its_model_or_the_picker() {
+    let t = Tmp::new("folder");
+    let one = t.0.join("one");
+    std::fs::create_dir_all(one.join("source")).unwrap();
+    std::fs::write(one.join("source/model.glb"), fixture("chain_3bone.glb")).unwrap();
+    std::fs::write(one.join("readme.txt"), "hi").unwrap();
+    let (mut s, ctx) = studio();
+    run(&mut s, &ctx, Vec::new(), vec![one.clone()]);
+    assert!(s.zip_pick.is_none());
+    assert!(s.status.starts_with("Opened"), "{}", s.status);
+    assert_eq!(s.doc.source.as_deref(), Some(one.as_path()));
+    assert!(!s.doc.scene.skeletons.is_empty());
+    assert_eq!(s.doc.reports.last().unwrap().entries[0].code, "FOLDER_MODEL_IMPORTED");
+    // Two models: the picker, titled for a folder; Open opens the choice.
+    std::fs::write(one.join("quad.obj"), fixture("quad_ngon.obj")).unwrap();
+    s.open_path(&one);
+    let pick = s.zip_pick.as_ref().expect("the picker is shown");
+    assert_eq!(pick.listing.candidates.iter().map(|c| c.entry.as_str()).collect::<Vec<_>>(), ["source/model.glb", "quad.obj"]);
+    run(&mut s, &ctx, Vec::new(), Vec::new());
+    let out = run(&mut s, &ctx, Vec::new(), Vec::new());
+    assert!(labels(&out).iter().any(|l| l.contains("one holds 2 model files")), "{:?}", labels(&out));
+    click(&mut s, &ctx, egui::accesskit::Role::RadioButton, "quad.obj");
+    click(&mut s, &ctx, egui::accesskit::Role::Button, "Open");
+    assert!(s.doc.scene.skeletons.is_empty(), "the OBJ, not the GLB");
+    assert!(s.doc.reports.last().unwrap().entries[0].message.contains("chosen by the caller"));
+    // An empty folder opens nothing and says why.
+    let empty = t.0.join("empty");
+    std::fs::create_dir_all(&empty).unwrap();
+    assert!(!s.open_path(&empty));
+    assert!(s.status.contains("has no model file"), "{}", s.status);
+}

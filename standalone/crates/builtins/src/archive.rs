@@ -27,7 +27,7 @@
 //! * files are only ever created (never replaced) under the fresh folder,
 //!   which is removed on success, on error and on unwinding panics.
 
-use crate::batch::{import_one, importable_extensions};
+use crate::batch::{import_plain, importable_extensions};
 use bw_core::FidelityReport;
 use bw_core::report::{Category, ReportEntry, Severity};
 use bw_ir::{IrImage, IrScene};
@@ -275,9 +275,9 @@ const EXECUTABLES: [&str; 33] = [
 ];
 const MORE_EXECUTABLES: [&str; 3] = ["dylib", "app", "elf"];
 const OTHER_ARCHIVES: [&str; 9] = ["rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "cab"];
-const IMAGES: [&str; 16] = ["png", "jpg", "jpeg", "tga", "bmp", "gif", "webp", "dds", "tif", "tiff", "ktx", "ktx2", "exr", "hdr", "psd", "jfif"];
+pub(crate) const IMAGES: [&str; 16] = ["png", "jpg", "jpeg", "tga", "bmp", "gif", "webp", "dds", "tif", "tiff", "ktx", "ktx2", "exr", "hdr", "psd", "jfif"];
 
-fn ext_of(name: &str) -> String {
+pub(crate) fn ext_of(name: &str) -> String {
     let base = name.rsplit('/').next().unwrap_or(name);
     base.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
 }
@@ -301,7 +301,7 @@ fn unsafe_name(norm: &str) -> Option<&'static str> {
     None
 }
 
-fn hidden(c: &str) -> bool {
+pub(crate) fn hidden(c: &str) -> bool {
     c.starts_with('.') || c.eq_ignore_ascii_case("__MACOSX") || c.eq_ignore_ascii_case("thumbs.db") || c.eq_ignore_ascii_case("desktop.ini")
 }
 
@@ -316,7 +316,7 @@ fn bad_component(c: &str) -> bool {
     RESERVED.contains(&stem.as_str()) || numbered("COM") || numbered("LPT")
 }
 
-fn human(bytes: u64) -> String {
+pub(crate) fn human(bytes: u64) -> String {
     const K: f64 = 1024.0;
     let b = bytes as f64;
     if b < K {
@@ -330,8 +330,18 @@ fn human(bytes: u64) -> String {
     }
 }
 
-fn names(list: &[String]) -> String {
-    let mut s = list.iter().take(LIST_NAMES).map(|n| format!("'{n}'")).collect::<Vec<_>>().join(", ");
+pub(crate) fn names(list: &[String]) -> String {
+    let quoted: Vec<String> = list.iter().take(LIST_NAMES).map(|n| format!("'{n}'")).collect();
+    let mut s = quoted.join(", ");
+    if list.len() > LIST_NAMES {
+        s.push_str(&format!(" and {} more", list.len() - LIST_NAMES));
+    }
+    s
+}
+
+/// [`names`] for items that already quote their names (`'a' from 'b'`).
+pub(crate) fn notes_list(list: &[String]) -> String {
+    let mut s = list.iter().take(LIST_NAMES).cloned().collect::<Vec<_>>().join(", ");
     if list.len() > LIST_NAMES {
         s.push_str(&format!(" and {} more", list.len() - LIST_NAMES));
     }
@@ -707,11 +717,11 @@ fn extract(level: &mut Level, root: &Path, model: usize, notes: &mut Vec<String>
 
 // ---------------------------------------------------------------- images
 
-fn basename(s: &str) -> &str {
+pub(crate) fn basename(s: &str) -> &str {
     s.rsplit(['/', '\\']).next().unwrap_or(s)
 }
 
-fn mime_from_ext(name: &str) -> &'static str {
+pub(crate) fn mime_from_ext(name: &str) -> &'static str {
     match ext_of(name).as_str() {
         "png" => "image/png",
         "jpg" | "jpeg" | "jfif" => "image/jpeg",
@@ -846,7 +856,7 @@ fn listing_entries(zip_name: &str, l: &Listing, chosen: Option<(&Candidate, Chos
 
 /// The entry `want` names: exactly, else the one equal ignoring case and
 /// separators.
-fn find(l: &Listing, want: &str) -> Result<usize, (&'static str, String)> {
+pub(crate) fn find(l: &Listing, want: &str) -> Result<usize, (&'static str, String)> {
     let norm = want.replace('\\', "/");
     let norm = norm.trim_start_matches("./");
     if let Some(i) = l.candidates.iter().position(|c| c.entry == norm) {
@@ -948,7 +958,7 @@ pub fn import_zip(reg: &Registry, path: &Path, opts: &ZipOptions, importer: Opti
     }
     roots.push(root.display().to_string());
     roots.sort_by_key(|r| std::cmp::Reverse(r.len()));
-    let result = import_one(reg, &model, importer, options_json);
+    let result = import_plain(reg, &model, importer, options_json);
     let cleaned = tmp.close();
     let mut head = listing_entries(&zip_name, &o.listing, Some((&cand, by)), &opts.limits);
     if !notes.is_empty() {
@@ -956,7 +966,7 @@ pub fn import_zip(reg: &Registry, path: &Path, opts: &ZipOptions, importer: Opti
             category: Category::Warning,
             severity: Severity::Medium,
             code: "ZIP_EXTRACT_FAILED".into(),
-            message: format!("{} entr{} could not be extracted: {}", notes.len(), if notes.len() == 1 { "y" } else { "ies" }, names(&notes)),
+            message: format!("{} entr{} could not be extracted: {}", notes.len(), if notes.len() == 1 { "y" } else { "ies" }, notes_list(&notes)),
         });
     }
     let finish = |rep: &mut FidelityReport, tail: Vec<ReportEntry>| {
@@ -981,7 +991,7 @@ pub fn import_zip(reg: &Registry, path: &Path, opts: &ZipOptions, importer: Opti
                     message: format!(
                         "{} image(s) the importer did not find next to the model were found elsewhere in the archive by file name and embedded (any missing-image entry above refers to these): {}",
                         filled.len(),
-                        names(&filled)
+                        notes_list(&filled)
                     ),
                 });
             }
@@ -990,7 +1000,7 @@ pub fn import_zip(reg: &Registry, path: &Path, opts: &ZipOptions, importer: Opti
                     category: Category::Dropped,
                     severity: Severity::Medium,
                     code: "ZIP_IMAGE_UNREADABLE".into(),
-                    message: format!("{} archive image(s) matching a missing image could not be read: {}", failed.len(), names(&failed)),
+                    message: format!("{} archive image(s) matching a missing image could not be read: {}", failed.len(), notes_list(&failed)),
                 });
             }
             finish(&mut rep, tail);

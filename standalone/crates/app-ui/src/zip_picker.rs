@@ -33,8 +33,9 @@ impl Studio {
     /// opens it (the one model, or the error report).
     pub(crate) fn pick_from_archive(&mut self, path: &Path) -> bool {
         self.zip_pick = None;
-        match archive::list(&self.registry, path, &Limits::default()) {
-            Ok(l) if l.candidates.len() > 1 => {
+        let listing = if path.is_dir() { bw_builtins::folder::list(&self.registry, path).ok() } else { archive::list(&self.registry, path, &Limits::default()).ok() };
+        match listing {
+            Some(l) if l.candidates.len() > 1 => {
                 self.status = format!("{}: {} model files; choose one to open", path.display(), l.candidates.len());
                 self.zip_pick = Some(ZipPick { path: path.to_path_buf(), listing: l, selected: 0 });
                 true
@@ -60,7 +61,8 @@ impl Studio {
         let Some(pick) = &mut self.zip_pick else { return };
         let mut act = 0u8; // 1 open, 2 cancel
         let title = pick.path.file_name().map_or_else(|| pick.path.display().to_string(), |n| n.to_string_lossy().into_owned());
-        egui::Window::new("Open from archive").collapsible(false).resizable(true).default_width(520.0).anchor(egui::Align2::CENTER_TOP, [0.0, 48.0]).show(ctx, |ui| {
+        let heading = if pick.path.is_dir() { "Open from folder" } else { "Open from archive" };
+        egui::Window::new(heading).collapsible(false).resizable(true).default_width(520.0).anchor(egui::Align2::CENTER_TOP, [0.0, 48.0]).show(ctx, |ui| {
             ui.label(format!("{title} holds {} model files. Choose the one to open:", pick.listing.candidates.len()));
             egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                 for (i, c) in pick.listing.candidates.iter().enumerate() {
@@ -72,7 +74,7 @@ impl Studio {
                     }
                 }
             });
-            ui.label("Suggested: the richest rig format (glTF/GLB, VRM, FBX, Blender, ...), then the shallowest folder, then a file named scene.*. Textures and other files of the archive are used by the model you open.");
+            ui.label("Suggested: the richest rig format (glTF/GLB, VRM, FBX, Blender, ...), then the shallowest folder, then a file named scene.*. Textures and other files beside it are used by the model you open.");
             if !pick.listing.skipped.is_empty() {
                 ui.label(format!("{} entries are skipped (listed in the fidelity report after opening).", pick.listing.skipped.len()));
             }

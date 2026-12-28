@@ -10,6 +10,7 @@
 
 pub mod archive;
 pub mod batch;
+pub mod folder;
 
 use bw_plugin_abi::PluginEntry;
 use bw_plugin_host::{Registry, Trust};

@@ -7,12 +7,15 @@ per-milestone log is `PROGRESS.md`.
 
 ### Added
 - **`--save-skeleton <file.bwskel>`** on the command line: saves a skeleton with its rig data, the box of the mesh it is bound to and its facing, the same file as Studio's **Save skeleton** (one shared implementation). The fitted skeleton when `--fit-skeleton` ran, else the first skeleton. Not available in a batch.
+- **Open a folder in Studio** (ADR-0076): drop a download's folder on the window, or **File → Open folder…**. The model is picked like from a `.zip` (an **Open from folder** window when there are several), and the textures it names are found anywhere in the folder by file name. Before, a dropped folder failed with "No importer for ...".
+- **Textures in a separate folder are found** (ADR-0076): when a model file's importer does not find a texture next to it, Bonewrite looks in the model's subfolders and in a `textures`/`texture`/`tex`/`maps`/`images`/`materials` folder beside it (the Sketchfab `source/` + `textures/` layout), in Studio, the CLI and batches. Report code `TEXTURES_FOUND_NEARBY`. On the owner's downloads: Ducati 1 of 1 and Luna Moth 5 of 6 textures (the sixth is not in the download).
 
 ### Changed
 - **Fit skeleton to model moves the arm onto the model's arm.** After an arm is turned to the model's arm direction, it is also moved across onto the model's arm axis when the rig's shoulder sits beside it (2–20 % of the arm's reach), also when no turn was needed. The report's `arms` entries have a new `shoulder_offset`. On the owner models (rig from an A-pose FBX), the joints left outside fell from 19, 31 and 22 to 0, 12 and 6.
 - **Fit skeleton to model reads arms hanging at the model's sides.** When nothing lies outward of the shoulder (from about 85° down), the arm is read from horizontal slices of the mesh: an outline of its own beside the body, followed down from the shoulder. An arm pressed against the hip still counts when it is its own surface; an arm merged into the body is left alone with a note. The report's `arms` entries have a new `reader` (`outward` or `hanging`).
 
 ### Fixed
+- The `.zip` import report quoted its found-image list twice (`''a.png' from 'b.png''`).
 - **Studio crashed after deleting a mesh node** (or Merge meshes, or undoing either): "index out of bounds" in the viewport (`studio.rs`). The viewport kept its GPU meshes for the old mesh list until another document was opened; it now re-uploads them whenever a mesh is added, removed, reordered or reshaped.
 
 ## 1.8.0 (2026-12-27)

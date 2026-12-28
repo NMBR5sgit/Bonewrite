@@ -171,7 +171,9 @@ pub fn export_one(reg: &Registry, scene: &IrScene, req: ExportRequest<'_>) -> Ex
 }
 
 /// Read `path`: a native project, a `.zip` model archive (the archive
-/// rule's model, ADR-0070), or any registered importer. Returns the
+/// rule's model, ADR-0070), a folder (the same rule, ADR-0076), or any
+/// registered importer; a model file's missing textures are then looked
+/// for in folders near it ([`crate::folder::fill_nearby`]). Returns the
 /// scene, its report and the plugin id; a report with errors is still
 /// `Ok` (the caller decides).
 pub fn import_one(
@@ -183,6 +185,24 @@ pub fn import_one(
     if crate::archive::is_zip(path) {
         return crate::archive::import_zip(reg, path, &crate::archive::ZipOptions::default(), importer, options_json);
     }
+    if path.is_dir() {
+        return crate::folder::import_folder(reg, path, None, importer, options_json);
+    }
+    let (mut scene, mut report, plugin) = import_plain(reg, path, importer, options_json)?;
+    if plugin != PROJECT_FORMAT_ID {
+        report.entries.extend(crate::folder::fill_nearby(&mut scene, path));
+    }
+    Ok((scene, report, plugin))
+}
+
+/// A project or one model file, exactly as stored (no archive, folder or
+/// nearby-texture handling).
+pub(crate) fn import_plain(
+    reg: &Registry,
+    path: &Path,
+    importer: Option<&str>,
+    options_json: Option<&str>,
+) -> Result<(IrScene, FidelityReport, String), (String, Option<FidelityReport>)> {
     if is_project(path) {
         return bw_project::load(path).map(|(s, r)| (s, r, PROJECT_FORMAT_ID.to_string())).map_err(|e| (e.to_string(), None));
     }

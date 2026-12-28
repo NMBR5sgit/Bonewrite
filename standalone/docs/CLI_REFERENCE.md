@@ -459,6 +459,25 @@ bonewrite --import robot.zip --zip-entry source/robot_rigged.fbx --report json
 - Non-UTF-8 entry names are decoded as code page 437 and reported (`ZIP_NAMES_NOT_UTF8`).
   `source_metadata.source_path` of the scene is `<archive>!/<entry>`.
 
+## Textures in nearby folders
+
+When a model file is imported (`--import`, every file of a batch, Studio, the MCP tools) and
+its importer leaves images without pixels (the texture is not next to the model), Bonewrite
+looks for them by file name, ignoring case (ADR-0076):
+
+1. in the model's folder and its subfolders, up to 3 levels deep;
+2. in folders beside the model's folder named `textures`, `texture`, `tex`, `maps`, `images` or
+   `materials` (any case), up to 3 levels deep. This covers the Sketchfab layout
+   `source/model.fbx` + `textures/`.
+
+The first place with the name wins, then the shallowest file, then the path. The report adds
+`TEXTURES_FOUND_NEARBY` (each image and the path it came from, relative to the model's
+folder), `TEXTURE_UNREADABLE` and, when the walks stop after 5,000 files and folders,
+`TEXTURE_SEARCH_LIMIT`. Links and junctions are not followed, hidden files are skipped, and
+only image files are read (at most 256 MiB each, 1 GiB per import). Projects and models
+inside a `.zip` are not searched (an archive's own images are used instead). The importer's
+own missing-image entries stay in the report above these.
+
 ## Reports and JSON output
 
 ### Text (default)

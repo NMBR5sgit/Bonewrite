@@ -6,7 +6,7 @@ use bw_core::naming::{PROJECT_EXTENSION, PROJECT_FORMAT_ID};
 use bw_core::{Cmd, FidelityReport, History};
 use bw_ir::{IrNode, IrScene, NodeId};
 use bw_math::{Trs, quat_from_axis_angle, quat_mul, quat_normalize};
-use bw_plugin_host::{OpOptions, Registry};
+use bw_plugin_host::Registry;
 use std::path::{Path, PathBuf};
 
 /// A bone by position: skeleton index in `IrScene::skeletons`, bone index
@@ -61,12 +61,14 @@ impl Document {
     }
 
     /// Open a `.bonewrite` project, a `.zip` model archive (the archive
-    /// rule's model, ADR-0070) or any format the registry reads.
+    /// rule's model, ADR-0070), a folder (the same rule, ADR-0076) or any
+    /// format the registry reads (missing textures are then looked for in
+    /// folders near the model).
     pub fn open(reg: &Registry, path: &Path) -> Result<Self, (String, Option<FidelityReport>)> {
         Self::open_entry(reg, path, None)
     }
 
-    /// [`Document::open`]; for a `.zip`, `entry` picks the model (a
+    /// [`Document::open`]; for a `.zip` or a folder, `entry` picks the model (a
     /// [`bw_builtins::archive::Candidate::entry`]). The document's source
     /// is the archive; the scene keeps every image's bytes, so a project
     /// saved from it does not need the archive.
@@ -86,20 +88,16 @@ impl Document {
             d.reports.push(report);
             return Ok(d);
         }
-        match reg.import(path, OpOptions::default()) {
-            Ok(o) => {
-                let mut d = Self::from_scene(o.scene, Some(path.to_path_buf()));
-                d.reports.push(o.report);
-                Ok(d)
-            }
-            Err(e) => {
-                let report = match &e {
-                    bw_plugin_host::HostError::Plugin { report, .. } | bw_plugin_host::HostError::ExportBlocked { report } => Some(report.clone()),
-                    _ => None,
-                };
-                Err((e.to_string(), report))
-            }
-        }
+        // A folder (ADR-0076), or a model file whose missing textures are
+        // then looked for near it.
+        let (scene, report, _) = if path.is_dir() {
+            bw_builtins::folder::import_folder(reg, path, entry, None, None)?
+        } else {
+            bw_builtins::batch::import_one(reg, path, None, None)?
+        };
+        let mut d = Self::from_scene(scene, Some(path.to_path_buf()));
+        d.reports.push(report);
+        Ok(d)
     }
 
     pub fn is_dirty(&self) -> bool {
