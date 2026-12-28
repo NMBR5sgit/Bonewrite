@@ -27,6 +27,7 @@ pub mod pose_driver;
 mod par;
 mod pose;
 pub mod retarget;
+pub mod retarget_quality;
 mod skin;
 
 pub use clip::{AUTO_MOTIONS, BakeSettings, BakedMotion, ClipSample, animate_scene, auto_motion, bake_motion, put_clip, sample_clip, slice_clip};
@@ -38,6 +39,7 @@ pub use pose_driver::{apply_pose_drivers, full_weights};
 pub use retarget::{
     BoneMap, IgnoreReason, MapRule, Resampled, RetargetError, RetargetOptions, RetargetReport, Retargeted, SourceRest, animated_skeleton, auto_map, resample_clip, retarget_clip,
 };
+pub use retarget_quality::{QualityCode, QualityIssue, QualityReport, check_retarget_quality};
 pub use skin::{Palette, SkinCache, SkinMethod, SkinStats, apply_morphs, palette};
 
 /// Deform one mesh of `scene` with `pose`: morph targets first, then skinning.
@@ -106,6 +108,8 @@ mod corrective_tests;
 mod foot_lock_tests;
 #[cfg(test)]
 mod nla_tests;
+#[cfg(test)]
+mod retarget_quality_tests;
 #[cfg(test)]
 mod retarget_tests;
 #[cfg(test)]

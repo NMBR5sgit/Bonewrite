@@ -819,6 +819,11 @@ it is not shown) with your rigged character in the scene.
    (`RETARGET_SOURCE_UNMAPPED`) and scale channels (`RETARGET_CHANNELS_IGNORED`).
    Bones the source has nothing for, such as hands and toes under a BVH without them, keep
    their rest pose relative to their parent.
+6. Or press **Check retarget** first (roadmap feature 18): it plans the retarget without
+   changing anything and scores the result 0-100%: bone-count mismatches, chain-length
+   mismatches (a mapped bone whose length ratio strays from the median), joint-limit
+   violations, clipping (hands and feet passing through the torso) and foot sliding, each
+   with a fix suggestion.
 
 **Facing and sides.** Before transferring, Bonewrite lines up the two characters' left, up
 and forward directions, so the motion plays in your character's own frame: it walks towards

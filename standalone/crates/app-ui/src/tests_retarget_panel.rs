@@ -228,6 +228,37 @@ fn resampling_is_one_undo_step_and_a_failure_is_reported() {
 }
 
 #[test]
+fn check_retarget_scores_the_result_before_committing() {
+    let d = biped();
+    let (clips, steps) = (d.scene.animations.len(), d.history.undo_labels().len());
+    let reg = registry();
+    let m = crate::studio::retarget_panel::read_motion(&reg, &bvh()).unwrap();
+    let req = bw_core::retarget::request_from_json(&serde_json::json!({ "name": "q_walk" })).unwrap();
+    let q = d.check_retarget_quality(&m.scene, &req).unwrap();
+    assert!((0.0..=1.0).contains(&q.score), "score {}", q.score);
+    assert!(q.issues.iter().all(|i| !i.suggestion.is_empty()));
+    assert_eq!((d.scene.animations.len(), d.history.undo_labels().len()), (clips, steps), "checking changes nothing");
+
+    // Unmapping the root is a bone count mismatch, and it is reported.
+    let root = d.scene.skeletons[0].bones[0].name.clone();
+    let req = bw_core::retarget::request_from_json(&serde_json::json!({ "name": "q_walk", "map": { root.as_str(): null } })).unwrap();
+    let q = d.check_retarget_quality(&m.scene, &req).unwrap();
+    assert!(q.issues.iter().any(|i| i.code == bw_rig_engine::retarget_quality::QualityCode::BoneCountMismatch && i.message.contains(&root)), "{:?}", q.issues);
+    assert!(q.score < 1.0);
+
+    // The panel shows it: one click, no undo step.
+    let (mut s, ctx) = panel_studio();
+    s.retarget.load(&reg, &bvh()).unwrap();
+    let out = settle(&mut s, &ctx);
+    let steps = s.doc.history.undo_labels().len();
+    click_tall(&mut s, &ctx, rect_of(&out, egui::accesskit::Role::Button, "Check retarget").center());
+    assert!(s.retarget.quality.is_some());
+    assert_eq!(s.doc.history.undo_labels().len(), steps);
+    let l = labels(&settle(&mut s, &ctx));
+    assert!(l.iter().any(|x| x.starts_with("Retarget quality")), "{l:?}");
+}
+
+#[test]
 fn a_bad_motion_path_shows_an_error_in_the_panel() {
     let (mut s, ctx) = panel_studio();
     let reg = registry();

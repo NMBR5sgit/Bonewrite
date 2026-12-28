@@ -10,6 +10,7 @@ use bw_ir::IrScene;
 use bw_plugin_host::Registry;
 use bw_rig_engine::foot_lock::{Effector, FootLockOptions, MAX_BLEND_FRAMES};
 use bw_rig_engine::retarget::{BoneMap, RetargetOptions, SourceRest, auto_map};
+use bw_rig_engine::retarget_quality::QualityReport;
 use eframe::egui;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -45,6 +46,8 @@ pub struct RetargetUi {
     /// `None` = unmapped. Bones not listed use the automatic map.
     pub overrides: BTreeMap<String, Option<String>>,
     pub resample_fps: f64,
+    /// The last "Check retarget" result (roadmap feature 18).
+    pub quality: Option<QualityReport>,
     pub error: Option<String>,
 }
 
@@ -69,6 +72,7 @@ impl Default for RetargetUi {
             ground: 0.0,
             overrides: BTreeMap::new(),
             resample_fps: 30.0,
+            quality: None,
             error: None,
         }
     }
@@ -92,6 +96,7 @@ impl RetargetUi {
         self.motion = Some(m);
         self.clip = None;
         self.overrides.clear();
+        self.quality = None;
         self.error = None;
         Ok(())
     }
@@ -300,34 +305,61 @@ impl Studio {
         });
 
         let can = preview.is_ok();
-        if ui.add_enabled(can, egui::Button::new("Retarget clip")).clicked()
-            && let Some(m) = &self.retarget.motion
-        {
-            let req = self.retarget.request();
-            let import = m.report.clone();
-            let scene = m.scene.clone();
-            self.doc.reports.push(import);
-            match self.doc.retarget_from(&scene, &req) {
-                Ok(plan) => {
-                    self.retarget.error = None;
-                    self.timeline.selected = Some(plan.clip_name.clone());
-                    let r = &plan.result;
-                    let locked = r.foot_lock.as_ref().map_or(String::new(), |f| {
-                        format!(", {} contact(s) locked, {} clamped key(s)", f.contacts(), f.clamped_frames())
-                    });
-                    self.status = format!(
-                        "Retargeted '{}': {} of {} bones mapped, {} keys{locked} (one undo step; see the report)",
-                        plan.clip_name,
-                        r.map.mapped(),
-                        r.map.entries.len(),
-                        r.keys
-                    );
-                }
-                Err(e) => {
-                    self.retarget.error = Some(e.clone());
-                    self.edit(Err(e));
+        ui.horizontal(|ui| {
+            if ui.add_enabled(can, egui::Button::new("Check retarget")).clicked()
+                && let Some(m) = &self.retarget.motion
+            {
+                let req = self.retarget.request();
+                match self.doc.check_retarget_quality(&m.scene, &req) {
+                    Ok(q) => {
+                        self.retarget.error = None;
+                        self.status = format!("Retarget quality: {:.0}%, {} issue(s)", q.score * 100.0, q.issues.len());
+                        self.retarget.quality = Some(q);
+                    }
+                    Err(e) => self.retarget.error = Some(e),
                 }
             }
+            if ui.add_enabled(can, egui::Button::new("Retarget clip")).clicked()
+                && let Some(m) = &self.retarget.motion
+            {
+                let req = self.retarget.request();
+                let import = m.report.clone();
+                let scene = m.scene.clone();
+                self.doc.reports.push(import);
+                match self.doc.retarget_from(&scene, &req) {
+                    Ok(plan) => {
+                        self.retarget.error = None;
+                        self.retarget.quality = None;
+                        self.timeline.selected = Some(plan.clip_name.clone());
+                        let r = &plan.result;
+                        let locked = r.foot_lock.as_ref().map_or(String::new(), |f| {
+                            format!(", {} contact(s) locked, {} clamped key(s)", f.contacts(), f.clamped_frames())
+                        });
+                        self.status = format!(
+                            "Retargeted '{}': {} of {} bones mapped, {} keys{locked} (one undo step; see the report)",
+                            plan.clip_name,
+                            r.map.mapped(),
+                            r.map.entries.len(),
+                            r.keys
+                        );
+                    }
+                    Err(e) => {
+                        self.retarget.error = Some(e.clone());
+                        self.edit(Err(e));
+                    }
+                }
+            }
+        });
+        if let Some(q) = &self.retarget.quality {
+            egui::CollapsingHeader::new(format!("Retarget quality ({:.0}%)", q.score * 100.0)).default_open(!q.issues.is_empty()).show(ui, |ui| {
+                if q.issues.is_empty() {
+                    ui.label("No quality issues found.");
+                }
+                for i in &q.issues {
+                    ui.colored_label(ui.visuals().warn_fg_color, format!("{}: {}", i.code.id(), i.message));
+                    ui.small(format!("→ {}", i.suggestion));
+                }
+            });
         }
         self.resample_section(ui);
     }

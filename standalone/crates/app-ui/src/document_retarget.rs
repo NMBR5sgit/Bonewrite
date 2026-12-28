@@ -4,8 +4,10 @@
 //! CLI and the MCP server.
 
 use crate::document::Document;
+use bw_core::command::Cmd;
 use bw_core::retarget::{self as rt, RetargetPlan, RetargetRequest};
 use bw_ir::IrScene;
+use bw_rig_engine::retarget_quality::QualityReport;
 
 /// Undo label of a retarget.
 pub const RETARGET_LABEL: &str = "Retarget clip";
@@ -43,5 +45,17 @@ impl Document {
         self.group(RESAMPLE_LABEL, |d| d.run(cmd))?;
         self.reports.push(plan.report);
         Ok(plan.keys)
+    }
+
+    /// Quality-check the retarget the panel settings give (roadmap feature
+    /// 18): plans it like [`Document::retarget_from`] but changes nothing,
+    /// then scores the result against the target rig.
+    pub fn check_retarget_quality(&self, motion: &IrScene, req: &RetargetRequest) -> Result<QualityReport, String> {
+        let plan = rt::plan_request(motion, &self.scene, req).map_err(|e| e.to_string())?;
+        let clip = match plan.cmd {
+            Cmd::SetClip { clip: Some(c), .. } => c,
+            _ => return Err("the plan produced no clip".into()),
+        };
+        Ok(bw_rig_engine::retarget_quality::check_retarget_quality(motion, &self.scene, &clip, &plan.result))
     }
 }
