@@ -30,7 +30,7 @@ pub struct ClipSample {
     pub skipped: usize,
 }
 
-fn write_path(local: &mut Trs, path: AnimPath, v: &[f32]) -> bool {
+pub(crate) fn write_path(local: &mut Trs, path: AnimPath, v: &[f32]) -> bool {
     let f = |i: usize| v.get(i).map(|x| *x as f64);
     match path {
         AnimPath::Translation | AnimPath::Scale => {
@@ -274,6 +274,50 @@ pub fn animate_scene(scene: &mut IrScene, motions: &[TestMotion], settings: &Mot
         }
     }
     Ok(baked)
+}
+
+/// Slice a clip to `[from, to]` seconds (roadmap feature 17): the keys inside
+/// the window are kept and shifted so `from` becomes 0; a channel that spans
+/// an edge gains an interpolated key there. The result is named
+/// `"{clip name} slice"`.
+pub fn slice_clip(clip: &IrAnimationClip, from: f32, to: f32) -> Result<IrAnimationClip, String> {
+    if !(from.is_finite() && to.is_finite()) || from < 0.0 || to <= from {
+        return Err(format!("slice needs 0 <= from < to (got {from}..{to})"));
+    }
+    let eps = 1e-6;
+    let mut channels = Vec::new();
+    for ch in &clip.channels {
+        let Some(width) = ch.width() else { continue };
+        let mut times: Vec<f32> = Vec::new();
+        let mut values: Vec<f32> = Vec::new();
+        for (k, t) in ch.times.iter().enumerate() {
+            if *t >= from - eps && *t <= to + eps {
+                times.push((*t - from).clamp(0.0, to - from));
+                values.extend_from_slice(&ch.values[k * width..(k + 1) * width]);
+            }
+        }
+        // Interpolated keys where the channel crosses the window edges.
+        if let (Some(&first), Some(&last)) = (ch.times.first(), ch.times.last()) {
+            if first < from - eps {
+                let v = ch.sample(from);
+                times.insert(0, 0.0);
+                values.splice(0..0, v);
+            }
+            if last > to + eps {
+                let v = ch.sample(to);
+                times.push(to - from);
+                values.extend_from_slice(&v);
+            }
+        }
+        if times.is_empty() {
+            continue;
+        }
+        channels.push(IrAnimChannel { target: ch.target, path: ch.path, interpolation: ch.interpolation, times, values });
+    }
+    if channels.is_empty() {
+        return Err(format!("clip '{}' has no keys in {from}..{to}", clip.name));
+    }
+    Ok(IrAnimationClip { name: format!("{} slice", clip.name), channels })
 }
 
 #[cfg(test)]

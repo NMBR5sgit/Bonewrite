@@ -634,8 +634,8 @@ impl Studio {
             ui.ctx().request_repaint();
         }
         if let Some(p) = &mut self.pose {
-            let moved = p.advance_clip(f64::from(step), &self.doc.scene);
-            if moved || p.clip.as_ref().is_some_and(|c| c.clock.playing) {
+            let moved = p.advance_clip(f64::from(step), &self.doc.scene) | p.advance_nla(f64::from(step), &self.doc.scene);
+            if moved || p.clip.as_ref().is_some_and(|c| c.clock.playing) || p.nla.as_ref().is_some_and(|c| c.playing) {
                 ui.ctx().request_repaint();
             }
             // Spring bones follow the clock, or settle after FK posing.

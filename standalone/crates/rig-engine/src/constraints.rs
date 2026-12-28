@@ -236,6 +236,34 @@ fn solve(st: &mut State<'_>, pose: &mut ScenePose, c: &IrConstraint, s: usize, o
         ConstraintKind::TwoBoneIk { target, pole } => {
             let t = tpos(st, target)?;
             let pole = pole.as_ref().map(|p| tpos(st, p)).transpose()?;
+            // Stretch-to-length (roadmap feature 14): when the target is out
+            // of reach, the owner bone stretches along its length (up to
+            // `max` times the chain's rest total, optionally preserving
+            // volume) instead of the target clamping. Only the owner scales:
+            // scaling the root would shear the child's world decomposition.
+            let key = |i: usize| BoneKey { skeleton: sk.id, bone: sk.bones[i].id };
+            if let Some(e) = st.scene.rig.stretch.iter().find(|e| e.upper == key(chain[0]) && e.lower == key(owner)) {
+                let (wu, wl) = (st.world[s][chain[0]], st.world[s][owner]);
+                let (a, m) = (head(&wu), head(&wl));
+                let l1 = length(sub(m, a));
+                let l2 = length(sub(tail(&wl, sk.bones[owner].length), m));
+                let raw = length(sub(t, a));
+                let total = l1 + l2;
+                if total > 1e-9 && raw > total + 1e-9 && l2 > 1e-9 {
+                    // Reach with per = (raw - l1) / l2, clamped so the total
+                    // stretch factor stays within `max`.
+                    let per_max = (e.max.max(1.0) as f64 * total - l1) / l2;
+                    let per = ((raw - l1) / l2).min(per_max).max(1.0);
+                    let l = &mut pose.skeletons[s].locals[owner];
+                    l.s[1] *= per;
+                    if e.squash {
+                        let inv = 1.0 / l.s[1].sqrt();
+                        l.s[0] *= inv;
+                        l.s[2] *= inv;
+                    }
+                    st.recompute(pose, s);
+                }
+            }
             let fk = (pose.skeletons[s].locals[chain[0]], pose.skeletons[s].locals[owner]);
             let reached = two_bone(st, pose, s, chain[0], owner, [0.0, len, 0.0], t, pole)?;
             let b = ik_fk_blend(st.scene, s, chain[0], owner);

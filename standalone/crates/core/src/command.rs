@@ -110,6 +110,15 @@ pub enum Cmd {
     /// the owner of the two-bone IK to blend. blend 0 = FK, 1 = IK; an entry
     /// is keyed by the (upper, lower) pair. Both bones must exist.
     SetIkFk { upper: BoneKey, lower: BoneKey, blend: Option<f32> },
+    /// Set (`Some(stretch)`) or clear (`None`) the stretch-to-length of a
+    /// two-bone chain (roadmap feature 14), keyed by the (upper, lower) pair.
+    /// `max` is clamped to 1.0..=3.0; both bones must exist.
+    SetStretch { upper: BoneKey, lower: BoneKey, stretch: Option<bw_ir::IrStretch> },
+    /// Create, replace (`Some`) or remove (`None`) an NLA track (roadmap
+    /// feature 16), keyed by name; a replacement keeps its list position, a
+    /// removal remembers it. The track's name must equal `name` and be
+    /// non-empty; strip starts and fades must be >= 0 and scales > 0.
+    SetNlaTrack { name: String, track: Option<bw_ir::IrNlaTrack>, index: Option<usize> },
     /// Create, replace (`Some`) or remove (`None`) a saved pose of the pose
     /// library (roadmap feature 4), keyed by id; a replacement keeps its list
     /// position, a removal remembers it. The pose's id must equal `id`, its
@@ -652,6 +661,49 @@ impl Cmd {
                         Ok(Cmd::SetIkFk { upper, lower, blend: Some(old.blend) })
                     }
                 }
+            }
+            Cmd::SetStretch { upper, lower, stretch } => {
+                for k in [upper, lower] {
+                    if !scene.skeleton(k.skeleton).is_some_and(|s| s.index_of(k.bone).is_some()) {
+                        return Err(e("BONE_MISSING", format!("bone {} of skeleton {}", k.bone, k.skeleton)));
+                    }
+                }
+                let pred = |x: &bw_ir::IrStretch| x.upper == upper && x.lower == lower;
+                match stretch {
+                    Some(mut st) => {
+                        st.max = st.max.clamp(1.0, 3.0);
+                        let old = match scene.rig.stretch.iter().position(pred) {
+                            Some(i) => Some(std::mem::replace(&mut scene.rig.stretch[i], st)),
+                            None => {
+                                scene.rig.stretch.push(st);
+                                None
+                            }
+                        };
+                        Ok(Cmd::SetStretch { upper, lower, stretch: old })
+                    }
+                    None => {
+                        let at = scene.rig.stretch.iter().position(pred).ok_or_else(|| e("STRETCH_MISSING", "no stretch entry for this chain"))?;
+                        let old = scene.rig.stretch.remove(at);
+                        Ok(Cmd::SetStretch { upper, lower, stretch: Some(old) })
+                    }
+                }
+            }
+            Cmd::SetNlaTrack { name, track, index } => {
+                if let Some(t) = &track {
+                    if t.name != name {
+                        return Err(e("NLA_TRACK_NAME_MISMATCH", format!("track '{}' stored under '{name}'", t.name)));
+                    }
+                    if name.trim().is_empty() {
+                        return Err(e("NLA_TRACK_NAME_INVALID", "a track needs a name"));
+                    }
+                    for s in &t.strips {
+                        if !(s.start.is_finite() && s.start >= 0.0) || !(s.scale.is_finite() && s.scale > 0.0) || !(s.fade_in.is_finite() && s.fade_in >= 0.0) || !(s.fade_out.is_finite() && s.fade_out >= 0.0) {
+                            return Err(e("NLA_TRACK_INVALID", format!("strip '{}' of track '{name}' has a bad start, scale or fade", s.clip)));
+                        }
+                    }
+                }
+                let (old, at) = upsert(&mut scene.rig.nla_tracks, |t| t.name == name, track, index).map_err(|_| e("NLA_TRACK_MISSING", format!("NLA track '{name}'")))?;
+                Ok(Cmd::SetNlaTrack { name, track: old, index: at })
             }
             Cmd::SetLibraryPose { id, pose, index } => {
                 if let Some(p) = &pose {
@@ -1287,6 +1339,66 @@ mod tests {
         bad = u;
         let u2 = bw_ir::BoneKey { skeleton: 99, bone: 1 };
         assert_eq!(Cmd::SetIkFk { upper: u2, lower: bad, blend: Some(0.5) }.apply(&mut s).unwrap_err().code, "BONE_MISSING");
+        assert_eq!(s, s0);
+    }
+
+    #[test]
+    fn set_stretch_upserts_clears_and_undoes_exactly() {
+        let mut s = face_scene();
+        let s0 = s.clone();
+        let u = bw_ir::BoneKey { skeleton: 7, bone: 10 };
+        let l = bw_ir::BoneKey { skeleton: 7, bone: 11 };
+        let st = |max: f32, squash: bool| bw_ir::IrStretch { upper: u, lower: l, max, squash };
+        let inv = Cmd::SetStretch { upper: u, lower: l, stretch: Some(st(1.5, false)) }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.stretch, vec![st(1.5, false)]);
+        // A second set replaces the entry for the same chain.
+        let inv2 = Cmd::SetStretch { upper: u, lower: l, stretch: Some(st(2.0, true)) }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.stretch, vec![st(2.0, true)]);
+        inv2.apply(&mut s).unwrap();
+        assert_eq!(s.rig.stretch, vec![st(1.5, false)]);
+        inv.apply(&mut s).unwrap();
+        assert_eq!(s, s0);
+        // Out-of-range maxima clamp; a missing chain cannot be cleared.
+        Cmd::SetStretch { upper: u, lower: l, stretch: Some(st(9.0, false)) }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.stretch[0].max, 3.0);
+        Cmd::SetStretch { upper: u, lower: l, stretch: Some(st(0.5, false)) }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.stretch[0].max, 1.0);
+        Cmd::SetStretch { upper: u, lower: l, stretch: None }.apply(&mut s).unwrap();
+        assert!(s.rig.stretch.is_empty());
+        assert_eq!(Cmd::SetStretch { upper: u, lower: l, stretch: None }.apply(&mut s).unwrap_err().code, "STRETCH_MISSING");
+        let bad = bw_ir::BoneKey { skeleton: 7, bone: 999 };
+        assert_eq!(Cmd::SetStretch { upper: u, lower: bad, stretch: Some(st(1.5, false)) }.apply(&mut s).unwrap_err().code, "BONE_MISSING");
+        assert_eq!(s, s0);
+    }
+
+    #[test]
+    fn set_nla_track_upserts_removes_and_undoes_exactly() {
+        let mut s = face_scene();
+        let s0 = s.clone();
+        let track = |name: &str, strips: Vec<bw_ir::IrNlaStrip>| bw_ir::IrNlaTrack { name: name.into(), strips };
+        let strip = bw_ir::IrNlaStrip { clip: "walk".into(), start: 0.5, scale: 1.0, blend: bw_ir::NlaBlend::Add, fade_in: 0.25, fade_out: 0.0 };
+        let inv = Cmd::SetNlaTrack { name: "body".into(), track: Some(track("body", vec![strip.clone()])), index: None }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.nla_tracks, vec![track("body", vec![strip.clone()])]);
+        // A second set replaces the track under the same name.
+        let inv2 = Cmd::SetNlaTrack { name: "body".into(), track: Some(track("body", vec![])), index: None }.apply(&mut s).unwrap();
+        assert!(s.rig.nla_tracks[0].strips.is_empty());
+        inv2.apply(&mut s).unwrap();
+        assert_eq!(s.rig.nla_tracks, vec![track("body", vec![strip.clone()])]);
+        // Removal remembers the position.
+        let inv3 = Cmd::SetNlaTrack { name: "body".into(), track: None, index: None }.apply(&mut s).unwrap();
+        assert!(s.rig.nla_tracks.is_empty());
+        inv3.apply(&mut s).unwrap();
+        assert_eq!(s.rig.nla_tracks, vec![track("body", vec![strip.clone()])]);
+        inv.apply(&mut s).unwrap();
+        assert_eq!(s, s0);
+        // Validation: name mismatch, empty name, bad strip values, missing track.
+        let bad = track("legs", vec![]);
+        assert_eq!(Cmd::SetNlaTrack { name: "body".into(), track: Some(bad), index: None }.apply(&mut s).unwrap_err().code, "NLA_TRACK_NAME_MISMATCH");
+        let bad = track("  ", vec![]);
+        assert_eq!(Cmd::SetNlaTrack { name: "  ".into(), track: Some(bad), index: None }.apply(&mut s).unwrap_err().code, "NLA_TRACK_NAME_INVALID");
+        let bad = track("body", vec![bw_ir::IrNlaStrip { clip: "walk".into(), start: -1.0, scale: 1.0, blend: bw_ir::NlaBlend::Add, fade_in: 0.0, fade_out: 0.0 }]);
+        assert_eq!(Cmd::SetNlaTrack { name: "body".into(), track: Some(bad), index: None }.apply(&mut s).unwrap_err().code, "NLA_TRACK_INVALID");
+        assert_eq!(Cmd::SetNlaTrack { name: "nope".into(), track: None, index: None }.apply(&mut s).unwrap_err().code, "NLA_TRACK_MISSING");
         assert_eq!(s, s0);
     }
 

@@ -78,6 +78,35 @@ fn ctrl_click_builds_a_multi_selection() {
 }
 
 #[test]
+fn bone_collections_add_rename_and_undo() {
+    let mut d = rig();
+    d.click_bone(ROOT, false);
+    d.save_selection_set("spine").unwrap();
+    // Adding the arm to the collection keeps both bones.
+    d.click_bone(ARM, true);
+    d.add_selection_to_set("spine").unwrap();
+    assert_eq!(d.scene.rig.selection_sets[0].bones.len(), 2);
+    // A selection with no new bones is refused.
+    assert!(d.add_selection_to_set("spine").is_err());
+    // Renaming is one undo step and keeps the bones.
+    let before = d.history.undo_labels().len();
+    d.rename_selection_set("spine", "upper").unwrap();
+    assert_eq!(d.history.undo_labels().len(), before + 1);
+    assert_eq!(d.scene.rig.selection_sets[0].name, "upper");
+    assert_eq!(d.scene.rig.selection_sets[0].bones.len(), 2);
+    // A duplicate name and a missing collection are refused.
+    d.save_selection_set("legs").unwrap();
+    assert!(d.rename_selection_set("upper", "legs").is_err());
+    assert!(d.rename_selection_set("nope", "x").is_err());
+    // Undo drops "legs" first, then the rename.
+    d.undo().unwrap();
+    assert_eq!(d.scene.rig.selection_sets.len(), 1);
+    d.undo().unwrap();
+    assert_eq!(d.scene.rig.selection_sets[0].name, "spine");
+    assert_eq!(d.scene.rig.selection_sets[0].bones.len(), 2);
+}
+
+#[test]
 fn the_active_bone_follows_its_key_through_undo() {
     let mut d = rig();
     d.click_bone(ROOT, false);

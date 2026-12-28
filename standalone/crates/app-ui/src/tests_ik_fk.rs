@@ -111,6 +111,32 @@ fn blend_zero_keeps_fk_and_blend_one_reaches_the_target() {
 }
 
 #[test]
+fn stretch_is_an_undo_step_and_extends_unreachable_chains() {
+    use bw_rig_engine::{ScenePose, apply_constraints};
+    let mut d = Document::from_scene(scene(), None);
+    let upper = key(10);
+    let lower = key(11);
+    d.set_stretch(upper, lower, Some(IrStretch { upper, lower, max: 2.0, squash: false })).unwrap();
+    assert_eq!(d.scene.rig.stretch, vec![IrStretch { upper, lower, max: 2.0, squash: false }]);
+    assert!(d.undo().unwrap());
+    assert!(d.scene.rig.stretch.is_empty());
+    // Out-of-reach target: without stretch the chain clamps, with it the
+    // bones scale and the tip lands on the target.
+    let mut s = scene();
+    s.rig.constraints[0].kind = ConstraintKind::TwoBoneIk { target: Target::Point { position: [0.0, 3.0, 0.0] }, pole: None };
+    let mut pose = ScenePose::rest(&s);
+    let st = apply_constraints(&s, &mut pose);
+    assert_eq!(st.unreached.len(), 1, "clamped without stretch: {st:?}");
+    s.rig.stretch.push(IrStretch { upper, lower, max: 2.0, squash: false });
+    let mut pose = ScenePose::rest(&s);
+    let st = apply_constraints(&s, &mut pose);
+    assert!(st.unreached.is_empty(), "{st:?}");
+    let w = pose.skeletons[0].world(&s.skeletons[0]);
+    let end = bw_math::mat4_transform_point(&w[1], [0.0, s.skeletons[0].bones[1].length, 0.0]);
+    assert!(bw_math::length(bw_math::sub(end, [0.0, 3.0, 0.0])) < 1e-6, "tip at the stretched target: {end:?}");
+}
+
+#[test]
 fn pose_library_saves_captures_and_blends_back() {
     use crate::document::BoneRef;
     use crate::pose_mode::PoseMode;

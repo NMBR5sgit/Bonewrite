@@ -8,7 +8,7 @@ use bw_math::{Trs, Vec3};
 use bw_rig_engine::expression::{apply_to_pose, evaluate_expressions_on};
 use crate::timeline::ClipClock;
 use bw_rig_engine::motion::{self, MotionSettings, TestMotion};
-use bw_rig_engine::sample_clip;
+use bw_rig_engine::{nla_end, sample_clip, sample_nla};
 use bw_rig_engine::{ConstraintStats, Pose, ScenePose, apply_constraints};
 use std::collections::BTreeMap;
 
@@ -21,6 +21,9 @@ pub struct PoseMode {
     /// Animation clip replacing the FK pose while it is previewed. Never set
     /// together with motion: only one preview source plays at a time.
     pub clip: Option<ClipPlayback>,
+    /// NLA preview (roadmap feature 16): the scene's NLA tracks replace the
+    /// FK pose while this clock runs. Never set together with clip or motion.
+    pub nla: Option<ClipClock>,
     /// Expression preview sliders (expression id â†’ weight).
     pub expression_weights: BTreeMap<u32, f32>,
     /// Bone ids per skeleton the pose was built for (detects rig edits).
@@ -84,7 +87,7 @@ fn lerp3(a: Vec3, b: Vec3, t: f32) -> Vec3 {
 
 impl PoseMode {
     pub fn new(scene: &IrScene) -> Self {
-        Self { fk: ScenePose::rest(scene), motion: None, clip: None, expression_weights: BTreeMap::new(), layout: layout(scene), revision: 0, springs: None }
+        Self { fk: ScenePose::rest(scene), motion: None, clip: None, nla: None, expression_weights: BTreeMap::new(), layout: layout(scene), revision: 0, springs: None }
     }
 
     /// Follow structural rig edits: a skeleton whose bones changed keeps
@@ -168,6 +171,7 @@ impl PoseMode {
     pub fn set_motion(&mut self, motion: Option<TestMotion>) {
         if motion.is_some() {
             self.clip = None;
+            self.nla = None;
         }
         self.motion = motion.map(|motion| MotionPlayback { motion, time: 0.0, playing: true, settings: self.motion.as_ref().map(|m| m.settings.clone()).unwrap_or_default() });
         self.revision += 1;
@@ -202,9 +206,32 @@ impl PoseMode {
     pub fn set_clip(&mut self, clip: Option<ClipPlayback>) {
         if clip.is_some() {
             self.motion = None;
+            self.nla = None;
         }
         self.clip = clip;
         self.revision += 1;
+    }
+
+    /// Preview the NLA tracks (roadmap feature 16): `Some(clock)` starts the
+    /// layered preview, `None` stops it. Starting stops the clip and motion.
+    pub fn set_nla(&mut self, on: Option<ClipClock>) {
+        if on.is_some() {
+            self.motion = None;
+            self.clip = None;
+        }
+        self.nla = on;
+        self.revision += 1;
+    }
+
+    /// Advance a playing NLA preview by `dt` seconds over the tracks' length.
+    /// True when the pose changed.
+    pub fn advance_nla(&mut self, dt: f64, scene: &IrScene) -> bool {
+        let Some(c) = &mut self.nla else { return false };
+        if c.advance(dt, nla_end(scene)) {
+            self.revision += 1;
+            return true;
+        }
+        false
     }
 
     /// Advance a playing clip by `dt` seconds. A clip that no longer exists
@@ -272,6 +299,16 @@ impl PoseMode {
                 clip_morphs = Some(s.morph_weights.into_iter().map(Option::unwrap_or_default).collect::<Vec<_>>());
             }
             (s.pose, BTreeMap::new(), notes)
+        } else if let Some(clock) = self.nla {
+            // NLA preview (roadmap feature 16): the layered tracks replace
+            // the FK pose, like a clip does.
+            let s = sample_nla(scene, time.unwrap_or(clock.time) as f32);
+            let notes = if s.skipped > 0 { vec![format!("NLA: {} channel(s) skipped (inconsistent or aimed at something missing)", s.skipped)] } else { Vec::new() };
+            node_locals = Some(s.nodes);
+            if s.morph_weights.iter().any(Option::is_some) {
+                clip_morphs = Some(s.morph_weights.into_iter().map(Option::unwrap_or_default).collect::<Vec<_>>());
+            }
+            (s.pose, BTreeMap::new(), notes)
         } else {
             match &self.motion {
                 Some(m) => {
@@ -306,10 +343,11 @@ impl PoseMode {
     }
 
     fn spring_source(&self) -> (SpringSource, Option<f64>) {
-        match (&self.clip, &self.motion) {
-            (Some(c), _) => (SpringSource::Clip(c.name.clone()), Some(c.clock.time)),
-            (None, Some(m)) => (SpringSource::Motion(m.motion), Some(m.time)),
-            (None, None) => (SpringSource::Fk, None),
+        match (&self.clip, &self.nla, &self.motion) {
+            (Some(c), _, _) => (SpringSource::Clip(c.name.clone()), Some(c.clock.time)),
+            (None, Some(c), _) => (SpringSource::Clip("\u{1b}nla".to_string()), Some(c.time)),
+            (None, None, Some(m)) => (SpringSource::Motion(m.motion), Some(m.time)),
+            (None, None, None) => (SpringSource::Fk, None),
         }
     }
 

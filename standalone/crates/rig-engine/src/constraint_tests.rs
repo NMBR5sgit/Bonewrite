@@ -81,6 +81,35 @@ fn two_bone_ik_straightens_at_an_unreachable_target() {
 }
 
 #[test]
+fn stretch_to_length_extends_unreachable_ik_chains() {
+    let mut s = chain(&[1.0, 1.0]);
+    let id = add(&mut s, 1, ConstraintKind::TwoBoneIk { target: point([3.0, 0.0, 0.0]), pole: None });
+    // No stretch entry: the target clamps at the chain's reach.
+    let (p, st) = solve(&s);
+    assert_eq!(st.unreached, [id]);
+    assert!(near(tail(&s, &p, 1), [2.0, 0.0, 0.0], 1e-6), "{:?}", tail(&s, &p, 1));
+    // Stretch on: the chain extends (both bones) and reaches the target.
+    s.rig.stretch.push(IrStretch { upper: key(0), lower: key(1), max: 2.0, squash: false });
+    let (p, st) = solve(&s);
+    assert!(st.unreached.is_empty() && st.problems.is_empty(), "{st:?}");
+    assert!(near(tail(&s, &p, 1), [3.0, 0.0, 0.0], 1e-6), "{:?}", tail(&s, &p, 1));
+    // Clamped at max: total reach 2.4, still short of 3.
+    s.rig.stretch[0].max = 1.2;
+    let (p, st) = solve(&s);
+    assert_eq!(st.unreached, [id]);
+    assert!(near(tail(&s, &p, 1), [2.4, 0.0, 0.0], 1e-6), "{:?}", tail(&s, &p, 1));
+    // Squash thins the stretched bone.
+    s.rig.stretch[0].max = 2.0;
+    s.rig.stretch[0].squash = true;
+    let mut pose = ScenePose::rest(&s);
+    apply_constraints(&s, &mut pose);
+    let l0 = pose.skeletons[0].locals[0];
+    let l1 = pose.skeletons[0].locals[1];
+    assert!(l0.s == [1.0; 3], "the root bone is untouched: {l0:?}");
+    assert!(l1.s[0] < 1.0 && l1.s[2] < 1.0 && l1.s[1] > 1.0, "the tip bone thinned: {l1:?}");
+}
+
+#[test]
 fn fabrik_and_ccd_reach_and_keep_lengths() {
     for ccd in [false, true] {
         let mut s = chain(&[0.5, 0.5, 0.5, 0.5]);

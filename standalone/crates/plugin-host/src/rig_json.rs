@@ -272,6 +272,13 @@ fn build(sc: &IrScene) -> (Value, Vec<String>) {
             _ => unresolved.push(format!("rig.ik_fk: chain {}/{}–{}/{} refers to a bone that does not exist", e.upper.skeleton, e.upper.bone, e.lower.skeleton, e.lower.bone)),
         }
     }
+    let mut stretch = Vec::new();
+    for e in &rig.stretch {
+        match (d.bone(e.upper.skeleton, e.upper.bone), d.bone(e.lower.skeleton, e.lower.bone)) {
+            (Some(u), Some(l)) => stretch.push(to_value(&IrStretch { upper: BoneKey { skeleton: u.0, bone: u.1 }, lower: BoneKey { skeleton: l.0, bone: l.1 }, max: e.max, squash: e.squash })),
+            _ => unresolved.push(format!("rig.stretch: chain {}/{}–{}/{} refers to a bone that does not exist", e.upper.skeleton, e.upper.bone, e.lower.skeleton, e.lower.bone)),
+        }
+    }
     let mut poses = Vec::new();
     for p in &rig.pose_library {
         let mut bones = Vec::new();
@@ -304,6 +311,12 @@ fn build(sc: &IrScene) -> (Value, Vec<String>) {
     }
     if !ik_fk.is_empty() {
         r.insert("ik_fk".into(), Value::Array(ik_fk));
+    }
+    if !stretch.is_empty() {
+        r.insert("stretch".into(), Value::Array(stretch));
+    }
+    if !rig.nla_tracks.is_empty() {
+        r.insert("nla_tracks".into(), to_value(&rig.nla_tracks));
     }
     if !poses.is_empty() {
         r.insert("pose_library".into(), Value::Array(poses));
@@ -643,6 +656,33 @@ fn apply_rig(sc: &mut IrScene, cx: &mut Cx<'_>, v: &Value) {
                 });
                 if let Some(list) = list {
                     sc.rig.ik_fk = list;
+                }
+            }
+            "stretch" => {
+                let d = FromAbi(sc);
+                let list = items(cx, &p, fv, |cx, at, e| {
+                    let x: IrStretch = parse(cx, at, e)?;
+                    let Some(u) = map_key(&d, x.upper) else {
+                        cx.reject(at, &format!("upper skeleton {} bone {} does not exist", x.upper.skeleton, x.upper.bone));
+                        return None;
+                    };
+                    let Some(l) = map_key(&d, x.lower) else {
+                        cx.reject(at, &format!("lower skeleton {} bone {} does not exist", x.lower.skeleton, x.lower.bone));
+                        return None;
+                    };
+                    Some(IrStretch { upper: u, lower: l, max: x.max, squash: x.squash })
+                });
+                if let Some(list) = list {
+                    sc.rig.stretch = list;
+                }
+            }
+            "nla_tracks" => {
+                let list = items(cx, &p, fv, |cx, at, e| {
+                    let x: IrNlaTrack = parse(cx, at, e)?;
+                    Some(x)
+                });
+                if let Some(list) = list {
+                    sc.rig.nla_tracks = list;
                 }
             }
             "pose_library" => {

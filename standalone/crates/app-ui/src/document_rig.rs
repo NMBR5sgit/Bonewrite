@@ -245,6 +245,12 @@ impl Document {
         self.run(Cmd::SetIkFk { upper, lower, blend })
     }
 
+    /// Set (`Some`) or clear (`None`) a two-bone chain's stretch-to-length
+    /// (roadmap feature 14).
+    pub fn set_stretch(&mut self, upper: BoneKey, lower: BoneKey, stretch: Option<bw_ir::IrStretch>) -> Result<(), String> {
+        self.run(Cmd::SetStretch { upper, lower, stretch })
+    }
+
     pub fn remove_constraint(&mut self, id: u32) -> Result<(), String> {
         self.run(Cmd::RemoveConstraint { id })
     }
@@ -308,6 +314,50 @@ impl Document {
 
     pub fn remove_selection_set(&mut self, name: &str) -> Result<(), String> {
         self.run(Cmd::SetSelectionSet { name: name.into(), set: None, index: None })
+    }
+
+    /// Add the selected bones to an existing collection (roadmap feature
+    /// 15); bones already in the set are kept as they are.
+    pub fn add_selection_to_set(&mut self, name: &str) -> Result<(), String> {
+        let Some(set) = self.scene.rig.selection_sets.iter().find(|s| s.name == name).cloned() else {
+            return Err(format!("no collection '{name}'"));
+        };
+        let mut bones = set.bones;
+        let mut added = 0;
+        for b in self.selected_bones() {
+            if let Some(k) = self.bone_key(b)
+                && !bones.contains(&k)
+            {
+                bones.push(k);
+                added += 1;
+            }
+        }
+        if added == 0 {
+            return Err("the selection adds no new bones".into());
+        }
+        self.run(Cmd::SetSelectionSet { name: name.into(), set: Some(SelectionSet { name: name.into(), bones }), index: None })
+    }
+
+    /// Rename a collection (roadmap feature 15), keeping its bones; one
+    /// undo step.
+    pub fn rename_selection_set(&mut self, old: &str, new: &str) -> Result<(), String> {
+        let new = new.trim();
+        if new.is_empty() {
+            return Err("collection name is empty".into());
+        }
+        let Some(set) = self.scene.rig.selection_sets.iter().find(|s| s.name == old).cloned() else {
+            return Err(format!("no collection '{old}'"));
+        };
+        if self.scene.rig.selection_sets.iter().any(|s| s.name == new) {
+            return Err(format!("a collection named '{new}' already exists"));
+        }
+        let renamed = SelectionSet { name: new.into(), bones: set.bones };
+        let old = old.to_string();
+        self.group("rename collection", |doc| {
+            doc.run(Cmd::SetSelectionSet { name: old.clone(), set: None, index: None })?;
+            doc.run(Cmd::SetSelectionSet { name: new.into(), set: Some(renamed), index: None })?;
+            Ok(())
+        })
     }
 
     pub fn set_symmetry(&mut self, settings: SymmetrySettings) -> Result<(), String> {

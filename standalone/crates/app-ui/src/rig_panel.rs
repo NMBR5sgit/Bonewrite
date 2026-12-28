@@ -56,6 +56,10 @@ pub(crate) struct RigUi {
     pub radial_center: Vec3,
     pub rename: RenameRule,
     pub set_name: String,
+    /// Bone collection (roadmap feature 15): which collection to rename and
+    /// the new name.
+    pub rename_index: usize,
+    pub rename_to: String,
     pub attr_name: String,
     pub constraint_type: usize,
     /// Selected rig component (roadmap feature 10).
@@ -85,6 +89,8 @@ impl Default for RigUi {
             radial_center: [0.0; 3],
             rename: RenameRule { find: String::new(), replace: String::new(), template: "{name}".into() },
             set_name: String::new(),
+            rename_index: 0,
+            rename_to: String::new(),
             attr_name: String::new(),
             constraint_type: 0,
             component_type: 0,
@@ -679,6 +685,41 @@ impl Studio {
         });
     }
 
+    /// Stretch-to-length toggle, max-stretch slider and squash checkbox for
+    /// a two-bone IK constraint (roadmap feature 14). The chain root is the
+    /// owner's parent.
+    fn stretch_row(&mut self, ui: &mut egui::Ui, c: &IrConstraint) {
+        let Some(sk) = self.doc.scene.skeletons.iter().find(|k| k.id == c.owner.skeleton).cloned() else { return };
+        let Some(owner) = sk.bones.get(c.owner.bone as usize) else { return };
+        let Some(parent) = (owner.parent_index >= 0).then_some(owner.parent_index as u32) else { return };
+        let upper = BoneKey { skeleton: c.owner.skeleton, bone: sk.bones[parent as usize].id };
+        let entry = self.doc.scene.rig.stretch.iter().find(|e| e.upper == upper && e.lower == c.owner).cloned();
+        let mut on = entry.is_some();
+        let mut max = entry.as_ref().map_or(1.5, |e| e.max);
+        let mut squash = entry.as_ref().is_some_and(|e| e.squash);
+        let set = |this: &mut Self, on: bool, max: f32, squash: bool| {
+            let res = this.doc.set_stretch(upper, c.owner, on.then_some(bw_ir::IrStretch { upper, lower: c.owner, max, squash }));
+            this.edit(res);
+        };
+        ui.horizontal(|ui| {
+            if ui.checkbox(&mut on, "Stretch").on_hover_text("When the IK target is out of reach, the chain stretches along its bones instead of the target clamping").changed() {
+                set(self, on, max, squash);
+            }
+            if on {
+                let r = ui.add(egui::Slider::new(&mut max, 1.0..=3.0).text("max"));
+                let (changed, id) = (r.changed(), r.id);
+                r.on_hover_text("Maximum total stretch factor (1 = rest length)");
+                if changed {
+                    set(self, true, max, squash);
+                    self.drag_tx("stretch max", id);
+                }
+                if ui.checkbox(&mut squash, "Squash").on_hover_text("Preserve volume: the bones thin as they stretch").changed() {
+                    set(self, true, max, squash);
+                }
+            }
+        });
+    }
+
     /// Space switching for a `child_of` constraint (roadmap feature 3): pick
     /// the active space, add or remove spaces. Switching snaps the bone to
     /// the chosen space on the next evaluation.
@@ -736,6 +777,7 @@ impl Studio {
         }
         if matches!(edited.kind, bw_ir::ConstraintKind::TwoBoneIk { .. }) {
             self.ik_fk_row(ui, &c);
+            self.stretch_row(ui, &c);
         }
         if let bw_ir::ConstraintKind::Spring { stiffness, damping, mass, gravity, rotation_limit, translation_limit } = &mut edited.kind {
             let mut drags: Vec<egui::Response> = vec![
@@ -849,14 +891,17 @@ impl Studio {
     fn sets_section(&mut self, ui: &mut egui::Ui) {
         let sets: Vec<(String, usize)> = self.doc.scene.rig.selection_sets.iter().map(|s| (s.name.clone(), s.bones.len())).collect();
         let mut act: Option<Result<(), String>> = None;
-        for (name, n) in sets {
+        for (name, n) in &sets {
             ui.horizontal(|ui| {
                 if ui.button(format!("{name} ({n})")).on_hover_text("Select these bones").clicked() {
                     self.doc.end_edit();
-                    self.doc.select_set(&name);
+                    self.doc.select_set(name);
+                }
+                if ui.small_button("+sel").on_hover_text("Add the selected bones to this collection").clicked() {
+                    act = Some(self.doc.add_selection_to_set(name));
                 }
                 if ui.small_button("Remove").clicked() {
-                    act = Some(self.doc.remove_selection_set(&name));
+                    act = Some(self.doc.remove_selection_set(name));
                 }
             });
         }
@@ -866,6 +911,21 @@ impl Studio {
                 act = Some(self.doc.save_selection_set(&self.rig.set_name));
             }
         });
+        if !sets.is_empty() {
+            ui.horizontal(|ui| {
+                ui.label("Rename");
+                egui::ComboBox::from_id_salt("rename_set").selected_text(sets[self.rig.rename_index.min(sets.len() - 1)].0.clone()).show_ui(ui, |ui| {
+                    for (i, (name, _)) in sets.iter().enumerate() {
+                        ui.selectable_value(&mut self.rig.rename_index, i, name);
+                    }
+                });
+                ui.text_edit_singleline(&mut self.rig.rename_to).on_hover_text("New collection name");
+                if ui.button("Rename").clicked() {
+                    let old = sets[self.rig.rename_index.min(sets.len() - 1)].0.clone();
+                    act = Some(self.doc.rename_selection_set(&old, &self.rig.rename_to));
+                }
+            });
+        }
         if let Some(r) = act {
             self.edit(r);
         }

@@ -350,11 +350,17 @@ Every edit is one undo step (`Ctrl+Z`).
    **Radial array** makes rotated copies of a subtree.
 6. **Bone properties** (shown when bones are selected), **Constraints**, **Attributes**
    and **Selection sets** cover bone display shape and roles, constraints between bones,
-   named attributes, and saved selections. A two-bone IK constraint has an **IK/FK**
+   named attributes, and saved selections. Bone collections can be renamed, gain the
+   selected bones with **+sel**, and clicking a name selects its bones (roadmap feature 15).
+   A two-bone IK constraint has an **IK/FK**
    slider (0 = the animated pose, 1 = the IK solve, blended between them), **Snap to FK**
    and **Snap to IK** buttons, and **Snap target to FK tail**, which moves the IK target
    to the chain tip's bind-pose tail. The **Custom** bone shape's polyline is edited in
    **Shape points** (bone-local `x,y,z` points; consecutive pairs are line segments).
+   A two-bone IK constraint also has a **Stretch** toggle with a **max** slider (1.0–3.0)
+   and a **Squash** checkbox (roadmap feature 14): with stretch on, an out-of-reach target
+   extends the chain's tip bone along its length instead of clamping, up to `max` times the
+   chain's rest total; Squash preserves volume by thinning the bone.
 7. **File → Save skeleton…** and **Load skeleton…** write and read a skeleton file
    (`.bwskel`) with its rig data on its own, to reuse it in another scene. **Load skeleton**
    puts the skeleton back exactly where it was saved. To put it onto a model of another
@@ -660,8 +666,31 @@ and BVH. OBJ, STL and PLY drop them, and the export report says so.
   - `Space` plays and pauses while the Timeline is open and no control has the focus.
   - Turning pose mode off, or starting a test motion, ends the clip preview.
 - **Rename and Delete** act on the selected clip. Baking, renaming and deleting are undo steps.
+- **Clip tools** (roadmap feature 17). **↑/↓** move the selected clip up or down in
+  the list. **Blend** mixes two clips (pick A and B, set the 0-1 weight) into a new clip:
+  translations and scales lerp, rotations slerp and morph weights blend. **Slice** cuts the
+  selected clip to the **from**/**to** window into a new clip; keys outside the window are
+  dropped and the edges are interpolated. All three are undo steps.
 - **Clips from other files.** An imported clip plays the same way. If some of its channels
   aim at bones that are not in the scene, the panel says how many were skipped.
+
+### NLA layers (animation layers)
+
+Layer clips on tracks without touching them, like Blender's NLA or Maya's NLA (roadmap
+feature 16). In the Timeline panel's **NLA layers** section:
+
+- **Add track** creates a named, empty track. Each track holds strips: a clip placed at a
+  start time with a time scale, a blend mode and fades.
+- A strip's **clip** picker chooses which clip plays; **t** is its start time in seconds,
+  **scale** stretches its keys, **in**/**out** are the fade-in/out seconds. The blend mode
+  says how the strip combines with what came before it: **Replace** (the strip's value wins,
+  fades blend it in), **Add** (the strip's deviation from its clip's rest value is added),
+  **Multiply** and **Max** (per component; rotations keep the one further from rest).
+- **+ strip** adds the Timeline's selected clip to the track; **−** removes a strip;
+  **− track** deletes a track. Every edit is an undo step.
+- **Preview NLA** plays the layered result in the viewport with its own Play/Pause, Stop and
+  Time slider. It replaces the FK pose like a clip preview does; nothing is saved.
+- **Bake NLA** samples the whole layered result at the timeline's fps into one new clip.
 
 The command line (`bonewrite --animate`) and the MCP tool `animate_model` bake the same motions.
 

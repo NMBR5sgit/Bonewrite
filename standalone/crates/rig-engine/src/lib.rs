@@ -17,6 +17,7 @@
 //! UI can report it.
 
 pub mod clip;
+pub mod nla;
 mod constraints;
 pub mod corrective;
 pub mod expression;
@@ -28,7 +29,8 @@ mod pose;
 pub mod retarget;
 mod skin;
 
-pub use clip::{AUTO_MOTIONS, BakeSettings, BakedMotion, ClipSample, animate_scene, auto_motion, bake_motion, put_clip, sample_clip};
+pub use clip::{AUTO_MOTIONS, BakeSettings, BakedMotion, ClipSample, animate_scene, auto_motion, bake_motion, put_clip, sample_clip, slice_clip};
+pub use nla::{bake_nla, blend_clips, nla_end, sample_nla};
 pub use constraints::{ConstraintStats, Problem, apply_constraints, path_point, read_channel, skeleton_node_world, solve_two_bone, write_channel};
 pub use foot_lock::{Effector, FootLockOptions, FootLockReport, lock_contacts};
 pub use pose::{Pose, ScenePose, node_world_matrices};
@@ -102,6 +104,8 @@ mod constraint_tests;
 mod corrective_tests;
 #[cfg(test)]
 mod foot_lock_tests;
+#[cfg(test)]
+mod nla_tests;
 #[cfg(test)]
 mod retarget_tests;
 #[cfg(test)]

@@ -604,6 +604,15 @@ pub struct IrRig {
     /// the constraint result (IK).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ik_fk: Vec<IrIkFk>,
+    /// Stretch-to-length per limb (roadmap feature 14, schema 1.5 additive):
+    /// two-bone IK chains stretch along their bones instead of clamping when
+    /// their target is out of reach.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stretch: Vec<IrStretch>,
+    /// NLA tracks (roadmap feature 16, schema 1.5 additive): clips layered
+    /// on tracks, sampled by `bw_rig_engine::sample_nla`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nla_tracks: Vec<IrNlaTrack>,
     /// Saved poses (roadmap feature 4, schema 1.5 additive): named bone
     /// poses the animator stores and reapplies, optionally blended.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -638,6 +647,65 @@ pub struct IrIkFk {
     pub upper: BoneKey,
     pub lower: BoneKey,
     pub blend: f32,
+}
+
+/// Stretch-to-length for a two-bone chain (roadmap feature 14): when the
+/// chain's IK target is out of reach, its bones stretch along their length
+/// (up to `max` times the rest length) instead of the target clamping.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IrStretch {
+    /// Chain root (e.g. the upper arm).
+    pub upper: BoneKey,
+    /// Chain tip, owner of the [`crate::ConstraintKind::TwoBoneIk`].
+    pub lower: BoneKey,
+    /// Maximum total stretch factor (1.0 = none, 3.0 = triple length).
+    pub max: f32,
+    /// Preserve volume: the bones thin as they stretch.
+    pub squash: bool,
+}
+
+/// How one NLA strip combines with the pose accumulated before it (roadmap
+/// feature 16).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NlaBlend {
+    /// The strip replaces the accumulated value; fades blend with it.
+    #[default]
+    Replace,
+    /// Add the strip's deviation from its clip's rest value, scaled by the
+    /// fade weight.
+    Add,
+    /// Multiply the strip's value into the accumulated one.
+    Multiply,
+    /// Keep the larger value per component (rotations: the one further from
+    /// rest).
+    Max,
+}
+
+/// One clip placed on an NLA track (roadmap feature 16).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IrNlaStrip {
+    /// Name of the clip to play; a missing clip is skipped when sampling.
+    pub clip: String,
+    /// Where the clip starts on the timeline, in seconds.
+    pub start: f32,
+    /// Time stretch: the clip's keys play `scale` times slower (must be > 0).
+    pub scale: f32,
+    /// How the strip combines with what came before it.
+    pub blend: NlaBlend,
+    /// Fade-in seconds (0 = none).
+    pub fade_in: f32,
+    /// Fade-out seconds (0 = none).
+    pub fade_out: f32,
+}
+
+/// One NLA track: named strips layered over the timeline (roadmap feature
+/// 16), sampled by `bw_rig_engine::sample_nla`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IrNlaTrack {
+    pub name: String,
+    #[serde(default)]
+    pub strips: Vec<IrNlaStrip>,
 }
 
 /// What a pose driver compares (ADR-0078).

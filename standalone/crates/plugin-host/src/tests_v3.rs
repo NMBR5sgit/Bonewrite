@@ -263,22 +263,33 @@ fn pose_drivers_reach_plugins_in_abi_terms_and_come_back() {
 fn ik_fk_and_pose_library_reach_plugins_and_come_back() {
     let mut s = base_scene();
     s.rig.ik_fk.push(IrIkFk { upper: BoneKey { skeleton: 7, bone: 10 }, lower: BoneKey { skeleton: 7, bone: 20 }, blend: 0.5 });
+    s.rig.stretch.push(IrStretch { upper: BoneKey { skeleton: 7, bone: 10 }, lower: BoneKey { skeleton: 7, bone: 20 }, max: 1.5, squash: true });
     s.rig.pose_library.push(IrLibraryPose {
         id: 2,
         name: "T-pose".into(),
         bones: vec![LibraryBonePose { skeleton: 7, bone: 10, pose: Trs { t: [0.1, 0.0, 0.0], ..Trs::IDENTITY } }],
     });
+    s.rig.nla_tracks.push(IrNlaTrack {
+        name: "body".into(),
+        strips: vec![IrNlaStrip { clip: "walk".into(), start: 0.5, scale: 2.0, blend: NlaBlend::Add, fade_in: 0.25, fade_out: 0.5 }],
+    });
     let v = rig_json::to_json(&s);
     assert_eq!(v["rig"]["ik_fk"][0], json!({ "upper": { "skeleton": 0, "bone": 0 }, "lower": { "skeleton": 0, "bone": 1 }, "blend": 0.5 }));
+    assert_eq!(v["rig"]["stretch"][0], json!({ "upper": { "skeleton": 0, "bone": 0 }, "lower": { "skeleton": 0, "bone": 1 }, "max": 1.5, "squash": true }));
     assert_eq!(v["rig"]["pose_library"][0]["name"], "T-pose");
+    assert_eq!(v["rig"]["nla_tracks"][0]["name"], "body");
     let mut back = base_scene();
     let mut report = FidelityReport::default();
     assert_eq!(rig_json::apply(&mut back, &mut report, &v.to_string()), bw_plugin_abi::RIG_OK, "{}", report.to_text());
     assert_eq!(back.rig.ik_fk, s.rig.ik_fk);
+    assert_eq!(back.rig.stretch, s.rig.stretch);
     assert_eq!(back.rig.pose_library, s.rig.pose_library);
+    assert_eq!(back.rig.nla_tracks, s.rig.nla_tracks);
     // Scenes without them send no key.
     assert!(rig_json::to_json(&base_scene())["rig"].get("ik_fk").is_none());
+    assert!(rig_json::to_json(&base_scene())["rig"].get("stretch").is_none());
     assert!(rig_json::to_json(&base_scene())["rig"].get("pose_library").is_none());
+    assert!(rig_json::to_json(&base_scene())["rig"].get("nla_tracks").is_none());
     // A pose on a missing bone is listed as unresolved, not sent.
     s.rig.pose_library[0].bones[0].bone = 99;
     let v = rig_json::to_json(&s);

@@ -9,7 +9,7 @@ use crate::studio::Studio;
 use crate::tests::{registry, run_ui};
 use crate::timeline::{ClipClock, TimelineAction, bakeable, sanitize_speed};
 use bw_core::Cmd;
-use bw_ir::{AnimPath, AnimTarget, Interpolation, IrAnimChannel, IrAnimationClip, IrMesh, IrNode};
+use bw_ir::{AnimPath, AnimTarget, Interpolation, IrAnimChannel, IrAnimationClip, IrMesh, IrNlaStrip, IrNode, NlaBlend};
 use bw_math::Trs;
 use bw_rig_engine::motion::{self, MotionSettings, TestMotion};
 use bw_rig_engine::BakeSettings;
@@ -169,6 +169,71 @@ fn bake_delete_and_rename_are_single_undo_steps() {
     assert!(err.contains("does not apply"), "{err}");
     assert_eq!(d.history.undo_labels().len(), n);
     assert!(!bakeable().contains(&TestMotion::RestCheck));
+}
+
+// ------------------------------------------------------------ NLA layers
+
+#[test]
+fn nla_tracks_add_update_remove_and_bake() {
+    let mut d = quadruped();
+    let clip = bake(&mut d, TestMotion::Idle, "idle");
+    // Adding a track is one undo step; duplicates are refused.
+    let n = d.history.undo_labels().len();
+    d.add_nla_track("body").unwrap();
+    assert_eq!(d.history.undo_labels().len(), n + 1);
+    assert_eq!(d.history.undo_labels().last(), Some(&"add NLA track"));
+    assert!(d.add_nla_track("body").is_err());
+    assert!(d.add_nla_track("  ").is_err());
+    // Editing the track's strips replaces it, one undo step.
+    let mut track = d.scene.rig.nla_tracks[0].clone();
+    track.strips.push(IrNlaStrip { clip: clip.clone(), start: 0.0, scale: 1.0, blend: NlaBlend::Add, fade_in: 0.0, fade_out: 0.0 });
+    d.update_nla_track(track).unwrap();
+    assert_eq!(d.scene.rig.nla_tracks[0].strips.len(), 1);
+    d.undo().unwrap();
+    assert!(d.scene.rig.nla_tracks[0].strips.is_empty());
+    d.redo().unwrap();
+    assert_eq!(d.scene.rig.nla_tracks[0].strips.len(), 1);
+    // Baking turns the layered result into a clip, one undo step.
+    let (name, keys) = d.bake_nla_clip("nla bake", 30.0).unwrap();
+    assert!(keys > 0);
+    assert_eq!(d.scene.animations.iter().filter(|c| c.name == name).count(), 1);
+    // Removing the track undoes exactly.
+    let tracks = d.scene.rig.nla_tracks.clone();
+    d.remove_nla_track("body").unwrap();
+    assert!(d.scene.rig.nla_tracks.is_empty());
+    d.undo().unwrap();
+    assert_eq!(d.scene.rig.nla_tracks, tracks);
+    assert!(d.remove_nla_track("nope").is_err());
+    // An empty track set has nothing to bake.
+    d.scene.rig.nla_tracks.clear();
+    assert!(d.bake_nla_clip("x", 30.0).is_err());
+}
+
+#[test]
+fn clip_tools_reorder_blend_and_slice() {
+    let mut d = quadruped();
+    bake(&mut d, TestMotion::Walk, "walk");
+    bake(&mut d, TestMotion::Idle, "idle");
+    // Reordering is one undo step and keeps the clip's keys.
+    let walk = d.scene.animations.iter().find(|c| c.name == "walk").unwrap().clone();
+    d.move_clip("idle", 0).unwrap();
+    assert_eq!(d.scene.animations[0].name, "idle");
+    assert_eq!(d.history.undo_labels().last(), Some(&"move clip"));
+    d.undo().unwrap();
+    assert_eq!(d.scene.animations[0].name, "walk");
+    d.redo().unwrap();
+    assert_eq!(d.scene.animations[0].name, "idle");
+    assert!(d.move_clip("nope", 0).is_err());
+    // Blending mixes two clips into a new one.
+    let name = d.blend_clips("idle", "walk", 0.5, 30.0).unwrap();
+    assert_eq!(name, "idle+walk");
+    assert!(d.scene.animations.iter().any(|c| c.name == name));
+    // Slicing keeps only the keys inside the window, shifted to 0.
+    let s = d.slice_clip("walk", 0.0, 0.5).unwrap();
+    let clip = d.scene.animations.iter().find(|c| c.name == s).unwrap();
+    assert!(clip.end_time() <= 0.5 + 1e-4, "the slice reaches {}", clip.end_time());
+    assert!(d.slice_clip("walk", 2.0, 1.0).is_err());
+    assert_eq!(d.scene.animations.iter().find(|c| c.name == "walk").unwrap().channels.len(), walk.channels.len());
 }
 
 // ------------------------------------------------------------ preview
