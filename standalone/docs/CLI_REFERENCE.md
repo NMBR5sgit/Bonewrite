@@ -148,7 +148,9 @@ Notes:
   `targets`, `scale`, `scale_mode`, `turn_degrees`, `source_bounds`, `source_bounds_from` (`file`,
   `skinned_meshes` or `bones`), `target_bounds`, `landmarks`, `mirrored_landmarks`, `landmark_error`,
   `straightened`, `facing`, `arms` (per side: `side`, `source_degrees`, `target_degrees`,
-  `rotated_degrees`, `confidence`, `shoulder_offset`, `reader`: `outward` or `hanging`), `projected`, `outside`, `symmetric`, `symmetry_plane`, `symmetry_confidence`,
+  `rotated_degrees`, `confidence`, `shoulder_offset`, `reader`: `outward` or `hanging`), `limbs` (other limbs turned to the model's, ADR-0073:
+  `bone` (the limb's root), `source_direction`, `target_direction`, `rotated_degrees`,
+  `confidence`), `projected`, `outside`, `symmetric`, `symmetry_plane`, `symmetry_confidence`,
   `symmetry_violations`, `scaled`, `bound`, `assumptions`, `warnings` and `load_report`. A
   `save_template` section has `ok`, `path`, `id`, `name`, `modules`, `landmarks`, `max_joint_error`
   and `notes`. A `save_skeleton` section has `ok`, `path`, `skeleton`, `name`, `bones`, `source_bounds`

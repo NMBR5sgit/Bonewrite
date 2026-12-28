@@ -433,6 +433,12 @@ Build a rig once, then put it on other characters of any size.
       command line: the `forward` fit option): the arms are looked for beside the rig's shoulders,
       so a rig turned across the model finds none.
       Placed wrists and elbows still win.
+   - **Other limbs**: the legs of a four- or eight-legged rig, wings and other mirrored limbs
+      (not a humanoid's arms and legs) are turned the same way, each about its root, to the
+      direction the model's limb takes. A limb is matched only with its mirror limb (by name, or the
+      limb at its mirror place when the names have no side): both must be clear on the mesh and, on a
+      symmetric model, point the same way once mirrored. Otherwise both are left alone and the notes
+      say why. Limbs shorter than 15 % of the rig are not looked at.
     - **Landmarks**: the important joints (hips, hands, feet, head, and so on). Each says **auto**
      with the position the fit gives it, until you press **Place** and click the model; the
      point snaps to the inside of the volume. Placed joints go exactly there and the others

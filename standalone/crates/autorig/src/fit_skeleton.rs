@@ -280,6 +280,23 @@ pub struct ArmPoseMatch {
     pub reader: String,
 }
 
+/// One limb that is not a humanoid arm (a leg of a quadruped or a spider,
+/// a wing) turned to the model's limb before the volume step.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LimbPoseMatch {
+    /// The limb's root bone.
+    pub bone: String,
+    /// The rig's limb direction (root to its farthest joint) after
+    /// scaling, and the model's, world unit vectors.
+    pub source_direction: Vec3,
+    pub target_direction: Vec3,
+    /// The rotation about the root that was applied (0 when the limb
+    /// already matched).
+    pub rotated_degrees: f64,
+    /// Share of the candidate vertices in the winning direction (0..1).
+    pub confidence: f64,
+}
+
 /// What a fit did, for the UI, the CLI JSON and the tests.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FitReport {
@@ -310,6 +327,9 @@ pub struct FitReport {
     /// reverse), per side.
     #[serde(default)]
     pub arms: Vec<ArmPoseMatch>,
+    /// Other limbs (not humanoid-mapped) turned to the model's limbs.
+    #[serde(default)]
+    pub limbs: Vec<LimbPoseMatch>,
     /// Joints moved into the target volume.
     pub projected: Vec<String>,
     /// Deform joints still outside the target after the fit.
@@ -930,13 +950,153 @@ struct ArmInput<'a> {
     skel_inv: &'a Mat4,
     geometry: &'a WorldGeometry,
     target_bounds: Aabb,
+    /// The target's symmetry plane (normal, offset) when it is symmetric.
+    plane: Option<(Vec3, f64)>,
 }
 
 /// The skeleton with its arms turned, what was done and what was skipped.
 struct ArmResult {
     posed: Option<IrSkeleton>,
     matches: Vec<ArmPoseMatch>,
+    limbs: Vec<LimbPoseMatch>,
     notes: Vec<String>,
+}
+
+/// Humanoid joints a generic limb may hang from (any other humanoid
+/// ancestor puts it on an arm or a leg, which have their own handling).
+const TORSO: [&str; 9] = ["hips", "spine", "chest", "upperChest", "neck", "head", "jaw", "leftShoulder", "rightShoulder"];
+
+/// Shortest generic limb, as a share of the skeleton's size (the diagonal
+/// of its joints' box after scaling).
+pub const LIMB_MIN_REACH: f64 = 0.15;
+
+/// A limb root without a side counts as off the centre line this far from
+/// the symmetry plane, as a share of the limb's reach.
+pub const LIMB_OFF_CENTRE: f64 = 0.05;
+
+/// A limb root this close to another's reflection (share of the reach) is
+/// its mirror partner.
+pub const LIMB_PARTNER_DISTANCE: f64 = 0.1;
+
+/// On a symmetric target the two sides' directions, one reflected, must
+/// agree within this many degrees.
+pub const LIMB_PAIR_DEGREES: f64 = 20.0;
+
+/// A limb that is not a humanoid arm.
+struct LimbChain {
+    root: usize,
+    /// Bones from the root to the one ending at `end`.
+    path: Vec<usize>,
+    /// The joint farthest from the root.
+    end: usize,
+    reach: f64,
+    /// The mirror limb (index in the list).
+    partner: usize,
+}
+
+/// Generic limbs: subtrees rooted at a child of a branch bone, off the
+/// centre line (sided or mirrored by name; a bone with no side and no
+/// mirrored name when its root lies off the target's symmetry `plane` by
+/// [`LIMB_OFF_CENTRE`] of its reach), deforming, and reaching at least
+/// [`LIMB_MIN_REACH`] of `size`. In a `humanoid` skeleton (one with a
+/// humanoid arm chain) limbs with a humanoid-mapped bone in or above them
+/// other than the torso are left out (arms have their own reader, legs are
+/// not matched); elsewhere humanoid names mean nothing (a quadruped's
+/// `thigh.L` is a leg like any other). Outermost first: a limb inside a
+/// limb is part of it. `p` are the Stage 1 joint positions.
+fn limb_chains(sk: &IrSkeleton, joints: &Joints, p: &[Vec3], size: f64, humanoid: bool, plane: Option<(Vec3, f64)>) -> Vec<LimbChain> {
+    let nb = sk.bones.len();
+    let mut taken = vec![false; nb];
+    let mut out = Vec::new();
+    for r in 0..nb {
+        if taken[r] {
+            continue;
+        }
+        let Some(par) = parent_of(sk, r) else { continue };
+        if taken[par] {
+            taken[r] = true;
+            continue;
+        }
+        if children_of(sk, par).len() < 2 || sk.bones[r].side == BoneSide::Center || !sk.bones[r].deform {
+            continue;
+        }
+        let below = descendants(sk, r);
+        if humanoid && below.iter().any(|&k| humanoid_of(&sk.bones[k]).is_some()) {
+            continue;
+        }
+        let mut up = humanoid.then_some(par);
+        let mut on_limb = false;
+        while let Some(a) = up {
+            if humanoid_of(&sk.bones[a]).is_some_and(|h| !TORSO.contains(&h.as_str())) {
+                on_limb = true;
+                break;
+            }
+            up = parent_of(sk, a);
+        }
+        if on_limb {
+            continue;
+        }
+        let ps = p[r];
+        let (end, reach) = below.iter().map(|&k| joints.tail[k]).map(|j| (j, length(sub(p[j], ps)))).fold((r, 0.0), |a, b| if b.1 > a.1 { b } else { a });
+        if reach < LIMB_MIN_REACH * size {
+            continue;
+        }
+        if is_centre(&sk.bones[r]) && !plane.is_some_and(|(n, o)| (dot(n, ps) - o).abs() > LIMB_OFF_CENTRE * reach) {
+            continue;
+        }
+        let Some(mut k) = below.iter().copied().find(|&k| joints.tail[k] == end) else { continue };
+        let mut path = vec![k];
+        while k != r {
+            let Some(pk) = parent_of(sk, k) else { break };
+            k = pk;
+            path.push(k);
+        }
+        path.reverse();
+        if path.iter().any(|&b| !sk.bones[b].deform) {
+            continue;
+        }
+        for &k in &below {
+            taken[k] = true;
+        }
+        out.push(LimbChain { root: r, path, end, reach, partner: usize::MAX });
+    }
+    // Partners: a mirror pair by name, else (on a symmetric target) the limb
+    // whose root is this one's reflection with about the same reach. A limb
+    // without one is left out: a single read on one side is how a misread
+    // shows, and an unpaired chain off a wrongly detected plane is usually
+    // a centre chain (neck, tail).
+    let named = mirror_pairs(sk);
+    for a in 0..out.len() {
+        let (ra, reach) = (out[a].root, out[a].reach);
+        let by_name = (0..out.len()).find(|&b| b != a && named.contains(&(ra.min(out[b].root), ra.max(out[b].root))));
+        let by_place = || {
+            let (n, o) = plane?;
+            let m = reflect(p[ra], (n, o));
+            (0..out.len())
+                .filter(|&b| b != a && (0.8..=1.25).contains(&(out[b].reach / reach)))
+                .map(|b| (b, length(sub(p[out[b].root], m))))
+                .filter(|(_, d)| *d <= LIMB_PARTNER_DISTANCE * reach)
+                .min_by(|x, y| x.1.total_cmp(&y.1))
+                .map(|(b, _)| b)
+        };
+        if let Some(b) = by_name.or_else(by_place) {
+            out[a].partner = b;
+        }
+    }
+    let keep: Vec<bool> = (0..out.len()).map(|a| out[a].partner != usize::MAX && out[out[a].partner].partner == a).collect();
+    let index: Vec<usize> = keep.iter().scan(0, |n, &k| {
+        let i = *n;
+        *n += usize::from(k);
+        Some(i)
+    }).collect();
+    let mut kept = Vec::new();
+    for (a, mut l) in out.into_iter().enumerate() {
+        if keep[a] {
+            l.partner = index[l.partner];
+            kept.push(l);
+        }
+    }
+    kept
 }
 
 /// Humanoid arm chains (upper arm, lower arm, hand bone indices) by side.
@@ -988,9 +1148,10 @@ fn xform_vec(m: &Mat4, v: Vec3) -> Vec3 {
 /// hands are placed on a T-pose model would otherwise displace them by
 /// 0.3-0.4 m and the inverse-distance follow would drag the whole body).
 fn match_arm_poses(i: &ArmInput<'_>) -> ArmResult {
-    let mut res = ArmResult { posed: None, matches: Vec::new(), notes: Vec::new() };
+    let mut res = ArmResult { posed: None, matches: Vec::new(), limbs: Vec::new(), notes: Vec::new() };
     let chains = arm_chains(i.sk);
-    if chains.is_empty() {
+    let limbs = limb_chains(i.sk, i.joints, i.p, length(extent(aabb_of(i.p.iter().copied()))).max(1e-9), !chains.is_empty(), i.plane);
+    if chains.is_empty() && limbs.is_empty() {
         res.notes.push("the arms were not matched to the model's arm pose: the skeleton has no humanoid arm chain (upper arm, lower arm, hand)".to_string());
         return res;
     }
@@ -1065,6 +1226,7 @@ fn match_arm_poses(i: &ArmInput<'_>) -> ArmResult {
         }
         res.matches.push(m);
     }
+    match_limbs(i, &limbs, &mut targets, &mut res);
     if targets.is_empty() && offsets.is_empty() {
         return res;
     }
@@ -1091,6 +1253,72 @@ fn match_arm_poses(i: &ArmInput<'_>) -> ArmResult {
     }
     res.posed = Some(posed);
     res
+}
+
+/// Turn each generic limb ([`limb_chains`]) about its root to the
+/// direction read from the target mesh
+/// ([`crate::limb_pose::target_limb_direction`]), with the arms' limits;
+/// the bones from the root to the farthest joint are aimed (what hangs off
+/// them follows). Both limbs of a pair must be read, and on a symmetric
+/// target agree within [`LIMB_PAIR_DEGREES`] once one is reflected;
+/// otherwise both are left alone. Adds to `targets` and to `res`.
+fn match_limbs(i: &ArmInput<'_>, limbs: &[LimbChain], targets: &mut BTreeMap<usize, Vec3>, res: &mut ArmResult) {
+    let roots: Vec<Vec3> = limbs.iter().map(|l| i.p[l.root]).collect();
+    let name = |k: usize| i.sk.bones[limbs[k].root].name.as_str();
+    let src: Vec<Option<Vec3>> = limbs.iter().map(|l| normalize(sub(i.p[l.end], i.p[l.root]))).collect();
+    let reads: Vec<Result<crate::limb_pose::LimbDirection, String>> = limbs
+        .iter()
+        .enumerate()
+        .map(|(k, l)| {
+            let s = src[k].ok_or_else(|| "it has no length".to_string())?;
+            let others: Vec<Vec3> = roots.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, r)| *r).collect();
+            crate::limb_pose::target_limb_direction(&i.geometry.points, roots[k], s, l.reach, &others).map_err(|w| w.describe().to_string())
+        })
+        .collect();
+    for (k, l) in limbs.iter().enumerate() {
+        let b = l.partner;
+        let t = match (&reads[k], &reads[b]) {
+            (Err(why), _) => {
+                res.notes.push(format!("the limb '{}' was not matched to the model's pose: {why}", name(k)));
+                continue;
+            }
+            (Ok(_), Err(_)) => {
+                res.notes.push(format!("the limb '{}' was not matched to the model's pose: its mirror limb '{}' could not be read", name(k), name(b)));
+                continue;
+            }
+            (Ok(t), Ok(u)) => {
+                if let Some((n, _)) = i.plane {
+                    let m = sub(u.dir, scale(n, 2.0 * dot(u.dir, n)));
+                    let apart = dot(m, t.dir).clamp(-1.0, 1.0).acos().to_degrees();
+                    if apart > LIMB_PAIR_DEGREES {
+                        res.notes.push(format!("the limb '{}' was not matched to the model's pose: it and its mirror limb '{}' read {apart:.0}° apart on the symmetric model", name(k), name(b)));
+                        continue;
+                    }
+                }
+                *t
+            }
+        };
+        let Some(s) = src[k] else { continue };
+        let angle = dot(s, t.dir).clamp(-1.0, 1.0).acos().to_degrees();
+        if angle > ARM_TURN_MAX_DEGREES {
+            res.notes.push(format!("the limb '{}' was not matched to the model's pose: it would have to turn {angle:.0}°, more than {ARM_TURN_MAX_DEGREES:.0}°", name(k)));
+            continue;
+        }
+        let mut m = LimbPoseMatch { bone: name(k).to_string(), source_direction: s, target_direction: t.dir, rotated_degrees: 0.0, confidence: t.confidence };
+        if angle >= ARM_TURN_MIN_DEGREES {
+            let rot = quat_from_to(s, t.dir);
+            for &bone in &l.path {
+                let Some(d) = normalize(sub(i.joints.pos[i.joints.tail[bone]], i.joints.pos[bone])) else { continue };
+                let turned = quat_rotate(rot, i.align.vector(xform_vec(i.skel_world, d)));
+                if let Some(back) = normalize(xform_vec(i.skel_inv, i.align.unvector(turned))) {
+                    targets.insert(bone, back);
+                }
+            }
+            m.rotated_degrees = angle;
+            res.notes.push(format!("the limb '{}' was turned {angle:.0}° about its root to the model's limb (confidence {:.2})", name(k), t.confidence));
+        }
+        res.limbs.push(m);
+    }
 }
 
 /// The skeleton a load command adds (the first `AddSkeleton` in it).
@@ -1260,9 +1488,11 @@ pub fn fit_skeleton(scene: &IrScene, skeleton: SkeletonId, source: Option<Aabb>,
         skel_inv: &skel_inv,
         geometry: &geometry,
         target_bounds,
+        plane: symmetric.then_some(plane),
     });
     assumptions.extend(arm.notes);
     let arms = arm.matches;
+    let limbs = arm.limbs;
     let (sk, joints, p0, mut p) = match arm.posed {
         Some(posed) => {
             let joints = Joints::of(&posed);
@@ -1587,6 +1817,7 @@ pub fn fit_skeleton(scene: &IrScene, skeleton: SkeletonId, source: Option<Aabb>,
         landmark_error,
         straightened,
         arms,
+        limbs,
         projected,
         outside,
         symmetric,

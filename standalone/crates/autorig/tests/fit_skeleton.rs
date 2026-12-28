@@ -528,6 +528,7 @@ fn a_pose_skeleton_on_a_t_pose_model_and_the_reverse_recover_the_arms() {
     }
     assert!(r.outside.is_empty() && r.projected.is_empty(), "{:?} {:?}", r.outside, r.projected);
     assert!(r.assumptions.iter().any(|a| a.contains("arm was turned")), "{:?}", r.assumptions);
+    assert!(r.limbs.is_empty(), "a humanoid's legs are not matched: {:?}", r.limbs);
 
     // A-pose skeleton (bound to the A-pose model) onto the T-pose model.
     let (asrc, aid) = rigged(posed_humanoid(-45.0, true), &lowered_landmarks(-45.0));
@@ -620,6 +621,7 @@ fn a_t_pose_skeleton_on_a_model_with_hanging_arms_reads_them_from_cross_sections
         assert!((a.rotated_degrees - degrees).abs() < 4.0 && (a.target_degrees + degrees).abs() < 4.0, "{a:?}");
     }
     assert!(r.assumptions.iter().any(|a| a.contains("hanging at the side")), "{:?}", r.assumptions);
+    assert!(r.limbs.is_empty(), "{:?}", r.limbs);
     // Every arm joint lies on its side's arm axis.
     let a = degrees.to_radians();
     let mut worst = (0.0f64, String::new());
