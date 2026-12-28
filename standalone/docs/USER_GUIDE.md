@@ -643,7 +643,10 @@ Tick **Pose mode** in the Rig panel. You can then pose bones to test the rig.
   **Apply blend** weight (0 leaves the pose as it is, 1 sets every covered bone to its stored
   transform). Saved poses live in the project, are undoable and appear in the plugin rig JSON.
 - **Workflows → Test motion** plays a motion on bones that have a role, and **Expressions**
-  has sliders for facial expressions.
+  has sliders for facial expressions. **Generate face blendshapes** turns a face video (MP4/MOV)
+  into the 52 ARKit blend shapes on the selected mesh plus a clip that drives their weights, one
+  key per frame; sculpt the new shapes and press **ARKit 52** or **VRM** to map them to
+  expression presets.
 
 ### Animation clips (Timeline panel)
 

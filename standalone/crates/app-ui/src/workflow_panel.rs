@@ -545,6 +545,18 @@ impl Studio {
                     self.edit(r);
                 }
             }
+            if ui.button("Generate face blendshapes").on_hover_text("Pick a face video (MP4): reads its frames and creates the 52 ARKit blend shapes on the selected mesh (the missing ones with zero deltas to sculpt) plus a clip driving their weights, one key per frame, one undo step. Then press ARKit 52 or VRM to map the expressions").clicked() {
+                let mesh = self.doc.selected_mesh();
+                let r = match (mesh, rfd::FileDialog::new().add_filter("Face video", &["mp4", "mov"]).pick_file()) {
+                    (Some(mesh), Some(p)) => match std::fs::read(&p) {
+                        Ok(video) => self.doc.generate_face_blendshapes(mesh, &video).map(|s| self.status = s),
+                        Err(e) => Err(format!("cannot read {}: {e}", p.display())),
+                    },
+                    (None, _) => Err("Select the face mesh first".into()),
+                    (_, None) => Err("No video file chosen".into()),
+                };
+                self.edit(r);
+            }
         });
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.workflow.expression_name).desired_width(110.0));

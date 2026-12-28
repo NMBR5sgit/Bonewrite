@@ -114,6 +114,8 @@ mod tests_vrm_panel;
 #[cfg(test)]
 mod tests_retarget_panel;
 #[cfg(test)]
+mod tests_face_capture;
+#[cfg(test)]
 mod tests_learned_panel;
 #[cfg(test)]
 mod tests_suggester_panel;

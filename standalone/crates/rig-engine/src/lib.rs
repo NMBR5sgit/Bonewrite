@@ -21,6 +21,7 @@ pub mod nla;
 mod constraints;
 pub mod corrective;
 pub mod expression;
+pub mod face_capture;
 pub mod foot_lock;
 pub mod motion;
 pub mod pose_driver;
@@ -104,6 +105,8 @@ pub struct Deformed {
 mod constraint_tests;
 #[cfg(test)]
 mod corrective_tests;
+#[cfg(test)]
+mod face_capture_tests;
 #[cfg(test)]
 mod foot_lock_tests;
 #[cfg(test)]
