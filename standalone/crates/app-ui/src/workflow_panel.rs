@@ -314,6 +314,16 @@ impl Studio {
         if ui.button("Generate new skeleton").on_hover_text("Build the whole template (one undo step)").clicked() {
             generated = Some(self.doc.generate_template(&t, &w.params, &w.landmarks, Target::NewSkeleton { name: t.id.clone() }));
         }
+        if ui.button("Auto-rig creature").on_hover_text("One click: generate the template on the selected mesh, fit it to the mesh, bind with automatic weights and add IK/FK (one undo step)").clicked() {
+            self.doc.end_edit();
+            match self.doc.selected_mesh() {
+                Some(mesh) => match self.doc.auto_rig_creature(mesh, &t, &w.params, &w.landmarks, &self.skin.settings) {
+                    Ok(r) => self.status = format!("Auto-rigged with '{}': {} bones, {} IK/FK chain(s)", t.id, r.bones.len(), r.ik_fk),
+                    Err(e) => self.status = format!("Auto-rig failed: {e}"),
+                },
+                None => self.status = "Auto-rig: select a mesh first".into(),
+            }
+        }
         if let Some((sk, bone)) = attach {
             if ui.button("Generate under selected bone").clicked() {
                 generated = Some(self.doc.generate_template(&t, &w.params, &w.landmarks, Target::Attach { skeleton: sk, bone }));

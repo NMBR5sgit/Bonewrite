@@ -6,11 +6,23 @@
 
 use crate::document::Document;
 use bw_core::Cmd;
-use bw_ir::{BoneKey, ExpressionCategory, IrExpression, MeshId};
+use bw_ir::{BoneKey, ConstraintKind, ExpressionCategory, IrExpression, MeshId, SkeletonId};
 use bw_rig_engine::expression::{PresetReport, PresetSet, propose_expressions};
 use bw_rig_engine::motion::{ReferencePose, normalize_rest_pose};
-use bw_skinning::rigid::{RigidOptions, RigidTarget, rigid_rig};
+use bw_skinning::auto::AutoInput;
+use bw_skinning::{AutoSettings, rigid::{RigidOptions, RigidTarget, rigid_rig}};
 use bw_templates::{AttachOptions, LandmarkPositions, ParamValues, Target, Template, attach_group, generate};
+
+/// What [`Document::auto_rig_creature`] did.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CreatureRig {
+    /// The generated skeleton.
+    pub skeleton: SkeletonId,
+    /// Its bones, in creation order.
+    pub bones: Vec<u32>,
+    /// IK/FK blend entries added (one per two-bone IK chain).
+    pub ik_fk: usize,
+}
 
 fn msg(e: bw_core::CmdError) -> String {
     format!("{}: {}", e.code, e.message)
@@ -36,6 +48,54 @@ impl Document {
         let n = g.created.len();
         self.apply_tool(Ok(g.into_tool_output()), &[])?;
         Ok(n)
+    }
+
+    /// One-click creature auto-rig (roadmap feature 12): generate
+    /// `template` as a new skeleton, fit it to `mesh`, bind the mesh with
+    /// automatic weights and give every two-bone IK chain of the template a
+    /// pure-IK IK/FK blend entry. One undo step; the new bones become the
+    /// selection.
+    pub fn auto_rig_creature(&mut self, mesh: MeshId, template: &Template, params: &ParamValues, landmarks: &LandmarkPositions, settings: &AutoSettings) -> Result<CreatureRig, String> {
+        let mut work = self.scene.clone();
+        let g = generate(&work, template, params, landmarks, Target::NewSkeleton { name: template.id.clone() }).map_err(|e| e.to_string())?;
+        let skid = g.skeleton;
+        let bones = g.created.clone();
+        let gen_cmd = g.cmd;
+        gen_cmd.clone().apply(&mut work).map_err(|e| format!("{}: {}", e.code, e.message))?;
+        let fitted = bw_autorig::fit_skeleton::fit_skeleton(&work, skid, None, &bw_autorig::fit_skeleton::FitOptions::default(), &bw_autorig::Limits::default()).map_err(|e| e.to_string())?;
+        let plan = bw_skinning::plan_bind(&work, mesh, skid).map_err(|e| format!("{}: {}", e.code, e.message))?;
+        let sk = work.skeleton(skid).ok_or("the generated skeleton is gone")?.clone();
+        let input = AutoInput { positions: &plan.positions, indices: &plan.indices, skeleton: &sk, existing: None };
+        let out = bw_skinning::auto_weights(&input, settings, &mut |_, _| true).map_err(|e| e.to_string())?;
+        let bind = plan.finish(out.weights).map_err(|e| format!("{}: {}", e.code, e.message))?;
+        // Every two-bone IK chain gets a pure-IK blend entry, keyed by the
+        // chain root (the owner's parent) and tip bone ids.
+        let cmds: Vec<Cmd> = work
+            .rig
+            .constraints
+            .iter()
+            .filter(|c| c.owner.skeleton == skid && matches!(c.kind, ConstraintKind::TwoBoneIk { .. }))
+            .filter_map(|c| {
+                let sk = work.skeleton(skid)?;
+                let lower = sk.index_of(c.owner.bone)?;
+                let parent_index = sk.bones.get(lower)?.parent_index;
+                let upper = sk.bones.get(parent_index.max(0) as usize)?;
+                Some(Cmd::SetIkFk { upper: BoneKey { skeleton: skid, bone: upper.id }, lower: BoneKey { skeleton: skid, bone: sk.bones[lower].id }, blend: Some(1.0) })
+            })
+            .collect();
+        let ik_fk = cmds.len();
+        self.group("auto-rig creature", |doc| {
+            doc.run(gen_cmd.clone())?;
+            doc.run(fitted.cmd.clone())?;
+            doc.run(bind)?;
+            for c in &cmds {
+                doc.run(c.clone())?;
+            }
+            Ok(())
+        })?;
+        let keys: Vec<BoneKey> = bones.iter().map(|&bone| BoneKey { skeleton: skid, bone }).collect();
+        self.select_keys(&keys);
+        Ok(CreatureRig { skeleton: skid, bones, ik_fk })
     }
 
     /// Modular creature builder (spec §6.2.1 pillar 2): drop modules of

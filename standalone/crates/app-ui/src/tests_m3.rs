@@ -146,6 +146,24 @@ fn rebuild_rig_refits_and_reweights_in_one_undo_step() {
 }
 
 #[test]
+fn auto_rig_creature_fits_binds_and_blends() {
+    let mut d = scene();
+    let t = bw_templates::builtin().find("quadruped").expect("built-in quadruped").clone();
+    let before = d.history.undo_labels().len();
+    let r = d.auto_rig_creature(MESH, &t, &Default::default(), &Default::default(), &settings()).unwrap();
+    assert_eq!(d.history.undo_labels().len(), before + 1, "the whole auto-rig is one undo step");
+    assert!(r.bones.len() > 4, "the template produced a real skeleton");
+    let w = d.weights(MESH).unwrap();
+    assert!(sums_to_one(w), "the mesh is bound with normalised weights");
+    assert!(r.ik_fk >= 1, "the template's IK chains got blend entries");
+    assert!(d.scene.rig.ik_fk.iter().all(|e| (e.blend - 1.0).abs() < 1e-6), "pure IK by default");
+    d.undo().unwrap();
+    assert!(d.weights(MESH).is_none(), "undo removes the bind");
+    assert!(d.scene.rig.ik_fk.is_empty(), "undo removes the blend entries");
+    assert!(!d.scene.skeletons.iter().any(|s| s.id == r.skeleton), "undo removes the skeleton");
+}
+
+#[test]
 fn weight_ops_are_undoable_and_respect_locks() {
     let mut d = bound();
     let original = d.weights(MESH).unwrap().clone();

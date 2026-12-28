@@ -569,7 +569,11 @@ face and generic limbs. Template packs from plugins add more.
 3. **Generate new skeleton** builds the whole template as one undo step.
    With a bone selected, **Generate under selected bone** adds it there, and
    **Attach module** adds one module of the template (creature builder).
-4. **Test motion** has **T-pose** and **A-pose** buttons that straighten the arms in the rest
+4. **Auto-rig creature** (roadmap feature 12) does the whole job in one click and one undo
+   step: generate the template as a new skeleton, fit it to the selected mesh, bind the mesh
+   with automatic weights and add a pure-IK IK/FK blend entry for every two-bone IK chain.
+   Placed landmarks and parameters are used when set. Select a mesh first.
+5. **Test motion** has **T-pose** and **A-pose** buttons that straighten the arms in the rest
    pose, and a list of test motions to preview in pose mode.
 
 ### Bind and automatic weights
