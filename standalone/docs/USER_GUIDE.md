@@ -253,6 +253,14 @@ the model's subfolders and in a folder beside it named `textures`, `texture`, `t
 textures either way. A texture that is in neither place (or that the download does not
 include) stays missing, and the report names it.
 
+To fix a missing texture by hand:
+- **File → Find missing textures in folder…** fills every texture without pixels from a folder
+  you choose, by file name (ignoring case, subfolders included).
+- Select a mesh in the Outliner: the Inspector lists its **Materials**, each with its colour
+  texture ("(missing)" when it has no pixels) and **Set base colour texture…**. Choose a PNG or
+  JPEG and it becomes that material's colour texture.
+Both are one undo step, and the textures are saved inside your project.
+
 The Outliner lists nodes. Click a node to select it, click the checkbox to hide it
 (hiding a node hides its children), drag a node onto another to re-parent it, and use the
 right-click menu to rename it, make it a root, or delete it with its children.

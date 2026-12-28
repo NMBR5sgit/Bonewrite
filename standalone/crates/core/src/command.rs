@@ -6,7 +6,7 @@
 //! (`RestoreSkeleton`) because they renumber bone indices in every skin.
 
 use bw_ir::{
-    BoneDisplay, BoneRole, BoneSide, Influence, IrAnimationClip, IrAttribute, IrBone, IrConstraint, IrExpression, IrMesh, IrNode, IrScene, IrSkeleton, IrSkinBinding, JointLimits, MeshId, NodeId, SelectionSet,
+    BoneDisplay, BoneRole, BoneSide, Influence, IrAnimationClip, IrAttribute, IrBone, IrConstraint, IrExpression, IrImage, IrMaterial, IrMesh, IrNode, IrTextureRef, IrScene, IrSkeleton, IrSkinBinding, JointLimits, MeshId, NodeId, SelectionSet,
     SkeletonId, SymmetrySettings,
 };
 use bw_math::{mat4_inverse, mat4_mul, Trs};
@@ -111,7 +111,20 @@ pub enum Cmd {
     /// clips, extension bag) and return the one it replaced. Skeleton
     /// merging (ADR-0072) and its undo are this command.
     ReplaceSkeletonSet { set: Box<crate::skeleton_merge::SkeletonSet> },
+    /// Replace image `index` (`Some`, `index` < count), append one
+    /// (`Some`, `index` == count) or remove the last (`None`, `index` ==
+    /// count - 1, and no material uses it). Other removals would shift the
+    /// materials' image references, so they are refused.
+    SetImage { index: usize, image: Option<IrImage> },
+    /// Replace material `index`; its texture references must name images
+    /// that exist.
+    SetMaterial { index: usize, material: IrMaterial },
     Batch { label: String, cmds: Vec<Cmd> },
+}
+
+/// The texture references of a material, in [`bw_ir::TextureSlot`] order.
+fn texture_refs(m: &IrMaterial) -> impl Iterator<Item = &IrTextureRef> {
+    [&m.base_color_texture, &m.metallic_roughness_texture, &m.normal_texture, &m.occlusion_texture, &m.emissive_texture].into_iter().flatten()
 }
 
 /// The editable, non-structural part of an [`IrBone`] (everything except
@@ -601,6 +614,33 @@ impl Cmd {
                 }
                 let (old, at) = upsert(&mut scene.animations, |c| c.name == name, clip, index).map_err(|_| e("CLIP_MISSING", format!("clip '{name}'")))?;
                 Ok(Cmd::SetClip { name, clip: old, index: at })
+            }
+            Cmd::SetImage { index, image } => {
+                let n = scene.images.len();
+                match image {
+                    Some(img) if index < n => Ok(Cmd::SetImage { index, image: Some(std::mem::replace(&mut scene.images[index], img)) }),
+                    Some(img) if index == n => {
+                        scene.images.push(img);
+                        Ok(Cmd::SetImage { index, image: None })
+                    }
+                    None if index + 1 == n => {
+                        if let Some(m) = scene.materials.iter().find(|m| texture_refs(m).any(|r| r.image as usize == index)) {
+                            return Err(e("IMAGE_IN_USE", format!("image {index} is used by material '{}'", m.name)));
+                        }
+                        let old = scene.images.pop().expect("one image");
+                        Ok(Cmd::SetImage { index, image: Some(old) })
+                    }
+                    _ => Err(e("IMAGE_INDEX", format!("image {index} (the scene has {n}; only the last can be removed)"))),
+                }
+            }
+            Cmd::SetMaterial { index, material } => {
+                if index >= scene.materials.len() {
+                    return Err(e("MATERIAL_MISSING", format!("material {index} (the scene has {})", scene.materials.len())));
+                }
+                if let Some(r) = texture_refs(&material).find(|r| r.image as usize >= scene.images.len()) {
+                    return Err(e("MATERIAL_IMAGE_MISSING", format!("material '{}' uses image {} (the scene has {})", material.name, r.image, scene.images.len())));
+                }
+                Ok(Cmd::SetMaterial { index, material: std::mem::replace(&mut scene.materials[index], material) })
             }
             Cmd::Batch { label, cmds } => {
                 let mut inverses = Vec::with_capacity(cmds.len());
@@ -1251,6 +1291,43 @@ mod tests {
         let batch = Cmd::Batch { label: "clips".into(), cmds: vec![Cmd::SetClip { name: "b".into(), clip: Some(clip("b", 1.0)), index: None }, Cmd::SetClip { name: "zz".into(), clip: None, index: None }] };
         assert_eq!(batch.apply(&mut s).unwrap_err().code, "CLIP_MISSING");
         assert_eq!(s, before, "a failing batch rolls back");
+    }
+
+    #[test]
+    fn set_image_and_material_give_a_texture_in_one_undoable_step() {
+        let mut s = face_scene();
+        s.materials = vec![IrMaterial { name: "skin".into(), ..Default::default() }];
+        s.images = vec![IrImage { name: "old.png".into(), uri: Some("old.png".into()), ..Default::default() }];
+        let s0 = s.clone();
+        let png = IrImage { name: "skin.png".into(), mime_type: "image/png".into(), data: vec![1, 2, 3], uri: None };
+        // Fill the missing image in place.
+        let inv = Cmd::SetImage { index: 0, image: Some(png.clone()) }.apply(&mut s).unwrap();
+        assert_eq!(s.images, std::slice::from_ref(&png));
+        inv.apply(&mut s).unwrap();
+        assert_eq!(s, s0);
+        // Add an image and point the material at it, as one batch.
+        let textured = IrMaterial { base_color_texture: Some(IrTextureRef::new(1)), ..s.materials[0].clone() };
+        let batch = Cmd::Batch {
+            label: "texture".into(),
+            cmds: vec![Cmd::SetImage { index: 1, image: Some(png.clone()) }, Cmd::SetMaterial { index: 0, material: textured.clone() }],
+        };
+        let inv = batch.apply(&mut s).unwrap();
+        assert_eq!((s.images.len(), &s.materials[0]), (2, &textured));
+        // The image in use cannot be removed; undo removes it after the material.
+        assert_eq!(Cmd::SetImage { index: 1, image: None }.apply(&mut s.clone()).unwrap_err().code, "IMAGE_IN_USE");
+        inv.apply(&mut s).unwrap();
+        assert_eq!(s, s0);
+        // Validation leaves the scene alone.
+        let code = |c: Cmd, s: &mut IrScene| c.apply(s).unwrap_err().code;
+        let mut two = s.clone();
+        two.images.push(png.clone());
+        assert_eq!(code(Cmd::SetImage { index: 0, image: None }, &mut two), "IMAGE_INDEX", "only the last image can be removed");
+        assert_eq!(code(Cmd::SetImage { index: 5, image: Some(png) }, &mut s), "IMAGE_INDEX");
+        assert_eq!(code(Cmd::SetMaterial { index: 3, material: textured.clone() }, &mut s), "MATERIAL_MISSING");
+        assert_eq!(code(Cmd::SetMaterial { index: 0, material: textured.clone() }, &mut s), "MATERIAL_IMAGE_MISSING");
+        assert_eq!(s, s0);
+        let c = Cmd::SetMaterial { index: 0, material: textured };
+        assert_eq!(serde_json::from_str::<Cmd>(&serde_json::to_string(&c).unwrap()).unwrap(), c);
     }
 
     #[test]

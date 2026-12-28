@@ -14,6 +14,7 @@ pub mod document;
 pub mod document_retarget;
 pub mod document_rig;
 pub mod document_skin;
+pub mod document_textures;
 pub mod document_vrm;
 pub mod document_workflow;
 pub mod help;
@@ -125,5 +126,7 @@ mod tests_gizmo;
 mod tests_gizmo_gpu;
 #[cfg(test)]
 mod tests_fit_markers_gpu;
+#[cfg(test)]
+mod tests_textures;
 #[cfg(test)]
 mod tests_zip_import;

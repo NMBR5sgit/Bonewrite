@@ -160,3 +160,24 @@ fn the_walk_stops_at_its_limits() {
     assert_eq!(w.files.len(), 5);
     let _ = std::fs::remove_dir_all(&x);
 }
+
+#[test]
+fn missing_textures_are_found_in_a_chosen_folder_without_changing_the_scene() {
+    let reg = reg();
+    let x = scratch("chosen");
+    let names = textured_fbx(&reg, &x.join("model/model.fbx"));
+    let (scene, _, _) = batch::import_one(&reg, &x.join("model/model.fbx"), None, None).unwrap();
+    assert!(scene.images.iter().all(|i| i.data.is_empty()), "nothing nearby yet");
+    let elsewhere = x.join("downloads/pack/maps");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join(names[0].to_uppercase()), png()).unwrap();
+    let before = scene.clone();
+    let (found, rep) = find_missing_in(&scene, &x.join("downloads")).unwrap();
+    assert_eq!(scene, before);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].0, 0);
+    assert_eq!(found[0].1.data, png());
+    assert!(rep[0].message.contains("'pack/maps/TEX0.PNG'"), "{}", rep[0].message);
+    assert!(find_missing_in(&scene, &x.join("nope")).is_err());
+    let _ = std::fs::remove_dir_all(&x);
+}

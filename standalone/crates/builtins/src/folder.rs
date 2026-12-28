@@ -120,7 +120,7 @@ struct Hit {
 
 /// Give images without pixels the bytes of the best hit with the same file
 /// name (ignoring case). Returns what was filled and what failed.
-fn fill(scene: &mut IrScene, hits: Vec<Hit>) -> (Vec<String>, Vec<String>) {
+fn fill(images: &mut [IrImage], hits: Vec<Hit>) -> (Vec<String>, Vec<String>) {
     let mut by_name: BTreeMap<String, Vec<Hit>> = BTreeMap::new();
     for h in hits {
         by_name.entry(archive::basename(&h.shown).to_lowercase()).or_default().push(h);
@@ -129,7 +129,7 @@ fn fill(scene: &mut IrScene, hits: Vec<Hit>) -> (Vec<String>, Vec<String>) {
         v.sort_by(|a, b| a.key.cmp(&b.key));
     }
     let (mut filled, mut failed, mut total) = (Vec::new(), Vec::new(), 0u64);
-    for img in scene.images.iter_mut().filter(|i| i.data.is_empty()) {
+    for img in images.iter_mut().filter(|i| i.data.is_empty()) {
         let keys: Vec<String> = [img.uri.as_deref(), Some(img.name.as_str())]
             .into_iter()
             .flatten()
@@ -229,7 +229,7 @@ pub fn fill_nearby(scene: &mut IrScene, model: &Path) -> Vec<ReportEntry> {
             size: f.size,
         }));
     }
-    let (filled, failed) = fill(scene, hits);
+    let (filled, failed) = fill(&mut scene.images, hits);
     let mut v = fill_entries(&filled, &failed, "in folders near the model");
     if stopped && scene.images.iter().any(|i| i.data.is_empty()) {
         v.push(entry(
@@ -242,6 +242,35 @@ pub fn fill_nearby(scene: &mut IrScene, model: &Path) -> Vec<ReportEntry> {
         ));
     }
     v
+}
+
+/// Images filled by [`find_missing_in`]: (image index, the filled image).
+pub type Filled = Vec<(usize, IrImage)>;
+
+/// The scene's images without pixels that an image file in `dir` (walked
+/// like an opened folder) fills by file name: (image index, the filled
+/// image), and the report entries. The scene is not changed, so the caller
+/// can apply them as one undoable step.
+pub fn find_missing_in(scene: &IrScene, dir: &Path) -> Result<(Filled, Vec<ReportEntry>), String> {
+    std::fs::read_dir(dir).map_err(|e| format!("the folder {} cannot be read: {e}", dir.display()))?;
+    let mut w = Walk::default();
+    let mut budget = FOLDER_ENTRIES;
+    walk(dir, FOLDER_DEPTH, &mut budget, &mut w);
+    let hits = w
+        .files
+        .into_iter()
+        .filter(|f| is_image(&f.rel))
+        .map(|f| Hit { key: (0, depth_of(&f.rel), f.rel.to_lowercase()), path: f.path, shown: f.rel, size: f.size })
+        .collect();
+    let mut images = scene.images.clone();
+    let (filled, failed) = fill(&mut images, hits);
+    let changed = images.into_iter().enumerate().filter(|(i, img)| scene.images[*i].data.is_empty() && !img.data.is_empty()).collect();
+    let name = dir.file_name().map_or_else(|| dir.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let mut v = fill_entries(&filled, &failed, &format!("in the folder '{name}'"));
+    if w.stopped {
+        v.push(entry(Category::Warning, Severity::Low, "TEXTURE_SEARCH_LIMIT", format!("the search stopped after {FOLDER_ENTRIES} files and folders; choose the textures' own folder")));
+    }
+    Ok((changed, v))
 }
 
 // ---------------------------------------------------------------- folders
@@ -380,7 +409,7 @@ pub fn import_folder(
                 .filter(|f| is_image(&f.rel))
                 .map(|f| Hit { key: (usize::from(!f.rel.starts_with(&home)), depth_of(&f.rel), f.rel.to_lowercase()), path: f.path, shown: f.rel, size: f.size })
                 .collect();
-            let (filled, failed) = fill(&mut scene, hits);
+            let (filled, failed) = fill(&mut scene.images, hits);
             rep.entries.splice(0..0, head);
             rep.entries.extend(fill_entries(&filled, &failed, "elsewhere in the folder"));
             Ok((scene, rep, plugin))

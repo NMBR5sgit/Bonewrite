@@ -354,7 +354,7 @@ impl Studio {
         }
     }
 
-    fn adopt(&mut self, d: Document) {
+    pub(crate) fn adopt(&mut self, d: Document) {
         self.doc = d;
         self.epoch += 1;
         self.pose = None;
@@ -806,6 +806,18 @@ impl Studio {
                         self.request_open(Some(d));
                     }
                 }
+                let missing = self.doc.missing_images();
+                if ui
+                    .add_enabled(missing > 0, egui::Button::new("Find missing textures in folder…"))
+                    .on_hover_text(format!("{missing} texture(s) have no pixels; fill them by file name from a folder you choose (one undo step)"))
+                    .on_disabled_hover_text("Every texture of the scene has its pixels")
+                    .clicked()
+                {
+                    ui.close();
+                    if let Some(d) = rfd::FileDialog::new().pick_folder() {
+                        self.find_textures_in(&d);
+                    }
+                }
                 if ui.add(egui::Button::new("Save project").shortcut_text(hint(Action::Save, mac))).clicked() {
                     ui.close();
                     self.save();
@@ -1231,6 +1243,9 @@ impl Studio {
             }
             ui.end_row();
         });
+        if let Some(mid) = node.mesh {
+            self.material_rows(ui, mid);
+        }
         ui.separator();
         ui.label("Local transform");
         if let Some((t, w)) = self.trs_editor(ui, sel, &node.local) {
@@ -1249,6 +1264,52 @@ impl Studio {
                 self.delete_selected();
             }
         });
+    }
+
+    /// The mesh's materials with their base colour texture and a button to
+    /// set it from an image file (ADR-0076 amendment).
+    fn material_rows(&mut self, ui: &mut egui::Ui, mesh: bw_ir::MeshId) {
+        let mats = self.doc.mesh_materials(mesh);
+        if mats.is_empty() {
+            return;
+        }
+        ui.separator();
+        ui.label("Materials");
+        for m in mats {
+            ui.horizontal(|ui| {
+                let shown = if m.name.is_empty() { format!("#{}", m.index) } else { m.name.clone() };
+                ui.label(shown);
+                let tex = match &m.base_color {
+                    Some((_, n, true)) => format!("base colour: {n}"),
+                    Some((_, n, false)) => format!("base colour: {n} (missing)"),
+                    None => "no base colour texture".into(),
+                };
+                ui.weak(tex);
+                if ui.button("Set base colour texture…").on_hover_text("Load a PNG or JPEG as this material's colour texture (one undo step)").clicked()
+                    && let Some(p) = rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp", "gif", "bmp"]).pick_file()
+                {
+                    self.set_texture_from(m.index, &p);
+                }
+            });
+        }
+    }
+
+    pub fn set_texture_from(&mut self, material: usize, path: &Path) {
+        match self.doc.set_base_color_texture(material, path) {
+            Ok(()) => self.status = format!("Texture set from {}", path.display()),
+            Err(m) => self.status = format!("Texture not set: {m}"),
+        }
+    }
+
+    pub fn find_textures_in(&mut self, dir: &Path) {
+        let missing = self.doc.missing_images();
+        match self.doc.fill_missing_textures(dir) {
+            Ok(n) => {
+                self.status = format!("Found {n} of {missing} missing textures in {}", dir.display());
+                self.show_report = n > 0 || missing > 0;
+            }
+            Err(m) => self.status = format!("Find textures failed: {m}"),
+        }
     }
 
     fn bone_inspector(&mut self, ui: &mut egui::Ui, sel: BoneRef) {
