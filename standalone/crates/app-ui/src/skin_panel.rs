@@ -418,6 +418,13 @@ impl Studio {
                     let r = self.doc.unbind(mesh);
                     self.edit(r);
                 }
+                if ui.button("Rebuild rig on mesh").on_hover_text("Re-fit the bound skeleton to the mesh's current geometry and recompute automatic weights; one undo step").clicked() {
+                    let settings = self.skin.settings.clone();
+                    match self.doc.rebuild_rig(mesh, &settings) {
+                        Ok(n) => self.status = format!("Rebuilt the rig; {n} vertices changed weights"),
+                        Err(m) => self.status = format!("Edit failed: {m}"),
+                    }
+                }
                 if ui.button("Re-capture bind matrices").on_hover_text("Inverse bind matrices from the current bind pose; weights kept").clicked() {
                     let r = self.doc.rebind_matrices(mesh);
                     self.edit(r);

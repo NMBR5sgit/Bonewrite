@@ -604,6 +604,30 @@ pub struct IrRig {
     /// the constraint result (IK).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ik_fk: Vec<IrIkFk>,
+    /// Saved poses (roadmap feature 4, schema 1.5 additive): named bone
+    /// poses the animator stores and reapplies, optionally blended.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pose_library: Vec<IrLibraryPose>,
+}
+
+/// One saved pose: the absolute local transform of each bone it covers.
+/// Bones not listed keep whatever the pose is blended from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IrLibraryPose {
+    /// Stable id, unique within the rig.
+    pub id: u32,
+    /// Unique within the rig.
+    pub name: String,
+    pub bones: Vec<LibraryBonePose>,
+}
+
+/// One bone of a [`IrLibraryPose`]: its local transform when the pose was
+/// saved (rest-relative offsets are derived on apply).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct LibraryBonePose {
+    pub skeleton: SkeletonId,
+    pub bone: u32,
+    pub pose: Trs,
 }
 
 /// One limb's IK/FK blend. `upper` is the chain root (e.g. the upper arm),
@@ -673,6 +697,9 @@ impl IrRig {
     }
     pub fn next_pose_driver_id(&self) -> u32 {
         self.pose_drivers.iter().map(|d| d.id + 1).max().unwrap_or(0)
+    }
+    pub fn next_library_pose_id(&self) -> u32 {
+        self.pose_library.iter().map(|p| p.id + 1).max().unwrap_or(0)
     }
     pub fn next_constraint_id(&self) -> u32 {
         self.constraints.iter().map(|c| c.id + 1).max().unwrap_or(0)

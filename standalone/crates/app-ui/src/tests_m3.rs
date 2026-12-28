@@ -119,6 +119,33 @@ fn bind_is_one_undo_step_with_a_report() {
 }
 
 #[test]
+fn rebuild_rig_refits_and_reweights_in_one_undo_step() {
+    let mut d = bound();
+    let before = d.history.undo_labels().len();
+    let bones_before: Vec<Trs> = d.scene.skeletons[0].bones.iter().map(|b| b.rest_local).collect();
+    // Stretch the mesh: the upper half moves up, so the rig must re-fit.
+    for p in d.scene.meshes[0].positions.iter_mut() {
+        if p[1] > 1.0 {
+            p[1] *= 2.0;
+        }
+    }
+    let changed = d.rebuild_rig(MESH, &settings()).unwrap();
+    assert_eq!(d.history.undo_labels().len(), before + 1, "rebuild is one undo step");
+    let w = d.weights(MESH).unwrap();
+    assert!(sums_to_one(w), "weights are recomputed and normalised");
+    assert!(changed > 0, "the stretch changed at least some weights");
+    let bones_after: Vec<Trs> = d.scene.skeletons[0].bones.iter().map(|b| b.rest_local).collect();
+    assert_ne!(bones_before, bones_after, "the skeleton was re-fitted to the mesh");
+    // The hierarchy and bone identity survive the rebuild.
+    let sk = &d.scene.skeletons[0];
+    assert_eq!(sk.bones.len(), 2);
+    assert_eq!(sk.bones[0].name, "upper");
+    assert_eq!(sk.bones[1].parent_index, 0);
+    assert!(d.undo().unwrap());
+    assert_eq!(d.history.undo_labels().len(), before);
+}
+
+#[test]
 fn weight_ops_are_undoable_and_respect_locks() {
     let mut d = bound();
     let original = d.weights(MESH).unwrap().clone();

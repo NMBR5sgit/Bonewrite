@@ -10,7 +10,10 @@
 //! * [`studio`]: the egui UI and the eframe app; [`studio::dock`] is the
 //!   dockable panel layout (ADR-0033; how to add a panel is documented there).
 
+pub mod bone_heat;
 pub mod document;
+pub mod document_pose_library;
+pub mod test_pose;
 pub mod document_retarget;
 pub mod document_rig;
 pub mod document_skin;

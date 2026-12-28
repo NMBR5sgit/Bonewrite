@@ -109,3 +109,41 @@ fn blend_zero_keeps_fk_and_blend_one_reaches_the_target() {
     let d = bw_math::length(bw_math::sub(end, [0.0, 1.5, 0.5]));
     assert!(d < 1e-6, "tip at the target: {end:?} st={st:?}");
 }
+
+#[test]
+fn pose_library_saves_captures_and_blends_back() {
+    use crate::document::BoneRef;
+    use crate::pose_mode::PoseMode;
+    let s = scene();
+    let mut d = Document::from_scene(s.clone(), None);
+    let mut pose = PoseMode::new(&s);
+    // Move bone 0 off its rest transform.
+    let moved = Trs { t: [0.3, 0.0, 0.0], ..Trs::IDENTITY };
+    assert!(pose.set_local(BoneRef { skeleton: 0, bone: 0 }, moved));
+    // Save captures every bone of the skeleton.
+    let id = d.save_pose("test", &pose.fk).unwrap();
+    assert_eq!(d.scene.rig.pose_library.len(), 1);
+    let p = d.library_pose(id).unwrap().clone();
+    assert_eq!(p.name, "test");
+    assert_eq!(p.bones.len(), 2);
+    assert_eq!(p.bones[0].pose, moved);
+    // A second save under the same name is refused.
+    assert!(d.save_pose("test", &pose.fk).is_err());
+    // Undo removes it.
+    assert!(d.undo().unwrap());
+    assert!(d.scene.rig.pose_library.is_empty());
+    d.set_library_pose(p.clone()).unwrap();
+    // Reset, then blend fully back to the saved pose.
+    pose.reset(&s);
+    assert_eq!(pose.fk.skeletons[0].locals[0], Trs::IDENTITY);
+    pose.apply_library(&s, &p, 1.0);
+    assert_eq!(pose.fk.skeletons[0].locals[0], moved);
+    // Half blend is the midpoint.
+    pose.reset(&s);
+    pose.apply_library(&s, &p, 0.5);
+    let half = pose.fk.skeletons[0].locals[0].t;
+    assert!((half[0] - 0.15).abs() < 1e-9, "{half:?}");
+    // Removing it works.
+    d.remove_library_pose(id).unwrap();
+    assert!(d.scene.rig.pose_library.is_empty());
+}

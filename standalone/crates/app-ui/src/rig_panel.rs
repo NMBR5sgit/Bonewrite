@@ -30,6 +30,20 @@ const ROLES: [BoneRole; 12] = [
 const SHAPES: [BoneShape; 9] =
     [BoneShape::Octahedral, BoneShape::Stick, BoneShape::Sphere, BoneShape::Box, BoneShape::Circle, BoneShape::Square, BoneShape::Diamond, BoneShape::Arrow, BoneShape::Custom];
 
+/// Parse custom bone-shape points: a flat list of `x,y,z` floats separated
+/// by commas, spaces or `;`, chunked into triples (leftovers dropped).
+fn parse_custom_points(text: &str) -> Vec<[f32; 3]> {
+    text.split([';', ' ', '\n', '\t', ','])
+        .filter(|s| !s.trim().is_empty())
+        .filter_map(|s| s.trim().parse::<f32>().ok())
+        .collect::<Vec<f32>>()
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|c| [c[0], c[1], c[2]])
+        .collect()
+}
+
 /// Rig panel inputs that are not scene data.
 pub(crate) struct RigUi {
     pub new_length: f64,
@@ -46,6 +60,10 @@ pub(crate) struct RigUi {
     pub constraint_type: usize,
     /// JSON being edited for one constraint's settings.
     pub json: Option<(u32, String)>,
+    /// Pose library (roadmap feature 4): the name for the next saved pose
+    /// and the blend weight applied poses.
+    pub pose_name: String,
+    pub pose_blend: f32,
 }
 
 impl Default for RigUi {
@@ -64,6 +82,8 @@ impl Default for RigUi {
             attr_name: String::new(),
             constraint_type: 0,
             json: None,
+            pose_name: String::new(),
+            pose_blend: 1.0,
         }
     }
 }
@@ -120,6 +140,23 @@ impl Studio {
             if ui.checkbox(&mut pose, "Pose mode").on_hover_text("Move bones in a test pose with constraints evaluated (not saved)").changed() {
                 self.set_pose_mode(pose);
             }
+            if ui.checkbox(&mut self.bone_heat, "Bone heat").on_hover_text("Colour skinned meshes by the selected bone's weight (viewport heatmap, no paint mode)").changed() {
+                self.bone_heat_cache = None;
+                self.update_heatmap();
+            }
+            if self.bone_heat {
+                let mut mode = self.bone_heat_mode;
+                egui::ComboBox::from_id_salt("bone_heat_mode").selected_text(mode.label()).show_ui(ui, |ui| {
+                    for m in crate::bone_heat::BoneHeatMode::ALL {
+                        ui.selectable_value(&mut mode, m, m.label());
+                    }
+                });
+                if mode != self.bone_heat_mode {
+                    self.bone_heat_mode = mode;
+                    self.bone_heat_cache = None;
+                    self.update_heatmap();
+                }
+            }
             if ui.button("New skeleton").clicked() {
                 let name = format!("skeleton_{}", self.doc.scene.skeletons.len() + 1);
                 let r = self.doc.new_skeleton(&name, self.rig.new_length).map(|_| ());
@@ -142,6 +179,15 @@ impl Studio {
             if ui.button("Reset pose").on_hover_text("Every bone back to its rest transform").clicked() {
                 p.reset(&self.doc.scene);
             }
+            ui.horizontal(|ui| {
+                ui.label("Test pose:");
+                for preset in [crate::test_pose::TestPosePreset::Action, crate::test_pose::TestPosePreset::TPose, crate::test_pose::TestPosePreset::Relaxed] {
+                    if ui.button(preset.label()).on_hover_text("Flex the mapped bones (Pose mode)").clicked() {
+                        let n = crate::test_pose::apply(p, &self.doc.scene, preset);
+                        self.status = format!("{} bone(s) flexed into {}", n, preset.label());
+                    }
+                }
+            });
             if let Some(s) = &self.constraint_stats {
                 ui.label(format!("Constraints: {} applied, {} skipped, {} out of reach", s.applied, s.skipped, s.unreached.len()));
                 for (id, prob) in &s.problems {
@@ -150,6 +196,7 @@ impl Studio {
                 }
             }
         }
+        egui::CollapsingHeader::new("Pose library").default_open(false).show(ui, |ui| self.pose_library_section(ui));
         let selected = self.doc.selected_bones();
         if !selected.is_empty() {
             ui.label(format!("{} bone(s) selected (Ctrl+click to add)", selected.len()));
@@ -165,6 +212,50 @@ impl Studio {
         }
         egui::CollapsingHeader::new("Attributes").default_open(true).show(ui, |ui| self.attributes_section(ui));
         egui::CollapsingHeader::new("Selection sets").default_open(true).show(ui, |ui| self.sets_section(ui));
+    }
+
+    fn pose_library_section(&mut self, ui: &mut egui::Ui) {
+        let in_pose = self.pose.is_some();
+        let tip = if in_pose { "Capture the pose mode FK pose" } else { "Enter Pose mode first" };
+        ui.horizontal(|ui| {
+            let mut name = std::mem::take(&mut self.rig.pose_name);
+            ui.add(egui::TextEdit::singleline(&mut name).hint_text("pose name").desired_width(120.0));
+            self.rig.pose_name = name;
+            let name = self.rig.pose_name.trim().to_string();
+            if ui.add_enabled(in_pose && !name.is_empty(), egui::Button::new("Save pose")).on_hover_text(tip).clicked() {
+                let fk = self.pose.as_ref().map(|p| p.fk.clone());
+                if let Some(fk) = fk {
+                    let r = self.doc.save_pose(&name, &fk).map(|_| ());
+                    self.edit(r);
+                    self.rig.pose_name.clear();
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Apply blend");
+            ui.add_enabled(in_pose, egui::Slider::new(&mut self.rig.pose_blend, 0.0..=1.0));
+        });
+        let ids: Vec<u32> = self.doc.scene.rig.pose_library.iter().map(|p| p.id).collect();
+        if ids.is_empty() {
+            ui.weak("No saved poses.");
+        }
+        for id in ids {
+            let name = self.doc.library_pose(id).map(|p| p.name.clone()).unwrap_or_default();
+            let n = self.doc.scene.rig.pose_library.iter().find(|p| p.id == id).map(|p| p.bones.len()).unwrap_or(0);
+            ui.horizontal(|ui| {
+                ui.label(format!("{name} ({n} bones)"));
+                if ui.add_enabled(in_pose, egui::Button::new("Apply")).on_hover_text("Blend the pose mode toward this pose").clicked()
+                    && let Some(p) = self.doc.library_pose(id).cloned()
+                    && let Some(pose) = &mut self.pose
+                {
+                    pose.apply_library(&self.doc.scene, &p, self.rig.pose_blend);
+                }
+                if ui.small_button("Delete").on_hover_text("Remove this saved pose").clicked() {
+                    let r = self.doc.remove_library_pose(id);
+                    self.edit(r);
+                }
+            });
+        }
     }
 
     fn tools_section(&mut self, ui: &mut egui::Ui) {
@@ -381,6 +472,16 @@ impl Studio {
                 r = Some(self.doc.edit_props(selected, |p| p.display.shape = shape));
             }
             ui.end_row();
+            if bone.display.shape == BoneShape::Custom {
+                ui.label("Shape points");
+                let mut text = bone.display.custom.iter().map(|p| format!("{},{},{}", p[0], p[1], p[2])).collect::<Vec<_>>().join("; ");
+                let resp = ui.text_edit_multiline(&mut text).on_hover_text("Bone-local points (1 = bone length), consecutive pairs are line segments: 'x,y,z; x,y;z; ...' (Enter to apply)");
+                if resp.lost_focus() {
+                    let pts = parse_custom_points(&text);
+                    r = Some(self.doc.edit_props(selected, |p| p.display.custom.clone_from(&pts)));
+                }
+                ui.end_row();
+            }
             ui.label("Shape size");
             let mut size = bone.display.size;
             let resp = ui.add(egui::DragValue::new(&mut size).speed(0.01).range(0.01..=100.0));
@@ -752,6 +853,21 @@ pub fn set_main_target(kind: &mut bw_ir::ConstraintKind, t: Target) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_custom_points;
+
+    #[test]
+    fn parse_custom_points_chunks_triples() {
+        assert_eq!(parse_custom_points("0,0,0; 1,0,0; 0,1,0"), vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]);
+        assert_eq!(parse_custom_points("0 0 0 1 0 0"), vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]);
+        // Leftover floats are dropped, blanks ignored.
+        assert_eq!(parse_custom_points("0,0,0 1,0"), vec![[0.0, 0.0, 0.0]]);
+        assert!(parse_custom_points("").is_empty());
+        assert!(parse_custom_points("junk").is_empty());
     }
 }
 

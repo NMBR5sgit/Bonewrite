@@ -260,6 +260,33 @@ fn pose_drivers_reach_plugins_in_abi_terms_and_come_back() {
 }
 
 #[test]
+fn ik_fk_and_pose_library_reach_plugins_and_come_back() {
+    let mut s = base_scene();
+    s.rig.ik_fk.push(IrIkFk { upper: BoneKey { skeleton: 7, bone: 10 }, lower: BoneKey { skeleton: 7, bone: 20 }, blend: 0.5 });
+    s.rig.pose_library.push(IrLibraryPose {
+        id: 2,
+        name: "T-pose".into(),
+        bones: vec![LibraryBonePose { skeleton: 7, bone: 10, pose: Trs { t: [0.1, 0.0, 0.0], ..Trs::IDENTITY } }],
+    });
+    let v = rig_json::to_json(&s);
+    assert_eq!(v["rig"]["ik_fk"][0], json!({ "upper": { "skeleton": 0, "bone": 0 }, "lower": { "skeleton": 0, "bone": 1 }, "blend": 0.5 }));
+    assert_eq!(v["rig"]["pose_library"][0]["name"], "T-pose");
+    let mut back = base_scene();
+    let mut report = FidelityReport::default();
+    assert_eq!(rig_json::apply(&mut back, &mut report, &v.to_string()), bw_plugin_abi::RIG_OK, "{}", report.to_text());
+    assert_eq!(back.rig.ik_fk, s.rig.ik_fk);
+    assert_eq!(back.rig.pose_library, s.rig.pose_library);
+    // Scenes without them send no key.
+    assert!(rig_json::to_json(&base_scene())["rig"].get("ik_fk").is_none());
+    assert!(rig_json::to_json(&base_scene())["rig"].get("pose_library").is_none());
+    // A pose on a missing bone is listed as unresolved, not sent.
+    s.rig.pose_library[0].bones[0].bone = 99;
+    let v = rig_json::to_json(&s);
+    assert!(v["rig"].get("pose_library").is_none());
+    assert!(v["unresolved"].as_array().unwrap().iter().any(|u| u.as_str().unwrap().contains("rig.pose_library")));
+}
+
+#[test]
 fn invalid_rig_json_is_rejected_and_reported() {
     let table = host_table(RIG_API_V3);
     let base = base_scene();

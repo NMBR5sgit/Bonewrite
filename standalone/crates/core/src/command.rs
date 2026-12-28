@@ -110,6 +110,11 @@ pub enum Cmd {
     /// the owner of the two-bone IK to blend. blend 0 = FK, 1 = IK; an entry
     /// is keyed by the (upper, lower) pair. Both bones must exist.
     SetIkFk { upper: BoneKey, lower: BoneKey, blend: Option<f32> },
+    /// Create, replace (`Some`) or remove (`None`) a saved pose of the pose
+    /// library (roadmap feature 4), keyed by id; a replacement keeps its list
+    /// position, a removal remembers it. The pose's id must equal `id`, its
+    /// name non-empty and unique, and every bone it covers must exist.
+    SetLibraryPose { id: u32, pose: Option<bw_ir::IrLibraryPose>, index: Option<usize> },
     /// Create, replace (`Some`) or remove (`None`) the animation clip
     /// `name` (as `SetAttribute`; replacing keeps the list position, a
     /// removal remembers it). The clip's own name must equal `name` and
@@ -647,6 +652,27 @@ impl Cmd {
                         Ok(Cmd::SetIkFk { upper, lower, blend: Some(old.blend) })
                     }
                 }
+            }
+            Cmd::SetLibraryPose { id, pose, index } => {
+                if let Some(p) = &pose {
+                    if p.id != id {
+                        return Err(e("LIBRARY_POSE_ID_MISMATCH", format!("pose {} stored under id {id}", p.id)));
+                    }
+                    if p.name.trim().is_empty() {
+                        return Err(e("LIBRARY_POSE_NAME_EMPTY", format!("pose {id} has no name")));
+                    }
+                    let clash = scene.rig.pose_library.iter().any(|o| o.id != id && o.name == p.name);
+                    if clash {
+                        return Err(e("LIBRARY_POSE_NAME_TAKEN", format!("a pose is already named '{}'", p.name)));
+                    }
+                    for b in &p.bones {
+                        if !scene.skeleton(b.skeleton).is_some_and(|s| s.index_of(b.bone).is_some()) {
+                            return Err(e("BONE_MISSING", format!("bone {} of skeleton {}", b.bone, b.skeleton)));
+                        }
+                    }
+                }
+                let (old, at) = upsert(&mut scene.rig.pose_library, |p| p.id == id, pose, index).map_err(|_| e("LIBRARY_POSE_MISSING", format!("pose {id}")))?;
+                Ok(Cmd::SetLibraryPose { id, pose: old, index: at })
             }
             Cmd::SetClip { name, clip, index } => {
                 if let Some(c) = &clip {
@@ -1262,6 +1288,55 @@ mod tests {
         let u2 = bw_ir::BoneKey { skeleton: 99, bone: 1 };
         assert_eq!(Cmd::SetIkFk { upper: u2, lower: bad, blend: Some(0.5) }.apply(&mut s).unwrap_err().code, "BONE_MISSING");
         assert_eq!(s, s0);
+    }
+
+    #[test]
+    fn set_library_pose_upserts_removes_and_undoes_exactly() {
+        let mut s = face_scene();
+        let s0 = s.clone();
+        let p = bw_ir::IrLibraryPose {
+            id: 1,
+            name: "T-pose".into(),
+            bones: vec![bw_ir::LibraryBonePose { skeleton: 7, bone: 10, pose: bw_math::Trs { t: [0.0, 0.1, 0.0], ..bw_math::Trs::IDENTITY } }],
+        };
+        let inv = Cmd::SetLibraryPose { id: 1, pose: Some(p.clone()), index: None }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.pose_library, vec![p.clone()]);
+        // A second set replaces the entry under the same id.
+        let mut p2 = p.clone();
+        p2.name = "reach".into();
+        let inv2 = Cmd::SetLibraryPose { id: 1, pose: Some(p2.clone()), index: None }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.pose_library, vec![p2.clone()]);
+        inv2.apply(&mut s).unwrap();
+        assert_eq!(s.rig.pose_library, vec![p.clone()]);
+        inv.apply(&mut s).unwrap();
+        assert_eq!(s, s0);
+        // Removal remembers the position.
+        let inv = Cmd::SetLibraryPose { id: 1, pose: Some(p.clone()), index: None }.apply(&mut s).unwrap();
+        let inv2 = Cmd::SetLibraryPose { id: 1, pose: None, index: None }.apply(&mut s).unwrap();
+        assert!(s.rig.pose_library.is_empty());
+        inv2.apply(&mut s).unwrap();
+        assert_eq!(s.rig.pose_library, vec![p.clone()]);
+        inv.apply(&mut s).unwrap();
+        assert_eq!(s, s0);
+        // Validation: id mismatch, empty name, taken name, missing bone, missing pose.
+        let mut bad = p.clone();
+        bad.id = 2;
+        assert_eq!(Cmd::SetLibraryPose { id: 1, pose: Some(bad), index: None }.apply(&mut s).unwrap_err().code, "LIBRARY_POSE_ID_MISMATCH");
+        let mut bad = p.clone();
+        bad.name = "  ".into();
+        assert_eq!(Cmd::SetLibraryPose { id: 1, pose: Some(bad), index: None }.apply(&mut s).unwrap_err().code, "LIBRARY_POSE_NAME_EMPTY");
+        Cmd::SetLibraryPose { id: 1, pose: Some(p.clone()), index: None }.apply(&mut s).unwrap();
+        let mut bad = p.clone();
+        bad.id = 2;
+        bad.name = "T-pose".into();
+        assert_eq!(Cmd::SetLibraryPose { id: 2, pose: Some(bad), index: None }.apply(&mut s).unwrap_err().code, "LIBRARY_POSE_NAME_TAKEN");
+        let mut bad = p.clone();
+        bad.id = 3;
+        bad.name = "wave".into();
+        bad.bones[0].bone = 999;
+        assert_eq!(Cmd::SetLibraryPose { id: 3, pose: Some(bad), index: None }.apply(&mut s).unwrap_err().code, "BONE_MISSING");
+        assert_eq!(Cmd::SetLibraryPose { id: 42, pose: None, index: None }.apply(&mut s).unwrap_err().code, "LIBRARY_POSE_MISSING");
+        assert_eq!(s.rig.pose_library.len(), 1);
     }
 
     #[test]

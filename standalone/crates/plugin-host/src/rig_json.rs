@@ -265,6 +265,31 @@ fn build(sc: &IrScene) -> (Value, Vec<String>) {
         }
     }
 
+    let mut ik_fk = Vec::new();
+    for e in &rig.ik_fk {
+        match (d.bone(e.upper.skeleton, e.upper.bone), d.bone(e.lower.skeleton, e.lower.bone)) {
+            (Some(u), Some(l)) => ik_fk.push(to_value(&IrIkFk { upper: BoneKey { skeleton: u.0, bone: u.1 }, lower: BoneKey { skeleton: l.0, bone: l.1 }, blend: e.blend })),
+            _ => unresolved.push(format!("rig.ik_fk: chain {}/{}–{}/{} refers to a bone that does not exist", e.upper.skeleton, e.upper.bone, e.lower.skeleton, e.lower.bone)),
+        }
+    }
+    let mut poses = Vec::new();
+    for p in &rig.pose_library {
+        let mut bones = Vec::new();
+        let mut ok = true;
+        for b in &p.bones {
+            match d.bone(b.skeleton, b.bone) {
+                Some((skeleton, bone)) => bones.push(LibraryBonePose { skeleton, bone, pose: b.pose }),
+                None => {
+                    unresolved.push(format!("rig.pose_library: pose '{}' bone {}/{} does not exist", p.name, b.skeleton, b.bone));
+                    ok = false;
+                }
+            }
+        }
+        if ok {
+            poses.push(to_value(&IrLibraryPose { id: p.id, name: p.name.clone(), bones }));
+        }
+    }
+
     let mut r = Map::new();
     r.insert("constraints".into(), Value::Array(constraints));
     r.insert("opaque_constraints".into(), Value::Array(rig.opaque_constraints.clone()));
@@ -276,6 +301,12 @@ fn build(sc: &IrScene) -> (Value, Vec<String>) {
     // Written only when used, so plugins that predate them see no change.
     if !drivers.is_empty() {
         r.insert("pose_drivers".into(), Value::Array(drivers));
+    }
+    if !ik_fk.is_empty() {
+        r.insert("ik_fk".into(), Value::Array(ik_fk));
+    }
+    if !poses.is_empty() {
+        r.insert("pose_library".into(), Value::Array(poses));
     }
 
     let mut top = Map::new();
@@ -594,6 +625,41 @@ fn apply_rig(sc: &mut IrScene, cx: &mut Cx<'_>, v: &Value) {
                 let list = items(cx, &p, fv, |cx, at, e| pose_driver(sc, cx, at, e));
                 if let Some(list) = list {
                     sc.rig.pose_drivers = list;
+                }
+            }
+            "ik_fk" => {
+                let d = FromAbi(sc);
+                let list = items(cx, &p, fv, |cx, at, e| {
+                    let x: IrIkFk = parse(cx, at, e)?;
+                    let Some(u) = map_key(&d, x.upper) else {
+                        cx.reject(at, &format!("upper skeleton {} bone {} does not exist", x.upper.skeleton, x.upper.bone));
+                        return None;
+                    };
+                    let Some(l) = map_key(&d, x.lower) else {
+                        cx.reject(at, &format!("lower skeleton {} bone {} does not exist", x.lower.skeleton, x.lower.bone));
+                        return None;
+                    };
+                    Some(IrIkFk { upper: u, lower: l, blend: x.blend })
+                });
+                if let Some(list) = list {
+                    sc.rig.ik_fk = list;
+                }
+            }
+            "pose_library" => {
+                let d = FromAbi(sc);
+                let list = items(cx, &p, fv, |cx, at, e| {
+                    let x: IrLibraryPose = parse(cx, at, e)?;
+                    let mut bones = Vec::new();
+                    for (n, b) in x.bones.iter().enumerate() {
+                        match map_key(&d, BoneKey { skeleton: b.skeleton, bone: b.bone }) {
+                            Some(k) => bones.push(LibraryBonePose { skeleton: k.skeleton, bone: k.bone, pose: b.pose }),
+                            None => cx.reject(&format!("{at}.bones[{n}]"), &format!("skeleton {} bone {} does not exist", b.skeleton, b.bone)),
+                        }
+                    }
+                    Some(IrLibraryPose { id: x.id, name: x.name, bones })
+                });
+                if let Some(list) = list {
+                    sc.rig.pose_library = list;
                 }
             }
             "rigid" => {

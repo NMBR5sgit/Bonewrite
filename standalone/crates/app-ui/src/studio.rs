@@ -135,6 +135,13 @@ pub struct Studio {
     pub(crate) sculpt_drag: Option<SculptDrag>,
     /// (mesh, paint revision) the heatmap colours were built for.
     heat_key: Option<(bw_ir::MeshId, u64, crate::settings::HeatPalette)>,
+    /// Bone heat visualization (roadmap feature 7): colour skinned meshes
+    /// by the selected bone's weight without weight-paint mode.
+    pub bone_heat: bool,
+    /// What the bone heat shows (roadmap feature 8).
+    pub bone_heat_mode: crate::bone_heat::BoneHeatMode,
+    /// (bone, mode, palette) the bone-heat colours were built for.
+    bone_heat_cache: Option<(Option<bw_ir::BoneKey>, crate::bone_heat::BoneHeatMode, crate::settings::HeatPalette)>,
     gpu: Option<Gpu>,
     pub status: String,
     /// Texture problems of the current scene (undecodable or oversize
@@ -237,6 +244,9 @@ impl Studio {
             sculpt: None,
             sculpt_drag: None,
             heat_key: None,
+            bone_heat: false,
+            bone_heat_mode: crate::bone_heat::BoneHeatMode::default(),
+            bone_heat_cache: None,
             gpu: None,
             status: "Ready".into(),
             texture_warnings: Vec::new(),
@@ -491,6 +501,7 @@ impl Studio {
         self.evaluated = Some(key);
         self.view_revision += 1;
         self.heat_key = None;
+        self.bone_heat_cache = None;
         if self.pending_frame_all {
             self.frame_all();
             self.pending_frame_all = false;
@@ -498,6 +509,8 @@ impl Studio {
     }
 
     /// Weight-paint heatmap colours on the painted mesh, plain elsewhere.
+    /// With `bone_heat` on and no paint mode, every skinned mesh is instead
+    /// coloured by the selected bone's weight (roadmap feature 7).
     pub fn update_heatmap(&mut self) {
         if let Some(p) = &mut self.paint
             && !p.sync(&self.doc)
@@ -507,7 +520,9 @@ impl Studio {
         }
         let palette = self.settings.palette;
         let key = self.paint.as_ref().map(|p| (p.mesh, p.revision, palette));
-        if key == self.heat_key && self.view.colors.len() == self.doc.scene.meshes.len() {
+        let bone_key = (!self.paint.is_some() && self.bone_heat).then(|| self.doc.selected_bone()).flatten().and_then(|b| self.doc.bone_key(b));
+        let bone_cache = self.bone_heat.then_some((bone_key, self.bone_heat_mode, palette));
+        if key == self.heat_key && bone_cache == self.bone_heat_cache && self.view.colors.len() == self.doc.scene.meshes.len() {
             return;
         }
         self.view.colors = vec![None; self.doc.scene.meshes.len()];
@@ -515,8 +530,18 @@ impl Studio {
             && let Some(i) = self.doc.mesh_index(p.mesh)
         {
             self.view.colors[i] = Some(p.colors_with(palette));
+        } else if self.bone_heat {
+            for (i, m) in self.doc.scene.meshes.iter().enumerate() {
+                if m.skin.is_some() {
+                    let c = crate::bone_heat::colors(&self.doc.scene, i, self.bone_heat_mode, bone_key, palette);
+                    if !c.is_empty() {
+                        self.view.colors[i] = Some(c);
+                    }
+                }
+            }
         }
         self.heat_key = key;
+        self.bone_heat_cache = bone_cache;
         self.view_revision += 1;
     }
 

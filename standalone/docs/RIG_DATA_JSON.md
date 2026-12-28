@@ -88,6 +88,7 @@ except that references are in ABI terms.
 | `expressions` | array of expression | see below |
 | `rigid` | array of `{"mesh", "island": null \| integer, "skeleton", "bone"}` | rigid binding of a whole mesh, or one connected island of it, to a bone |
 | `ik_fk` | array of `{"upper": {"skeleton", "bone"}, "lower": {"skeleton", "bone"}, "blend": f32}` | per-chain IK/FK blend (roadmap feature 2); written only when the scene has one. `upper` is the two-bone chain root, `lower` its tip and the owner of the `two_bone_ik` constraint; `blend` 0 = FK, 1 = IK (clamped). Keyed by the `(upper, lower)` pair: one entry per chain. |
+| `pose_library` | array of `{"id": integer, "name": string, "bones": [{"skeleton", "bone", "pose": trs}]}` | saved poses (roadmap feature 4); written only when the scene has one. Keyed by `id`: one entry per pose; `bones` lists the absolute local transform of each bone the pose covers. |
 
 **Constraint**:
 
@@ -175,7 +176,7 @@ scene it returns `RIG_ERR_PERMISSION` and changes nothing.
 - **Rig.** Each present field of `rig` replaces that field of the scene's
   rig. For a list, the whole list is replaced: `constraints`,
   `opaque_constraints`, `attributes`, `selection_sets`, `expressions`,
-  `pose_drivers`, `ik_fk` and `rigid`. `[]` clears it. `symmetry` is replaced as a whole. Fields left
+  `pose_drivers`, `ik_fk`, `pose_library` and `rigid`. `[]` clears it. `symmetry` is replaced as a whole. Fields left
   out are unchanged.
 - To send exactly what `scene_get_rig_json` returned is a no-op. To modify
   it and send it back is the intended way to edit.

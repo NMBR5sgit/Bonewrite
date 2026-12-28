@@ -4,7 +4,7 @@
 
 use crate::document::BoneRef;
 use bw_ir::IrScene;
-use bw_math::Trs;
+use bw_math::{Trs, Vec3};
 use bw_rig_engine::expression::{apply_to_pose, evaluate_expressions_on};
 use crate::timeline::ClipClock;
 use bw_rig_engine::motion::{self, MotionSettings, TestMotion};
@@ -76,6 +76,12 @@ fn layout(scene: &IrScene) -> Vec<(u32, Vec<u32>)> {
     scene.skeletons.iter().map(|s| (s.id, s.bones.iter().map(|b| b.id).collect())).collect()
 }
 
+/// Linear blend of two vectors (used for pose-library blending).
+fn lerp3(a: Vec3, b: Vec3, t: f32) -> Vec3 {
+    let t = t as f64;
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
 impl PoseMode {
     pub fn new(scene: &IrScene) -> Self {
         Self { fk: ScenePose::rest(scene), motion: None, clip: None, expression_weights: BTreeMap::new(), layout: layout(scene), revision: 0, springs: None }
@@ -121,6 +127,32 @@ impl PoseMode {
         self.fk = ScenePose::rest(scene);
         self.layout = layout(scene);
         self.revision += 1;
+    }
+
+    /// Blend the FK pose toward a saved library pose (roadmap feature 4):
+    /// `blend` 0 leaves the pose as it is, 1 sets every covered bone to its
+    /// stored transform. Bones the pose does not cover keep their locals.
+    pub fn apply_library(&mut self, scene: &IrScene, p: &bw_ir::IrLibraryPose, blend: f32) -> bool {
+        let blend = blend.clamp(0.0, 1.0);
+        let mut changed = false;
+        for b in &p.bones {
+            let Some(si) = scene.skeletons.iter().position(|s| s.id == b.skeleton) else { continue };
+            let Some(bi) = scene.skeletons[si].index_of(b.bone) else { continue };
+            let Some(slot) = self.fk.skeletons.get_mut(si).and_then(|pose| pose.locals.get_mut(bi)) else { continue };
+            let next = Trs {
+                t: lerp3(slot.t, b.pose.t, blend),
+                r: bw_math::quat_slerp(slot.r, b.pose.r, blend as f64),
+                s: lerp3(slot.s, b.pose.s, blend),
+            };
+            if *slot != next {
+                *slot = next;
+                changed = true;
+            }
+        }
+        if changed {
+            self.revision += 1;
+        }
+        changed
     }
 
     /// The FK pose with constraints applied (no test motion or

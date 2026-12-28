@@ -353,7 +353,8 @@ Every edit is one undo step (`Ctrl+Z`).
    named attributes, and saved selections. A two-bone IK constraint has an **IK/FK**
    slider (0 = the animated pose, 1 = the IK solve, blended between them), **Snap to FK**
    and **Snap to IK** buttons, and **Snap target to FK tail**, which moves the IK target
-   to the chain tip's bind-pose tail.
+   to the chain tip's bind-pose tail. The **Custom** bone shape's polyline is edited in
+   **Shape points** (bone-local `x,y,z` points; consecutive pairs are line segments).
 7. **File → Save skeleton…** and **Load skeleton…** write and read a skeleton file
    (`.bwskel`) with its rig data on its own, to reuse it in another scene. **Load skeleton**
    puts the skeleton back exactly where it was saved. To put it onto a model of another
@@ -585,6 +586,9 @@ Open the **Skin** panel and select a mesh.
    weights when re-binding** controls whether the old weights are kept. **Recompute selected bones**
    redoes the vertices that the selected bones dominate.
    **Unbind** removes the skin. **Re-capture bind matrices** keeps the weights.
+   **Rebuild rig on mesh** re-fits the bound skeleton to the mesh's current geometry (after a
+   retopo, shape edit or LOD swap), re-captures the bind matrices and recomputes automatic
+   weights in one undo step; bone names, hierarchy and constraints survive.
    **Transfer weights** copies weights from another bound mesh (closest surface within a distance).
 4. **Preview** chooses linear blend skinning (LBS) or dual quaternion skinning (DQS) for the
    viewport only. Exports always carry LBS weights. **Envelopes** draws the envelope shapes
@@ -602,6 +606,9 @@ Open the **Skin** panel and select a mesh.
 4. Drag on the mesh to paint. **Alt+drag** orbits the camera. One stroke is one undo step.
    A Gradient stroke runs from where you press to where you release.
 5. **Show** switches the heatmap between the active bone and **Problems**.
+   Outside weight-paint mode, the Rig panel's **Bone heat** checkbox colours every skinned mesh
+   in the viewport the same way, with a mode selector: **Active bone**, **All bones** (a rainbow
+   by bone index), **Influence count** (grayscale) and **Problems** (red).
 6. **Cleanup** has Normalize, Limit (maximum influences), Prune, Smooth and Mirror
    (+ → − or − → +). Locked bones are respected.
 7. **Validation** lists unweighted vertices, weights that do not sum to one, negative or
@@ -622,6 +629,9 @@ Tick **Pose mode** in the Rig panel. You can then pose bones to test the rig.
 - Constraints are evaluated. The Rig panel shows how many were applied, skipped or out of reach.
 - **Reset bone pose** and **Reset pose** return to the rest transforms.
 - The pose is a test. It is **not saved** and not part of undo.
+- **Pose library** saves the current pose under a name and reapplies any saved pose with an
+  **Apply blend** weight (0 leaves the pose as it is, 1 sets every covered bone to its stored
+  transform). Saved poses live in the project, are undoable and appear in the plugin rig JSON.
 - **Workflows → Test motion** plays a motion on bones that have a role, and **Expressions**
   has sliders for facial expressions.
 

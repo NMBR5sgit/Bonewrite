@@ -113,6 +113,37 @@ impl Document {
         self.run(bw_skinning::unbind(mesh))
     }
 
+    /// Rebuild the rig of skinned mesh `mesh` after a mesh change (roadmap
+    /// feature 9): re-fit the bound skeleton to the mesh's current geometry
+    /// (bones keep their identity, hierarchy and constraints), re-capture the
+    /// inverse bind matrices and recompute automatic weights. One undo step.
+    /// Returns how many vertices changed weights.
+    pub fn rebuild_rig(&mut self, mesh: MeshId, settings: &AutoSettings) -> Result<usize, String> {
+        let m = self.scene.mesh(mesh).ok_or("no such mesh")?;
+        let skid = m.skin.as_ref().ok_or("the mesh is not skinned")?.skeleton;
+        let old: Vec<Vec<Influence>> = self.weights(mesh).map(|w| w.to_vec()).unwrap_or_default();
+        // The fit refuses bound skeletons: fit an unbound copy of the scene.
+        let mut work = self.scene.clone();
+        work.meshes.iter_mut().find(|x| x.id == mesh).expect("checked above").skin = None;
+        let fitted = bw_autorig::fit_skeleton::fit_skeleton(&work, skid, None, &bw_autorig::fit_skeleton::FitOptions::default(), &bw_autorig::Limits::default()).map_err(|e| e.to_string())?;
+        fitted.cmd.clone().apply(&mut work).map_err(|e| e.to_string())?;
+        // Re-bind on the fitted skeleton with fresh automatic weights.
+        let plan = bw_skinning::plan_bind(&work, mesh, skid).map_err(|e| format!("{}: {}", e.code, e.message))?;
+        let sk = work.skeleton(skid).ok_or("the skeleton is gone")?.clone();
+        let input = AutoInput { positions: &plan.positions, indices: &plan.indices, skeleton: &sk, existing: None };
+        let out = bw_skinning::auto_weights(&input, settings, &mut |_, _| true).map_err(|e| e.to_string())?;
+        let cmd = plan.finish(out.weights.clone()).map_err(|e| format!("{}: {}", e.code, e.message))?;
+        let changed = bw_skinning::ops::diff(&old, &out.weights).len();
+        self.group("Rebuild rig on mesh", |doc| {
+            doc.run(bw_skinning::unbind(mesh))?;
+            doc.run(fitted.cmd.clone())?;
+            doc.run(cmd.clone())?;
+            Ok(())
+        })?;
+        self.push_skin_report("rebuild rig", &[]);
+        Ok(changed)
+    }
+
     /// Re-capture inverse bind matrices from the current bind pose.
     pub fn rebind_matrices(&mut self, mesh: MeshId) -> Result<(), String> {
         let cmd = bw_skinning::bind::rebind_matrices(&self.scene, mesh).map_err(|e| format!("{}: {}", e.code, e.message))?;
