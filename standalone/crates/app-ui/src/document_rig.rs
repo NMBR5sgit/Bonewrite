@@ -215,6 +215,12 @@ impl Document {
         self.run(Cmd::SetConstraint { constraint: c })
     }
 
+    /// Set (`Some(blend)`) or clear (`None`) a two-bone chain's IK/FK blend
+    /// (roadmap feature 2). `upper` is the chain root, `lower` the tip.
+    pub fn set_ik_fk(&mut self, upper: BoneKey, lower: BoneKey, blend: Option<f32>) -> Result<(), String> {
+        self.run(Cmd::SetIkFk { upper, lower, blend })
+    }
+
     pub fn remove_constraint(&mut self, id: u32) -> Result<(), String> {
         self.run(Cmd::RemoveConstraint { id })
     }

@@ -12,7 +12,7 @@
 //! [`ConstraintStats::problems`].
 
 use crate::pose::{Pose, ScenePose, node_world_matrices};
-use bw_ir::{Channel, ConstraintKind, DriverSource, IrConstraint, IrScene, Target};
+use bw_ir::{BoneKey, Channel, ConstraintKind, DriverSource, IrConstraint, IrScene, Target};
 use bw_math::{
     IDENTITY, Mat4, Quat, QUAT_IDENTITY, Trs, Vec3, add, cross, dot, length, mat4_inverse, mat4_mul, mat4_transform_point, normalize, quat_angle, quat_conj,
     quat_from_axis_angle, quat_from_euler_xyz, quat_from_to, quat_mul, quat_rotate, quat_slerp, quat_swing_twist, quat_to_euler_xyz, scale, sub,
@@ -236,7 +236,19 @@ fn solve(st: &mut State<'_>, pose: &mut ScenePose, c: &IrConstraint, s: usize, o
         ConstraintKind::TwoBoneIk { target, pole } => {
             let t = tpos(st, target)?;
             let pole = pole.as_ref().map(|p| tpos(st, p)).transpose()?;
-            two_bone(st, pose, s, chain[0], owner, [0.0, len, 0.0], t, pole)
+            let fk = (pose.skeletons[s].locals[chain[0]], pose.skeletons[s].locals[owner]);
+            let reached = two_bone(st, pose, s, chain[0], owner, [0.0, len, 0.0], t, pole)?;
+            let b = ik_fk_blend(st.scene, s, chain[0], owner);
+            if b < 1.0 {
+                let bb = b as f64;
+                for (i, f) in [chain[0], owner].into_iter().zip([fk.0, fk.1]) {
+                    let l = &mut pose.skeletons[s].locals[i];
+                    l.t = add(scale(f.t, 1.0 - bb), scale(l.t, bb));
+                    l.r = quat_slerp(f.r, l.r, bb);
+                    l.s = add(scale(f.s, 1.0 - bb), scale(l.s, bb));
+                }
+            }
+            Ok(reached)
         }
         ConstraintKind::Fabrik { target, iterations, tolerance, .. } => {
             let t = tpos(st, target)?;
@@ -395,6 +407,14 @@ fn solve(st: &mut State<'_>, pose: &mut ScenePose, c: &IrConstraint, s: usize, o
             Ok(true)
         }
     }
+}
+
+/// The IK/FK blend set for the chain (`upper`, `lower`) of skeleton `s`;
+/// unset means 1 (pure IK).
+fn ik_fk_blend(scene: &IrScene, s: usize, upper: usize, lower: usize) -> f32 {
+    let Some(sk) = scene.skeletons.get(s) else { return 1.0 };
+    let key = |i: usize| BoneKey { skeleton: sk.id, bone: sk.bones[i].id };
+    scene.rig.ik_fk.iter().find(|e| e.upper == key(upper) && e.lower == key(lower)).map_or(1.0, |e| e.blend.clamp(0.0, 1.0))
 }
 
 /// The two-bone IK solver of [`ConstraintKind::TwoBoneIk`] on skeleton `s`

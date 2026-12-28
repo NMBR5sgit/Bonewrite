@@ -12,7 +12,7 @@ use bw_rig_engine::SkinMethod;
 use bw_skinning::auto::{AutoInput, Method};
 use bw_skinning::ops::{MirrorDirection, weight_of};
 use bw_skinning::paint::{Brush, Falloff, set_active};
-use bw_skinning::{AutoError, AutoOutput, AutoSettings, BindPlan, SkinCheck};
+use bw_skinning::{AutoError, AutoOutput, AutoSettings, BindPlan, RigReport, SkinCheck};
 use eframe::egui;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -59,6 +59,8 @@ pub(crate) struct SkinUi {
     pub show_envelopes: bool,
     /// Validation of (mesh, document revision).
     pub check: Option<(MeshId, u64, SkinCheck)>,
+    /// Scene-wide rig check (roadmap feature 1), keyed by document revision.
+    pub rig_report: Option<(u64, RigReport)>,
     pub hotspots: Option<Hotspots>,
     pub table_filter: TableFilter,
     pub table_page: usize,
@@ -87,6 +89,7 @@ impl Default for SkinUi {
             transfer_distance: 0.1,
             show_envelopes: false,
             check: None,
+            rig_report: None,
             hotspots: None,
             table_filter: TableFilter::All,
             table_page: 0,
@@ -489,6 +492,26 @@ impl Studio {
     }
 
     fn validation_section(&mut self, ui: &mut egui::Ui, mesh: MeshId) {
+        ui.horizontal(|ui| {
+            if ui.button("Check rig").on_hover_text("Check every skeleton and skinned mesh: leaf bones, zero-length bones, IK-singular joints, weights and collapse hot spots").clicked() {
+                let rev = self.doc.history.revision();
+                let limit = self.skin.limit;
+                self.skin.rig_report = Some((rev, bw_skinning::check_rig(&self.doc.scene, limit, bw_skinning::validate::StressSettings::default())));
+            }
+            if let Some((rev, r)) = &self.skin.rig_report {
+                let stale = *rev != self.doc.history.revision();
+                let col = if r.is_clean() { egui::Color32::from_rgb(80, 200, 120) } else { ui.visuals().warn_fg_color };
+                ui.colored_label(col, format!("{}{}", r.summary(), if stale { " (stale)" } else { "" }));
+            }
+        });
+        if let Some((_, r)) = self.skin.rig_report.clone() {
+            for e in &r.bone_issues {
+                ui.colored_label(ui.visuals().warn_fg_color, format!("bone {}: {}", e.bone, e.detail));
+            }
+            for m in &r.mesh_issues {
+                ui.colored_label(ui.visuals().warn_fg_color, format!("mesh {}: {} unweighted, {} over limit, {} hot spot vertex(es)", m.mesh, m.check.unweighted.len(), m.check.over_limit.len(), m.flips.len()));
+            }
+        }
         let Some(c) = self.cached_check(mesh) else { return };
         let row = |ui: &mut egui::Ui, n: usize, what: &str, error: bool| {
             if n == 0 {

@@ -87,6 +87,7 @@ except that references are in ABI terms.
 | `symmetry` | `{"normal": [x, y, z], "offset": f64, "tolerance": f64, "linked": bool}` | the mirror plane; defaults `[1,0,0]`, `0`, `0.001`, `false` |
 | `expressions` | array of expression | see below |
 | `rigid` | array of `{"mesh", "island": null \| integer, "skeleton", "bone"}` | rigid binding of a whole mesh, or one connected island of it, to a bone |
+| `ik_fk` | array of `{"upper": {"skeleton", "bone"}, "lower": {"skeleton", "bone"}, "blend": f32}` | per-chain IK/FK blend (roadmap feature 2); written only when the scene has one. `upper` is the two-bone chain root, `lower` its tip and the owner of the `two_bone_ik` constraint; `blend` 0 = FK, 1 = IK (clamped). Keyed by the `(upper, lower)` pair: one entry per chain. |
 
 **Constraint**:
 
@@ -174,7 +175,7 @@ scene it returns `RIG_ERR_PERMISSION` and changes nothing.
 - **Rig.** Each present field of `rig` replaces that field of the scene's
   rig. For a list, the whole list is replaced: `constraints`,
   `opaque_constraints`, `attributes`, `selection_sets`, `expressions`,
-  `pose_drivers` and `rigid`. `[]` clears it. `symmetry` is replaced as a whole. Fields left
+  `pose_drivers`, `ik_fk` and `rigid`. `[]` clears it. `symmetry` is replaced as a whole. Fields left
   out are unchanged.
 - To send exactly what `scene_get_rig_json` returned is a no-op. To modify
   it and send it back is the intended way to edit.

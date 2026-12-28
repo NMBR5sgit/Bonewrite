@@ -350,7 +350,10 @@ Every edit is one undo step (`Ctrl+Z`).
    **Radial array** makes rotated copies of a subtree.
 6. **Bone properties** (shown when bones are selected), **Constraints**, **Attributes**
    and **Selection sets** cover bone display shape and roles, constraints between bones,
-   named attributes, and saved selections.
+   named attributes, and saved selections. A two-bone IK constraint has an **IK/FK**
+   slider (0 = the animated pose, 1 = the IK solve, blended between them), **Snap to FK**
+   and **Snap to IK** buttons, and **Snap target to FK tail**, which moves the IK target
+   to the chain tip's bind-pose tail.
 7. **File → Save skeleton…** and **Load skeleton…** write and read a skeleton file
    (`.bwskel`) with its rig data on its own, to reuse it in another scene. **Load skeleton**
    puts the skeleton back exactly where it was saved. To put it onto a model of another
@@ -603,7 +606,11 @@ Open the **Skin** panel and select a mesh.
    (+ → − or − → +). Locked bones are respected.
 7. **Validation** lists unweighted vertices, weights that do not sum to one, negative or
    invalid weights, too many influences and more. **Stress test** rotates every deform bone
-   by ±90° about each axis and flags collapsing triangles.
+   by ±90° about each axis and flags collapsing triangles. **Check rig** checks the whole
+   scene in one pass: deform bones with no children (the leaves that break engine hand and
+   foot bones), zero-length bones, collinear joints (where two-bone IK goes singular), the
+   weight problems above and the collapse hot spots. The summary line turns green when the
+   rig is clean; each issue names its bone or mesh.
 8. **Weight table** lists the vertex weights in pages. Filter by all vertices, the paint bone
    or the problem vertices.
 

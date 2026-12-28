@@ -6,7 +6,7 @@
 //! (`RestoreSkeleton`) because they renumber bone indices in every skin.
 
 use bw_ir::{
-    BoneDisplay, BoneRole, BoneSide, Influence, IrAnimationClip, IrAttribute, IrBone, IrConstraint, IrExpression, IrImage, IrMaterial, IrMesh, IrNode, IrTextureRef, IrScene, IrSkeleton, IrSkinBinding, JointLimits, MeshId, NodeId, SelectionSet,
+    BoneDisplay, BoneKey, BoneRole, BoneSide, Influence, IrAnimationClip, IrAttribute, IrBone, IrConstraint, IrExpression, IrImage, IrMaterial, IrMesh, IrNode, IrTextureRef, IrScene, IrSkeleton, IrSkinBinding, JointLimits, MeshId, NodeId, SelectionSet,
     SkeletonId, SymmetrySettings,
 };
 use bw_math::{mat4_inverse, mat4_mul, Trs};
@@ -105,6 +105,11 @@ pub enum Cmd {
     /// (ADR-0078; as `SetExpression`). Its bone and every shape it sets
     /// must exist; rotations must be unit quaternions.
     SetPoseDriver { id: u32, driver: Option<bw_ir::IrPoseDriver>, index: Option<usize> },
+    /// Set (`Some(blend)`) or clear (`None`) the IK/FK blend of a two-bone
+    /// chain (roadmap feature 2): `upper` the chain root, `lower` its tip and
+    /// the owner of the two-bone IK to blend. blend 0 = FK, 1 = IK; an entry
+    /// is keyed by the (upper, lower) pair. Both bones must exist.
+    SetIkFk { upper: BoneKey, lower: BoneKey, blend: Option<f32> },
     /// Create, replace (`Some`) or remove (`None`) the animation clip
     /// `name` (as `SetAttribute`; replacing keeps the list position, a
     /// removal remembers it). The clip's own name must equal `name` and
@@ -616,6 +621,32 @@ impl Cmd {
                 }
                 let (old, at) = upsert(&mut scene.rig.pose_drivers, |d| d.id == id, driver, index).map_err(|_| e("POSE_DRIVER_MISSING", format!("pose driver {id}")))?;
                 Ok(Cmd::SetPoseDriver { id, driver: old, index: at })
+            }
+            Cmd::SetIkFk { upper, lower, blend } => {
+                for k in [upper, lower] {
+                    if !scene.skeleton(k.skeleton).is_some_and(|s| s.index_of(k.bone).is_some()) {
+                        return Err(e("BONE_MISSING", format!("bone {} of skeleton {}", k.bone, k.skeleton)));
+                    }
+                }
+                let pred = |x: &bw_ir::IrIkFk| x.upper == upper && x.lower == lower;
+                match blend {
+                    Some(b) => {
+                        let new = bw_ir::IrIkFk { upper, lower, blend: b.clamp(0.0, 1.0) };
+                        let old = match scene.rig.ik_fk.iter().position(pred) {
+                            Some(i) => Some(std::mem::replace(&mut scene.rig.ik_fk[i], new)),
+                            None => {
+                                scene.rig.ik_fk.push(new);
+                                None
+                            }
+                        };
+                        Ok(Cmd::SetIkFk { upper, lower, blend: old.map(|o| o.blend) })
+                    }
+                    None => {
+                        let at = scene.rig.ik_fk.iter().position(pred).ok_or_else(|| e("IKFK_MISSING", "no IK/FK entry for this chain"))?;
+                        let old = scene.rig.ik_fk.remove(at);
+                        Ok(Cmd::SetIkFk { upper, lower, blend: Some(old.blend) })
+                    }
+                }
             }
             Cmd::SetClip { name, clip, index } => {
                 if let Some(c) = &clip {
@@ -1201,6 +1232,35 @@ mod tests {
         bad.radius = Some(f64::NAN);
         assert_eq!(code(bad, &mut s), "POSE_DRIVER_INVALID");
         assert_eq!(Cmd::SetPoseDriver { id: 42, driver: None, index: None }.apply(&mut s).unwrap_err().code, "POSE_DRIVER_MISSING");
+        assert_eq!(s, s0);
+    }
+
+    #[test]
+    fn set_ik_fk_upserts_clears_and_undoes_exactly() {
+        let mut s = face_scene();
+        let s0 = s.clone();
+        let u = bw_ir::BoneKey { skeleton: 7, bone: 10 };
+        let l = bw_ir::BoneKey { skeleton: 7, bone: 11 };
+        let inv = Cmd::SetIkFk { upper: u, lower: l, blend: Some(0.5) }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.ik_fk, vec![bw_ir::IrIkFk { upper: u, lower: l, blend: 0.5 }]);
+        // A second set replaces the entry for the same chain.
+        let inv2 = Cmd::SetIkFk { upper: u, lower: l, blend: Some(0.25) }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.ik_fk, vec![bw_ir::IrIkFk { upper: u, lower: l, blend: 0.25 }]);
+        inv2.apply(&mut s).unwrap();
+        assert_eq!(s.rig.ik_fk, vec![bw_ir::IrIkFk { upper: u, lower: l, blend: 0.5 }]);
+        inv.apply(&mut s).unwrap();
+        assert_eq!(s, s0);
+        // Out-of-range blends clamp; a missing chain cannot be cleared.
+        Cmd::SetIkFk { upper: u, lower: l, blend: Some(2.0) }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.ik_fk[0].blend, 1.0);
+        Cmd::SetIkFk { upper: u, lower: l, blend: None }.apply(&mut s).unwrap();
+        assert!(s.rig.ik_fk.is_empty());
+        assert_eq!(Cmd::SetIkFk { upper: u, lower: l, blend: None }.apply(&mut s).unwrap_err().code, "IKFK_MISSING");
+        let mut bad = bw_ir::BoneKey { skeleton: 7, bone: 999 };
+        assert_eq!(Cmd::SetIkFk { upper: u, lower: bad, blend: Some(0.5) }.apply(&mut s).unwrap_err().code, "BONE_MISSING");
+        bad = u;
+        let u2 = bw_ir::BoneKey { skeleton: 99, bone: 1 };
+        assert_eq!(Cmd::SetIkFk { upper: u2, lower: bad, blend: Some(0.5) }.apply(&mut s).unwrap_err().code, "BONE_MISSING");
         assert_eq!(s, s0);
     }
 

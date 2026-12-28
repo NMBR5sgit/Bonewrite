@@ -504,6 +504,88 @@ impl Studio {
         }
     }
 
+    /// IK/FK blend slider and snap buttons for a two-bone IK constraint
+    /// (roadmap feature 2). The chain root is the owner's parent.
+    fn ik_fk_row(&mut self, ui: &mut egui::Ui, c: &IrConstraint) {
+        let Some(sk) = self.doc.scene.skeletons.iter().find(|k| k.id == c.owner.skeleton).cloned() else { return };
+        let Some(owner) = sk.bones.get(c.owner.bone as usize) else { return };
+        let Some(parent) = (owner.parent_index >= 0).then_some(owner.parent_index as u32) else { return };
+        let upper = BoneKey { skeleton: c.owner.skeleton, bone: sk.bones[parent as usize].id };
+        let blend = self.doc.scene.rig.ik_fk.iter().find(|e| e.upper == upper && e.lower == c.owner).map_or(1.0, |e| e.blend);
+        let mut b = blend;
+        let r = ui.add(egui::Slider::new(&mut b, 0.0..=1.0).text("IK/FK"));
+        if r.changed() {
+            let res = self.doc.set_ik_fk(upper, c.owner, Some(b));
+            self.edit(res);
+            self.drag_tx("ik/fk blend", r.id);
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Snap to FK").on_hover_text("Blend fully to the animated (FK) pose").clicked() {
+                let res = self.doc.set_ik_fk(upper, c.owner, Some(0.0));
+                self.edit(res);
+            }
+            if ui.button("Snap to IK").on_hover_text("Blend fully to the IK constraint").clicked() {
+                let res = self.doc.set_ik_fk(upper, c.owner, Some(1.0));
+                self.edit(res);
+            }
+            if ui
+                .button("Snap target to FK tail")
+                .on_hover_text("Move the IK target to the chain tip's bind-pose tail (skeleton space)")
+                .clicked()
+            {
+                let mut c2 = c.clone();
+                if let bw_ir::ConstraintKind::TwoBoneIk { target, .. } = &mut c2.kind {
+                    let m = sk.world_bind_matrices()[c.owner.bone as usize];
+                    *target = Target::Point { position: tail_of(&m, sk.bones[c.owner.bone as usize].length) };
+                }
+                let res = self.doc.set_constraint(c2);
+                self.edit(res);
+            }
+        });
+    }
+
+    /// Space switching for a `child_of` constraint (roadmap feature 3): pick
+    /// the active space, add or remove spaces. Switching snaps the bone to
+    /// the chosen space on the next evaluation.
+    fn child_of_row(&mut self, ui: &mut egui::Ui, spaces: &mut Vec<Target>, offsets: &mut Vec<bw_math::Trs>, active: &mut u32) {
+        let n = spaces.len();
+        if n == 0 {
+            ui.weak("No spaces.");
+            return;
+        }
+        let idx = (*active as usize).min(n - 1);
+        let name_of = |t: &Target| -> String {
+            match t {
+                Target::Bone { skeleton, bone } => self
+                    .doc
+                    .scene
+                    .skeletons
+                    .iter()
+                    .find(|k| k.id == *skeleton)
+                    .and_then(|k| k.bones.iter().find(|b| b.id == *bone))
+                    .map_or_else(|| format!("bone #{bone}"), |b| b.name.clone()),
+                Target::Node { node } => format!("node #{node}"),
+                Target::Point { .. } => "point".to_string(),
+            }
+        };
+        ui.horizontal(|ui| {
+            egui::ComboBox::from_id_salt("childof_space").selected_text(name_of(&spaces[idx])).show_ui(ui, |ui| {
+                for (i, s) in spaces.iter().enumerate() {
+                    ui.selectable_value(active, i as u32, name_of(s));
+                }
+            });
+            if ui.small_button("+").on_hover_text("Add a space (a copy of the current one)").clicked() && n < 8 {
+                spaces.push(spaces[idx]);
+                offsets.push(offsets[idx]);
+            }
+            if ui.small_button("−").on_hover_text("Remove the active space").clicked() && n > 1 {
+                spaces.remove(idx);
+                offsets.remove(idx);
+                *active = (*active).min(spaces.len() as u32 - 1);
+            }
+        });
+    }
+
     fn constraint_row(&mut self, ui: &mut egui::Ui, c: IrConstraint, second: Option<BoneKey>) {
         let mut edited = c.clone();
         let mut act: Option<Result<(), String>> = None;
@@ -516,6 +598,9 @@ impl Studio {
         let r = ui.add(egui::Slider::new(&mut edited.influence, 0.0..=1.0).text("influence"));
         if r.changed() {
             self.drag_tx("constraint influence", r.id);
+        }
+        if matches!(edited.kind, bw_ir::ConstraintKind::TwoBoneIk { .. }) {
+            self.ik_fk_row(ui, &c);
         }
         if let bw_ir::ConstraintKind::Spring { stiffness, damping, mass, gravity, rotation_limit, translation_limit } = &mut edited.kind {
             let mut drags: Vec<egui::Response> = vec![
@@ -545,6 +630,9 @@ impl Studio {
             if let Some(r) = drags.iter().find(|r| r.changed()) {
                 self.drag_tx("spring settings", r.id);
             }
+        }
+        if let bw_ir::ConstraintKind::ChildOf { spaces, offsets, active } = &mut edited.kind {
+            self.child_of_row(ui, spaces, offsets, active);
         }
         ui.horizontal(|ui| {
             if ui.small_button("▲").on_hover_text("Evaluate earlier").clicked() {

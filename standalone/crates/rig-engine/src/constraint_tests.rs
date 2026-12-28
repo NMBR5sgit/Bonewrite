@@ -276,3 +276,34 @@ fn influence_disable_problems_and_determinism() {
     assert_eq!(short.skeletons.len(), 1);
     assert!(near(quat_rotate(short.skeletons[0].locals[0].r, [0.0, 1.0, 0.0]), [1.0, 0.0, 0.0], 1e-9));
 }
+
+#[test]
+fn ik_fk_blend_interpolates_fk_and_ik() {
+    let run = |blend: Option<f32>| {
+        let mut s = chain(&[1.0, 1.0]);
+        add(&mut s, 1, ConstraintKind::TwoBoneIk { target: point([0.0, 1.5, 0.5]), pole: Some(point([0.0, 1.0, 1.0])) });
+        if let Some(b) = blend {
+            s.rig.ik_fk.push(IrIkFk { upper: key(0), lower: key(1), blend: b });
+        }
+        solve(&s).0
+    };
+    let p_fk = run(Some(0.0));
+    let p_mid = run(Some(0.5));
+    let p_ik = run(Some(1.0));
+    let p_default = run(None);
+    // Unset means pure IK.
+    assert_eq!(p_default.skeletons[0].locals, p_ik.skeletons[0].locals);
+    // blend 0 keeps the FK (rest) locals; the IK solve did bend the chain.
+    assert_eq!(p_fk.skeletons[0].locals[0], Trs { ..Trs::IDENTITY });
+    assert_eq!(p_fk.skeletons[0].locals[1], Trs { t: [0.0, 1.0, 0.0], ..Trs::IDENTITY });
+    assert!(p_ik.skeletons[0].locals[1].r != bw_math::QUAT_IDENTITY, "IK bends the chain");
+    // blend 0.5 is halfway between FK and IK in rotation and translation.
+    let mid_r = bw_math::quat_slerp(bw_math::QUAT_IDENTITY, p_ik.skeletons[0].locals[0].r, 0.5);
+    let err = quat_angle(bw_math::quat_mul(bw_math::quat_conj(mid_r), p_mid.skeletons[0].locals[0].r));
+    assert!(err < 1e-6, "upper arm halfway: {err}");
+    let mid_t = bw_math::scale(p_ik.skeletons[0].locals[0].t, 0.5);
+    assert!(near(p_mid.skeletons[0].locals[0].t, mid_t, 1e-6));
+    let mid_r1 = bw_math::quat_slerp(Trs { t: [0.0, 1.0, 0.0], ..Trs::IDENTITY }.r, p_ik.skeletons[0].locals[1].r, 0.5);
+    let err1 = quat_angle(bw_math::quat_mul(bw_math::quat_conj(mid_r1), p_mid.skeletons[0].locals[1].r));
+    assert!(err1 < 1e-6, "forearm halfway: {err1}");
+}

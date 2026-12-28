@@ -599,6 +599,21 @@ pub struct IrRig {
     /// drive blend shape weights.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pose_drivers: Vec<IrPoseDriver>,
+    /// IK/FK blends per limb (roadmap feature 2, schema 1.5 additive): each
+    /// entry blends a two-bone IK chain between the keyframed (FK) locals and
+    /// the constraint result (IK).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ik_fk: Vec<IrIkFk>,
+}
+
+/// One limb's IK/FK blend. `upper` is the chain root (e.g. the upper arm),
+/// `lower` its tip and the owner of the [`crate::ConstraintKind::TwoBoneIk`]
+/// to blend. `blend` 0 = FK, 1 = IK.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IrIkFk {
+    pub upper: BoneKey,
+    pub lower: BoneKey,
+    pub blend: f32,
 }
 
 /// What a pose driver compares (ADR-0078).

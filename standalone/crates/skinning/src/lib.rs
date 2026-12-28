@@ -22,6 +22,7 @@ pub mod ops;
 pub mod paint;
 pub mod parallel;
 pub mod rigid;
+pub mod rigcheck;
 pub mod sculpt;
 pub mod solve;
 pub mod spatial;
@@ -33,6 +34,7 @@ pub use auto::{AutoError, AutoOutput, AutoSettings, Method, auto_weights};
 pub use bind::{BindPlan, plan_bind, unbind};
 pub use ops::Weights;
 pub use rigid::{Degenerate, JointKind, RigidOptions, RigidOutput, RigidPart, RigidPivot, RigidTarget, flood_fill, rigid_parts, rigid_rig};
+pub use rigcheck::{BoneIssue, BoneIssueEntry, MeshIssue, RigReport, check_rig};
 pub use topology::Topology;
 pub use validate::{SkinCheck, check_skin};
 
@@ -64,6 +66,8 @@ impl Note {
     }
 }
 
+#[cfg(test)]
+mod rigcheck_tests;
 #[cfg(test)]
 mod sculpt_tests;
 #[cfg(test)]

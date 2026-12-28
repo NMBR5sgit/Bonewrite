@@ -97,6 +97,8 @@ mod tests_m10_recovery;
 #[cfg(test)]
 mod tests_m10_paint_cancel;
 #[cfg(test)]
+mod tests_ik_fk;
+#[cfg(test)]
 mod tests_pose_drivers;
 #[cfg(test)]
 mod tests_springs;
