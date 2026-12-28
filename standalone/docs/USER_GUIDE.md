@@ -680,6 +680,14 @@ target instead of a bone, the drive source falls back to the first rig attribute
 constraints are ordinary constraints: edit their axis, limits, ratio and clamp in the
 constraint rows.
 
+**Bone-chain components** continue the selected bone with a preset chain (the **Bones** count
+overrides the preset, 1–20; 0 uses the default): **leg** (hip, knee ±90°, ankle ±45°, foot,
+toe), **arm** (shoulder, elbow ±90°, wrist, hand), **spine** (5 bones), **tail** (6 bones,
+spring spline), **wing** (shoulder, elbow ±60°, wrist, 3 feathers), **tentacle** (8 bones,
+spring spline), **finger** (proximal, middle, distal), **jaw** (jaw ±45°, tip), **neck** (3,
+spring) and **ear** (2, spring). Chain, hinges and springs land in one undo step; weight the
+new bones with Auto weights or weight paint.
+
 ### Spring bones (secondary motion)
 
 A spring bone follows its animated pose loosely: it lags behind, swings past, bounces and

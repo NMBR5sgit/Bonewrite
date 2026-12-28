@@ -269,6 +269,32 @@ fn rig_components_add_mechanisms_in_one_undo_step() {
     assert!(d.add_component("bogus").is_err());
 }
 
+#[test]
+fn rig_component_library_builds_chains_with_constraints() {
+    let mut d = rig();
+    d.click_bone(ROOT, true); // arm.L active: the component continues from it
+    let before = d.history.undo_labels().len();
+    let created = d.add_rig_component("leg", None).unwrap();
+    assert_eq!(d.history.undo_labels().len(), before + 1, "one undo step");
+    assert_eq!(created.len(), 5);
+    let names: Vec<String> = created.iter().map(|b| d.scene.skeletons[0].bones.iter().find(|x| x.id == *b).unwrap().name.clone()).collect();
+    assert_eq!(names, ["leg_hip", "leg_knee", "leg_ankle", "leg_foot", "leg_toe"]);
+    // The knee and ankle carry hinges; every segment is a child of the one before.
+    let sk = &d.scene.skeletons[0];
+    let pos = |b: u32| sk.bones.iter().position(|x| x.id == b).unwrap();
+    let hinges: Vec<usize> = d.scene.rig.constraints.iter().filter(|c| matches!(c.kind, ConstraintKind::Hinge { .. })).map(|c| pos(c.owner.bone)).collect();
+    assert_eq!(hinges, [pos(created[1]), pos(created[2])]);
+    // A count override works; a spline component springs every segment.
+    let t = d.add_rig_component("tentacle", Some(3)).unwrap();
+    assert_eq!(t.len(), 3);
+    let springs = d.scene.rig.constraints.iter().filter(|c| matches!(c.kind, ConstraintKind::Spring { .. })).count();
+    assert_eq!(springs, 3);
+    assert!(d.add_rig_component("bogus", None).is_err());
+    d.undo().unwrap();
+    let springs = d.scene.rig.constraints.iter().filter(|c| matches!(c.kind, ConstraintKind::Spring { .. })).count();
+    assert_eq!(springs, 0, "the tentacle was one undo step");
+}
+
 fn segment(s: &Studio, b: BoneRef) -> (glam::Vec3, glam::Vec3) {
     let seg = s.view.bones.iter().find(|x| x.bone == b).unwrap();
     (seg.head, seg.tail)

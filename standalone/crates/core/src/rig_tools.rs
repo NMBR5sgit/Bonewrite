@@ -1062,6 +1062,90 @@ pub fn add_jiggle_bone(scene: &IrScene, skeleton: SkeletonId, bone: u32) -> Resu
     Ok(st.finish("add_jiggle_bone"))
 }
 
+/// Bone-chain rig component presets (roadmap feature 11), in menu order.
+pub const RIG_COMPONENTS: [&str; 10] = ["leg", "arm", "spine", "tail", "wing", "tentacle", "finger", "jaw", "neck", "ear"];
+
+/// Add a bone-chain component to `attach`: a chain of named bones continues
+/// from the attach bone's tail along its direction, each segment
+/// `length_factor × the attach bone's length` long, with the component's
+/// constraints (hinges on the named joints, springs on spline chains). One
+/// undo step. `count` overrides the preset's segment count (1..=20); extra
+/// segments are numbered `{component}_NN`.
+///
+/// Presets: leg (hip, knee ±90°, ankle ±45°, foot, toe), arm (shoulder,
+/// elbow ±90°, wrist, hand), spine (5), tail (6, spring spline), wing
+/// (shoulder, elbow ±60°, wrist, 3 feathers), tentacle (8, spring spline),
+/// finger (proximal, middle, distal), jaw (jaw ±45°, jaw tip), neck (3,
+/// spring) and ear (2, spring).
+pub fn add_rig_component(scene: &IrScene, skeleton: SkeletonId, attach: u32, component: &str, count: Option<u32>) -> Result<ToolOutput, CmdError> {
+    let mut st = Scratch::new(scene, skeleton)?;
+    let bone = st.bone(attach)?.clone();
+    let aw = st.world(attach)?;
+    let a_len = bone.length.max(1e-3);
+    let a_tail = tail_of(&aw, a_len);
+    let dir = normalize(sub(a_tail, head_of(&aw))).ok_or_else(|| e("TOOL_ARG_INVALID", "the attach bone has no direction"))?;
+    // (segment names, length factor, hinge (index, half-angle °), spring chain)
+    let (names, factor, hinges, spring): (Vec<String>, f64, Vec<(usize, f64)>, bool) = match component {
+        "leg" => (["hip", "knee", "ankle", "foot", "toe"].into_iter().map(String::from).collect(), 0.5, vec![(1, 90.0), (2, 45.0)], false),
+        "arm" => (["shoulder", "elbow", "wrist", "hand"].into_iter().map(String::from).collect(), 0.5, vec![(1, 90.0)], false),
+        "spine" => ((1..=5).map(|k| format!("spine_{k:02}")).collect(), 0.4, vec![], false),
+        "tail" => ((1..=6).map(|k| format!("tail_{k:02}")).collect(), 0.35, vec![], true),
+        "wing" => (["shoulder", "elbow", "wrist", "feather_01", "feather_02", "feather_03"].into_iter().map(String::from).collect(), 0.45, vec![(1, 60.0)], false),
+        "tentacle" => ((1..=8).map(|k| format!("tentacle_{k:02}")).collect(), 0.3, vec![], true),
+        "finger" => (["proximal", "middle", "distal"].into_iter().map(String::from).collect(), 0.3, vec![], false),
+        "jaw" => (["jaw", "jaw_tip"].into_iter().map(String::from).collect(), 0.4, vec![(0, 45.0)], false),
+        "neck" => ((1..=3).map(|k| format!("neck_{k:02}")).collect(), 0.35, vec![], true),
+        "ear" => ((1..=2).map(|k| format!("ear_{k:02}")).collect(), 0.3, vec![], true),
+        other => return Err(e("TOOL_ARG_INVALID", format!("unknown component '{other}'"))),
+    };
+    let n = count.unwrap_or(names.len() as u32).clamp(1, 20) as usize;
+    let seg = a_len * factor;
+    let mut points = vec![a_tail];
+    for _ in 1..=n {
+        let last = *points.last().expect("non-empty");
+        points.push(add(last, scale(dir, seg)));
+    }
+    let mut parent = Some(attach);
+    for (k, pair) in points.windows(2).enumerate() {
+        let d = sub(pair[1], pair[0]);
+        let name = names.get(k).map_or_else(|| format!("{component}_{:02}", k + 1), |s| format!("{component}_{s}"));
+        let frame = Trs { t: pair[0], r: quat_from_to(Y, normalize(d).unwrap_or(Y)), s: [1.0; 3] }.to_mat4();
+        parent = Some(st.add(&plain(&name), parent, &frame, length(d))?);
+    }
+    let created = st.created.clone();
+    for &(k, half) in &hinges {
+        let Some(&b) = created.get(k) else { continue };
+        let deg = half.to_radians();
+        let id = st.scene.rig.next_constraint_id();
+        let c = IrConstraint {
+            id,
+            name: unique_constraint_name(&st.scene, format!("{}_{}_hinge_{k}", bone.name, component)),
+            owner: BoneKey { skeleton, bone: b },
+            enabled: true,
+            influence: 1.0,
+            kind: ConstraintKind::Hinge { axis: [1.0, 0.0, 0.0], limits: Some(Range { min: -deg, max: deg }), spring: None, damping: None },
+            properties: BTreeMap::new(),
+        };
+        st.push(Cmd::AddConstraint { constraint: c, index: None })?;
+    }
+    if spring {
+        for &b in &created {
+            let id = st.scene.rig.next_constraint_id();
+            let c = IrConstraint { id, name: unique_constraint_name(&st.scene, format!("{}_{}_spring", bone.name, component)), owner: BoneKey { skeleton, bone: b }, enabled: true, influence: 1.0, kind: default_spring(), properties: BTreeMap::new() };
+            st.push(Cmd::AddConstraint { constraint: c, index: None })?;
+        }
+    }
+    Ok(st.finish("add_rig_component"))
+}
+
+/// A constraint name not yet used in the rig.
+fn unique_constraint_name(scene: &IrScene, base: String) -> String {
+    std::iter::once(base.clone())
+        .chain((2..).map(|k| format!("{base}_{k}")))
+        .find(|nm| !scene.rig.constraints.iter().any(|c| &c.name == nm))
+        .expect("unbounded")
+}
+
 /// Constraint type names [`new_constraint`] accepts, in menu order.
 pub const CONSTRAINT_TYPES: [&str; 15] =
     ["two_bone_ik", "fabrik", "ccd", "aim", "copy_transform", "limit_rotation", "distance", "path", "hinge", "ball", "slider", "fixed", "driver", "child_of", "spring"];

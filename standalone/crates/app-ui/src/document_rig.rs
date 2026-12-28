@@ -220,6 +220,18 @@ impl Document {
         Ok(id)
     }
 
+    /// Add a bone-chain rig component (roadmap feature 11: leg, arm, spine,
+    /// tail, wing, tentacle, finger, jaw, neck, ear) continuing the active
+    /// bone. `count` overrides the preset's segment count. One undo step;
+    /// returns the created bone ids.
+    pub fn add_rig_component(&mut self, component: &str, count: Option<u32>) -> Result<Vec<u32>, String> {
+        let key = self.active_key().ok_or("select the bone the component continues")?;
+        let out = rig_tools::add_rig_component(&self.scene, key.skeleton, key.bone, component, count).map_err(msg)?;
+        let created = out.created.clone();
+        self.apply_tool(Ok(out), &[])?;
+        Ok(created)
+    }
+
     pub fn set_constraint(&mut self, c: IrConstraint) -> Result<(), String> {
         if self.scene.rig.constraint(c.id) == Some(&c) {
             return Ok(());
