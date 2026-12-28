@@ -8,7 +8,7 @@ use crate::scene_view::{SceneView, shape_lines};
 use crate::studio::{Studio, bone_ends, set_main_target, unique_bone_name};
 use crate::tests::{registry, run_ui};
 use bw_core::rig_tools;
-use bw_ir::{BoneKey, BoneShape, ConstraintKind, IrScene, Target};
+use bw_ir::{BoneKey, BoneShape, Channel, ConstraintKind, DriverSource, IrScene, Target};
 use bw_math::{Vec3, length, sub};
 use eframe::egui;
 
@@ -241,6 +241,32 @@ fn constraints_attributes_and_skeleton_files() {
     let _ = std::fs::remove_dir_all(&dir);
     d.remove_attribute("open").unwrap();
     assert!(d.scene.rig.attributes.is_empty());
+}
+
+#[test]
+fn rig_components_add_mechanisms_in_one_undo_step() {
+    let mut d = rig();
+    d.click_bone(ROOT, true); // arm active (owner), root second (drive source)
+    let before = d.history.undo_labels().len();
+    d.add_component("wheel").unwrap();
+    assert_eq!(d.history.undo_labels().len(), before + 1, "one undo step");
+    assert_eq!(d.scene.rig.constraints.len(), 2, "a wheel is a hinge plus its driver");
+    assert!(matches!(d.scene.rig.constraints[0].kind, ConstraintKind::Hinge { limits: None, .. }));
+    let ConstraintKind::Driver { source, channel, ratio, .. } = &d.scene.rig.constraints[1].kind else { panic!() };
+    assert_eq!(*channel, Channel::RotateX);
+    assert_eq!(*ratio, 1.0);
+    assert!(matches!(source, DriverSource::Bone { bone, .. } if *bone == key(&d, ROOT).bone), "the second selected bone drives the wheel");
+    d.undo().unwrap();
+    assert_eq!(d.scene.rig.constraints.len(), 0, "one undo removes the whole wheel");
+    d.redo().unwrap();
+    assert_eq!(d.scene.rig.constraints.len(), 2);
+    d.add_component("piston").unwrap();
+    assert_eq!(d.scene.rig.constraints.len(), 4, "a piston is a slider plus its driver");
+    d.add_component("hinge").unwrap();
+    d.add_component("look_at").unwrap();
+    assert_eq!(d.scene.rig.constraints.len(), 6);
+    assert!(matches!(d.scene.rig.constraints[5].kind, ConstraintKind::Aim { .. }));
+    assert!(d.add_component("bogus").is_err());
 }
 
 fn segment(s: &Studio, b: BoneRef) -> (glam::Vec3, glam::Vec3) {

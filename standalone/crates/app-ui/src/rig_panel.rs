@@ -6,7 +6,7 @@
 use super::Studio;
 use crate::document::BoneRef;
 use crate::pose_mode::PoseMode;
-use bw_core::rig_tools::{self, CONSTRAINT_TYPES, RenameRule, head_of, next_in_sequence, tail_of};
+use bw_core::rig_tools::{self, COMPONENT_TYPES, CONSTRAINT_TYPES, RenameRule, head_of, next_in_sequence, tail_of};
 use bw_ir::{BoneKey, BoneRole, BoneShape, BoneSide, IrAttribute, IrConstraint, IrScene, Range, SkeletonId, Target};
 use bw_math::{Vec3, add, normalize, scale, sub};
 use eframe::egui;
@@ -58,6 +58,8 @@ pub(crate) struct RigUi {
     pub set_name: String,
     pub attr_name: String,
     pub constraint_type: usize,
+    /// Selected rig component (roadmap feature 10).
+    pub component_type: usize,
     /// JSON being edited for one constraint's settings.
     pub json: Option<(u32, String)>,
     /// Pose library (roadmap feature 4): the name for the next saved pose
@@ -81,6 +83,7 @@ impl Default for RigUi {
             set_name: String::new(),
             attr_name: String::new(),
             constraint_type: 0,
+            component_type: 0,
             json: None,
             pose_name: String::new(),
             pose_blend: 1.0,
@@ -584,6 +587,17 @@ impl Studio {
             });
             if ui.button("Add").on_hover_text("Target: the second selected bone, else a point at the tail").clicked() {
                 let r = self.doc.add_constraint(CONSTRAINT_TYPES[self.rig.constraint_type]).map(|_| ());
+                self.edit(r);
+            }
+        });
+        ui.horizontal(|ui| {
+            egui::ComboBox::from_id_salt("component_type").selected_text(COMPONENT_TYPES[self.rig.component_type]).show_ui(ui, |ui| {
+                for (i, t) in COMPONENT_TYPES.iter().enumerate() {
+                    ui.selectable_value(&mut self.rig.component_type, i, *t);
+                }
+            });
+            if ui.button("Add component").on_hover_text("One-click mechanical component: wheel (rotation about the axle, driven by the second selected bone), piston (translation along the bone, driven by the second selected bone), hinge (rotation about a pin, ±90°) or look_at (aims at the second selected bone)").clicked() {
+                let r = self.doc.add_component(COMPONENT_TYPES[self.rig.component_type]).map(|_| ());
                 self.edit(r);
             }
         });

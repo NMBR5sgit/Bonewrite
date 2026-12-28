@@ -208,6 +208,18 @@ impl Document {
         Ok(id)
     }
 
+    /// Add a rig component (roadmap feature 10: wheel, piston, hinge,
+    /// look_at) to the active bone; the drive/target source is the second
+    /// selected bone when there is one. Returns the first constraint's id.
+    pub fn add_component(&mut self, component: &str) -> Result<u32, String> {
+        let owner = self.active_key().ok_or("select the bone that owns the component")?;
+        let target = self.selected_bones().get(1).and_then(|b| self.bone_key(*b)).map(Target::bone);
+        let out = rig_tools::new_component(&self.scene, owner, component, target).map_err(msg)?;
+        let id = self.scene.rig.next_constraint_id();
+        self.run(out.cmd)?;
+        Ok(id)
+    }
+
     pub fn set_constraint(&mut self, c: IrConstraint) -> Result<(), String> {
         if self.scene.rig.constraint(c.id) == Some(&c) {
             return Ok(());

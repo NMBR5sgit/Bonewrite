@@ -1066,6 +1066,62 @@ pub fn add_jiggle_bone(scene: &IrScene, skeleton: SkeletonId, bone: u32) -> Resu
 pub const CONSTRAINT_TYPES: [&str; 15] =
     ["two_bone_ik", "fabrik", "ccd", "aim", "copy_transform", "limit_rotation", "distance", "path", "hinge", "ball", "slider", "fixed", "driver", "child_of", "spring"];
 
+/// One-click rig component names (roadmap feature 10), in menu order.
+pub const COMPONENT_TYPES: [&str; 4] = ["wheel", "piston", "hinge", "look_at"];
+
+/// Add a rig component to `owner`: **wheel** (free rotation about the local
+/// X axle, driven by the target bone's X rotation), **piston** (translation
+/// along the bone's Y axis within its length, driven by the target's Y
+/// translation), **hinge** (rotation about local X, ±90°) and **look_at**
+/// (aims local +Z at the target, +Z up). A wheel and a piston add two
+/// constraints (the mechanism plus its driver) in one undo step; the drive
+/// source falls back to the first rig attribute when the target is a point.
+pub fn new_component(scene: &IrScene, owner: BoneKey, component: &str, target: Option<Target>) -> Result<ToolOutput, CmdError> {
+    let mut st = Scratch::new(scene, owner.skeleton)?;
+    let bone = st.bone(owner.bone)?.clone();
+    let w = st.world(owner.bone)?;
+    let to_world = |p: Vec3| mat4_transform_point(&st.skel_world, p);
+    let target = target.unwrap_or(Target::Point { position: to_world(tail_of(&w, bone.length.max(1e-3))) });
+    let len = bone.length.max(1e-3);
+    let deg = |d: f64| d.to_radians();
+    let drive = |ch: Channel| -> Result<DriverSource, CmdError> {
+        match target {
+            Target::Bone { skeleton, bone } => Ok(DriverSource::Bone { skeleton, bone, channel: ch }),
+            _ => scene
+                .rig
+                .attributes
+                .first()
+                .map(|a| DriverSource::Attribute { name: a.name.clone() })
+                .ok_or_else(|| e("TOOL_ARG_INVALID", format!("a {component} needs a drive source bone or a rig attribute"))),
+        }
+    };
+    let kinds: Vec<ConstraintKind> = match component {
+        "wheel" => vec![
+            ConstraintKind::Hinge { axis: [1.0, 0.0, 0.0], limits: None, spring: None, damping: None },
+            ConstraintKind::Driver { source: drive(Channel::RotateX)?, channel: Channel::RotateX, ratio: 1.0, offset: 0.0, clamp: None },
+        ],
+        "piston" => vec![
+            ConstraintKind::Slider { axis: [0.0, 1.0, 0.0], limits: Some(Range { min: 0.0, max: len }), spring: None, damping: None },
+            ConstraintKind::Driver { source: drive(Channel::TranslateY)?, channel: Channel::TranslateY, ratio: 1.0, offset: 0.0, clamp: None },
+        ],
+        "hinge" => vec![ConstraintKind::Hinge { axis: [1.0, 0.0, 0.0], limits: Some(Range { min: deg(-90.0), max: deg(90.0) }), spring: None, damping: None }],
+        "look_at" => vec![ConstraintKind::Aim { target, aim_axis: [0.0, 0.0, 1.0], up_axis: Y, up_target: None }],
+        other => return Err(e("TOOL_ARG_INVALID", format!("unknown component '{other}'"))),
+    };
+    let base = format!("{}_{component}", bone.name);
+    let single = kinds.len() == 1;
+    for (n, kind) in kinds.into_iter().enumerate() {
+        let id = st.scene.rig.next_constraint_id();
+        let stem = if single { base.clone() } else { format!("{base}_{}", if n == 0 { "" } else { "driver" }).trim_end_matches('_').to_string() };
+        let name = std::iter::once(stem.clone())
+            .chain((2..).map(|k| format!("{stem}_{k}")))
+            .find(|nm| !st.scene.rig.constraints.iter().any(|c| &c.name == nm))
+            .expect("unbounded");
+        st.push(Cmd::AddConstraint { constraint: IrConstraint { id, name, owner, enabled: true, influence: 1.0, kind, properties: BTreeMap::new() }, index: None })?;
+    }
+    Ok(st.finish("add_component"))
+}
+
 /// Add a constraint of `type_name` to `owner` with usable defaults. Targets
 /// default to `target`, else a world point at the owner's tail. Ranges are
 /// sized from the bone length; a child-of offset is captured at rest so

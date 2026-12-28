@@ -661,6 +661,25 @@ and BVH. OBJ, STL and PLY drop them, and the export report says so.
 
 The command line (`bonewrite --animate`) and the MCP tool `animate_model` bake the same motions.
 
+### Mechanical components (wheels, pistons, hinges, look-at)
+
+One-click rig components for vehicles, machines and props, in the Constraints section of the
+Rig panel. Select the bone the component acts on (the **owner**) and, for the driven
+components, the bone that drives or is aimed at (the **second selected bone**); press **Add
+component**:
+
+- **wheel**: free rotation about the bone's local X axle plus a driver that copies the drive
+  bone's X rotation (ratio and offset are editable in the constraint's settings).
+- **piston**: translation along the bone's local Y axis within its length plus a driver from
+  the drive bone's Y translation.
+- **hinge**: rotation about a pin (local X), limited to ±90°.
+- **look_at**: aims the bone's +Z at the target with +Y up (a head or turret tracking a bone).
+
+Wheels and pistons add their mechanism and driver together in one undo step. With a point
+target instead of a bone, the drive source falls back to the first rig attribute. The added
+constraints are ordinary constraints: edit their axis, limits, ratio and clamp in the
+constraint rows.
+
 ### Spring bones (secondary motion)
 
 A spring bone follows its animated pose loosely: it lags behind, swings past, bounces and
