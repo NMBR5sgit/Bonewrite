@@ -5,6 +5,8 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.9.0 (2026-12-27)
+
 ### Added
 - **`--save-skeleton <file.bwskel>`** on the command line: saves a skeleton with its rig data, the box of the mesh it is bound to and its facing, the same file as Studio's **Save skeleton** (one shared implementation). The fitted skeleton when `--fit-skeleton` ran, else the first skeleton. Not available in a batch.
 - **Open a folder in Studio** (ADR-0076): drop a download's folder on the window, or **File → Open folder…**. The model is picked like from a `.zip` (an **Open from folder** window when there are several), and the textures it names are found anywhere in the folder by file name. Before, a dropped folder failed with "No importer for ...".
