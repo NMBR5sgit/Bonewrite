@@ -57,7 +57,7 @@ jobs:
       - name: MSI (WiX 5.0.2 local tool)
         shell: pwsh
         run: ./scripts/package_windows_msi.ps1 -Out dist -NoBuild
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bonewrite-windows-x86_64
           path: standalone/dist/*
@@ -80,7 +80,7 @@ jobs:
           mkdir -p dist && docker run --rm -v "$PWD:/src" -v "$PWD/dist:/out" -v bw-target:/target
           -e CARGO_TARGET_DIR=/target -e BW_OUT=/out -w /src
           bonewrite-build:ubuntu20.04 bash scripts/package_linux.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bonewrite-linux-x86_64
           path: standalone/dist/*
@@ -97,7 +97,7 @@ jobs:
         image: ["ubuntu:20.04", "ubuntu:22.04", "ubuntu:24.04", "debian:12"]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: bonewrite-linux-x86_64
           path: standalone/dist
@@ -111,7 +111,7 @@ jobs:
       - name: Artifact name
         if: always()
         run: echo "RC_NAME=rc-$(echo '${{ matrix.image }}' | tr ':' '-')" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ${{ env.RC_NAME }}
@@ -125,7 +125,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: bonewrite-linux-x86_64
           path: standalone/dist
@@ -140,7 +140,7 @@ jobs:
         run: >
           docker run --rm -v "$PWD/arch:/pkg:ro" -v "$PWD/assets/fixtures:/fixtures:ro" -v "$PWD/scripts:/scripts:ro"
           archlinux:latest bash /scripts/arch_install_test.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bonewrite-arch-x86_64
           path: |
