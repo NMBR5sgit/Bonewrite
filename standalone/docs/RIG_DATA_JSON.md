@@ -142,6 +142,24 @@ except that references are in ABI terms.
 - In a morph, `weight` defaults to 1.
 - `preset` is `null` or a string.
 
+**Pose driver** (ADR-0078; the `pose_drivers` key is written only when the scene has one):
+
+```json
+{ "id": 0, "name": "elbow_driver", "bone": { "skeleton": 0, "bone": 3 },
+  "enabled": true, "mode": "rotation", "radius": null,
+  "poses": [ { "rotation": [0.479, 0, 0, 0.878],
+               "morphs": [ { "mesh": 0, "morph": 7, "weight": 1.0 } ] } ] }
+```
+
+- A pose driver sets corrective blend shape weights from one bone's rotation. Each pose
+  is the bone's local rotation relative to its rest (`rest⁻¹ × local`, `[x, y, z, w]`)
+  and the weights wanted there. Between poses the host interpolates with a Gaussian RBF.
+- `mode` is `rotation` or `swing` (twist about the bone ignored). `radius` is radians, or
+  `null` for the mean distance between the poses.
+- At most 64 poses. Exporters never see drivers: the host bakes them into morph weight
+  keys before an export (or removes them when `bake_dynamics` is false). The corrective
+  shapes stay as ordinary morph targets.
+
 ## 5. Set: merge semantics and validation
 
 `scene_set_rig_json` is allowed only on an import scene. On an export
@@ -155,8 +173,8 @@ scene it returns `RIG_ERR_PERMISSION` and changes nothing.
   the later values.
 - **Rig.** Each present field of `rig` replaces that field of the scene's
   rig. For a list, the whole list is replaced: `constraints`,
-  `opaque_constraints`, `attributes`, `selection_sets`, `expressions` and
-  `rigid`. `[]` clears it. `symmetry` is replaced as a whole. Fields left
+  `opaque_constraints`, `attributes`, `selection_sets`, `expressions`,
+  `pose_drivers` and `rigid`. `[]` clears it. `symmetry` is replaced as a whole. Fields left
   out are unchanged.
 - To send exactly what `scene_get_rig_json` returned is a no-op. To modify
   it and send it back is the intended way to edit.

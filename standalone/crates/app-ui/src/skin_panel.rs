@@ -207,6 +207,7 @@ impl Studio {
         match WeightPaint::new(&self.doc, mesh) {
             Ok(p) => {
                 self.paint = Some(p);
+                self.sculpt = None;
                 self.status = "Weight paint: drag to paint, Alt+drag to orbit".into();
             }
             Err(m) => self.status = m,

@@ -112,7 +112,7 @@ pub struct Studio {
     /// Incremented whenever a different document is loaded.
     epoch: u64,
     /// (epoch, history revision, pose revision) last evaluated.
-    evaluated: Option<(u64, u64, Option<u64>)>,
+    evaluated: Option<(u64, u64, Option<u64>, Option<u64>)>,
     /// Bumped on every evaluation (GPU vertex upload key).
     view_revision: u64,
     /// Pose mode, when on (spec §6.2.4).
@@ -128,6 +128,11 @@ pub struct Studio {
     pub motion_notes: Vec<String>,
     /// Weight-paint mode, when on (spec §6.3.3).
     pub paint: Option<crate::paint_mode::WeightPaint>,
+    /// Corrective sculpt (ADR-0078 slice 2), only with Pose mode on.
+    pub sculpt: Option<crate::sculpt_mode::CorrectiveSculpt>,
+    /// Sculpt input state: the last dab, and for Grab the caught vertex
+    /// and the last world point on the drag plane.
+    pub(crate) sculpt_drag: Option<SculptDrag>,
     /// (mesh, paint revision) the heatmap colours were built for.
     heat_key: Option<(bw_ir::MeshId, u64, crate::settings::HeatPalette)>,
     gpu: Option<Gpu>,
@@ -229,6 +234,8 @@ impl Studio {
             timeline: crate::timeline::TimelineUi::default(),
             motion_notes: Vec::new(),
             paint: None,
+            sculpt: None,
+            sculpt_drag: None,
             heat_key: None,
             gpu: None,
             status: "Ready".into(),
@@ -362,6 +369,8 @@ impl Studio {
         self.timeline.error = None;
         self.rig.json = None;
         self.paint = None;
+        self.sculpt = None;
+        self.sculpt_drag = None;
         self.skin.check = None;
         self.skin.hotspots = None;
         self.pending_frame_all = true;
@@ -448,17 +457,29 @@ impl Studio {
         if let Some(p) = &mut self.pose {
             p.sync(&self.doc.scene);
         }
-        let key = (self.epoch, self.doc.history.revision(), self.pose.as_ref().map(|p| p.revision));
+        if let Some(s) = &mut self.sculpt
+            && !s.sync(&self.doc)
+        {
+            self.sculpt = None;
+            self.status = "Corrective sculpt ended: the shape is gone or no pose driver sets it".into();
+        }
+        if self.pose.is_none() {
+            self.sculpt = None;
+        }
+        let key = (self.epoch, self.doc.history.revision(), self.pose.as_ref().map(|p| p.revision), self.sculpt.as_ref().map(|s| s.revision));
         if self.evaluated == Some(key) {
             return;
         }
-        if self.evaluated.is_none_or(|(e, _, _)| e != self.epoch) {
+        if self.evaluated.is_none_or(|(e, ..)| e != self.epoch) {
             self.view.rebuild(&self.doc.scene);
         }
         match &mut self.pose {
             Some(p) => {
-                let pv = p.preview_live(&self.doc.scene);
-                self.view.evaluate_pose_nodes(&self.doc.scene, &pv.pose, pv.morph_weights.as_deref(), pv.node_locals.as_deref());
+                // While a sculpt stroke is open the working deltas are drawn.
+                let working = self.sculpt.as_ref().and_then(|s| s.view_scene(&self.doc.scene));
+                let scene = working.as_ref().unwrap_or(&self.doc.scene);
+                let pv = p.preview_live(scene);
+                self.view.evaluate_pose_nodes(scene, &pv.pose, pv.morph_weights.as_deref(), pv.node_locals.as_deref());
                 self.constraint_stats = Some(pv.stats);
                 self.motion_notes = pv.notes;
             }
@@ -1615,7 +1636,7 @@ impl Studio {
         let d = resp.drag_delta();
         let d = Vec2::new(d.x, d.y);
         let shift = ui.input(|i| i.modifiers.shift);
-        let mut painted = self.paint_input(ui, resp, size);
+        let mut painted = self.paint_input(ui, resp, size) || self.sculpt_input(ui, resp, size);
         // The gizmo comes before camera and picking; a click on a handle
         // must not select what is behind it.
         let gizmo = !painted && self.gizmo_input(ui, resp, size);
@@ -1827,6 +1848,11 @@ pub mod dock;
 pub use dock::Tab;
 #[path = "rig_panel.rs"]
 mod rig_panel;
+#[path = "rig_panel_drivers.rs"]
+mod rig_panel_drivers;
+#[path = "rig_panel_sculpt.rs"]
+mod rig_panel_sculpt;
+use rig_panel_sculpt::SculptDrag;
 #[path = "skin_panel.rs"]
 mod skin_panel;
 #[path = "workflow_panel.rs"]

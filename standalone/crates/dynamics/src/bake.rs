@@ -44,6 +44,20 @@ pub struct SpringBake {
     pub keys: usize,
 }
 
+/// The clip's length and its key times at `fps` (first and last key on the
+/// clip's ends).
+pub fn key_times(clip: &IrAnimationClip, fps: f64) -> Result<(f64, Vec<f64>), String> {
+    if !(fps.is_finite() && (1.0..=240.0).contains(&fps)) {
+        return Err(format!("fps {fps} is outside 1..=240"));
+    }
+    let duration = f64::from(clip.end_time()).max(0.0);
+    let frames = (duration * fps).round() as usize;
+    if frames + 1 > MAX_KEYS {
+        return Err(format!("clip '{}': {} keys per channel exceed the limit of {MAX_KEYS}", clip.name, frames + 1));
+    }
+    Ok((duration, if frames == 0 { vec![0.0] } else { (0..=frames).map(|k| duration * k as f64 / frames as f64).collect() }))
+}
+
 /// Simulate the springs over clip `index` at `fps` and key the result.
 pub fn bake_springs_clip(scene: &IrScene, index: usize, fps: f64) -> Result<SpringBake, String> {
     let clip = scene.animations.get(index).ok_or_else(|| format!("no clip {index}"))?;
@@ -54,12 +68,7 @@ pub fn bake_springs_clip(scene: &IrScene, index: usize, fps: f64) -> Result<Spri
     if sim.is_empty() {
         return Ok(SpringBake { clip: clip.clone(), looped: false, bones: 0, keys: 0 });
     }
-    let duration = f64::from(clip.end_time()).max(0.0);
-    let frames = (duration * fps).round() as usize;
-    if frames + 1 > MAX_KEYS {
-        return Err(format!("clip '{}': {} keys per channel exceed the limit of {MAX_KEYS}", clip.name, frames + 1));
-    }
-    let times: Vec<f64> = if frames == 0 { vec![0.0] } else { (0..=frames).map(|k| duration * k as f64 / frames as f64).collect() };
+    let (duration, times) = key_times(clip, fps)?;
     let looped = is_loop(scene, clip);
     // A loop is simulated over a first pass, then keyed on the second, so
     // the motion entering the loop is the motion leaving it.
@@ -126,4 +135,57 @@ pub fn strip_springs(scene: &mut IrScene) -> usize {
     let before = scene.rig.constraints.len();
     scene.rig.constraints.retain(|c| !c.kind.is_dynamic());
     before - scene.rig.constraints.len()
+}
+
+/// Result of [`bake_pose_drivers_clip`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct DriverBake {
+    /// The clip with a morph weight channel per driven mesh (replacing any
+    /// the clip had): the clip's own weights plus the drivers' output.
+    pub clip: IrAnimationClip,
+    /// Meshes keyed.
+    pub meshes: usize,
+    pub keys: usize,
+}
+
+/// Evaluate the pose drivers over clip `index` at `fps` (after the clip's
+/// keys and constraints, as Studio shows it) and key the weights.
+pub fn bake_pose_drivers_clip(scene: &IrScene, index: usize, fps: f64) -> Result<DriverBake, String> {
+    let clip = scene.animations.get(index).ok_or_else(|| format!("no clip {index}"))?;
+    let meshes = bw_rig_engine::pose_driver::driven_meshes(scene);
+    if meshes.is_empty() {
+        return Ok(DriverBake { clip: clip.clone(), meshes: 0, keys: 0 });
+    }
+    let (_, times) = key_times(clip, fps)?;
+    let mut values: Vec<Vec<f32>> = vec![Vec::new(); meshes.len()];
+    for &t in &times {
+        let s = sample_clip(scene, clip, t as f32);
+        let mut pose = s.pose;
+        apply_constraints(scene, &mut pose);
+        let base: Vec<Vec<f32>> = s.morph_weights.into_iter().map(Option::unwrap_or_default).collect();
+        let mut w = bw_rig_engine::full_weights(scene, Some(&base));
+        bw_rig_engine::apply_pose_drivers(scene, &pose, &mut w);
+        for (v, &mi) in values.iter_mut().zip(&meshes) {
+            v.extend_from_slice(&w[mi]);
+        }
+    }
+    let mut out = clip.clone();
+    let times_f32: Vec<f32> = times.iter().map(|t| *t as f32).collect();
+    for (&mi, values) in meshes.iter().zip(values) {
+        let target = AnimTarget::Morph { mesh: scene.meshes[mi].id };
+        out.channels.retain(|ch| !(ch.target == target && ch.path == AnimPath::Weights));
+        out.channels.push(IrAnimChannel { target, path: AnimPath::Weights, interpolation: Interpolation::Linear, times: times_f32.clone(), values });
+    }
+    Ok(DriverBake { clip: out, meshes: meshes.len(), keys: times.len() })
+}
+
+/// Bake the pose drivers into every clip of `scene` at `fps`, then remove
+/// them. All-or-nothing: on error the scene is unchanged.
+pub fn bake_pose_drivers(scene: &mut IrScene, fps: f64) -> Result<Vec<DriverBake>, String> {
+    let bakes = (0..scene.animations.len()).map(|i| bake_pose_drivers_clip(scene, i, fps)).collect::<Result<Vec<_>, _>>()?;
+    for (clip, b) in scene.animations.iter_mut().zip(&bakes) {
+        *clip = b.clip.clone();
+    }
+    scene.rig.pose_drivers.clear();
+    Ok(bakes)
 }

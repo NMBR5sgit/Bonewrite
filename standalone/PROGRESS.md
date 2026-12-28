@@ -673,3 +673,13 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Studio: live springs in Pose mode (settle after FK edits, follow clips and test motions as baked, restart on seek, step back, loop wrap and edits); Rig panel spring fields and Add jiggle bone (rig_tools::add_jiggle_bone, one undo step).
 - Plugin rig JSON carries spring kinds (test). The rar-reader notices test reads Cargo.lock and the registry instead of `cargo metadata --offline`, which failed in the Linux container on an uncached iOS-only crate.
 - Gate: check/test/clippy exit 0, 1,735 tests passed on Windows and in the CI Linux container.
+
+## 2026-12-28: Pose drivers and corrective shapes, secondary motion slice 2 (ADR-0078); unreleased
+
+- IR: rig.pose_drivers (IrPoseDriver: bone, mode rotation/swing, radius, poses of rest-relative rotation + morph bindings; at most 64), next_pose_driver_id; validation POSE_DRIVER_ID_DUPLICATE / _INVALID / _STALE / _POSE_DUPLICATE. Cmd::SetPoseDriver (one undo step, checked).
+- bw_rig_engine::pose_driver: Gaussian RBF on the geodesic angle, rest pose as an implicit centre, LU with partial pivoting (regularised 1e-6), outputs clamped and added to clip + expression weights. Fix: expressions add onto a playing clip's morph weights (evaluate_expressions_on) instead of replacing them.
+- bw_rig_engine::corrective: bind_deltas (posed target -> bind-space deltas through the inverse blended LBS matrix, exact under LBS), automatic_corrective (DQS - LBS, Taubin-smoothed), posed_to_bind. bw_skinning::sculpt: Grab / Smooth / Inflate / Relax on welded bind-space deltas, per-stroke undo and cancel.
+- Export: bake_dynamics bakes springs, then pose drivers into the driven meshes' morph weight channels (PROFILE_POSE_DRIVERS_BAKED; _NO_CLIP / _DROPPED as springs); export_one bakes when has_dynamics. glTF and FBX re-imports match within 2e-3; the project round-trips the drivers. Plugin rig JSON carries pose_drivers in ABI indices both ways (written only when present).
+- Studio: Pose mode preview applies drivers (live and static); Rig panel Pose drivers section (add driver, add pose from current, go to pose, shapes and weights, mode, radius), Automatic corrective per skinned mesh (Document::add_corrective: shape + driver pose + deltas in one undo step), corrective sculpt mode (CorrectiveSculpt; corrective shapes only, Pose mode only, excludes weight paint).
+- ADR-0078 amendment 1 records the as-built choices (solver in rig-engine with LU, Taubin, no brush symmetry yet, capture UI with slice 3, re-generating adds a new shape).
+- Gate: check/test/clippy exit 0, 1,761 tests passed on Windows and in the CI Linux container.

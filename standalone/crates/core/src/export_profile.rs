@@ -1194,12 +1194,28 @@ fn resample(s: &mut IrScene, fps: f64, rep: &mut FidelityReport, ch: &mut Change
     }
 }
 
+pub use bw_dynamics::has_dynamics;
+
 /// Bake the scene's secondary motion into its clips (ADR-0078), or with
 /// `bake` false remove it unbaked. Engines read no Bonewrite springs, so an
 /// export never carries them as settings. Every export without a profile
 /// runs this too (`bw_builtins::batch::export_one`); the project file keeps
 /// the settings.
 pub fn bake_dynamics(s: &mut IrScene, bake: bool, fps: f64, rep: &mut FidelityReport, ch: &mut Changes) {
+    // Springs first: the pose drivers read the spring bones' baked motion.
+    bake_springs(s, bake, fps, rep, ch);
+    bake_pose_drivers(s, bake, fps, rep, ch);
+}
+
+fn note_baked_clips(s: &IrScene, ch: &mut Changes) {
+    for c in &s.animations {
+        if !ch.baked_dynamics.contains(&c.name) {
+            ch.baked_dynamics.push(c.name.clone());
+        }
+    }
+}
+
+fn bake_springs(s: &mut IrScene, bake: bool, fps: f64, rep: &mut FidelityReport, ch: &mut Changes) {
     let names: Vec<String> = s.rig.constraints.iter().filter(|c| c.kind.is_dynamic()).map(|c| c.name.clone()).collect();
     if names.is_empty() {
         return;
@@ -1223,7 +1239,7 @@ pub fn bake_dynamics(s: &mut IrScene, bake: bool, fps: f64, rep: &mut FidelityRe
         Ok(bakes) => {
             let looped = bakes.iter().filter(|b| b.looped).count();
             ch.removed_constraints.extend(names.iter().cloned());
-            ch.baked_dynamics.extend(s.animations.iter().map(|c| c.name.clone()));
+            note_baked_clips(s, ch);
             rep.converted(
                 "PROFILE_SPRINGS_BAKED",
                 format!(
@@ -1240,6 +1256,36 @@ pub fn bake_dynamics(s: &mut IrScene, bake: bool, fps: f64, rep: &mut FidelityRe
     }
 }
 
+fn bake_pose_drivers(s: &mut IrScene, bake: bool, fps: f64, rep: &mut FidelityReport, ch: &mut Changes) {
+    let n = s.rig.pose_drivers.len();
+    if n == 0 {
+        return;
+    }
+    if !bake {
+        s.rig.pose_drivers.clear();
+        rep.push(Category::Dropped, Severity::Medium, "PROFILE_DYNAMICS_DROPPED", format!("{n} pose driver(s) removed without baking (the profile turns bake_dynamics off): corrective shapes stay at their default weights"));
+        return;
+    }
+    if s.animations.is_empty() {
+        s.rig.pose_drivers.clear();
+        rep.push(Category::Dropped, Severity::Info, "PROFILE_DYNAMICS_NO_CLIP", format!("{n} pose driver(s) removed: the scene has no clip to bake their weights into (the corrective shapes are kept as blend shapes)"));
+        return;
+    }
+    match bw_dynamics::bake_pose_drivers(s, fps) {
+        Ok(bakes) => {
+            note_baked_clips(s, ch);
+            let meshes = bakes.iter().map(|b| b.meshes).max().unwrap_or(0);
+            rep.converted(
+                "PROFILE_POSE_DRIVERS_BAKED",
+                format!("{n} pose driver(s) evaluated and baked into {} clip(s) as morph weight keys on {meshes} mesh(es) at {fps} fps; the drivers are not written, the corrective shapes are", bakes.len()),
+            );
+        }
+        Err(e) => {
+            s.rig.pose_drivers.clear();
+            rep.error("PROFILE_TRANSFORM_FAILED", format!("pose drivers could not be baked: {e}; they were removed"));
+        }
+    }
+}
 /// Import settings the target needs for the file Bonewrite writes.
 fn import_hints(profile: &ExportProfile, rep: &mut FidelityReport) {
     let hint = match profile.engine {

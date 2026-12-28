@@ -228,6 +228,35 @@ fn build(sc: &IrScene) -> (Value, Vec<String>) {
         expressions.push(v);
     }
 
+    let mut drivers = Vec::new();
+    for x in &rig.pose_drivers {
+        let Some((skeleton, bone)) = d.bone(x.bone.skeleton, x.bone.bone) else {
+            unresolved.push(format!("rig.pose_drivers: driver {} '{}' bone {}/{} does not exist", x.id, x.name, x.bone.skeleton, x.bone.bone));
+            continue;
+        };
+        let mut poses = Vec::new();
+        for p in &x.poses {
+            let mut morphs = Vec::new();
+            for m in &p.morphs {
+                let mi = d.mesh(m.mesh);
+                let morph = mi.and_then(|mi| sc.meshes[mi as usize].blend_shapes.iter().position(|b| b.name == m.shape));
+                match (mi, morph) {
+                    (Some(mesh), Some(morph)) => morphs.push(to_value(&MorphRef { mesh, morph: morph as u32, weight: m.weight })),
+                    _ => unresolved.push(format!("rig.pose_drivers: driver {} '{}' morph '{}' of mesh {} does not exist", x.id, x.name, m.shape, m.mesh)),
+                }
+            }
+            let mut pv = Map::new();
+            pv.insert("rotation".into(), to_value(&p.rotation));
+            pv.insert("morphs".into(), Value::Array(morphs));
+            poses.push(Value::Object(pv));
+        }
+        let mut v = to_value(&IrPoseDriver { bone: BoneKey { skeleton, bone }, poses: Vec::new(), ..x.clone() });
+        if let Value::Object(o) = &mut v {
+            o.insert("poses".into(), Value::Array(poses));
+        }
+        drivers.push(v);
+    }
+
     let mut rigid = Vec::new();
     for a in &rig.rigid {
         match (d.mesh(a.mesh), d.bone(a.skeleton, a.bone_id)) {
@@ -244,6 +273,10 @@ fn build(sc: &IrScene) -> (Value, Vec<String>) {
     r.insert("symmetry".into(), to_value(&rig.symmetry));
     r.insert("expressions".into(), Value::Array(expressions));
     r.insert("rigid".into(), Value::Array(rigid));
+    // Written only when used, so plugins that predate them see no change.
+    if !drivers.is_empty() {
+        r.insert("pose_drivers".into(), Value::Array(drivers));
+    }
 
     let mut top = Map::new();
     top.insert("schema".into(), Value::from(RIG_DATA_SCHEMA));
@@ -557,6 +590,12 @@ fn apply_rig(sc: &mut IrScene, cx: &mut Cx<'_>, v: &Value) {
                     sc.rig.expressions = list;
                 }
             }
+            "pose_drivers" => {
+                let list = items(cx, &p, fv, |cx, at, e| pose_driver(sc, cx, at, e));
+                if let Some(list) = list {
+                    sc.rig.pose_drivers = list;
+                }
+            }
             "rigid" => {
                 let d = FromAbi(sc);
                 let list = items(cx, &p, fv, |cx, at, e| {
@@ -576,6 +615,51 @@ fn apply_rig(sc: &mut IrScene, cx: &mut Cx<'_>, v: &Value) {
             _ => cx.unknown(&p),
         }
     }
+}
+
+/// ABI shape and morph indices back to a morph binding.
+fn morph_refs(sc: &IrScene, cx: &mut Cx<'_>, at: &str, mv: &Value) -> Vec<MorphBinding> {
+    items(cx, at, mv, |cx, mat, me| {
+        let m: MorphRef = parse(cx, mat, me)?;
+        let shape = sc.meshes.get(m.mesh as usize).and_then(|mesh| mesh.blend_shapes.get(m.morph as usize).map(|b| (mesh.id, b.name.clone())));
+        match shape {
+            Some((mesh, shape)) => Some(MorphBinding { mesh, shape, weight: m.weight }),
+            None => {
+                cx.reject(mat, &format!("mesh {} morph {} does not exist", m.mesh, m.morph));
+                None
+            }
+        }
+    })
+    .unwrap_or_default()
+}
+
+fn pose_driver(sc: &IrScene, cx: &mut Cx<'_>, at: &str, e: &Value) -> Option<IrPoseDriver> {
+    let Some(o) = e.as_object() else {
+        cx.reject(at, "expected an object");
+        return None;
+    };
+    let mut rest = o.clone();
+    let poses = rest.remove("poses");
+    let mut x: IrPoseDriver = parse(cx, at, &Value::Object(rest))?;
+    let Some((skeleton, bone)) = FromAbi(sc).bone(x.bone.skeleton, x.bone.bone) else {
+        cx.reject(&format!("{at}.bone"), &format!("skeleton {} bone {} does not exist", x.bone.skeleton, x.bone.bone));
+        return None;
+    };
+    x.bone = BoneKey { skeleton, bone };
+    if let Some(pv) = poses {
+        let pp = format!("{at}.poses");
+        x.poses = items(cx, &pp, &pv, |cx, pat, pe| {
+            let Some(po) = pe.as_object() else {
+                cx.reject(pat, "expected an object");
+                return None;
+            };
+            let rotation: [f64; 4] = parse(cx, &format!("{pat}.rotation"), po.get("rotation").unwrap_or(&Value::Null))?;
+            let morphs = po.get("morphs").map(|mv| morph_refs(sc, cx, &format!("{pat}.morphs"), mv)).unwrap_or_default();
+            Some(DriverPose { rotation, morphs })
+        })
+        .unwrap_or_default();
+    }
+    Some(x)
 }
 
 fn expression(sc: &IrScene, cx: &mut Cx<'_>, at: &str, e: &Value) -> Option<IrExpression> {

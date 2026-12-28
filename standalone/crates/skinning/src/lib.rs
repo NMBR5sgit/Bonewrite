@@ -22,6 +22,7 @@ pub mod ops;
 pub mod paint;
 pub mod parallel;
 pub mod rigid;
+pub mod sculpt;
 pub mod solve;
 pub mod spatial;
 pub mod topology;
@@ -63,5 +64,7 @@ impl Note {
     }
 }
 
+#[cfg(test)]
+mod sculpt_tests;
 #[cfg(test)]
 mod tests;

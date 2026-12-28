@@ -16,12 +16,14 @@ pub mod document_rig;
 pub mod document_skin;
 pub mod document_textures;
 pub mod document_vrm;
+pub mod document_pose_drivers;
 pub mod document_workflow;
 pub mod help;
 pub mod fit_skeleton;
 pub mod gizmo_math;
 pub mod merge_skeletons;
 pub mod paint_mode;
+pub mod sculpt_mode;
 pub mod pose_mode;
 pub mod recovery;
 pub mod scene_materials;
@@ -94,6 +96,8 @@ mod tests_m10_analyse;
 mod tests_m10_recovery;
 #[cfg(test)]
 mod tests_m10_paint_cancel;
+#[cfg(test)]
+mod tests_pose_drivers;
 #[cfg(test)]
 mod tests_springs;
 #[cfg(test)]

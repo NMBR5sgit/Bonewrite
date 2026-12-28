@@ -101,6 +101,10 @@ pub enum Cmd {
     /// (as `SetAttribute`; replacing keeps the list position). Morph and
     /// bone references must exist when the expression is written.
     SetExpression { id: u32, expression: Option<IrExpression>, index: Option<usize> },
+    /// Create, replace (`Some`) or remove (`None`) the pose driver `id`
+    /// (ADR-0078; as `SetExpression`). Its bone and every shape it sets
+    /// must exist; rotations must be unit quaternions.
+    SetPoseDriver { id: u32, driver: Option<bw_ir::IrPoseDriver>, index: Option<usize> },
     /// Create, replace (`Some`) or remove (`None`) the animation clip
     /// `name` (as `SetAttribute`; replacing keeps the list position, a
     /// removal remembers it). The clip's own name must equal `name` and
@@ -603,6 +607,16 @@ impl Cmd {
                 let (old, at) = upsert(&mut scene.rig.expressions, |x| x.id == id, expression, index).map_err(|_| e("EXPRESSION_MISSING", format!("expression {id}")))?;
                 Ok(Cmd::SetExpression { id, expression: old, index: at })
             }
+            Cmd::SetPoseDriver { id, driver, index } => {
+                if let Some(d) = &driver {
+                    if d.id != id {
+                        return Err(e("POSE_DRIVER_ID_MISMATCH", format!("pose driver {} stored under id {id}", d.id)));
+                    }
+                    check_pose_driver(scene, d)?;
+                }
+                let (old, at) = upsert(&mut scene.rig.pose_drivers, |d| d.id == id, driver, index).map_err(|_| e("POSE_DRIVER_MISSING", format!("pose driver {id}")))?;
+                Ok(Cmd::SetPoseDriver { id, driver: old, index: at })
+            }
             Cmd::SetClip { name, clip, index } => {
                 if let Some(c) = &clip {
                     if c.name != name {
@@ -802,6 +816,39 @@ fn check_constraint(scene: &IrScene, c: &IrConstraint) -> Result<(), CmdError> {
 
 /// Structural checks for an expression about to be written: unique
 /// non-empty name, finite data, and references that resolve now.
+fn check_pose_driver(scene: &IrScene, d: &bw_ir::IrPoseDriver) -> Result<(), CmdError> {
+    let bad = |m: String| e("POSE_DRIVER_INVALID", format!("pose driver '{}': {m}", d.name));
+    if d.name.is_empty() {
+        return Err(bad("the name is empty".into()));
+    }
+    if !scene.skeleton(d.bone.skeleton).is_some_and(|s| s.index_of(d.bone.bone).is_some()) {
+        return Err(e("POSE_DRIVER_BONE_MISSING", format!("pose driver '{}' bone {}/{}", d.name, d.bone.skeleton, d.bone.bone)));
+    }
+    if let Some(r) = d.radius
+        && !(r.is_finite() && r > 0.0)
+    {
+        return Err(bad(format!("radius {r} must be a positive number of radians")));
+    }
+    if d.poses.len() > bw_ir::MAX_DRIVER_POSES {
+        return Err(bad(format!("{} poses, at most {}", d.poses.len(), bw_ir::MAX_DRIVER_POSES)));
+    }
+    for (i, p) in d.poses.iter().enumerate() {
+        let len = p.rotation.iter().map(|v| v * v).sum::<f64>().sqrt();
+        if p.rotation.iter().any(|v| !v.is_finite()) || (len - 1.0).abs() > 1e-6 {
+            return Err(bad(format!("pose {i} rotation is not a unit quaternion")));
+        }
+        for m in &p.morphs {
+            if !m.weight.is_finite() {
+                return Err(bad(format!("pose {i} shape '{}' weight is not finite", m.shape)));
+            }
+            if !scene.mesh(m.mesh).is_some_and(|mesh| mesh.blend_shapes.iter().any(|b| b.name == m.shape)) {
+                return Err(e("POSE_DRIVER_SHAPE_MISSING", format!("pose driver '{}': mesh {} has no blend shape '{}'", d.name, m.mesh, m.shape)));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn check_expression(scene: &IrScene, x: &IrExpression) -> Result<(), CmdError> {
     if x.name.is_empty() {
         return Err(e("EXPRESSION_NAME_INVALID", format!("expression {} has an empty name", x.id)));
@@ -1123,6 +1170,38 @@ mod tests {
         x.bones.push(bw_ir::BonePoseOffset { skeleton: 7, bone: 12, offset: Trs { t: [0.0, -0.02, 0.0], ..Trs::IDENTITY } });
         x.preset = Some("arkit:jawOpen".into());
         x
+    }
+
+    #[test]
+    fn set_pose_driver_upserts_checks_and_undoes_exactly() {
+        let mut s = face_scene();
+        let s0 = s.clone();
+        let pose = bw_ir::DriverPose { rotation: bw_math::quat_from_axis_angle([1.0, 0.0, 0.0], 1.0), morphs: vec![bw_ir::MorphBinding { mesh: 1, shape: "smile".into(), weight: 1.0 }] };
+        let d = bw_ir::IrPoseDriver { id: 3, name: "jaw".into(), bone: bw_ir::BoneKey { skeleton: 7, bone: 12 }, enabled: true, mode: Default::default(), radius: None, poses: vec![pose] };
+        let inv = Cmd::SetPoseDriver { id: 3, driver: Some(d.clone()), index: None }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.pose_drivers, vec![d.clone()]);
+        let mut d2 = d.clone();
+        d2.radius = Some(0.5);
+        let inv2 = Cmd::SetPoseDriver { id: 3, driver: Some(d2.clone()), index: None }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.pose_drivers, vec![d2]);
+        inv2.apply(&mut s).unwrap();
+        inv.apply(&mut s).unwrap();
+        assert_eq!(s, s0);
+        let code = |d: bw_ir::IrPoseDriver, s: &mut IrScene| Cmd::SetPoseDriver { id: d.id, driver: Some(d), index: None }.apply(s).unwrap_err().code;
+        let mut bad = d.clone();
+        bad.bone.bone = 999;
+        assert_eq!(code(bad, &mut s), "POSE_DRIVER_BONE_MISSING");
+        let mut bad = d.clone();
+        bad.poses[0].morphs[0].shape = "gone".into();
+        assert_eq!(code(bad, &mut s), "POSE_DRIVER_SHAPE_MISSING");
+        let mut bad = d.clone();
+        bad.poses[0].rotation = [0.0, 0.0, 0.0, 2.0];
+        assert_eq!(code(bad, &mut s), "POSE_DRIVER_INVALID");
+        let mut bad = d;
+        bad.radius = Some(f64::NAN);
+        assert_eq!(code(bad, &mut s), "POSE_DRIVER_INVALID");
+        assert_eq!(Cmd::SetPoseDriver { id: 42, driver: None, index: None }.apply(&mut s).unwrap_err().code, "POSE_DRIVER_MISSING");
+        assert_eq!(s, s0);
     }
 
     #[test]

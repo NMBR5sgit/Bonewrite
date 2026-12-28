@@ -595,7 +595,59 @@ pub struct IrRig {
     /// is list order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub expressions: Vec<IrExpression>,
+    /// Pose-space correctives (ADR-0078, schema 1.5): bone rotations that
+    /// drive blend shape weights.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pose_drivers: Vec<IrPoseDriver>,
 }
+
+/// What a pose driver compares (ADR-0078).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PoseDriverMode {
+    /// The whole rotation.
+    #[default]
+    Rotation,
+    /// Only the swing: twist about the bone (its local +Y) is ignored, so a
+    /// twisting upper arm does not change a shoulder corrective.
+    Swing,
+}
+
+/// One pose of a [`IrPoseDriver`]: a rotation of the bone and the blend
+/// shape weights wanted there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DriverPose {
+    /// The bone's local rotation relative to its rest rotation
+    /// (`rest⁻¹ × pose`, as expression bone offsets), unit quaternion
+    /// `[x, y, z, w]`.
+    pub rotation: [f64; 4],
+    /// Shape weights at this pose (shapes not listed are 0).
+    #[serde(default)]
+    pub morphs: Vec<MorphBinding>,
+}
+
+/// A pose-space corrective driver (ADR-0078): reads one bone's local
+/// rotation and sets blend shape weights, interpolating between its poses
+/// with Gaussian radial basis functions. The rest pose with every weight 0
+/// is always an implicit pose.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IrPoseDriver {
+    pub id: u32,
+    pub name: String,
+    pub bone: BoneKey,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub mode: PoseDriverMode,
+    /// Kernel radius in radians; `None` = the mean distance between poses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius: Option<f64>,
+    #[serde(default)]
+    pub poses: Vec<DriverPose>,
+}
+
+/// Most poses one driver may hold.
+pub const MAX_DRIVER_POSES: usize = 64;
 
 impl IrRig {
     pub fn next_expression_id(&self) -> u32 {
@@ -603,6 +655,9 @@ impl IrRig {
     }
     pub fn expression(&self, id: u32) -> Option<&IrExpression> {
         self.expressions.iter().find(|x| x.id == id)
+    }
+    pub fn next_pose_driver_id(&self) -> u32 {
+        self.pose_drivers.iter().map(|d| d.id + 1).max().unwrap_or(0)
     }
     pub fn next_constraint_id(&self) -> u32 {
         self.constraints.iter().map(|c| c.id + 1).max().unwrap_or(0)

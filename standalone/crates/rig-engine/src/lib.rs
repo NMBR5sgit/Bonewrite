@@ -18,9 +18,11 @@
 
 pub mod clip;
 mod constraints;
+pub mod corrective;
 pub mod expression;
 pub mod foot_lock;
 pub mod motion;
+pub mod pose_driver;
 mod par;
 mod pose;
 pub mod retarget;
@@ -30,6 +32,7 @@ pub use clip::{AUTO_MOTIONS, BakeSettings, BakedMotion, ClipSample, animate_scen
 pub use constraints::{ConstraintStats, Problem, apply_constraints, path_point, read_channel, skeleton_node_world, solve_two_bone, write_channel};
 pub use foot_lock::{Effector, FootLockOptions, FootLockReport, lock_contacts};
 pub use pose::{Pose, ScenePose, node_world_matrices};
+pub use pose_driver::{apply_pose_drivers, full_weights};
 pub use retarget::{
     BoneMap, IgnoreReason, MapRule, Resampled, RetargetError, RetargetOptions, RetargetReport, Retargeted, SourceRest, animated_skeleton, auto_map, resample_clip, retarget_clip,
 };
@@ -95,6 +98,8 @@ pub struct Deformed {
 
 #[cfg(test)]
 mod constraint_tests;
+#[cfg(test)]
+mod corrective_tests;
 #[cfg(test)]
 mod foot_lock_tests;
 #[cfg(test)]

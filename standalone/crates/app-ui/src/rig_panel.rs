@@ -161,6 +161,7 @@ impl Studio {
         egui::CollapsingHeader::new("Symmetry").default_open(true).show(ui, |ui| self.symmetry_section(ui));
         if let Some(&active) = selected.first() {
             egui::CollapsingHeader::new("Constraints").default_open(true).show(ui, |ui| self.constraints_section(ui, active));
+            egui::CollapsingHeader::new("Pose drivers").default_open(true).show(ui, |ui| self.pose_drivers_section(ui, active));
         }
         egui::CollapsingHeader::new("Attributes").default_open(true).show(ui, |ui| self.attributes_section(ui));
         egui::CollapsingHeader::new("Selection sets").default_open(true).show(ui, |ui| self.sets_section(ui));

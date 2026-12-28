@@ -105,3 +105,73 @@ fn profiles_bake_springs_or_drop_them_when_told() {
     assert_eq!(json["bake_dynamics"], false);
     assert!(serde_json::to_value(xp::builtin("generic").unwrap()).unwrap().get("bake_dynamics").is_none());
 }
+
+
+/// The chain fixture with a corrective shape driven by bone 1 bending
+/// 1 rad about X, and a clip that bends it there in 1 s.
+fn driver_scene(reg: &Registry) -> IrScene {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures/chain_3bone.glb");
+    let mut s = reg.import(&path, OpOptions::default()).unwrap().scene;
+    let sk = &s.skeletons[0];
+    let (sid, b1) = (sk.id, sk.bones[1].clone());
+    let mi = s.meshes.iter().position(|m| m.skin.is_some()).expect("a skinned mesh");
+    let n = s.meshes[mi].positions.len();
+    s.meshes[mi].blend_shapes.push(bw_ir::IrBlendShape { name: "elbow_fix".into(), position_deltas: vec![[0.0, 0.0, 0.05]; n], normal_deltas: None, default_weight: 0.0 });
+    let mesh = s.meshes[mi].id;
+    let bent = bw_math::quat_from_axis_angle([1.0, 0.0, 0.0], 1.0);
+    let r0 = b1.rest_local.r;
+    let r1 = bw_math::quat_mul(r0, bent);
+    let values = [r0, r1].into_iter().flatten().map(|v| v as f32).collect();
+    let ch = IrAnimChannel { target: AnimTarget::Bone { skeleton: sid, bone_id: b1.id }, path: AnimPath::Rotation, interpolation: Interpolation::Linear, times: vec![0.0, 1.0], values };
+    s.animations = vec![IrAnimationClip { name: "bend".into(), channels: vec![ch] }];
+    s.rig.pose_drivers.push(bw_ir::IrPoseDriver {
+        id: 0,
+        name: "elbow".into(),
+        bone: BoneKey { skeleton: sid, bone: b1.id },
+        enabled: true,
+        mode: bw_ir::PoseDriverMode::Rotation,
+        radius: None,
+        poses: vec![bw_ir::DriverPose { rotation: bent, morphs: vec![bw_ir::MorphBinding { mesh, shape: "elbow_fix".into(), weight: 1.0 }] }],
+    });
+    s
+}
+
+fn shape_weight(s: &IrScene, t: f32) -> f32 {
+    let mi = s.meshes.iter().position(|m| m.blend_shapes.iter().any(|b| b.name == "elbow_fix")).expect("the corrective shape");
+    let si = s.meshes[mi].blend_shapes.iter().position(|b| b.name == "elbow_fix").unwrap();
+    bw_rig_engine::sample_clip(s, &s.animations[0], t).morph_weights[mi].as_ref().expect("a weight channel")[si]
+}
+
+#[test]
+fn exports_bake_pose_drivers_into_morph_weights_and_the_project_keeps_them() {
+    let reg = reg();
+    let scene = driver_scene(&reg);
+    let mut expected = scene.clone();
+    bw_dynamics::bake_pose_drivers(&mut expected, xp::DYNAMICS_BAKE_FPS).unwrap();
+    assert!(shape_weight(&expected, 0.0).abs() < 1e-4 && (shape_weight(&expected, 1.0) - 1.0).abs() < 1e-3);
+    let tmp = Tmp::new("drivers");
+    for ext in ["glb", "fbx"] {
+        let out = tmp.0.join(format!("bend.{ext}"));
+        let ex = export_one(&reg, &scene, ExportRequest { path: &out, exporter: None, options_json: None, profile: None, force: false });
+        assert!(ex.ok, "{ext}: {:?}", ex.error);
+        let report = ex.report.unwrap();
+        assert!(report.entries.iter().any(|e| e.code == "PROFILE_POSE_DRIVERS_BAKED"), "{ext}: {}", report.to_text());
+        let back = reg.import(&out, OpOptions::default()).unwrap().scene;
+        assert!(back.rig.pose_drivers.is_empty());
+        for t in [0.0f32, 0.3, 0.6, 1.0] {
+            let (got, want) = (shape_weight(&back, t), shape_weight(&expected, t));
+            assert!((got - want).abs() < 2e-3, "{ext} t {t}: {got} vs {want}");
+        }
+    }
+    let project = tmp.0.join("bend.bonewrite");
+    let ex = export_one(&reg, &scene, ExportRequest { path: &project, exporter: None, options_json: None, profile: None, force: false });
+    assert!(ex.ok, "{:?}", ex.error);
+    let (loaded, _) = bw_project::load(&project).unwrap();
+    assert_eq!(loaded.rig.pose_drivers, scene.rig.pose_drivers);
+    // A profile that does not bake drops them and says so.
+    let mut off = xp::builtin("generic").unwrap();
+    off.bake_dynamics = false;
+    let p = xp::prepare(&scene, &off, None);
+    assert!(p.scene.rig.pose_drivers.is_empty());
+    assert!(p.report.entries.iter().any(|e| e.code == "PROFILE_DYNAMICS_DROPPED" && e.message.contains("pose driver")), "{}", p.report.to_text());
+}

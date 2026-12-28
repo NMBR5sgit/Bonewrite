@@ -11,5 +11,8 @@ description = "Bonewrite rigging engine: pose evaluation, morph targets and CPU 
 bw_math = { path = "../math" }
 bw_ir = { path = "../ir" }
 
+[dev-dependencies]
+serde_json = { workspace = true }
+
 [lints]
 workspace = true

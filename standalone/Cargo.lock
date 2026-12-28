@@ -601,6 +601,7 @@ dependencies = [
  "bw_core",
  "bw_dynamics",
  "bw_ir",
+ "bw_math",
  "bw_plugin_abi",
  "bw_plugin_host",
  "bw_plugin_wasm",
@@ -834,6 +835,7 @@ version = "1.9.0"
 dependencies = [
  "bw_ir",
  "bw_math",
+ "serde_json",
 ]
 
 [[package]]

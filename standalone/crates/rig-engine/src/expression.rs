@@ -116,9 +116,16 @@ fn scaled_offset(o: &Trs, w: f64) -> Option<Trs> {
 /// Evaluate every expression of `scene.rig` with the given slider weights
 /// (ids not present count as 0).
 pub fn evaluate_expressions(scene: &IrScene, weights: &BTreeMap<u32, f32>) -> ExpressionResult {
+    evaluate_expressions_on(scene, weights, None)
+}
+
+/// [`evaluate_expressions`] adding onto `base` morph weights (a playing
+/// clip's, per mesh; missing entries use the default weight) instead of the
+/// default weights.
+pub fn evaluate_expressions_on(scene: &IrScene, weights: &BTreeMap<u32, f32>, base: Option<&[Vec<f32>]>) -> ExpressionResult {
     let active: Vec<(&IrExpression, f32)> = scene.rig.expressions.iter().map(|x| (x, effective(x, weights))).collect();
 
-    let mut morph_weights: Vec<Vec<f32>> = scene.meshes.iter().map(|m| m.blend_shapes.iter().map(|b| b.default_weight).collect()).collect();
+    let mut morph_weights: Vec<Vec<f32>> = crate::pose_driver::full_weights(scene, base);
     let mut bones: BTreeMap<(usize, usize), (BoneKey, Trs)> = BTreeMap::new();
 
     for &(x, w) in &active {

@@ -100,5 +100,13 @@ Schema 1.5 only adds this variant. Files at 1.0 to 1.4 load and are marked as mi
 (`PROJECT_MIGRATED`). Older builds warn `PROJECT_NEWER_MINOR` on a 1.5 file and do not know
 the `spring` kind, so open projects with springs in 1.5-aware builds only.
 
+`IrRig.pose_drivers: Vec<IrPoseDriver>` (schema 1.5, written only when not empty):
+`IrPoseDriver { id, name, bone: BoneKey, enabled, mode: Rotation | Swing, radius: Option<f64>,
+poses: Vec<DriverPose { rotation: Quat, morphs: Vec<MorphBinding> }> }`, at most
+`MAX_DRIVER_POSES` (64) poses. A pose rotation is the bone's local rotation relative to its
+rest. The corrective shapes themselves are ordinary `IrBlendShape`s. The RBF solver is
+stateless and lives in `bw_rig_engine::pose_driver`; `bw_dynamics::bake_pose_drivers` turns
+drivers into morph weight channels for export.
+
 ## Mapping to the extension IR
 The Bonewrite Blender extension's IR (`data/schemas/ir_scene.json`) is a subset (one skeleton, string bone IDs). A one-way migration (`bw_project::migrate::from_extension_ir`) maps string IDs → u32 with an `extension:original_id` entry in the bag, so the extension's fixtures/goldens are reusable as test data. (Data only — no Blender dependency.)

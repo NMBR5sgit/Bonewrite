@@ -228,6 +228,38 @@ fn spring_constraints_reach_plugins_and_come_back() {
 }
 
 #[test]
+fn pose_drivers_reach_plugins_in_abi_terms_and_come_back() {
+    // ADR-0078: bones as skeleton/bone indices, shapes as mesh/morph indices.
+    let mut s = base_scene();
+    let bent = bw_math::quat_from_axis_angle([1.0, 0.0, 0.0], 1.0);
+    s.rig.pose_drivers.push(IrPoseDriver {
+        id: 4,
+        name: "shoulder".into(),
+        bone: BoneKey { skeleton: 7, bone: 20 },
+        enabled: true,
+        mode: PoseDriverMode::Swing,
+        radius: Some(0.8),
+        poses: vec![DriverPose { rotation: bent, morphs: vec![MorphBinding { mesh: 5, shape: "blink".into(), weight: 0.5 }] }],
+    });
+    let v = rig_json::to_json(&s);
+    let d = &v["rig"]["pose_drivers"][0];
+    assert_eq!(d["bone"], json!({ "skeleton": 0, "bone": 1 }));
+    assert_eq!(d["mode"], "swing");
+    assert_eq!(d["poses"][0]["morphs"], json!([{ "mesh": 0, "morph": 1, "weight": 0.5 }]));
+    let mut back = base_scene();
+    let mut report = FidelityReport::default();
+    assert_eq!(rig_json::apply(&mut back, &mut report, &v.to_string()), bw_plugin_abi::RIG_OK, "{}", report.to_text());
+    assert_eq!(back.rig.pose_drivers, s.rig.pose_drivers);
+    // Scenes without drivers send no key, so older plugins see no change.
+    assert!(rig_json::to_json(&base_scene())["rig"].get("pose_drivers").is_none());
+    // A driver on a missing bone is listed as unresolved, not sent.
+    s.rig.pose_drivers[0].bone.bone = 99;
+    let v = rig_json::to_json(&s);
+    assert!(v["rig"].get("pose_drivers").is_none());
+    assert!(v["unresolved"].as_array().unwrap().iter().any(|u| u.as_str().unwrap().contains("rig.pose_drivers")));
+}
+
+#[test]
 fn invalid_rig_json_is_rejected_and_reported() {
     let table = host_table(RIG_API_V3);
     let base = base_scene();

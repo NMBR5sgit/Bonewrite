@@ -127,7 +127,7 @@ pub fn export_one(reg: &Registry, scene: &IrScene, req: ExportRequest<'_>) -> Ex
     // Secondary motion is baked for every file but the project (ADR-0078);
     // a profile has done it already.
     let mut dynamics: Option<FidelityReport> = None;
-    if !project && req.profile.is_none() && copy.rig.constraints.iter().any(|c| c.kind.is_dynamic()) {
+    if !project && req.profile.is_none() && xp::has_dynamics(&copy) {
         let mut r = FidelityReport::new(xp::OPERATION, "secondary-motion");
         xp::bake_dynamics(copy.to_mut(), true, xp::DYNAMICS_BAKE_FPS, &mut r, &mut xp::Changes::default());
         if r.has_errors() && !req.force {

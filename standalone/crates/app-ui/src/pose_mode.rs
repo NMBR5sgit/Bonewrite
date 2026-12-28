@@ -5,7 +5,7 @@
 use crate::document::BoneRef;
 use bw_ir::IrScene;
 use bw_math::Trs;
-use bw_rig_engine::expression::{apply_to_pose, evaluate_expressions};
+use bw_rig_engine::expression::{apply_to_pose, evaluate_expressions_on};
 use crate::timeline::ClipClock;
 use bw_rig_engine::motion::{self, MotionSettings, TestMotion};
 use bw_rig_engine::sample_clip;
@@ -58,6 +58,18 @@ struct LiveSprings {
     seen: u64,
     /// Seconds since the last pose change (FK posing).
     idle: f64,
+}
+
+/// Pose drivers set corrective shape weights from the final pose (after
+/// constraints and springs), on top of the clip and expression weights.
+fn apply_drivers(scene: &IrScene, pv: &mut Preview) {
+    if scene.rig.pose_drivers.is_empty() {
+        return;
+    }
+    let mut w = bw_rig_engine::full_weights(scene, pv.morph_weights.as_deref());
+    if bw_rig_engine::apply_pose_drivers(scene, &pv.pose, &mut w) > 0 {
+        pv.morph_weights = Some(w);
+    }
 }
 
 fn layout(scene: &IrScene) -> Vec<(u32, Vec<u32>)> {
@@ -203,11 +215,19 @@ impl PoseMode {
     /// motion's attribute overrides; plus expression morph weights for
     /// deformation. Nothing is written to the scene.
     pub fn preview(&self, scene: &IrScene) -> Preview {
-        self.preview_at(scene, None)
+        let mut pv = self.preview_at(scene, None);
+        apply_drivers(scene, &mut pv);
+        pv
     }
 
     /// [`Self::preview`] with the clip or test motion at `time` instead of
     /// its clock (the springs sample their target pose with this).
+    /// The preview before pose drivers: what a new corrective is measured
+    /// against (clip, expressions and constraints applied).
+    pub fn preview_without_drivers(&self, scene: &IrScene) -> Preview {
+        self.preview_at(scene, None)
+    }
+
     fn preview_at(&self, scene: &IrScene, time: Option<f64>) -> Preview {
         let mut node_locals = None;
         let mut clip_morphs = None;
@@ -229,10 +249,12 @@ impl PoseMode {
                 None => (self.fk.clone(), BTreeMap::new(), Vec::new()),
             }
         };
+        // Expressions add onto the clip's weights (ADR-0078: clip, then
+        // expressions, then pose drivers).
         let morph_weights = if self.expression_weights.is_empty() {
             clip_morphs
         } else {
-            let r = evaluate_expressions(scene, &self.expression_weights);
+            let r = evaluate_expressions_on(scene, &self.expression_weights, clip_morphs.as_deref());
             apply_to_pose(&mut pose, &r);
             Some(r.morph_weights)
         };
@@ -311,13 +333,17 @@ impl PoseMode {
     /// the last [`Self::tick_springs`]. Without springs, the same as
     /// `preview`.
     pub fn preview_live(&mut self, scene: &IrScene) -> Preview {
-        let mut pv = self.preview(scene);
-        let Some(mut live) = self.springs.take() else { return pv };
+        let mut pv = self.preview_at(scene, None);
+        let Some(mut live) = self.springs.take() else {
+            apply_drivers(scene, &mut pv);
+            return pv;
+        };
         let (_, clock) = self.spring_source();
         let fixed = pv.pose.clone();
         let mut pose_at = |tau: f64| if clock.is_some() { self.preview_at(scene, Some(tau)).pose } else { fixed.clone() };
         live.sim.advance(scene, live.time, &mut pose_at, &mut pv.pose);
         self.springs = Some(live);
+        apply_drivers(scene, &mut pv);
         pv
     }
 }

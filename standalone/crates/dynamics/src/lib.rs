@@ -11,7 +11,13 @@
 mod bake;
 mod spring;
 
-pub use bake::{SpringBake, animated_pose, bake_springs, bake_springs_clip, is_loop, strip_springs};
+/// True when `scene` has secondary motion settings an export must bake:
+/// spring constraints or pose drivers.
+pub fn has_dynamics(scene: &bw_ir::IrScene) -> bool {
+    scene.rig.constraints.iter().any(|c| c.kind.is_dynamic()) || !scene.rig.pose_drivers.is_empty()
+}
+
+pub use bake::{DriverBake, SpringBake, animated_pose, bake_pose_drivers, bake_pose_drivers_clip, bake_springs, bake_springs_clip, is_loop, key_times, strip_springs};
 pub use spring::{MAX_CATCH_UP, MAX_OMEGA, MAX_PRE_ROLL, PRE_ROLL, STEP, STEPS_PER_SECOND, SpringParams, SpringSim};
 
 #[cfg(test)]

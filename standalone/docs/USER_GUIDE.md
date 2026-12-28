@@ -677,6 +677,32 @@ bellies.
   `"bake_dynamics": false` drops the springs and reports `PROFILE_DYNAMICS_DROPPED`.
 - The `.bonewrite` project keeps the spring settings, so you can change them later.
 
+### Pose drivers and corrective shapes
+
+Linear blend skinning (what every format and engine uses) thins elbows and knees as they
+bend and pinches a forearm as it twists. A *corrective shape* is a blend shape that puts the
+volume back, and a *pose driver* turns it on as the bone reaches the pose it fixes.
+
+- **Add a driver.** Select the bone (the forearm for an elbow) and press **Add pose driver**
+  in the Rig panel's **Pose drivers** section. **full rotation** reads the whole rotation;
+  **swing only** ignores twist about the bone (shoulders, hips).
+- **Add a pose.** Turn on Pose mode, bend the bone to where the fix is needed and press
+  **Add pose from current**. Then pick the shapes it sets with **Add shape…** and their
+  weights. Between poses the weights blend smoothly; at the rest pose they are 0. The
+  **radius** (automatic by default) is how far from a pose its shapes fade out.
+- **Automatic corrective.** In the pose, press **Automatic corrective: <mesh>**. Bonewrite
+  compares the mesh with dual-quaternion skinning (which keeps the volume), smooths the
+  difference and stores it as a new blend shape that this pose drives, all in one undo
+  step. Press it again for another shape (named `…_01`).
+- **Sculpt a corrective.** Press **Sculpt** next to a shape a driver sets, pose the bone and
+  drag on the mesh: **Grab** pulls the surface, **Smooth** evens out the correction,
+  **Inflate** pushes it out (negative pulls in) and **Relax** evens out the vertex spacing.
+  Each stroke is one undo step; Esc cancels it. Only corrective shapes can be sculpted, never
+  the base mesh.
+- **Export.** Engines don't read pose drivers, so every export bakes them into the morph
+  weight animation of each clip (`PROFILE_POSE_DRIVERS_BAKED`), and the corrective shapes go
+  out as ordinary blend shapes. The project keeps the drivers.
+
 ### Retargeting
 
 Retargeting puts a clip made for one skeleton on another: a BVH motion capture, a Mixamo

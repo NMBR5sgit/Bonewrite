@@ -386,6 +386,57 @@ fn validate_rig(scene: &IrScene, out: &mut Vec<Issue>) {
         }
     }
     validate_expressions(scene, out);
+    validate_pose_drivers(scene, out);
+}
+
+/// Pose drivers (schema 1.5, ADR-0078). Bad numbers are errors; references
+/// to missing bones, meshes or shapes, and poses too close to tell apart,
+/// are warnings (evaluation skips the driver or the binding).
+fn validate_pose_drivers(scene: &IrScene, out: &mut Vec<Issue>) {
+    let mut ids = std::collections::BTreeSet::new();
+    for d in &scene.rig.pose_drivers {
+        let at = format!("pose driver {} '{}'", d.id, d.name);
+        if !ids.insert(d.id) {
+            err(out, "POSE_DRIVER_ID_DUPLICATE", format!("{at}: id duplicated"));
+        }
+        if let Some(r) = d.radius
+            && !(r.is_finite() && r > 0.0)
+        {
+            err(out, "POSE_DRIVER_INVALID", format!("{at}: radius {r} must be a positive number of radians"));
+        }
+        if d.poses.len() > crate::MAX_DRIVER_POSES {
+            err(out, "POSE_DRIVER_INVALID", format!("{at}: {} poses, at most {} are allowed", d.poses.len(), crate::MAX_DRIVER_POSES));
+        }
+        if bone_index(scene, d.bone).is_none() {
+            warn(out, "POSE_DRIVER_STALE", format!("{at}: bone {}/{} does not exist; the driver does nothing", d.bone.skeleton, d.bone.bone));
+        }
+        let mut stale = 0usize;
+        let mut seen: Vec<[f64; 4]> = vec![[0.0, 0.0, 0.0, 1.0]];
+        for (i, p) in d.poses.iter().enumerate() {
+            let q = p.rotation;
+            let len = q.iter().map(|v| v * v).sum::<f64>().sqrt();
+            if q.iter().any(|v| !v.is_finite()) || (len - 1.0).abs() > 1e-6 {
+                err(out, "POSE_DRIVER_INVALID", format!("{at}: pose {i} rotation is not a unit quaternion (length {len})"));
+                continue;
+            }
+            let near = seen.iter().any(|s| 2.0 * s.iter().zip(&q).map(|(a, b)| a * b).sum::<f64>().abs().min(1.0).acos() < 1e-3);
+            if near {
+                warn(out, "POSE_DRIVER_POSE_DUPLICATE", format!("{at}: pose {i} is within 0.001 rad of the rest pose or an earlier pose; the two cannot be told apart"));
+            }
+            seen.push(q);
+            for m in &p.morphs {
+                if !m.weight.is_finite() {
+                    err(out, "POSE_DRIVER_INVALID", format!("{at}: pose {i} shape '{}' has a non-finite weight", m.shape));
+                }
+                if !scene.mesh(m.mesh).is_some_and(|mesh| mesh.blend_shapes.iter().any(|b| b.name == m.shape)) {
+                    stale += 1;
+                }
+            }
+        }
+        if stale > 0 {
+            warn(out, "POSE_DRIVER_STALE", format!("{at}: {stale} shape binding(s) refer to a mesh or blend shape that does not exist"));
+        }
+    }
 }
 
 /// Expressions (schema 1.3, spec §6.4.3). Duplicates and non-finite data
