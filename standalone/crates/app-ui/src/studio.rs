@@ -385,10 +385,10 @@ impl Studio {
 
     /// Open a file now, discarding unsaved changes (callers that come from
     /// the UI go through [`Self::request_open`]).
-    /// A `.zip` or a folder with several model files opens the picker
-    /// instead (and returns false: nothing is open yet).
+    /// A `.zip`, a `.rar` or a folder with several model files opens the
+    /// picker instead (and returns false: nothing is open yet).
     pub fn open_path(&mut self, path: &Path) -> bool {
-        if (bw_builtins::archive::is_zip(path) || path.is_dir()) && self.pick_from_archive(path) {
+        if (bw_builtins::archive::is_archive(path) || path.is_dir()) && self.pick_from_archive(path) {
             return false;
         }
         self.open_entry(path, None)
@@ -593,15 +593,11 @@ impl Studio {
                 ui.ctx().request_repaint();
             }
         }
-        // A file dropped on the window opens like File > Open (before the
-        // scene is evaluated, so this frame already shows it).
+        // A file dropped on the window goes where its file button takes it
+        // (`drop_files`; before the scene is evaluated, so this frame
+        // already shows it).
         let dropped: Vec<PathBuf> = ui.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
-        if let Some(p) = dropped.first() {
-            self.request_open(Some(p.clone()));
-            if dropped.len() > 1 {
-                self.status = format!("{} (only the first of {} dropped files is opened)", self.status, dropped.len());
-            }
-        }
+        self.drop_files(&dropped);
         self.evaluate();
         self.update_heatmap();
         self.shortcuts(ui);
@@ -744,9 +740,9 @@ impl Studio {
     pub(crate) fn import_filter(&self) -> Vec<String> {
         let mut exts: Vec<String> = self.registry.plugins().iter().filter(|p| p.has_importer()).flat_map(|p| p.manifest.importer.iter().flat_map(|s| s.extensions.iter().map(|e| e.trim_start_matches('.').to_ascii_lowercase()))).collect();
         exts.push(PROJECT_EXTENSION.into());
-        // Model archives (ADR-0070); every caller reads through
+        // Model archives (ADR-0070, ADR-0077); every caller reads through
         // `bw_builtins::batch::import_one` or `Document::open`.
-        exts.push(bw_builtins::archive::ZIP_EXTENSION.into());
+        exts.extend(bw_builtins::archive::ARCHIVE_EXTENSIONS.map(String::from));
         exts.sort();
         exts.dedup();
         exts
@@ -947,14 +943,19 @@ impl Studio {
 
     fn load_skeleton_dialog(&mut self) {
         if let Some(p) = rfd::FileDialog::new().add_filter(format!("{PRODUCT} skeleton"), &[SKELETON_EXTENSION]).pick_file() {
-            match self.doc.load_skeleton_file(&p) {
-                Ok(r) => {
-                    self.status = format!("Loaded skeleton from {}", p.display());
-                    self.show_report = r.entries.iter().any(|e| e.category != bw_core::Category::Read);
-                    self.expanded_skeletons.insert(self.doc.scene.skeletons.len() - 1);
-                }
-                Err(m) => self.status = format!("Load skeleton failed: {m}"),
+            self.load_skeleton_path(&p);
+        }
+    }
+
+    /// File → Load skeleton for a chosen (or dropped) `.bwskel`.
+    pub fn load_skeleton_path(&mut self, p: &Path) {
+        match self.doc.load_skeleton_file(p) {
+            Ok(r) => {
+                self.status = format!("Loaded skeleton from {}", p.display());
+                self.show_report = r.entries.iter().any(|e| e.category != bw_core::Category::Read);
+                self.expanded_skeletons.insert(self.doc.scene.skeletons.len() - 1);
             }
+            Err(m) => self.status = format!("Load skeleton failed: {m}"),
         }
     }
 
@@ -1286,7 +1287,7 @@ impl Studio {
                 };
                 ui.weak(tex);
                 if ui.button("Set base colour texture…").on_hover_text("Load a PNG or JPEG as this material's colour texture (one undo step)").clicked()
-                    && let Some(p) = rfd::FileDialog::new().add_filter("Images", &["png", "jpg", "jpeg", "webp", "gif", "bmp"]).pick_file()
+                    && let Some(p) = rfd::FileDialog::new().add_filter("Images", &drop_files::IMAGE_EXTENSIONS).pick_file()
                 {
                     self.set_texture_from(m.index, &p);
                 }
@@ -1845,6 +1846,8 @@ mod crash_notice;
 mod grid_notice;
 #[path = "zip_picker.rs"]
 pub mod zip_picker;
+#[path = "drop_files.rs"]
+pub mod drop_files;
 #[path = "settings_window.rs"]
 mod settings_window;
 #[path = "gizmo_mode.rs"]

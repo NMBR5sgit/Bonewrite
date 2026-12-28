@@ -656,3 +656,11 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 ## 2026-12-27: Version 1.9.0
 
 - Skeleton reuse gaps closed (--save-skeleton, shoulder offset, hanging arms, generic limbs), folders and nearby textures, manual textures, the delete-mesh crash fix. Version 1.9.0; round-trip table re-blessed (version string only).
+
+## 2026-12-28: RAR archives and drop routing (ADR-0077); unreleased
+
+- Owner request: .rar for Open and drop; every file type Studio reads must work by drag and drop; CI artefact actions off Node 20.
+- builtins/src/archive.rs: Source (Zip | Rar) behind the scan, nested opening, extraction and image filling; rar-reader 0.1.0 (BSD-2-Clause) with limits derived from ours, multi-volume via volume_path; RAR by extension or magic at the top, magic when nested. Partial files deleted on a failed extraction. batch/folder/CLI/Studio take .rar where they took .zip (folders still skip archives).
+- app-ui/src/drop_files.rs: drop_kind + drop_files (Open, .bwskel load or fit, .rigplugin review, image to the unambiguous material, .json suggestion, else a status listing). load_skeleton_path split out of the dialog.
+- Tests: archive_rar_tests.rs (stored RAR 5 writer, checked with 7-Zip and bsdtar; import, nesting both ways, unsafe paths, skips, encryption, bad CRC, limits, batch); tests_zip_import.rs (RAR drop, every drop kind). Smoke: all 11 owner archives under assets/ import, both RARs included; no temp folders left.
+- CI: upload-artifact v7, download-artifact v8 (downloads are by name, so the v5 path change does not apply).

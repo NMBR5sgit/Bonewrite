@@ -36,7 +36,7 @@ try {
         Copy-Item $exe $dir
     }
     Copy-Item (Join-Path $root 'assets\branding\icons\bonewrite.ico') $dir
-    foreach ($f in 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'PLUGIN_GUIDE.md', 'README.md') {
+    foreach ($f in 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt', 'LICENSE-MIT', 'LICENSE-APACHE', 'PLUGIN_GUIDE.md', 'README.md') {
         if (-not (Test-Path $f)) { throw "$f missing" }
         Copy-Item $f $dir
     }
@@ -56,7 +56,8 @@ bonewrite-worker.exe   plugin worker process; keep it next to the others
 bonewrite-mcp.exe      MCP server for AI agents over stdio (docs\MCP.md)
 
 Licence: MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE).
-Third-party components and their licences: THIRD_PARTY.md.
+Third-party components and their licences: THIRD_PARTY.md; the notices
+their licences require: THIRD_PARTY_NOTICES.txt.
 User data (plugins, settings, crash reports): %LOCALAPPDATA%\Bonewrite, or the
 folder in the BONEWRITE_DATA_DIR environment variable.
 "@

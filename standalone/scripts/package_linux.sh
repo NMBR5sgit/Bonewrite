@@ -76,7 +76,7 @@ subst packaging/linux/bonewrite-mime.xml "$ROOT/usr/share/mime/packages/$APP_ID.
 for n in 16 24 32 48 64 128 256 512; do
     install -D -m 0644 "assets/branding/icons/bonewrite-$n.png" "$ROOT/usr/share/icons/hicolor/${n}x${n}/apps/$APP_ID.png"
 done
-for f in THIRD_PARTY.md LICENSE-MIT LICENSE-APACHE PLUGIN_GUIDE.md README.md; do
+for f in THIRD_PARTY.md THIRD_PARTY_NOTICES.txt LICENSE-MIT LICENSE-APACHE PLUGIN_GUIDE.md README.md; do
     install -m 0644 "$f" "$ROOT/usr/share/doc/bonewrite/$f"
 done
 # User docs keep the docs/ layout (their links are relative, ADR-0042).
@@ -86,13 +86,15 @@ done
 # Licence texts and third-party notices also live outside /usr/share/doc,
 # which minimal images (Docker, cloud) exclude from installation; only the
 # copyright file is always kept, and it points here.
-for f in THIRD_PARTY.md LICENSE-MIT LICENSE-APACHE; do
+for f in THIRD_PARTY.md THIRD_PARTY_NOTICES.txt LICENSE-MIT LICENSE-APACHE; do
     install -m 0644 "$f" "$ROOT/usr/share/bonewrite/$f"
 done
 cat > "$ROOT/usr/share/doc/bonewrite/copyright" <<EOF
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Bonewrite
-Comment: Third-party components and their licences: /usr/share/bonewrite/THIRD_PARTY.md
+Comment: Third-party components and their licences: /usr/share/bonewrite/THIRD_PARTY.md;
+ the notices their licences require (rar-reader, BSD-2-Clause, with the libarchive
+ copyrights): /usr/share/bonewrite/THIRD_PARTY_NOTICES.txt
 
 Files: *
 Copyright: 2026 The Bonewrite authors

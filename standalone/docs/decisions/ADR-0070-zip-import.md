@@ -1,6 +1,6 @@
 # ADR-0070: Importing `.zip` model archives
 
-Status: ACCEPTED (2026-12-26); amended 2026-12-26 (two nesting levels, see the end). The owner asked for downloads such as Sketchfab or CGTrader archives (a model, its textures and sidecars, sometimes a second archive inside) to open directly from the Studio (Open, drop, command line), the CLI and MCP, and for a folder of them to be importable for inspection.
+Status: ACCEPTED (2026-12-26); amended 2026-12-26 (two nesting levels, see the end); extended to `.rar` archives by ADR-0077 (2026-12-28). The owner asked for downloads such as Sketchfab or CGTrader archives (a model, its textures and sidecars, sometimes a second archive inside) to open directly from the Studio (Open, drop, command line), the CLI and MCP, and for a folder of them to be importable for inspection.
 
 ## Context
 

@@ -1,0 +1,148 @@
+Bonewrite: third-party notices
+==============================
+
+Bonewrite's own licence is MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE).
+It includes third-party components; THIRD_PARTY.md lists them all with their
+licences. This file reproduces the notices whose licences require them to
+accompany binary distributions.
+
+RAR is a trademark of win.rar GmbH. Bonewrite only reads RAR archives (through
+rar-reader, below); it cannot create them, contains no code from unRAR,
+UnRAR.dll or WinRAR, and is not affiliated with or endorsed by RARLAB or
+win.rar GmbH.
+
+
+-------------------------------------------------------------------------------
+rar-reader 0.1.0 (https://crates.io/crates/rar-reader), BSD-2-Clause
+Used by: .rar model archives (ADR-0077)
+-------------------------------------------------------------------------------
+
+--- rar-reader LICENSE ---
+
+rar-reader is a port of libarchive's RAR readers to Rust. It is distributed
+under the 2-clause BSD license below, the license of the libarchive files it
+was ported from. The copyright notices of those files are kept here and in
+each ported source file. See NOTICE for which file came from where.
+
+Copyright (c) 2003-2007 Tim Kientzle
+Copyright (c) 2011 Andres Mejia
+Copyright (c) 2018 Grzegorz Antoniak (http://antoniak.org)
+Copyright (c) 2026 Josh Lambert
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR(S) ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHOR(S) BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--- rar-reader NOTICE ---
+
+rar-reader: provenance and notices
+==================================
+
+rar-reader reads RAR archives. It is a port to safe Rust of the RAR readers of
+libarchive (https://www.libarchive.org), version 3.8.11 (git tag v3.8.11,
+commit 03036ffa409a2aa1c5bbad35be2202641a040fda). It contains no code from
+the unRAR source, UnRAR.dll, WinRAR or any other program under the unRAR
+license, and none was read while writing it.
+
+Ported files and where they came from
+-------------------------------------
+
+src/rar4/*.rs
+    Ported from libarchive/archive_read_support_format_rar.c (RAR 1.5 to
+    4.x: block headers, file names, the LZSS decoder with its Huffman
+    tables, the PPMd glue and the standard filters recognised by their
+    fingerprint).
+
+        Copyright (c) 2003-2007 Tim Kientzle
+        Copyright (c) 2011 Andres Mejia
+        All rights reserved.
+        2-clause BSD license (the text is in LICENSE).
+
+src/rar5/*.rs
+    Ported from libarchive/archive_read_support_format_rar5.c (RAR 5: block
+    headers, the LZSS decoder, its Huffman tables and filters).
+
+        Copyright (c) 2018 Grzegorz Antoniak (http://antoniak.org)
+        All rights reserved.
+        2-clause BSD license (the text is in LICENSE).
+
+src/ppmd7.rs
+    Ported from libarchive/archive_ppmd7.c, archive_ppmd7_private.h and
+    archive_ppmd_private.h (PPMd variant H and the range decoder RAR uses).
+    Their headers read:
+
+        Ppmd7.c -- PPMdH codec
+        2010-03-12 : Igor Pavlov : Public domain
+        This code is based on PPMd var.H (2001): Dmitry Shkarin : Public domain
+
+src/blake2sp.rs
+    BLAKE2s written from RFC 7693 (The BLAKE2 Cryptographic Hash and Message
+    Authentication Code). The BLAKE2sp tree (eight BLAKE2s leaves and a
+    root, fanout 8, depth 2) follows libarchive's bundled BLAKE2 reference
+    code, libarchive/archive_blake2sp_ref.c and archive_blake2s_ref.c,
+    whose header reads:
+
+        BLAKE2 reference source code package - reference C implementations
+        Copyright 2012, Samuel Neves <sneves@dei.uc.pt>.  You may use this
+        under the terms of the CC0, the OpenSSL Licence, or the Apache Public
+        License 2.0, at your option.
+
+    rar-reader uses it under CC0 1.0 Universal.
+
+src/crc32.rs
+    The standard CRC-32 (reflected polynomial 0xEDB88320), table built at
+    compile time. No third-party code.
+
+Everything else (the archive and volume handling, limits, path checks, the
+command line program, the tests and fuzz targets) is new code under the
+2-clause BSD license in LICENSE, Copyright (c) 2026 Josh Lambert.
+
+Documentation used
+------------------
+
+The RAR 5.0 container layout (block and extra record fields, end of archive
+flags, the compression information bits) was checked against RARLAB's public
+"RAR 5.0 archive format" technical note. It was used as documentation of the
+container only; it contains no decompression code.
+
+Test files
+----------
+
+tests/fixtures/libarchive/ holds RAR archives from libarchive's own test
+suite (libarchive/test/*.rar.uu and *.exe.uu at the same tag, decoded from
+uuencoding, names unchanged). They are part of libarchive and are
+distributed under its 2-clause BSD license; copyright the libarchive
+contributors who made them. tests/fixtures/libarchive/README.md lists them.
+
+Using rar-reader from GPL software
+----------------------------------
+
+The 2-clause BSD license is compatible with the GNU GPL, version 2 or 3: a
+program under GPL-3.0-only may depend on rar-reader and distribute it as part
+of the larger work. The notices above and the license text must stay with
+the source, and binary distributions must reproduce them (for example in a
+third-party notices file).
+
+Trademarks
+----------
+
+RAR and WinRAR are trademarks of win.rar GmbH. rar-reader is not affiliated
+with or endorsed by RARLAB, win.rar GmbH, or the libarchive project. It only
+reads RAR archives and cannot create them.

@@ -286,7 +286,7 @@ fn scan(reg: &Registry, dir: &Path) -> Result<(Listing, Walk), String> {
         .iter()
         .filter_map(|f| {
             let format = archive::ext_of(&f.rel);
-            (format != archive::ZIP_EXTENSION && exts.contains(&format)).then(|| Candidate { entry: f.rel.clone(), format, size: f.size })
+            (!archive::ARCHIVE_EXTENSIONS.contains(&format.as_str()) && exts.contains(&format)).then(|| Candidate { entry: f.rel.clone(), format, size: f.size })
         })
         .collect();
     candidates.sort_by_cached_key(|c| archive::rank(&c.entry, &c.format));

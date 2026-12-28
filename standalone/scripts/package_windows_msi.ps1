@@ -36,7 +36,7 @@ foreach ($b in 'bonewrite', 'bonewrite-studio', 'bonewrite-worker', 'bonewrite-m
     }
     if (-not $hasPng) { throw "$exe carries no icon resource (build.rs skipped it?)" }
 }
-foreach ($f in 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'PLUGIN_GUIDE.md', 'README.md', 'docs\GETTING_STARTED.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md', 'docs\MCP.md') {
+foreach ($f in 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt', 'LICENSE-MIT', 'LICENSE-APACHE', 'PLUGIN_GUIDE.md', 'README.md', 'docs\GETTING_STARTED.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md', 'docs\MCP.md') {
     if (-not (Test-Path $f)) { throw "$f missing (licences must ship in the installer)" }
 }
 
@@ -71,7 +71,7 @@ try {
     $p = Start-Process msiexec.exe -ArgumentList @('/a', "`"$msi`"", '/qn', "TARGETDIR=`"$stage`"") -Wait -PassThru
     if ($p.ExitCode -ne 0) { throw "msiexec /a failed ($($p.ExitCode))" }
     $files = Get-ChildItem $stage -Recurse -File | ForEach-Object { $_.Name }
-    foreach ($f in 'bonewrite.exe', 'bonewrite-studio.exe', 'bonewrite-worker.exe', 'bonewrite-mcp.exe', 'MCP.md', 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE') {
+    foreach ($f in 'bonewrite.exe', 'bonewrite-studio.exe', 'bonewrite-worker.exe', 'bonewrite-mcp.exe', 'MCP.md', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt', 'LICENSE-MIT', 'LICENSE-APACHE') {
         if ($files -notcontains $f) { throw "MSI is missing $f" }
     }
 } finally {

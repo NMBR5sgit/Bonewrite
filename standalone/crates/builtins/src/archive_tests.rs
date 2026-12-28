@@ -317,14 +317,16 @@ fn several_models_are_ranked_and_nested_archives_open_two_levels() {
     let deeper = zip_bytes(&[("deep.glb", &glb), ("third.zip", &third)]);
     let inner = zip_bytes(&[("Chain.glb", &glb), ("deeper.zip", &deeper)]);
     let z = root.join("many.zip");
-    write_zip(&z, &[("files/b.stl", &stl), ("files/a.obj", &obj), ("source/inner.zip", &inner), ("extra.rar", b"Rar!"), ("model.glb", &glb)]);
+    write_zip(&z, &[("files/b.stl", &stl), ("files/a.obj", &obj), ("source/inner.zip", &inner), ("extra.rar", b"Rar!"), ("extra.7z", b"7z"), ("model.glb", &glb)]);
     let l = list(&reg, &z, &Limits::default()).unwrap();
     let names: Vec<&str> = l.candidates.iter().map(|c| c.entry.as_str()).collect();
     assert_eq!(names, ["model.glb", "source/inner.zip!/Chain.glb", "source/inner.zip!/deeper.zip!/deep.glb", "files/a.obj", "files/b.stl"]);
     assert_eq!(l.nested, ["source/inner.zip", "source/inner.zip!/deeper.zip"]);
     let skipped: Vec<(&str, SkipReason)> = l.skipped.iter().map(|s| (s.entry.as_str(), s.reason)).collect();
     assert!(skipped.contains(&("source/inner.zip!/deeper.zip!/third.zip", SkipReason::NestedTooDeep)), "{skipped:?}");
-    assert!(skipped.contains(&("extra.rar", SkipReason::UnsupportedArchive)), "{skipped:?}");
+    // A nested RAR is opened since ADR-0077 (this one is not a real RAR).
+    assert!(skipped.contains(&("extra.rar", SkipReason::UnreadableArchive)), "{skipped:?}");
+    assert!(skipped.contains(&("extra.7z", SkipReason::UnsupportedArchive)), "{skipped:?}");
     // The rule's choice, with the others reported.
     let (_, rep, _) = import_zip(&reg, &z, &opts(&temp), None, None).unwrap();
     assert!(rep.entries[0].message.contains("'model.glb'"), "{}", rep.to_text());
@@ -551,15 +553,28 @@ fn folders_include_zip_archives() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// Owner smoke test: `BW_ZIP_SMOKE=<folder>` imports every `.zip` in it
-/// (read-only; the archives are never copied) and prints counts and
-/// timings only.
+/// Owner smoke test: `BW_ZIP_SMOKE=<folder>` imports every `.zip` and
+/// `.rar` in it (read-only; the archives are never copied) and prints
+/// counts and timings only. `BW_ZIP_SMOKE_DEEP=1` also looks in its
+/// sub-folders.
 #[test]
-#[ignore = "needs BW_ZIP_SMOKE=<folder of .zip archives>"]
+#[ignore = "needs BW_ZIP_SMOKE=<folder of .zip/.rar archives>"]
 fn smoke_owner_archives() {
     let Some(dir) = std::env::var_os("BW_ZIP_SMOKE") else { return };
     let reg = reg();
-    let mut zips: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok().map(|e| e.path())).filter(|p| is_zip(p)).collect();
+    fn walk(d: &Path, deep: bool, out: &mut Vec<PathBuf>) {
+        for p in std::fs::read_dir(d).into_iter().flatten().filter_map(|e| e.ok().map(|e| e.path())) {
+            if p.is_dir() {
+                if deep {
+                    walk(&p, deep, out);
+                }
+            } else if is_archive(&p) {
+                out.push(p);
+            }
+        }
+    }
+    let mut zips = Vec::new();
+    walk(Path::new(&dir), std::env::var_os("BW_ZIP_SMOKE_DEEP").is_some(), &mut zips);
     zips.sort();
     let (mut ok, mut failed) = (0, 0);
     for (i, z) in zips.iter().enumerate() {
@@ -592,3 +607,6 @@ fn smoke_owner_archives() {
     }
     println!("archives {}  imported {ok}  failed {failed}", zips.len());
 }
+
+#[path = "archive_rar_tests.rs"]
+mod rar;

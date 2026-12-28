@@ -35,7 +35,7 @@ package() {
     # Debian-specific copyright file; Arch keeps licences in /usr/share/licenses.
     rm -f "$pkgdir/usr/share/doc/bonewrite/copyright"
     install -d "$pkgdir/usr/share/licenses/$pkgname"
-    for f in LICENSE-MIT LICENSE-APACHE THIRD_PARTY.md; do
+    for f in LICENSE-MIT LICENSE-APACHE THIRD_PARTY.md THIRD_PARTY_NOTICES.txt; do
         ln -s "/usr/share/bonewrite/$f" "$pkgdir/usr/share/licenses/$pkgname/$f"
     done
     test -x "$pkgdir/usr/lib/bonewrite/bonewrite-worker"

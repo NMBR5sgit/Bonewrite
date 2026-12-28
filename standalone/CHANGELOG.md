@@ -5,6 +5,17 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+### Added
+- **`.rar` model archives** (ADR-0077): open a `.rar` download like a `.zip`, with **File → Open…**, by dropping it, in batches, MCP and `--import` (`--zip-entry` works too). RAR 4 and 5, multi-volume sets from their first volume, and a RAR inside a ZIP or a ZIP inside a RAR. The same model rule, picker, texture search, limits and safety rules as a `.zip`; checksums are verified. Read with the `rar-reader` crate (BSD-2-Clause, safe Rust, no UnRAR code). Both of the owner's RAR downloads import (Triceratops: `sk92_triceratops.glb` from a RAR 5 archive, 1 s).
+- **Drag and drop for every file Studio reads** (ADR-0077): a dropped `.bwskel` loads the skeleton (or opens the fit dialog when the scene has meshes), a `.rigplugin` opens the install review, an image becomes the base colour texture of the one material it can mean, and a `.json` loads a skeleton suggestion. Before, all of them failed with "No importer for ...". Anything else names the file types Studio reads.
+
+### Changed
+- Every package (portable zip, MSI, MSIX, .deb, AppImage, Arch) ships `THIRD_PARTY_NOTICES.txt` with rar-reader's BSD-2-Clause licence and its libarchive copyright notices, as that licence requires of binary distributions; the install tests check that it is there.
+- CI uses `actions/upload-artifact@v7` and `actions/download-artifact@v8` (Node.js 24) instead of v4 (Node.js 20).
+
+### Fixed
+- A `.zip` entry that failed half-way through extraction left a partial file in the temporary folder, where the importer could read it; it is now deleted.
+
 ## 1.9.0 (2026-12-27)
 
 ### Added

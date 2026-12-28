@@ -33,7 +33,7 @@ APP_ID=com.bonewrite.Studio
 for f in /usr/share/applications/$APP_ID.desktop /usr/share/metainfo/$APP_ID.metainfo.xml \
          /usr/share/mime/packages/$APP_ID.xml /usr/share/icons/hicolor/256x256/apps/$APP_ID.png \
          /usr/share/licenses/bonewrite/LICENSE-MIT /usr/share/licenses/bonewrite/LICENSE-APACHE \
-         /usr/share/licenses/bonewrite/THIRD_PARTY.md; do
+         /usr/share/licenses/bonewrite/THIRD_PARTY.md /usr/share/licenses/bonewrite/THIRD_PARTY_NOTICES.txt; do
     [ -e "$f" ] || { echo "missing: $f"; exit 1; }
 done
 grep -q '^Exec=bonewrite-studio' /usr/share/applications/$APP_ID.desktop

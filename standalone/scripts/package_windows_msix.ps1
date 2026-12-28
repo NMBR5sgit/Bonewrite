@@ -80,7 +80,7 @@ try {
         Replace('@VERSION@', $msixVersion).Replace('@ARCH@', 'x64')
     if ($manifest.Contains('@')) { throw 'unsubstituted placeholder in AppxManifest' }
     [IO.File]::WriteAllText((Join-Path $pkgDir 'AppxManifest.xml'), $manifest, (New-Object Text.UTF8Encoding $false))
-    foreach ($f in 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE') {
+    foreach ($f in 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt', 'LICENSE-MIT', 'LICENSE-APACHE') {
         if (-not (Test-Path $f)) { throw "$f missing (spec: licences must ship in the installer)" }
         Copy-Item $f $pkgDir
     }
@@ -100,7 +100,8 @@ Execution aliases: bonewrite.exe (CLI) and bonewrite-mcp.exe (MCP server) on the
 Unsigned build: sideload with Add-AppxPackage after enabling
 developer mode, or sign first (see scripts\package_windows_msix.ps1).
 Licence: MIT OR Apache-2.0 (LICENSE-MIT, LICENSE-APACHE).
-Third-party components and their licences: THIRD_PARTY.md.
+Third-party components and their licences: THIRD_PARTY.md; the notices
+their licences require: THIRD_PARTY_NOTICES.txt.
 "@
     [IO.File]::WriteAllText((Join-Path $pkgDir 'README.txt'), ($readme.Replace("`r`n", "`n").Replace("`n", "`r`n")), (New-Object Text.UTF8Encoding $false))
 
@@ -117,7 +118,7 @@ Third-party components and their licences: THIRD_PARTY.md.
     if (-not (Test-Path $vManifest)) { throw 'unpacked package has no AppxManifest.xml' }
     $vText = Get-Content $vManifest -Raw
     if ($vText -notmatch "Version=""$([regex]::Escape($msixVersion))""") { throw 'unpacked manifest version mismatch' }
-    foreach ($f in 'bonewrite.exe', 'bonewrite-studio.exe', 'bonewrite-worker.exe', 'bonewrite-mcp.exe', 'docs\MCP.md', 'Assets\Square44x44Logo.png', 'Assets\Square150x150Logo.png', 'Assets\StoreLogo.png', 'THIRD_PARTY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'README.md', 'PLUGIN_GUIDE.md', 'docs\GETTING_STARTED.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md') {
+    foreach ($f in 'bonewrite.exe', 'bonewrite-studio.exe', 'bonewrite-worker.exe', 'bonewrite-mcp.exe', 'docs\MCP.md', 'Assets\Square44x44Logo.png', 'Assets\Square150x150Logo.png', 'Assets\StoreLogo.png', 'THIRD_PARTY.md', 'THIRD_PARTY_NOTICES.txt', 'LICENSE-MIT', 'LICENSE-APACHE', 'README.md', 'PLUGIN_GUIDE.md', 'docs\GETTING_STARTED.md', 'docs\USER_GUIDE.md', 'docs\CLI_REFERENCE.md', 'docs\FORMAT_CAPABILITY_MATRIX.md') {
         if (-not (Test-Path (Join-Path $verify $f))) { throw "unpacked package is missing $f" }
     }
 

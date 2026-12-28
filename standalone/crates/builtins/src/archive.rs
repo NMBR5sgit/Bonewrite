@@ -1,4 +1,4 @@
-//! Opening `.zip` model archives (ADR-0070).
+//! Opening `.zip` and `.rar` model archives (ADR-0070, ADR-0077).
 //!
 //! Sketchfab, CGTrader and similar downloads are a ZIP of a model file plus
 //! its textures and sidecars (`scene.gltf` + `scene.bin` + `textures/`, or
@@ -21,11 +21,17 @@
 //! * the entry count, the total uncompressed size, each entry's size and
 //!   its compression ratio are capped ([`Limits`]); the bytes actually
 //!   inflated are counted too, so a header that lies does not help;
-//! * nested `.zip` archives are opened up to [`MAX_NESTING`] levels deep
+//! * nested `.zip` and `.rar` archives are opened up to [`MAX_NESTING`] levels deep
 //!   (in memory, inside the same budget and the nested-memory cap); deeper
 //!   ones are skipped;
 //! * files are only ever created (never replaced) under the fresh folder,
 //!   which is removed on success, on error and on unwinding panics.
+//!
+//! RAR archives (RAR 4 and RAR 5, with the other volumes of a set found
+//! beside the first) are read with `rar_reader` (safe Rust, BSD-2-Clause,
+//! ported from libarchive) and go through exactly the same scan, limits,
+//! choice, extraction and report as ZIP archives; the report codes keep
+//! their `ZIP_` prefix for both (ADR-0077).
 
 use crate::batch::{import_plain, importable_extensions};
 use bw_core::FidelityReport;
@@ -39,15 +45,21 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use zip::{CompressionMethod, ZipArchive};
 
-/// File extension of the archives handled here.
+/// File extension of ZIP archives.
 pub const ZIP_EXTENSION: &str = "zip";
+/// File extension of RAR archives (ADR-0077).
+pub const RAR_EXTENSION: &str = "rar";
+/// Extensions of the model archives handled here.
+pub const ARCHIVE_EXTENSIONS: [&str; 2] = [ZIP_EXTENSION, RAR_EXTENSION];
+/// The start of every RAR 4 and RAR 5 archive.
+const RAR_MAGIC: &[u8] = b"Rar!\x1a\x07";
 /// Adapter name of reports about an archive that could not be imported.
 pub const ADAPTER: &str = "bonewrite.zip-archive";
 /// Separates a nested archive from an entry inside it in entry names
 /// (`source/model.zip!/model.fbx`).
 pub const NESTED_SEPARATOR: &str = "!/";
 
-/// How many levels of `.zip` inside `.zip` are opened (ADR-0070).
+/// How many levels of archives inside the archive are opened (ADR-0070).
 pub const MAX_NESTING: usize = 2;
 
 /// Entries listed by name in a report entry before "and N more".
@@ -56,6 +68,16 @@ const LIST_NAMES: usize = 20;
 /// Is `p` a `.zip` file name?
 pub fn is_zip(p: &Path) -> bool {
     p.extension().is_some_and(|e| e.eq_ignore_ascii_case(ZIP_EXTENSION))
+}
+
+/// Is `p` a `.rar` file name?
+pub fn is_rar(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case(RAR_EXTENSION))
+}
+
+/// Is `p` a model archive (`.zip` or `.rar`) this module opens?
+pub fn is_archive(p: &Path) -> bool {
+    is_zip(p) || is_rar(p)
 }
 
 /// Archive limits (zip-bomb and abuse guards).
@@ -137,14 +159,14 @@ pub enum SkipReason {
     TooLarge,
     /// Compresses better than [`Limits::max_ratio`]: a likely zip bomb.
     CompressionRatio,
-    /// RAR, 7z, tar, gzip ...: archive formats Bonewrite does not open.
+    /// 7z, tar, gzip ...: archive formats Bonewrite does not open.
     UnsupportedArchive,
-    /// A ZIP nested deeper than [`MAX_NESTING`] levels.
+    /// An archive nested deeper than [`MAX_NESTING`] levels.
     NestedTooDeep,
-    /// A nested ZIP that would take the archives held in memory over
+    /// A nested archive that would take the archives held in memory over
     /// [`Limits::max_nested_total_bytes`].
     NestedMemory,
-    /// A nested ZIP that could not be read.
+    /// A nested archive that could not be read.
     UnreadableArchive,
 }
 
@@ -181,11 +203,11 @@ impl SkipReason {
         match self {
             Self::Hidden => "hidden or system entries (dot files, __MACOSX, Thumbs.db, desktop.ini) were ignored".into(),
             Self::Executable => "programs and scripts were not extracted (Bonewrite never runs anything from an archive)".into(),
-            Self::Symlink => "symbolic links were not created".into(),
+            Self::Symlink => "links (symbolic links, hard links, junctions, RAR file copies) were not created".into(),
             Self::Encrypted => {
                 "encrypted entries were not read (Bonewrite does not open password-protected entries; extract them with the password first)".into()
             }
-            Self::UnsupportedCompression => "entries compressed with a method other than stored or deflate were not read".into(),
+            Self::UnsupportedCompression => "entries compressed with a method Bonewrite does not read (ZIP: other than stored or deflate; RAR: an unknown method) were not read".into(),
             Self::InvalidName => {
                 "entries whose names cannot be stored as files (reserved characters or device names, a trailing dot or space, or too long) were not extracted"
                     .into()
@@ -199,12 +221,12 @@ impl SkipReason {
             Self::CompressionRatio => {
                 format!("entries that compress more than {}:1 (likely zip bombs) were not read", limits.max_ratio)
             }
-            Self::UnsupportedArchive => "archives in other formats (RAR, 7z, tar, gzip ...) were not opened; extract them first".into(),
+            Self::UnsupportedArchive => "archives in other formats (7z, tar, gzip ...) were not opened; extract them first".into(),
             Self::NestedTooDeep => format!("archives nested more than {MAX_NESTING} levels deep were not opened"),
             Self::NestedMemory => {
                 format!("nested archives were not opened because the nested archives held in memory would pass {}", human(limits.max_nested_total_bytes))
             }
-            Self::UnreadableArchive => "nested archives that are not readable ZIP files were not opened".into(),
+            Self::UnreadableArchive => "nested archives that are not readable ZIP or RAR files (or are one volume of a RAR set) were not opened".into(),
         }
     }
 }
@@ -274,7 +296,7 @@ const EXECUTABLES: [&str; 33] = [
     "sh", "bash", "zsh", "command", "py", "pyw", "pyc", "pl", "rb", "jar", "so",
 ];
 const MORE_EXECUTABLES: [&str; 3] = ["dylib", "app", "elf"];
-const OTHER_ARCHIVES: [&str; 9] = ["rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "cab"];
+const OTHER_ARCHIVES: [&str; 8] = ["7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "cab"];
 pub(crate) const IMAGES: [&str; 16] = ["png", "jpg", "jpeg", "tga", "bmp", "gif", "webp", "dds", "tif", "tiff", "ktx", "ktx2", "exr", "hdr", "psd", "jfif"];
 
 pub(crate) fn ext_of(name: &str) -> String {
@@ -353,6 +375,162 @@ pub(crate) fn notes_list(list: &[String]) -> String {
 trait ReadSeek: Read + Seek {}
 impl<T: Read + Seek> ReadSeek for T {}
 type Zip = ZipArchive<Box<dyn ReadSeek>>;
+type Rar = rar_reader::Archive<Box<dyn ReadSeek>>;
+
+/// The reader of one archive level: ZIP or RAR (ADR-0077).
+enum Source {
+    Zip(Box<Zip>),
+    Rar(Box<Rar>),
+}
+
+/// What the scan needs to know about one entry, whatever the format.
+struct RawEntry {
+    /// `None`: the name cannot be decoded.
+    name: Option<String>,
+    /// The name was stored as UTF-8 (or RAR's Unicode form).
+    utf8: bool,
+    is_dir: bool,
+    /// A symbolic or hard link, a junction or a RAR file copy.
+    link: bool,
+    encrypted: bool,
+    /// Compressed with a method the reader decodes.
+    readable: bool,
+    size: u64,
+    packed: u64,
+}
+
+/// rar_reader's limits from ours. The scan checks every entry against
+/// ours first; these bound what the reader itself may allocate or write
+/// (images can be read again after extraction, hence twice the total).
+fn rar_limits(l: &Limits) -> rar_reader::Limits {
+    let mut r = rar_reader::Limits::default();
+    r.max_entry_size = l.max_entry_bytes.max(l.max_nested_bytes);
+    r.max_total_size = l.max_total_bytes.saturating_mul(2);
+    r.max_entries = u32::try_from(l.max_entries.saturating_mul(2)).unwrap_or(u32::MAX);
+    r
+}
+
+/// Why a RAR archive cannot be opened, as a refusal of the whole archive.
+fn rar_refusal(e: &rar_reader::Error) -> Refusal {
+    use rar_reader::{Error, LimitKind, Unsupported};
+    match e {
+        Error::Unsupported(Unsupported::EncryptedHeaders) => Refusal {
+            code: "ZIP_ENTRY_ENCRYPTED",
+            message: "the RAR archive is password-protected (its file list is encrypted); Bonewrite does not open password-protected archives: extract it with its password first".into(),
+        },
+        Error::Limit(LimitKind::Entries) => Refusal { code: "ZIP_LIMIT_ENTRIES", message: format!("the archive has too many entries ({e}); it was not opened") },
+        Error::NotFirstVolume => Refusal {
+            code: "ZIP_UNREADABLE",
+            message: "this is not the first volume of a RAR set; open the first one (name.part1.rar, or name.rar beside name.r00)".into(),
+        },
+        Error::MissingVolume(_) => Refusal { code: "ZIP_UNREADABLE", message: format!("{e}; put every volume of the set in the same folder") },
+        _ => Refusal { code: "ZIP_UNREADABLE", message: format!("not a readable RAR archive: {e}") },
+    }
+}
+
+fn open_rar(reader: Box<dyn ReadSeek>, volumes_beside: Option<PathBuf>, limits: &Limits) -> Result<Rar, rar_reader::Error> {
+    rar_reader::Archive::with_volumes(
+        reader,
+        move |i| {
+            let Some(p) = volumes_beside.as_deref().and_then(|first| rar_reader::volume_path(first, i)) else { return Ok(None) };
+            match std::fs::File::open(&p) {
+                Ok(f) => Ok(Some(Box::new(io::BufReader::new(f)) as Box<dyn ReadSeek>)),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(e),
+            }
+        },
+        rar_limits(limits),
+    )
+}
+
+/// Open an archive held in memory (a nested one), by its first bytes.
+fn open_nested(bytes: Vec<u8>, limits: &Limits) -> Result<Source, String> {
+    if bytes.starts_with(RAR_MAGIC) {
+        return open_rar(Box::new(Cursor::new(bytes)), None, limits).map(|r| Source::Rar(Box::new(r))).map_err(|e| e.to_string());
+    }
+    ZipArchive::new(Box::new(Cursor::new(bytes)) as Box<dyn ReadSeek>).map(|z| Source::Zip(Box::new(z))).map_err(|e| e.to_string())
+}
+
+impl Source {
+    /// Open the archive file `path`: RAR by its extension or its first
+    /// bytes, otherwise ZIP.
+    fn open_file(path: &Path, limits: &Limits) -> Result<Self, Refusal> {
+        let unreadable = |m: String| Refusal { code: "ZIP_UNREADABLE", message: m };
+        let mut file = std::fs::File::open(path).map_err(|e| unreadable(format!("{}: {e}", path.display())))?;
+        let mut head = Vec::new();
+        (&mut file).take(RAR_MAGIC.len() as u64).read_to_end(&mut head).map_err(|e| unreadable(format!("{}: {e}", path.display())))?;
+        file.rewind().map_err(|e| unreadable(format!("{}: {e}", path.display())))?;
+        if is_rar(path) || head.starts_with(RAR_MAGIC) {
+            let r = open_rar(Box::new(io::BufReader::new(file)), Some(path.to_path_buf()), limits).map_err(|e| rar_refusal(&e))?;
+            return Ok(Self::Rar(Box::new(r)));
+        }
+        let z = ZipArchive::new(Box::new(file) as Box<dyn ReadSeek>).map_err(|e| unreadable(format!("not a readable ZIP archive: {e}")))?;
+        Ok(Self::Zip(Box::new(z)))
+    }
+
+    /// Every entry's facts, by entry index.
+    fn raw_entries(&mut self) -> Result<Vec<RawEntry>, Refusal> {
+        match self {
+            Self::Zip(zip) => (0..zip.len())
+                .map(|i| {
+                    let e = zip.by_index_data(i).map_err(|e| Refusal { code: "ZIP_UNREADABLE", message: format!("entry {i} cannot be read: {e}") })?;
+                    Ok(RawEntry {
+                        name: e.name().ok().map(|n| n.into_owned()),
+                        utf8: std::str::from_utf8(e.name_raw()).is_ok(),
+                        is_dir: e.is_dir(),
+                        link: e.is_symlink(),
+                        encrypted: e.encrypted(),
+                        readable: matches!(e.compression(), CompressionMethod::Stored | CompressionMethod::Deflated),
+                        size: e.size(),
+                        packed: e.compressed_size(),
+                    })
+                })
+                .collect(),
+            Self::Rar(rar) => Ok(rar
+                .entries()
+                .iter()
+                .map(|e| RawEntry {
+                    name: Some(e.name.clone()),
+                    utf8: matches!(e.name_encoding, rar_reader::NameEncoding::Utf8 | rar_reader::NameEncoding::Utf16),
+                    is_dir: e.is_dir(),
+                    link: e.is_link(),
+                    encrypted: e.encrypted,
+                    readable: !matches!(e.method, rar_reader::Method::Unknown(_)),
+                    size: e.size,
+                    packed: e.packed_size,
+                })
+                .collect()),
+        }
+    }
+
+    /// Read one entry fully, never more than its header declares.
+    fn read(&mut self, index: usize, declared: u64) -> Result<Vec<u8>, String> {
+        let mut buf = Vec::with_capacity(usize::try_from(declared.min(64 << 20)).unwrap_or(0));
+        match self {
+            Self::Zip(zip) => {
+                let f = zip.by_index(index).map_err(|e| e.to_string())?;
+                f.take(declared.saturating_add(1)).read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            }
+            // rar_reader never writes past the declared size and checks the checksum.
+            Self::Rar(rar) => {
+                rar.extract(index, &mut buf).map_err(|e| e.to_string())?;
+            }
+        }
+        check_len(buf.len() as u64, declared)?;
+        Ok(buf)
+    }
+
+    /// Write one entry to `out`; returns the bytes written.
+    fn copy_to(&mut self, index: usize, declared: u64, out: &mut std::fs::File) -> Result<u64, String> {
+        match self {
+            Self::Zip(zip) => {
+                let f = zip.by_index(index).map_err(|x| x.to_string())?;
+                io::copy(&mut f.take(declared.saturating_add(1)), out).map_err(|x| x.to_string())
+            }
+            Self::Rar(rar) => rar.extract(index, out).map_err(|x| x.to_string()),
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 enum Kind {
@@ -373,7 +551,7 @@ struct Entry {
 struct Level {
     /// `""` for the archive itself, `<nested>.zip!/` for a nested one.
     prefix: String,
-    zip: Zip,
+    src: Source,
     entries: Vec<Entry>,
 }
 
@@ -429,11 +607,11 @@ impl Scan<'_> {
 
     /// Scan one archive level. Returns its usable entries and, at the top
     /// level, the nested archives to open: (index, rel, size).
-    fn level(&mut self, zip: &mut Zip, prefix: &str, nested_ok: bool) -> Result<(Vec<Entry>, Vec<NestedZip>), Refusal> {
+    fn level(&mut self, src: &mut Source, prefix: &str, nested_ok: bool) -> Result<(Vec<Entry>, Vec<NestedZip>), Refusal> {
         let mut out = Vec::new();
         let mut nested = Vec::new();
         let mut seen: BTreeSet<String> = BTreeSet::new();
-        for i in 0..zip.len() {
+        for (i, raw) in src.raw_entries()?.into_iter().enumerate() {
             self.entries += 1;
             if self.entries > self.limits.max_entries {
                 return Err(Refusal {
@@ -441,15 +619,11 @@ impl Scan<'_> {
                     message: format!("the archive has more than {} entries (limit); it was not opened", self.limits.max_entries),
                 });
             }
-            let e = zip.by_index_data(i).map_err(|e| Refusal { code: "ZIP_UNREADABLE", message: format!("entry {i} cannot be read: {e}") })?;
-            let utf8 = std::str::from_utf8(e.name_raw()).is_ok();
-            let Ok(name) = e.name().map(|n| n.into_owned()) else {
+            let RawEntry { name, utf8, is_dir, link: is_symlink, encrypted, readable, size, packed } = raw;
+            let Some(name) = name else {
                 self.skip(format!("{prefix}<entry {i}>"), SkipReason::InvalidName);
                 continue;
             };
-            let (is_dir, is_symlink, encrypted, method, size, packed) =
-                (e.is_dir(), e.is_symlink(), e.encrypted(), e.compression(), e.size(), e.compressed_size());
-            drop(e);
             let norm = name.replace('\\', "/");
             if let Some(why) = unsafe_name(&norm) {
                 return Err(Refusal {
@@ -491,7 +665,7 @@ impl Scan<'_> {
                 self.skip(shown, SkipReason::Encrypted);
                 continue;
             }
-            if !matches!(method, CompressionMethod::Stored | CompressionMethod::Deflated) {
+            if !readable {
                 self.skip(shown, SkipReason::UnsupportedCompression);
                 continue;
             }
@@ -499,7 +673,7 @@ impl Scan<'_> {
                 self.skip(shown, SkipReason::UnsupportedArchive);
                 continue;
             }
-            let zip_entry = ext == ZIP_EXTENSION;
+            let zip_entry = ARCHIVE_EXTENSIONS.contains(&ext.as_str());
             if size > if zip_entry { self.limits.max_nested_bytes } else { self.limits.max_entry_bytes } {
                 self.skip(shown, SkipReason::TooLarge);
                 continue;
@@ -531,15 +705,6 @@ impl Scan<'_> {
     }
 }
 
-/// Read one entry fully, never more than its header declares.
-fn read_entry(zip: &mut Zip, index: usize, declared: u64) -> Result<Vec<u8>, String> {
-    let f = zip.by_index(index).map_err(|e| e.to_string())?;
-    let mut buf = Vec::with_capacity(usize::try_from(declared.min(64 << 20)).unwrap_or(0));
-    f.take(declared.saturating_add(1)).read_to_end(&mut buf).map_err(|e| e.to_string())?;
-    check_len(buf.len() as u64, declared)?;
-    Ok(buf)
-}
-
 fn check_len(got: u64, declared: u64) -> Result<(), String> {
     if got > declared {
         return Err(format!("it inflates to more than the {declared} bytes its header declares"));
@@ -552,12 +717,10 @@ fn check_len(got: u64, declared: u64) -> Result<(), String> {
 
 /// Open and scan `path` (and its nested archives, [`MAX_NESTING`] levels).
 fn open(path: &Path, exts: &BTreeSet<String>, limits: &Limits) -> Result<Opened, Refusal> {
-    let file = std::fs::File::open(path).map_err(|e| Refusal { code: "ZIP_UNREADABLE", message: format!("{}: {e}", path.display()) })?;
-    let mut top: Zip = ZipArchive::new(Box::new(file) as Box<dyn ReadSeek>)
-        .map_err(|e| Refusal { code: "ZIP_UNREADABLE", message: format!("not a readable ZIP archive: {e}") })?;
+    let mut top = Source::open_file(path, limits)?;
     let mut scan = Scan { exts, limits, entries: 0, bytes: 0, files: 0, skipped: Vec::new(), non_utf8: Vec::new() };
     let (entries, nested) = scan.level(&mut top, "", MAX_NESTING >= 1)?;
-    let mut levels = vec![Level { prefix: String::new(), zip: top, entries }];
+    let mut levels = vec![Level { prefix: String::new(), src: top, entries }];
     let mut opened = Vec::new();
     // Nested archives still to open: (parent level, entry index, path inside
     // the parent, size, nesting depth of the archive). A queue, so every
@@ -573,27 +736,21 @@ fn open(path: &Path, exts: &BTreeSet<String>, limits: &Limits) -> Result<Opened,
             continue;
         }
         scan.add_bytes(size, &format!("nested archive '{full}'"))?;
-        let bytes = match read_entry(&mut levels[parent].zip, index, size) {
-            Ok(b) => b,
+        let opened_src = levels[parent].src.read(index, size).and_then(|bytes| open_nested(bytes, limits));
+        let mut src = match opened_src {
+            Ok(s) => s,
             Err(e) => {
                 scan.skipped.push(Skipped { entry: full, reason: SkipReason::UnreadableArchive, detail: Some(e) });
                 continue;
             }
         };
-        let mut zip: Zip = match ZipArchive::new(Box::new(Cursor::new(bytes)) as Box<dyn ReadSeek>) {
-            Ok(z) => z,
-            Err(e) => {
-                scan.skipped.push(Skipped { entry: full, reason: SkipReason::UnreadableArchive, detail: Some(e.to_string()) });
-                continue;
-            }
-        };
         held += size;
         let prefix = format!("{full}{NESTED_SEPARATOR}");
-        let (entries, deeper) = scan.level(&mut zip, &prefix, depth < MAX_NESTING)?;
+        let (entries, deeper) = scan.level(&mut src, &prefix, depth < MAX_NESTING)?;
         let at = levels.len();
         queue.extend(deeper.into_iter().map(|(i, rel, size)| (at, i, rel, size, depth + 1)));
         opened.push(full);
-        levels.push(Level { prefix, zip, entries });
+        levels.push(Level { prefix, src, entries });
     }
     let mut ranked: Vec<(_, Candidate, (usize, usize))> = Vec::new();
     for (li, l) in levels.iter().enumerate() {
@@ -621,10 +778,12 @@ fn open(path: &Path, exts: &BTreeSet<String>, limits: &Limits) -> Result<Opened,
 }
 
 /// Extensions of model files: what the registry's importers read, plus
-/// `.bonewrite` projects (never `.zip`).
+/// `.bonewrite` projects (never `.zip` or `.rar`).
 pub fn model_extensions(reg: &Registry) -> BTreeSet<String> {
     let mut s = importable_extensions(reg);
-    s.remove(ZIP_EXTENSION);
+    for a in ARCHIVE_EXTENSIONS {
+        s.remove(a);
+    }
     s
 }
 
@@ -700,9 +859,13 @@ fn extract(level: &mut Level, root: &Path, model: usize, notes: &mut Vec<String>
             }
             // `create_new`: never replace (or follow) anything already there.
             let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(&target).map_err(|x| x.to_string())?;
-            let f = level.zip.by_index(e.index).map_err(|x| x.to_string())?;
-            let n = io::copy(&mut f.take(e.size.saturating_add(1)), &mut out).map_err(|x| x.to_string())?;
-            check_len(n, e.size)
+            let r = level.src.copy_to(e.index, e.size, &mut out).and_then(|n| check_len(n, e.size));
+            if r.is_err() {
+                // Never leave a partial file for the importer to read.
+                drop(out);
+                let _ = std::fs::remove_file(&target);
+            }
+            r
         })();
         if let Err(why) = r {
             let shown = format!("{}{}", level.prefix, e.rel);
@@ -760,7 +923,7 @@ fn fill_images(scene: &mut IrScene, o: &mut Opened, model_level: usize) -> (Vec<
         let level = &mut o.levels[li];
         let e = level.entries[ei].clone();
         let shown = format!("{}{}", level.prefix, e.rel);
-        match read_entry(&mut level.zip, e.index, e.size) {
+        match level.src.read(e.index, e.size) {
             Ok(bytes) => {
                 if img.mime_type.is_empty() {
                     img.mime_type = IrImage::sniff_mime(&bytes).unwrap_or_else(|| mime_from_ext(&e.rel)).to_string();

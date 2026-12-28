@@ -564,8 +564,8 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
         if a.out_dir.is_some() || a.name_pattern.is_some() || a.overwrite {
             return Err("--out-dir, --name-pattern and --overwrite need --target or --targets (batch export)".into());
         }
-        if a.zip_entry.is_some() && !a.import.as_deref().is_some_and(bw_builtins::archive::is_zip) {
-            return Err("--zip-entry needs a .zip --import".into());
+        if a.zip_entry.is_some() && !a.import.as_deref().is_some_and(bw_builtins::archive::is_archive) {
+            return Err("--zip-entry needs a .zip or .rar --import".into());
         }
     }
     Ok(a)

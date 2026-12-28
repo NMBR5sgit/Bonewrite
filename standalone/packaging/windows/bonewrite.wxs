@@ -42,6 +42,7 @@
         <File Source="$(BinDir)\bonewrite-mcp.exe" KeyPath="yes" />
       </Component>
       <Component Id="DocThirdParty"><File Source="$(DocDir)\THIRD_PARTY.md" KeyPath="yes" /></Component>
+      <Component Id="DocThirdPartyNotices"><File Source="$(DocDir)\THIRD_PARTY_NOTICES.txt" KeyPath="yes" /></Component>
       <Component Id="DocLicenseMit"><File Source="$(DocDir)\LICENSE-MIT" KeyPath="yes" /></Component>
       <Component Id="DocLicenseApache"><File Source="$(DocDir)\LICENSE-APACHE" KeyPath="yes" /></Component>
       <Component Id="DocPluginGuide"><File Source="$(DocDir)\PLUGIN_GUIDE.md" KeyPath="yes" /></Component>

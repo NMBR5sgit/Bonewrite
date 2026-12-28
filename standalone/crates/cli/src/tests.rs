@@ -77,9 +77,10 @@ fn usage_errors() {
     assert!(p(&["--import", "a", "--import", "b", "--out-dir", "o"]).unwrap_err().contains("need --target"));
     assert!(p(&["--import", "a", "--import", "b", "--profile", "godot"]).unwrap_err().contains("--profile needs"));
     assert!(p(&["--import", "a", "--import", "b", "--export", "x.glb"]).unwrap_err().contains("--export writes one file"));
-    // --zip-entry: one .zip input only.
+    // --zip-entry: one .zip or .rar input only.
     assert_eq!(p(&["--import", "m.zip", "--zip-entry", "source/x.fbx"]).unwrap().zip_entry.as_deref(), Some("source/x.fbx"));
-    assert!(p(&["--import", "m.glb", "--zip-entry", "x.fbx"]).unwrap_err().contains("needs a .zip --import"));
+    assert_eq!(p(&["--import", "m.RAR", "--zip-entry", "source/x.fbx"]).unwrap().zip_entry.as_deref(), Some("source/x.fbx"));
+    assert!(p(&["--import", "m.glb", "--zip-entry", "x.fbx"]).unwrap_err().contains("needs a .zip or .rar --import"));
     assert!(p(&["--import", "a.zip", "--import", "b.zip", "--zip-entry", "x.fbx"]).unwrap_err().contains("one .zip --import"));
     assert!(p(&["--import", "a.zip", "--zip-entry", "x", "--zip-entry", "y"]).unwrap_err().contains("more than once"));
     assert!(p(&["--import", "a", "--template", "humanoid"]).unwrap_err().contains("unknown argument"));

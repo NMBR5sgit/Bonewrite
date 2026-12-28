@@ -201,13 +201,28 @@ viewport is disabled." and the rest of the Studio still works. See
 plugins that are loaded. If you have unsaved changes, the Studio asks to Save, Discard or
 Cancel first. The import report is kept: see **View → Fidelity report**.
 
-#### Open a `.zip` download
+#### Drag and drop
 
-Downloads from Sketchfab, CGTrader and similar sites are often a `.zip` holding the model
-and its textures. Open the `.zip` itself, with **File → Open…**, by dropping it on the
-window or on the command line; there is no need to extract it first. Bonewrite finds the
-model files in the archive, including archives inside it, down to two levels (for example
-`source/model.zip`, which itself holds `source/scene.zip`).
+Anything Studio reads from a button can also be dropped on the window:
+
+| Drop | What happens |
+|---|---|
+| a model file, a `.bonewrite` project, a `.zip` or `.rar`, a folder | it opens, as with **File → Open…** |
+| a `.bwskel` skeleton | **Load skeleton** when the scene has no mesh, else **Load skeleton and fit to model** |
+| a `.rigplugin` package | the plugin install review (nothing is installed until you confirm) |
+| a PNG, JPEG, WebP, GIF or BMP image | the base colour texture of the selected mesh's material, or of the scene's only material; with several materials, use **Set base colour texture…** in the Inspector |
+| a `.json` skeleton suggestion | **Load skeleton suggestion** (Assist panel) |
+
+When several files are dropped at once, only the first is used.
+
+#### Open a `.zip` or `.rar` download
+
+Downloads from Sketchfab, CGTrader and similar sites are often a `.zip` or `.rar` holding
+the model and its textures. Open the archive itself, with **File → Open…**, by dropping it
+on the window or on the command line; there is no need to extract it first. Bonewrite finds
+the model files in the archive, including archives inside it, down to two levels (for
+example `source/model.zip`, which itself holds `source/scene.rar`). A RAR split into
+volumes opens from its first volume when the others are in the same folder.
 
 - **One model file:** it opens directly.
 - **Several model files:** an **Open from archive** window lists them. The suggested one is
@@ -231,12 +246,13 @@ Archives are untrusted downloads, so:
   an archive is ever run.
 - Very large archives and "zip bombs" stop at the limits: 20,000 entries, 2 GiB in total,
   1 GiB per file, and a 200:1 compression ratio.
-- Password-protected models cannot be opened. Extract them with the password first. RAR and
-  7z archives inside a `.zip` are not opened either.
+- Password-protected models cannot be opened. Extract them with the password first. 7z and
+  tar archives inside an archive are not opened, nor are RAR archives made with very old
+  RAR versions (1.5–2.x).
 
-On the command line, `--import model.zip` uses the suggested model, and
+On the command line, `--import model.zip` (or `model.rar`) uses the suggested model, and
 `--zip-entry <path>` picks another one. `--import <folder>` without `--target` imports and
-reports every model and `.zip` in the folder without writing anything (see the CLI
+reports every model, `.zip` and `.rar` in the folder without writing anything (see the CLI
 reference, "Batch inspection").
 
 #### Open a download's folder, and textures in a separate folder

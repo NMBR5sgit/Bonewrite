@@ -36,7 +36,7 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
   `--import`, a folder or `*`/`?` pattern given to `--import`, or any `--target`/`--targets`.
   A batch without `--target`/`--targets` is a [batch inspection](#batch-inspection): every input is
   imported and reported, nothing is written.
-- A `.zip` given to `--import` is a [model archive](#model-archives-zip) (ADR-0070).
+- A `.zip` or `.rar` given to `--import` is a [model archive](#model-archives-zip) (ADR-0070).
 - Every flag that takes a value needs a value that does not start with `--`.
   A value such as a JSON string is fine; a path that begins with `--` is not.
 - Without `--import`, only `--help`, `--version`, `--list-plugins` and `--list-profiles` are accepted.
@@ -47,8 +47,8 @@ bonewrite plugin <list|inspect|install|uninstall|enable|disable|rollback|approve
 
 | Flag | Argument | Meaning |
 |---|---|---|
-| `--import` | `<file>` | Asset to read. Any registered importer, a `.bonewrite` project, or a `.zip` [model archive](#model-archives-zip). Required for a conversion. Once per run, except in a [batch export](#batch-export---target) or [batch inspection](#batch-inspection), where it is repeatable and also takes a folder or a `*`/`?` file-name pattern. |
-| `--zip-entry` | `<entry>` | The model to read from a `.zip` `--import`: its path inside the archive (`/`-separated; inside a nested archive `source/inner.zip!/model.fbx`; case is ignored when only one entry matches). Default: the archive rule's choice. Needs one `.zip` `--import`; a usage error in a batch. Once per run. |
+| `--import` | `<file>` | Asset to read. Any registered importer, a `.bonewrite` project, or a `.zip`/`.rar` [model archive](#model-archives-zip). Required for a conversion. Once per run, except in a [batch export](#batch-export---target) or [batch inspection](#batch-inspection), where it is repeatable and also takes a folder or a `*`/`?` file-name pattern. |
+| `--zip-entry` | `<entry>` | The model to read from a `.zip` or `.rar` `--import`: its path inside the archive (`/`-separated; inside a nested archive `source/inner.zip!/model.fbx`; case is ignored when only one entry matches). Default: the archive rule's choice. Needs one `.zip` or `.rar` `--import`; a usage error in a batch. Once per run. |
 | `--importer` | `<plugin-id>` | Use this plugin instead of probing the file. |
 | `--import-options` | `<json>` | Importer options. Validated against the plugin's option schema. |
 | `--export` | `<file>` | Write the scene here. Repeatable. The format follows the file extension. A `.bonewrite` target writes a native project. |
@@ -363,7 +363,7 @@ bonewrite --import hero.glb --targets engines --out-dir out --overwrite
 
 | Flag | Argument | Meaning |
 |---|---|---|
-| `--import` | `<file\|dir\|glob>` | Repeatable. A folder gives the files directly in it that an importer reads (by extension, plus `.bonewrite` and `.zip` archives); a file name with `*` or `?` (only in the last part of the path) matches files in its folder. A folder or pattern that matches nothing is a usage error. Inputs are processed sorted by path, each once. |
+| `--import` | `<file\|dir\|glob>` | Repeatable. A folder gives the files directly in it that an importer reads (by extension, plus `.bonewrite`, `.zip` and `.rar` archives); a file name with `*` or `?` (only in the last part of the path) matches files in its folder. A folder or pattern that matches nothing is a usage error. Inputs are processed sorted by path, each once. |
 | `--target` | `<format>` | Export every input as this file extension (`glb`, `fbx`, `usda`, `bonewrite`, ...). Repeatable. `--exporter`, `--export-options` (a JSON object) and `--export-profile` after a `--target` apply to that target. `--profile` is the profile of every target that has none. |
 | `--targets` | `<name\|file>` | Start from a saved target list: a preset name in `<user data>/export-targets`, a `.json` file (`bonewrite.export-targets/1`), or the list stored in a `.bonewrite` project (the one Studio's Export panel edits). `--target` adds to it; `--out-dir` and `--name-pattern` replace its folder and pattern. Once per run. |
 | `--out-dir` | `<dir>` | Folder for the outputs; created if missing. Required unless the `--targets` list has one. |
@@ -424,8 +424,9 @@ bonewrite --import "scans/*.zip" --place-on-grid
 
 ## Model archives (`.zip`)
 
-A `.zip` given to `--import` (also in a folder, a batch, Studio and the MCP tools) is
-opened as a model download: a model file plus its textures and sidecars (ADR-0070).
+A `.zip` or `.rar` given to `--import` (also in a folder, a batch, Studio and the MCP tools)
+is opened as a model download: a model file plus its textures and sidecars (ADR-0070;
+RAR: ADR-0077). Everything below holds for both; the report codes keep the `ZIP_` prefix.
 
 ```
 bonewrite --import robot.zip --export robot.glb
@@ -444,12 +445,16 @@ bonewrite --import robot.zip --zip-entry source/robot_rigged.fbx --report json
   importer still did not find are taken from anywhere in the archive by file name (ignoring
   case; `ZIP_IMAGES_FROM_ARCHIVE`). The folder is deleted when the import ends; image bytes
   are kept in the scene, so a saved project does not need the archive.
-- **Nested archives.** Up to two levels of `.zip` inside the archive are opened (entries shown as
-  `outer.zip!/inner.zip!/path`); deeper ones (`ZIP_SKIPPED_NESTED_DEPTH`), and `.rar`/`.7z`/`.tar`/... are skipped and reported.
+- **Nested archives.** Up to two levels of `.zip` or `.rar` inside the archive are opened (entries shown as
+  `outer.zip!/inner.rar!/path`; a nested RAR is read as one volume); deeper ones (`ZIP_SKIPPED_NESTED_DEPTH`), and `.7z`/`.tar`/... are skipped and reported.
+- **RAR.** RAR 4 and RAR 5 archives (read with `rar-reader`), a `.rar` named `.zip` included. A multi-volume set
+  is opened from its first volume, with the others beside it. Encrypted file lists refuse the archive
+  (`ZIP_ENTRY_ENCRYPTED`); entries RAR cannot decode here (RAR 1.5–2.x compression, damaged data, a bad
+  checksum) are reported as `ZIP_EXTRACT_FAILED` and no partial file is kept.
 - **Safety.** An entry with `..`, an absolute path or a drive letter refuses the whole archive
   (`ZIP_UNSAFE_PATH`, nothing extracted). Symbolic links, hidden and `__MACOSX` entries,
   programs and scripts (`.exe`, `.dll`, `.bat`, `.ps1`, `.sh`, `.py`, `.js`, ...), encrypted
-  entries, compression other than stored/deflate, names Windows cannot store and duplicate
+  entries, compression other than stored/deflate (ZIP) or what RAR 4/5 use, names Windows cannot store and duplicate
   names (ignoring case; the first one wins) are skipped and reported (`ZIP_SKIPPED_*`).
   Nothing from an archive is ever run.
 - **Limits.** At most 20,000 entries, 2 GiB uncompressed in total, 1 GiB per entry, 512 MiB per
