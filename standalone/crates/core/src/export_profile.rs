@@ -290,7 +290,23 @@ pub struct ExportProfile {
     /// Warn that the engine does not import rig constraints.
     #[serde(default)]
     pub warn_constraints: bool,
+    /// Simulate secondary motion (spring bones, ADR-0078) and bake it into
+    /// the clips; off: remove it unbaked. Applied first, before any bone
+    /// filtering, at `fps` (or [`DYNAMICS_BAKE_FPS`]).
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub bake_dynamics: bool,
 }
+
+fn yes() -> bool {
+    true
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
+/// Keys per second of a secondary-motion bake when the profile sets none.
+pub const DYNAMICS_BAKE_FPS: f64 = 30.0;
 
 /// A profile problem (unknown name, invalid preset, I/O).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -329,6 +345,7 @@ fn base(name: &str, engine: Engine, extension: Option<&str>, description: &str) 
         sanitize_names: false,
         fps: None,
         warn_constraints: false,
+        bake_dynamics: true,
     }
 }
 
@@ -471,6 +488,9 @@ impl ExportProfile {
         }
         if self.warn_constraints {
             r.push("warn about constraints the engine does not import".into());
+        }
+        if !self.bake_dynamics {
+            r.push("remove secondary motion without baking it".into());
         }
         r
     }
@@ -616,6 +636,9 @@ pub struct Changes {
     pub trimmed_vertices: usize,
     pub normalized_vertices: usize,
     pub resampled_clips: Vec<String>,
+    /// Clips that received simulated secondary motion (ADR-0078).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub baked_dynamics: Vec<String>,
 }
 
 impl Changes {
@@ -685,6 +708,8 @@ pub fn prepare(scene: &IrScene, profile: &ExportProfile, path: Option<&Path>) ->
             ),
         );
     }
+    // First, so bone filtering and renaming carry the baked keys.
+    bake_dynamics(&mut s, profile.bake_dynamics, profile.fps.unwrap_or(DYNAMICS_BAKE_FPS), &mut rep, &mut ch);
     let skeleton_ids: Vec<SkeletonId> = s.skeletons.iter().map(|k| k.id).collect();
     if profile.deform_only || profile.strip_leaf_bones {
         for &id in &skeleton_ids {
@@ -1165,6 +1190,52 @@ fn resample(s: &mut IrScene, fps: f64, rep: &mut FidelityReport, ch: &mut Change
                 Err(e) => rep.error("PROFILE_TRANSFORM_FAILED", format!("clip '{n}' could not be resampled: {e}")),
             },
             Err(e) => rep.warning("PROFILE_RESAMPLE_SKIPPED", format!("clip '{n}' kept its keys: {e}")),
+        }
+    }
+}
+
+/// Bake the scene's secondary motion into its clips (ADR-0078), or with
+/// `bake` false remove it unbaked. Engines read no Bonewrite springs, so an
+/// export never carries them as settings. Every export without a profile
+/// runs this too (`bw_builtins::batch::export_one`); the project file keeps
+/// the settings.
+pub fn bake_dynamics(s: &mut IrScene, bake: bool, fps: f64, rep: &mut FidelityReport, ch: &mut Changes) {
+    let names: Vec<String> = s.rig.constraints.iter().filter(|c| c.kind.is_dynamic()).map(|c| c.name.clone()).collect();
+    if names.is_empty() {
+        return;
+    }
+    let n = names.len();
+    let strip = |s: &mut IrScene, ch: &mut Changes| {
+        bw_dynamics::strip_springs(s);
+        ch.removed_constraints.extend(names.iter().cloned());
+    };
+    if !bake {
+        strip(s, ch);
+        rep.push(Category::Dropped, Severity::Medium, "PROFILE_DYNAMICS_DROPPED", format!("{n} spring constraint(s) removed without baking (the profile turns bake_dynamics off): the file has no secondary motion"));
+        return;
+    }
+    if s.animations.is_empty() {
+        strip(s, ch);
+        rep.push(Category::Dropped, Severity::Info, "PROFILE_DYNAMICS_NO_CLIP", format!("{n} spring constraint(s) removed: the scene has no clip to bake their motion into (engines do not read Bonewrite springs)"));
+        return;
+    }
+    match bw_dynamics::bake_springs(s, fps) {
+        Ok(bakes) => {
+            let looped = bakes.iter().filter(|b| b.looped).count();
+            ch.removed_constraints.extend(names.iter().cloned());
+            ch.baked_dynamics.extend(s.animations.iter().map(|c| c.name.clone()));
+            rep.converted(
+                "PROFILE_SPRINGS_BAKED",
+                format!(
+                    "{n} spring bone(s) simulated and baked into {} clip(s) as rotation keys at {fps} fps{}; the spring constraints are not written",
+                    bakes.len(),
+                    if looped > 0 { format!(" ({looped} looping clip(s) keyed on a second pass, so the loop has no jump)") } else { String::new() }
+                ),
+            );
+        }
+        Err(e) => {
+            strip(s, ch);
+            rep.error("PROFILE_TRANSFORM_FAILED", format!("spring bones could not be baked: {e}; they were removed"));
         }
     }
 }

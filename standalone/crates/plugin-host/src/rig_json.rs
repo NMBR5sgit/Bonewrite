@@ -112,6 +112,7 @@ fn map_kind(d: &dyn Dir, k: &ConstraintKind) -> Option<ConstraintKind> {
         | ConstraintKind::Hinge { .. }
         | ConstraintKind::Ball { .. }
         | ConstraintKind::Slider { .. }
+        | ConstraintKind::Spring { .. }
         | ConstraintKind::Fixed => {}
     }
     Some(k)

@@ -38,5 +38,9 @@ fmt_pmx = { path = "../../formats/pmx" }
 fmt_x3d = { path = "../../formats/x3d" }
 fmt_blend = { path = "../../formats/blend" }
 
+[dev-dependencies]
+bw_dynamics = { path = "../dynamics" }
+bw_rig_engine = { path = "../rig-engine" }
+
 [lints]
 workspace = true

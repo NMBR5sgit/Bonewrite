@@ -17,6 +17,7 @@ bw_ir = { path = "../ir" }
 bw_core = { path = "../core" }
 bw_project = { path = "../project" }
 bw_rig_engine = { path = "../rig-engine" }
+bw_dynamics = { path = "../dynamics" }
 bw_skinning = { path = "../skinning" }
 bw_templates = { path = "../templates" }
 bw_autorig = { path = "../autorig" }

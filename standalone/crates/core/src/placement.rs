@@ -323,6 +323,7 @@ fn shift_constraint(kind: &mut ConstraintKind, d: Vec3) -> bool {
         | ConstraintKind::Ball { .. }
         | ConstraintKind::Slider { .. }
         | ConstraintKind::Fixed
+        | ConstraintKind::Spring { .. }
         | ConstraintKind::Driver { .. } => {}
     }
     changed

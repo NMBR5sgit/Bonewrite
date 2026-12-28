@@ -455,9 +455,9 @@ impl Studio {
         if self.evaluated.is_none_or(|(e, _, _)| e != self.epoch) {
             self.view.rebuild(&self.doc.scene);
         }
-        match &self.pose {
+        match &mut self.pose {
             Some(p) => {
-                let pv = p.preview(&self.doc.scene);
+                let pv = p.preview_live(&self.doc.scene);
                 self.view.evaluate_pose_nodes(&self.doc.scene, &pv.pose, pv.morph_weights.as_deref(), pv.node_locals.as_deref());
                 self.constraint_stats = Some(pv.stats);
                 self.motion_notes = pv.notes;
@@ -590,6 +590,10 @@ impl Studio {
         if let Some(p) = &mut self.pose {
             let moved = p.advance_clip(f64::from(step), &self.doc.scene);
             if moved || p.clip.as_ref().is_some_and(|c| c.clock.playing) {
+                ui.ctx().request_repaint();
+            }
+            // Spring bones follow the clock, or settle after FK posing.
+            if p.tick_springs(f64::from(step), &self.doc.scene, (self.epoch, self.doc.history.revision())) {
                 ui.ctx().request_repaint();
             }
         }

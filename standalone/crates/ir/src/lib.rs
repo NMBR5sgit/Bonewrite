@@ -34,7 +34,11 @@ pub use validate::{validate, Issue, IssueLevel};
 /// 1.4: images, textured PBR materials and typed animation channels
 /// (ADR-0049). Additive except clip channels, which were opaque and never
 /// written by any 1.3 producer; the project loader migrates leftovers.
-pub const SCHEMA_VERSION: &str = "1.4";
+///
+/// 1.5: secondary motion (ADR-0078): the `spring` constraint kind, then
+/// pose drivers, soft bodies and vertex maps. Additive; 1.4 files load
+/// unchanged (the migration only bumps the version).
+pub const SCHEMA_VERSION: &str = "1.5";
 
 pub type NodeId = u32;
 pub type MeshId = u32;

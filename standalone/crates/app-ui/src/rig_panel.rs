@@ -485,6 +485,14 @@ impl Studio {
                 self.edit(r);
             }
         });
+        if ui
+            .button("Add jiggle bone")
+            .on_hover_text("A child bone from the middle of this one with a spring (secondary motion: it lags, bounces and droops, baked into keys on export). Weight it to the soft part it should move.")
+            .clicked()
+        {
+            let r = rig_tools::add_jiggle_bone(&self.doc.scene, key.skeleton, key.bone);
+            self.tool(r, &[]);
+        }
         let owned: Vec<IrConstraint> = self.doc.scene.rig.constraints.iter().filter(|c| c.owner == key).cloned().collect();
         if owned.is_empty() {
             ui.label("No constraints on this bone.");
@@ -507,6 +515,35 @@ impl Studio {
         let r = ui.add(egui::Slider::new(&mut edited.influence, 0.0..=1.0).text("influence"));
         if r.changed() {
             self.drag_tx("constraint influence", r.id);
+        }
+        if let bw_ir::ConstraintKind::Spring { stiffness, damping, mass, gravity, rotation_limit, translation_limit } = &mut edited.kind {
+            let mut drags: Vec<egui::Response> = vec![
+                ui.add(egui::Slider::new(stiffness, 1.0..=10_000.0).logarithmic(true).text("stiffness (N/m)")).on_hover_text("How hard the bone is pulled back to its animated pose"),
+                ui.add(egui::Slider::new(damping, 0.0..=2.0).text("damping")).on_hover_text("0 bounces on; 1 swings past once and returns without bouncing"),
+                ui.add(egui::Slider::new(mass, 0.01..=100.0).logarithmic(true).text("mass (kg)")).on_hover_text("Heavier lags and droops more (droop = mass x gravity / stiffness)"),
+                ui.add(egui::Slider::new(&mut gravity[1], -30.0..=30.0).text("gravity Y (m/s²)")).on_hover_text("Scene Y is up; -9.81 is Earth. Edit X and Z in Settings"),
+            ];
+            ui.horizontal(|ui| {
+                let mut on = rotation_limit.is_some();
+                if ui.checkbox(&mut on, "swing limit").changed() {
+                    *rotation_limit = on.then_some(60f64.to_radians());
+                }
+                if let Some(l) = rotation_limit {
+                    drags.push(ui.add(egui::Slider::new(l, 0.0..=std::f64::consts::PI).custom_formatter(|v, _| format!("{:.0}°", v.to_degrees())).text("")));
+                }
+            });
+            ui.horizontal(|ui| {
+                let mut on = translation_limit.is_some();
+                if ui.checkbox(&mut on, "move limit").on_hover_text("Let the bone's head move too (bounce), up to this many metres").changed() {
+                    *translation_limit = on.then_some(0.02);
+                }
+                if let Some(l) = translation_limit {
+                    drags.push(ui.add(egui::Slider::new(l, 0.0..=0.5).text("m")));
+                }
+            });
+            if let Some(r) = drags.iter().find(|r| r.changed()) {
+                self.drag_tx("spring settings", r.id);
+            }
         }
         ui.horizontal(|ui| {
             if ui.small_button("▲").on_hover_text("Evaluate earlier").clicked() {

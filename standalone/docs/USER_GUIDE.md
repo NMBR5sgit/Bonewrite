@@ -644,6 +644,39 @@ and BVH. OBJ, STL and PLY drop them, and the export report says so.
 
 The command line (`bonewrite --animate`) and the MCP tool `animate_model` bake the same motions.
 
+### Spring bones (secondary motion)
+
+A spring bone follows its animated pose loosely: it lags behind, swings past, bounces and
+droops under gravity. Use it for hair, tails, ears, antennae, cables and soft parts such as
+bellies.
+
+- **Add a spring.** Select a bone and press **Add jiggle bone** in the Constraints section of
+  the Rig panel. This adds a child bone from the middle of the selected one, half as long, with
+  a spring on it, in one undo step. Weight the new bone to the part it should move (paint it,
+  or run Auto weights again). To put a spring on an existing bone, pick `spring` in the
+  constraint type menu and press **Add**.
+- **Settings** (each drag is one undo step):
+  - **stiffness** (N/m): how hard the bone is pulled back to its animated pose.
+  - **damping**: 0 bounces on and on; 1 swings past once and comes back without bouncing.
+  - **mass** (kg): heavier bones lag and droop more. The droop is about mass × gravity ÷
+    stiffness.
+  - **gravity Y** (m/s²): −9.81 is Earth; 0 turns gravity off.
+  - **swing limit**: the largest angle away from the animated pose (60° by default).
+  - **move limit**: lets the bone's head move too, up to this many metres (a bounce).
+- **See it move.** In Pose mode the springs run live. Moving a bone wakes them up and they
+  settle within a few seconds. While a clip or test motion plays, the springs follow it, and
+  what you see is what the export bakes. Seeking, stepping back, a loop wrap and any edit start
+  the simulation over, so the same time always shows the same pose. Gravity droop is there at
+  the first frame.
+- **Export.** Other programs can't read spring settings, so every export except a
+  `.bonewrite` project bakes them into keys: each clip is simulated at the profile's frame rate
+  (30 fps if it has none) and the spring bones get rotation keys, plus translation keys when
+  they have a move limit. A clip whose last pose equals its first is treated as a loop and
+  baked seamlessly. The report says `PROFILE_SPRINGS_BAKED`. A scene with springs but no clip
+  reports `PROFILE_DYNAMICS_NO_CLIP` and exports the rest pose. A profile with
+  `"bake_dynamics": false` drops the springs and reports `PROFILE_DYNAMICS_DROPPED`.
+- The `.bonewrite` project keeps the spring settings, so you can change them later.
+
 ### Retargeting
 
 Retargeting puts a clip made for one skeleton on another: a BVH motion capture, a Mixamo
@@ -866,7 +899,9 @@ errors:
 
 The other keys are `description`, `exporter` and `export_options` (the exporter plugin and its
 options), `humanoid_names` and `sanitize_names` (engine `godot` only), `fps` (resample every
-clip, 1 to 240) and `single_root` `"require"` (an error instead of adding a root).
+clip, 1 to 240), `bake_dynamics` (default `true`: bake spring bones into keys at `fps`, or 30
+when it is not set; `false` removes them, see [Spring bones](#spring-bones-secondary-motion))
+and `single_root` `"require"` (an error instead of adding a root).
 `strip_leaf_bones` also removes childless end bones that carry no weights and no humanoid
 role.
 

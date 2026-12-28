@@ -1,0 +1,129 @@
+//! Baking spring bones into clips (ADR-0078): engines do not read
+//! Bonewrite's springs, so exports carry the simulated motion as keys.
+
+use crate::spring::{SpringParams, SpringSim};
+use bw_ir::{AnimPath, AnimTarget, IrAnimChannel, IrAnimationClip, IrScene, Interpolation};
+use bw_rig_engine::{ScenePose, apply_constraints, sample_clip};
+
+/// Most keys a bake may write per channel.
+pub const MAX_KEYS: usize = 100_000;
+
+/// The animated pose of `clip` at `t`: clip keys, then constraints (the
+/// stateless part the springs follow).
+pub fn animated_pose(scene: &IrScene, clip: &IrAnimationClip, t: f64) -> ScenePose {
+    let mut p = sample_clip(scene, clip, t as f32).pose;
+    apply_constraints(scene, &mut p);
+    p
+}
+
+/// A clip loops when its last pose equals its first (within 1e-5).
+pub fn is_loop(scene: &IrScene, clip: &IrAnimationClip) -> bool {
+    let end = f64::from(clip.end_time());
+    if end.is_nan() || end <= 0.0 {
+        return false;
+    }
+    let (a, b) = (animated_pose(scene, clip, 0.0), animated_pose(scene, clip, end));
+    a.skeletons.iter().zip(&b.skeletons).all(|(pa, pb)| {
+        pa.locals.iter().zip(&pb.locals).all(|(x, y)| {
+            let dq = x.r.iter().zip(&y.r).map(|(p, q)| p * q).sum::<f64>().abs();
+            x.t.iter().zip(&y.t).all(|(p, q)| (p - q).abs() <= 1e-5) && x.s.iter().zip(&y.s).all(|(p, q)| (p - q).abs() <= 1e-5) && dq >= 1.0 - 1e-9
+        })
+    })
+}
+
+/// Result of [`bake_springs_clip`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpringBake {
+    /// The clip with the spring bones' rotation (and, where they may move,
+    /// translation) channels replaced by the simulated motion.
+    pub clip: IrAnimationClip,
+    /// Simulated twice and the second pass kept (no jump at the loop).
+    pub looped: bool,
+    /// Spring bones keyed.
+    pub bones: usize,
+    pub keys: usize,
+}
+
+/// Simulate the springs over clip `index` at `fps` and key the result.
+pub fn bake_springs_clip(scene: &IrScene, index: usize, fps: f64) -> Result<SpringBake, String> {
+    let clip = scene.animations.get(index).ok_or_else(|| format!("no clip {index}"))?;
+    if !(fps.is_finite() && (1.0..=240.0).contains(&fps)) {
+        return Err(format!("fps {fps} is outside 1..=240"));
+    }
+    let mut sim = SpringSim::new(scene);
+    if sim.is_empty() {
+        return Ok(SpringBake { clip: clip.clone(), looped: false, bones: 0, keys: 0 });
+    }
+    let duration = f64::from(clip.end_time()).max(0.0);
+    let frames = (duration * fps).round() as usize;
+    if frames + 1 > MAX_KEYS {
+        return Err(format!("clip '{}': {} keys per channel exceed the limit of {MAX_KEYS}", clip.name, frames + 1));
+    }
+    let times: Vec<f64> = if frames == 0 { vec![0.0] } else { (0..=frames).map(|k| duration * k as f64 / frames as f64).collect() };
+    let looped = is_loop(scene, clip);
+    // A loop is simulated over a first pass, then keyed on the second, so
+    // the motion entering the loop is the motion leaving it.
+    let mut pose_at = |tau: f64| animated_pose(scene, clip, if looped && tau > duration { tau - duration } else { tau });
+    let offset = if looped { duration } else { 0.0 };
+    if looped {
+        for &t in &times {
+            let mut p = pose_at(t);
+            sim.advance(scene, t, &mut pose_at, &mut p);
+        }
+    }
+    let bones: Vec<(usize, usize)> = sim.bones().collect();
+    let mut frames_pose: Vec<ScenePose> = Vec::with_capacity(times.len());
+    for &t in &times {
+        let mut p = pose_at(t + offset);
+        sim.advance(scene, t + offset, &mut pose_at, &mut p);
+        frames_pose.push(p);
+    }
+
+    let mut out = clip.clone();
+    let times_f32: Vec<f32> = times.iter().map(|t| *t as f32).collect();
+    for &(s, b) in &bones {
+        let sk = &scene.skeletons[s];
+        let bone_id = sk.bones[b].id;
+        let target = AnimTarget::Bone { skeleton: sk.id, bone_id };
+        let moves = scene.rig.constraints.iter().filter(|c| c.enabled && c.owner.skeleton == sk.id && c.owner.bone == bone_id).find_map(|c| SpringParams::from_kind(&c.kind)).and_then(|p| p.translation_limit).is_some_and(|l| l > 0.0);
+        out.channels.retain(|ch| !(ch.target == target && (ch.path == AnimPath::Rotation || (moves && ch.path == AnimPath::Translation))));
+        let local = |f: &ScenePose| f.skeletons[s].locals[b];
+        let mut values = Vec::with_capacity(times.len() * 4);
+        let mut prev: Option<[f64; 4]> = None;
+        for f in &frames_pose {
+            let mut q = local(f).r;
+            if let Some(p) = prev
+                && p.iter().zip(&q).map(|(a, b)| a * b).sum::<f64>() < 0.0
+            {
+                q = q.map(|x| -x);
+            }
+            prev = Some(q);
+            values.extend(q.map(|v| v as f32));
+        }
+        out.channels.push(IrAnimChannel { target, path: AnimPath::Rotation, interpolation: Interpolation::Linear, times: times_f32.clone(), values });
+        if moves {
+            let values = frames_pose.iter().flat_map(|f| local(f).t.map(|v| v as f32)).collect();
+            out.channels.push(IrAnimChannel { target, path: AnimPath::Translation, interpolation: Interpolation::Linear, times: times_f32.clone(), values });
+        }
+    }
+    Ok(SpringBake { clip: out, looped, bones: bones.len(), keys: times.len() })
+}
+
+/// Bake the springs into every clip of `scene` at `fps`, then remove the
+/// spring constraints. Returns one bake per clip, in clip order.
+/// All-or-nothing: on error the scene is unchanged.
+pub fn bake_springs(scene: &mut IrScene, fps: f64) -> Result<Vec<SpringBake>, String> {
+    let bakes = (0..scene.animations.len()).map(|i| bake_springs_clip(scene, i, fps)).collect::<Result<Vec<_>, _>>()?;
+    for (clip, b) in scene.animations.iter_mut().zip(&bakes) {
+        *clip = b.clip.clone();
+    }
+    strip_springs(scene);
+    Ok(bakes)
+}
+
+/// Remove every spring constraint; returns how many there were.
+pub fn strip_springs(scene: &mut IrScene) -> usize {
+    let before = scene.rig.constraints.len();
+    scene.rig.constraints.retain(|c| !c.kind.is_dynamic());
+    before - scene.rig.constraints.len()
+}

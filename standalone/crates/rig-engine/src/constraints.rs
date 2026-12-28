@@ -50,6 +50,8 @@ pub struct ConstraintStats {
     /// points at it as far as it can).
     pub unreached: Vec<u32>,
     pub problems: Vec<(u32, Problem)>,
+    /// Simulated over time (springs, ADR-0078): left for `bw_dynamics`.
+    pub dynamic: usize,
 }
 
 struct State<'a> {
@@ -170,6 +172,10 @@ pub fn apply_constraints(scene: &IrScene, pose: &mut ScenePose) -> ConstraintSta
             stats.skipped += 1;
             continue;
         }
+        if c.kind.is_dynamic() {
+            stats.dynamic += 1;
+            continue;
+        }
         let Some(s) = scene.skeletons.iter().position(|k| k.id == c.owner.skeleton) else {
             stats.problems.push((c.id, Problem::OwnerMissing));
             continue;
@@ -225,6 +231,8 @@ fn solve(st: &mut State<'_>, pose: &mut ScenePose, c: &IrConstraint, s: usize, o
     let len = sk.bones[owner].length;
     let tpos = |st: &State<'_>, t: &Target| st.target_pos(t, s).ok_or(Problem::TargetMissing);
     match &c.kind {
+        // Skipped by `apply_constraints` before solving.
+        ConstraintKind::Spring { .. } => Ok(true),
         ConstraintKind::TwoBoneIk { target, pole } => {
             let t = tpos(st, target)?;
             let pole = pole.as_ref().map(|p| tpos(st, p)).transpose()?;

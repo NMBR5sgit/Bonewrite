@@ -354,20 +354,27 @@ fn batch_folders_include_rar_archives() {
 #[test]
 fn third_party_notices_reproduce_rar_readers_license_and_notice() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let out = std::process::Command::new(cargo)
-        .args(["metadata", "--format-version", "1", "--offline", "--manifest-path"])
-        .arg(root.join("Cargo.toml"))
-        .output()
-        .expect("cargo metadata runs");
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let meta: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    let pkg = meta["packages"].as_array().unwrap().iter().find(|p| p["name"] == "rar-reader").expect("rar-reader is a dependency");
-    assert_eq!(pkg["license"], "BSD-2-Clause", "re-check ADR-0015 if the licence changed");
-    let dir = Path::new(pkg["manifest_path"].as_str().unwrap()).parent().unwrap().to_path_buf();
+    // The locked version from Cargo.lock and its source in the cargo
+    // registry: `cargo metadata` would need every platform's crates (the
+    // Linux CI cache has no iOS-only ones).
+    let lock = std::fs::read_to_string(root.join("Cargo.lock")).unwrap();
+    let version = lock
+        .split("[[package]]")
+        .find(|p| p.lines().any(|l| l.trim() == r#"name = "rar-reader""#))
+        .and_then(|p| p.lines().find_map(|l| l.trim().strip_prefix("version = \"")?.strip_suffix('"')))
+        .expect("rar-reader is in Cargo.lock")
+        .to_string();
+    let home = std::env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(|h| PathBuf::from(h).join(".cargo"))).expect("cargo home");
+    let dir = std::fs::read_dir(home.join("registry/src"))
+        .expect("cargo registry sources")
+        .flatten()
+        .map(|d| d.path().join(format!("rar-reader-{version}")))
+        .find(|p| p.join("Cargo.toml").is_file())
+        .unwrap_or_else(|| panic!("rar-reader {version} source under {}", home.display()));
+    let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+    assert!(manifest.lines().any(|l| l.trim() == r#"license = "BSD-2-Clause""#), "re-check ADR-0015 if the licence changed");
     let lf = |p: &Path| std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display())).replace("\r\n", "\n");
     let notices = lf(&root.join("THIRD_PARTY_NOTICES.txt"));
-    let version = pkg["version"].as_str().unwrap();
     assert!(notices.contains(&format!("rar-reader {version} ")), "THIRD_PARTY_NOTICES.txt names another rar-reader version than {version}");
     for f in ["LICENSE", "NOTICE"] {
         assert!(notices.contains(&lf(&dir.join(f))), "THIRD_PARTY_NOTICES.txt lacks rar-reader {version}'s {f} verbatim; copy it from {}", dir.display());

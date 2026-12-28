@@ -5,6 +5,7 @@ members = [
     "crates/ir",
     "crates/core",
     "crates/rig-engine",
+    "crates/dynamics",
     "crates/skinning",
     "crates/project",
     "crates/plugin-abi",
@@ -124,4 +125,7 @@ opt-level = 2
 opt-level = 2
 
 [profile.dev.package.bw_rig_engine]
+opt-level = 2
+
+[profile.dev.package.bw_dynamics]
 opt-level = 2

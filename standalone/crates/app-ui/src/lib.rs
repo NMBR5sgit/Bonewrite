@@ -95,6 +95,8 @@ mod tests_m10_recovery;
 #[cfg(test)]
 mod tests_m10_paint_cancel;
 #[cfg(test)]
+mod tests_springs;
+#[cfg(test)]
 mod tests_timeline;
 #[cfg(test)]
 mod tests_help;

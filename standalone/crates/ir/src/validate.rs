@@ -335,6 +335,24 @@ fn validate_rig(scene: &IrScene, out: &mut Vec<Issue>) {
             ConstraintKind::Driver { source: DriverSource::Attribute { name }, .. } if rig.attribute(name).is_none() => {
                 err(out, "CONSTRAINT_ATTRIBUTE_MISSING", format!("{at}: attribute '{name}' missing"));
             }
+            ConstraintKind::Spring { stiffness, damping, mass, gravity, rotation_limit, translation_limit } => {
+                let positive = |v: f64| v.is_finite() && v > 0.0;
+                let non_negative = |v: f64| v.is_finite() && v >= 0.0;
+                let bad = [
+                    (!positive(*stiffness)).then(|| format!("stiffness {stiffness} must be > 0")),
+                    (!non_negative(*damping)).then(|| format!("damping {damping} must be >= 0")),
+                    (!positive(*mass)).then(|| format!("mass {mass} must be > 0")),
+                    gravity.iter().any(|g| !g.is_finite()).then(|| format!("gravity {gravity:?} is non-finite")),
+                    rotation_limit.filter(|l| !non_negative(*l)).map(|l| format!("rotation_limit {l} must be >= 0")),
+                    translation_limit.filter(|l| !non_negative(*l)).map(|l| format!("translation_limit {l} must be >= 0")),
+                ];
+                for m in bad.into_iter().flatten() {
+                    err(out, "CONSTRAINT_SPRING_INVALID", format!("{at}: {m}"));
+                }
+                if rig.constraints.iter().take_while(|o| !std::ptr::eq(*o, c)).any(|o| o.enabled && o.owner == c.owner && o.kind.is_dynamic()) {
+                    warn(out, "CONSTRAINT_SPRING_DUPLICATE", format!("{at}: the bone already has a spring; only the first is simulated"));
+                }
+            }
             _ => {}
         }
         for (lo_hi, what) in range_fields(&c.kind) {

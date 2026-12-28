@@ -111,7 +111,12 @@ except that references are in ABI terms.
   - `ball` (`swing_limit`, `twist`, `spring`, `damping`);
   - `fixed`;
   - `driver` (`source`, `channel`, `ratio`, `offset`, `clamp`);
-  - `child_of` (`spaces`, `offsets`, `active`).
+  - `child_of` (`spaces`, `offsets`, `active`);
+  - `spring` (`stiffness` N/m, `damping` ratio, `mass` kg, `gravity` [x, y, z] m/s²,
+    optional `rotation_limit` radians and `translation_limit` metres). This is secondary
+    motion (ADR-0078). Importers may create springs. Exporters never see them: the
+    host bakes springs into keys before an export, or removes them when the profile sets
+    `bake_dynamics` to false.
 - A **target** is one of:
   - `{"kind": "bone", "skeleton", "bone"}`;
   - `{"kind": "node", "node"}`;

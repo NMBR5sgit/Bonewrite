@@ -212,6 +212,22 @@ fn get_lists_references_without_an_abi_equivalent() {
 }
 
 #[test]
+fn spring_constraints_reach_plugins_and_come_back() {
+    // ADR-0078: a plugin sees unbaked spring settings like any other kind.
+    let mut s = base_scene();
+    let kind = ConstraintKind::Spring { stiffness: 80.0, damping: 0.4, mass: 2.0, gravity: [0.0, -9.81, 0.0], rotation_limit: Some(1.0), translation_limit: Some(0.05) };
+    s.rig.constraints.push(IrConstraint { id: 0, name: "tail".into(), owner: BoneKey { skeleton: 7, bone: 10 }, enabled: true, influence: 1.0, kind, properties: Default::default() });
+    let v = rig_json::to_json(&s);
+    let k = &v["rig"]["constraints"][0]["kind"];
+    assert_eq!(k["type"], "spring");
+    assert_eq!((k["stiffness"].as_f64(), k["mass"].as_f64(), k["translation_limit"].as_f64()), (Some(80.0), Some(2.0), Some(0.05)));
+    let mut back = base_scene();
+    let mut report = FidelityReport::default();
+    assert_eq!(rig_json::apply(&mut back, &mut report, &v.to_string()), bw_plugin_abi::RIG_OK, "{}", report.to_text());
+    assert_eq!(back.rig.constraints, s.rig.constraints);
+}
+
+#[test]
 fn invalid_rig_json_is_rejected_and_reported() {
     let table = host_table(RIG_API_V3);
     let base = base_scene();

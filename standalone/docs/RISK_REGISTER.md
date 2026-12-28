@@ -4,7 +4,7 @@ Severity: H/M/L. Owner = who must act. Status as of 2026-12-22.
 
 | ID | Risk | Sev | Mitigation | Trigger / signal | Owner | Status |
 |---|---|---|---|---|---|---|
-| R-01 | Scope creep ("any format", animation authoring, modeling) | H | Hold §5.4 non-goals; milestone gate reviews; capability matrix as published contract | New feature request outside milestone | owner + dev | open |
+| R-01 | Scope creep ("any format", animation authoring, modeling) | H | Hold §5.4 non-goals (one owner-approved exception: secondary motion, ADR-0078, 2026-12-28); milestone gate reviews; capability matrix as published contract | New feature request outside milestone | owner + dev | open |
 | R-02 | FBX write fidelity (dominant cost, §5.1) | H | glTF primary; in-house 7.4 writer with downstream fixture suite (Blender/Unity/Unreal/Godot) | Fixture re-import mismatch | dev | open |
 | R-03 | FBX SDK licence: not redistributable without Autodesk permission | H | Do not ship SDK; `ufbx` (MIT/Unlicense) read + own writer | — | owner (legal) | mitigated by design |
 | R-04 | Auto-weights poor on arbitrary topology | H | Heat→voxel→envelope fallback chain, rigid routing, validation, manual paint as repair path | Validation failures on corpus | dev | open |

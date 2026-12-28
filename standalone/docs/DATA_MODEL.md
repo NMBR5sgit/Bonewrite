@@ -91,5 +91,14 @@ pub struct IrExtensionBag { pub data: BTreeMap<String, serde_json::Value> } // "
 6. Extension keys match `^[a-z0-9_.-]+:[^\s]+$`.
 7. Deterministic serialization: BTreeMap for all maps; vectors in stable-ID order.
 
+## Secondary motion (schema 1.5, ADR-0078)
+`ConstraintKind::Spring { stiffness, damping, mass, gravity, rotation_limit, translation_limit }`
+is the first *dynamic* constraint (`ConstraintKind::is_dynamic`). It is a setting, not a solved
+pose: the stateless constraint solver skips it, and the `bw_dynamics` crate simulates it
+(fixed 1/240 s step, deterministic) for the Studio preview and for baking keys on export.
+Schema 1.5 only adds this variant. Files at 1.0 to 1.4 load and are marked as migrated
+(`PROJECT_MIGRATED`). Older builds warn `PROJECT_NEWER_MINOR` on a 1.5 file and do not know
+the `spring` kind, so open projects with springs in 1.5-aware builds only.
+
 ## Mapping to the extension IR
 The Bonewrite Blender extension's IR (`data/schemas/ir_scene.json`) is a subset (one skeleton, string bone IDs). A one-way migration (`bw_project::migrate::from_extension_ir`) maps string IDs → u32 with an `extension:original_id` entry in the bag, so the extension's fixtures/goldens are reusable as test data. (Data only — no Blender dependency.)

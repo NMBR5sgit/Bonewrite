@@ -16,7 +16,7 @@
 11. Undo/redo (unlimited, stroke-batched), autosave (2 min), crash recovery, test asset library.
 
 ## MVP non-goals (§5.4)
-Modeling/sculpting, texture painting, simulation, physics engine, NLA editor, facial capture/mocap, required AI auto-rig, every proprietary format, perfect conversion, cloud/account, marketplace, 2D rigging.
+Modeling/sculpting, texture painting, simulation, physics engine (exception, owner decision 2026-12-28: secondary motion of a rig, i.e. spring bones, pose-space correctives and soft bodies, baked on export, with a corrective-shape brush that edits corrective shapes only; ADR-0078), NLA editor, facial capture/mocap, required AI auto-rig, every proprietary format, perfect conversion, cloud/account, marketplace, 2D rigging.
 
 ## Hard constraints
 - Core knows no formats; every format is a plugin behind `RigImporterV1`/`RigExporterV1` (§9.1, §19).

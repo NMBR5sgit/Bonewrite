@@ -766,7 +766,8 @@ fn copy_constraints(st: &mut Scratch<'_>, pairs: &BTreeMap<u32, u32>, place: &Pl
                 }
             }
             ConstraintKind::Slider { axis, .. } => *axis = place.polar(&pf, &pt, *axis),
-            ConstraintKind::Fixed => {}
+            // Gravity is a scene-space direction; nothing bone-relative.
+            ConstraintKind::Fixed | ConstraintKind::Spring { .. } => {}
             ConstraintKind::Driver { source, channel, ratio, offset, clamp } => {
                 let s_out = channel_sign(st, place, *channel, from, to);
                 let s_in = match source {
@@ -1030,9 +1031,40 @@ pub fn linked_edits(scene: &IrScene, skeleton: SkeletonId, bone: u32) -> Result<
     Ok(Some(st.finish("linked_edit")))
 }
 
+/// A spring with the defaults (ADR-0078) and a 60° swing limit.
+pub fn default_spring() -> ConstraintKind {
+    ConstraintKind::Spring {
+        stiffness: bw_ir::DEFAULT_SPRING_STIFFNESS,
+        damping: bw_ir::DEFAULT_SPRING_DAMPING,
+        mass: 1.0,
+        gravity: bw_ir::default_gravity(),
+        rotation_limit: Some(60f64.to_radians()),
+        translation_limit: None,
+    }
+}
+
+/// Add a jiggle bone (ADR-0078): a child of `bone` starting at its middle,
+/// half as long, pointing the same way, with a default spring. Weight it to
+/// the soft tissue it should move (paint, or Auto weights).
+pub fn add_jiggle_bone(scene: &IrScene, skeleton: SkeletonId, bone: u32) -> Result<ToolOutput, CmdError> {
+    let mut st = Scratch::new(scene, skeleton)?;
+    let b = st.bone(bone)?.clone();
+    let len = if b.length.is_finite() && b.length > 1e-3 { b.length } else { 0.1 };
+    let w = mat4_mul(&st.world(bone)?, &translation([0.0, len * 0.5, 0.0]));
+    let taken = |n: &str| scene.skeleton(skeleton).is_some_and(|k| k.bones.iter().any(|x| x.name == n));
+    let base = format!("{}_jiggle", b.name);
+    let name = std::iter::once(base.clone()).chain((2..).map(|n| format!("{base}_{n}"))).find(|n| !taken(n)).expect("unbounded");
+    st.add(&plain(&name), Some(bone), &w, len * 0.5)?;
+    let owner = BoneKey { skeleton, bone: *st.created.last().ok_or_else(|| e("TOOL_FAILED", "the jiggle bone was not created"))? };
+    let id = st.scene.rig.next_constraint_id();
+    let c = IrConstraint { id, name: format!("{name}_spring"), owner, enabled: true, influence: 1.0, kind: default_spring(), properties: BTreeMap::new() };
+    st.push(Cmd::AddConstraint { constraint: c, index: None })?;
+    Ok(st.finish("add_jiggle_bone"))
+}
+
 /// Constraint type names [`new_constraint`] accepts, in menu order.
-pub const CONSTRAINT_TYPES: [&str; 14] =
-    ["two_bone_ik", "fabrik", "ccd", "aim", "copy_transform", "limit_rotation", "distance", "path", "hinge", "ball", "slider", "fixed", "driver", "child_of"];
+pub const CONSTRAINT_TYPES: [&str; 15] =
+    ["two_bone_ik", "fabrik", "ccd", "aim", "copy_transform", "limit_rotation", "distance", "path", "hinge", "ball", "slider", "fixed", "driver", "child_of", "spring"];
 
 /// Add a constraint of `type_name` to `owner` with usable defaults. Targets
 /// default to `target`, else a world point at the owner's tail. Ranges are
@@ -1073,6 +1105,7 @@ pub fn new_constraint(scene: &IrScene, owner: BoneKey, type_name: &str, target: 
             let inv = mat4_inverse(&tw).ok_or_else(|| e("TOOL_ARG_INVALID", "child-of space has a singular transform"))?;
             ConstraintKind::ChildOf { spaces: vec![target], offsets: vec![Trs::from_mat4(&mat4_mul(&inv, &w)).0], active: 0 }
         }
+        "spring" => default_spring(),
         other => return Err(e("TOOL_ARG_INVALID", format!("unknown constraint type '{other}'"))),
     };
     let id = st.scene.rig.next_constraint_id();

@@ -1,0 +1,19 @@
+[package]
+name = "bw_dynamics"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Bonewrite secondary motion (ADR-0078): spring bones simulated at a fixed step and baked to keys. Deterministic, headless."
+
+[dependencies]
+bw_math = { path = "../math" }
+bw_ir = { path = "../ir" }
+bw_rig_engine = { path = "../rig-engine" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json = { workspace = true }

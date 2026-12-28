@@ -614,6 +614,7 @@ fn future_and_odd_versions() {
     for (v, ok) in [
         ("1.3", true),
         ("1.4", true),
+        ("1.5", true),
         ("1.99", true),
         ("1.0", true),
         ("2.0", false),

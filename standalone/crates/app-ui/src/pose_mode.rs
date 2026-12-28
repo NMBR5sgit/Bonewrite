@@ -27,6 +27,37 @@ pub struct PoseMode {
     layout: Vec<(u32, Vec<u32>)>,
     /// Bumped on every pose change (viewport re-evaluation key).
     pub revision: u64,
+    /// Live spring bones (ADR-0078); `None` without springs.
+    springs: Option<LiveSprings>,
+}
+
+/// Seconds the springs keep running in plain FK posing after the last
+/// pose change, so they settle after you let go of a bone.
+pub const SPRING_SETTLE_SECONDS: f64 = 3.0;
+/// A clock jump larger than this (seek, scrub) restarts the simulation.
+pub const SPRING_MAX_JUMP: f64 = 0.25;
+
+#[derive(Debug, Clone, PartialEq)]
+enum SpringSource {
+    Fk,
+    Clip(String),
+    Motion(TestMotion),
+}
+
+#[derive(Debug, Clone)]
+struct LiveSprings {
+    sim: bw_dynamics::SpringSim,
+    /// Document state the simulation was built for.
+    doc_key: (u64, u64),
+    source: SpringSource,
+    /// Simulation time of the next evaluation.
+    time: f64,
+    /// Free clock for FK posing.
+    fk_clock: f64,
+    /// Pose revision after the last tick (changes since are the user's).
+    seen: u64,
+    /// Seconds since the last pose change (FK posing).
+    idle: f64,
 }
 
 fn layout(scene: &IrScene) -> Vec<(u32, Vec<u32>)> {
@@ -35,7 +66,7 @@ fn layout(scene: &IrScene) -> Vec<(u32, Vec<u32>)> {
 
 impl PoseMode {
     pub fn new(scene: &IrScene) -> Self {
-        Self { fk: ScenePose::rest(scene), motion: None, clip: None, expression_weights: BTreeMap::new(), layout: layout(scene), revision: 0 }
+        Self { fk: ScenePose::rest(scene), motion: None, clip: None, expression_weights: BTreeMap::new(), layout: layout(scene), revision: 0, springs: None }
     }
 
     /// Follow structural rig edits: a skeleton whose bones changed keeps
@@ -172,9 +203,15 @@ impl PoseMode {
     /// motion's attribute overrides; plus expression morph weights for
     /// deformation. Nothing is written to the scene.
     pub fn preview(&self, scene: &IrScene) -> Preview {
+        self.preview_at(scene, None)
+    }
+
+    /// [`Self::preview`] with the clip or test motion at `time` instead of
+    /// its clock (the springs sample their target pose with this).
+    fn preview_at(&self, scene: &IrScene, time: Option<f64>) -> Preview {
         let mut node_locals = None;
         let mut clip_morphs = None;
-        let playing_clip = self.clip.as_ref().and_then(|c| scene.animations.iter().find(|a| a.name == c.name).map(|a| (a, c.clock.time)));
+        let playing_clip = self.clip.as_ref().and_then(|c| scene.animations.iter().find(|a| a.name == c.name).map(|a| (a, time.unwrap_or(c.clock.time))));
         let (mut pose, attributes, mut notes) = if let Some((clip, time)) = playing_clip {
             let s = sample_clip(scene, clip, time as f32);
             let notes = if s.skipped > 0 { vec![format!("clip '{}': {} channel(s) skipped (inconsistent or aimed at something missing)", clip.name, s.skipped)] } else { Vec::new() };
@@ -186,7 +223,7 @@ impl PoseMode {
         } else {
             match &self.motion {
                 Some(m) => {
-                    let s = motion::sample(scene, m.motion, m.time, &m.settings);
+                    let s = motion::sample(scene, m.motion, time.unwrap_or(m.time), &m.settings);
                     (s.pose, s.attributes, s.notes)
                 }
                 None => (self.fk.clone(), BTreeMap::new(), Vec::new()),
@@ -212,6 +249,76 @@ impl PoseMode {
         };
         notes.dedup();
         Preview { pose, stats, morph_weights, node_locals, notes }
+    }
+
+    fn spring_source(&self) -> (SpringSource, Option<f64>) {
+        match (&self.clip, &self.motion) {
+            (Some(c), _) => (SpringSource::Clip(c.name.clone()), Some(c.clock.time)),
+            (None, Some(m)) => (SpringSource::Motion(m.motion), Some(m.time)),
+            (None, None) => (SpringSource::Fk, None),
+        }
+    }
+
+    /// Follow the clock for the spring bones (ADR-0078), once per frame
+    /// before evaluation. `doc_key` changes whenever the document does (the
+    /// simulation then starts over). A playing clip or test motion drives
+    /// them; in FK posing a free clock runs for [`SPRING_SETTLE_SECONDS`]
+    /// after the last pose change. True when the pose changed and the
+    /// caller should repaint.
+    pub fn tick_springs(&mut self, dt: f64, scene: &IrScene, doc_key: (u64, u64)) -> bool {
+        if !scene.rig.constraints.iter().any(|c| c.enabled && c.kind.is_dynamic()) {
+            self.springs = None;
+            return false;
+        }
+        let (source, clock) = self.spring_source();
+        let revision = self.revision;
+        let live = match &mut self.springs {
+            Some(l) if l.doc_key == doc_key && l.source == source => l,
+            slot => slot.insert(LiveSprings { sim: bw_dynamics::SpringSim::new(scene), doc_key, source, time: 0.0, fk_clock: 0.0, seen: revision.wrapping_sub(1), idle: 0.0 }),
+        };
+        let dt = if dt.is_finite() { dt.clamp(0.0, SPRING_MAX_JUMP) } else { 0.0 };
+        if revision != live.seen {
+            live.idle = 0.0;
+        } else {
+            live.idle += dt;
+        }
+        let t = match clock {
+            Some(t) => t,
+            None => {
+                if live.idle > SPRING_SETTLE_SECONDS {
+                    live.seen = revision;
+                    return false;
+                }
+                live.fk_clock += dt;
+                live.fk_clock
+            }
+        };
+        if t < live.time || t - live.time > SPRING_MAX_JUMP {
+            live.sim.reset();
+        }
+        let moved = t != live.time || live.sim.time().is_none();
+        live.time = t;
+        if moved && clock.is_none() {
+            self.revision += 1;
+        }
+        if let Some(l) = &mut self.springs {
+            l.seen = self.revision;
+        }
+        moved && clock.is_none()
+    }
+
+    /// [`Self::preview`] with the spring bones simulated up to the time of
+    /// the last [`Self::tick_springs`]. Without springs, the same as
+    /// `preview`.
+    pub fn preview_live(&mut self, scene: &IrScene) -> Preview {
+        let mut pv = self.preview(scene);
+        let Some(mut live) = self.springs.take() else { return pv };
+        let (_, clock) = self.spring_source();
+        let fixed = pv.pose.clone();
+        let mut pose_at = |tau: f64| if clock.is_some() { self.preview_at(scene, Some(tau)).pose } else { fixed.clone() };
+        live.sim.advance(scene, live.time, &mut pose_at, &mut pv.pose);
+        self.springs = Some(live);
+        pv
     }
 }
 

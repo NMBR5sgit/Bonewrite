@@ -124,6 +124,20 @@ pub fn export_one(reg: &Registry, scene: &IrScene, req: ExportRequest<'_>) -> Ex
         copy = Cow::Owned(prepared.scene);
     }
     let project = is_project(req.path) && exporter.is_none();
+    // Secondary motion is baked for every file but the project (ADR-0078);
+    // a profile has done it already.
+    let mut dynamics: Option<FidelityReport> = None;
+    if !project && req.profile.is_none() && copy.rig.constraints.iter().any(|c| c.kind.is_dynamic()) {
+        let mut r = FidelityReport::new(xp::OPERATION, "secondary-motion");
+        xp::bake_dynamics(copy.to_mut(), true, xp::DYNAMICS_BAKE_FPS, &mut r, &mut xp::Changes::default());
+        if r.has_errors() && !req.force {
+            done.blocked = true;
+            done.error = Some("secondary motion could not be baked".into());
+            done.report = Some(r);
+            return done;
+        }
+        dynamics = Some(r);
+    }
     let stripped = !project && copy.extensions.data.contains_key(TARGETS_KEY);
     if stripped {
         copy.to_mut().extensions.data.remove(TARGETS_KEY);
@@ -141,6 +155,9 @@ pub fn export_one(reg: &Registry, scene: &IrScene, req: ExportRequest<'_>) -> Ex
         reg.export(&copy, req.path, op).map(|o| (o.report, o.plugin_id)).map_err(|e| (e.to_string(), error_report(&e).cloned()))
     };
     let note = |r: &mut FidelityReport| {
+        if let Some(d) = &dynamics {
+            r.entries.extend(d.entries.iter().cloned());
+        }
         if stripped {
             r.push(
                 Category::Dropped,
@@ -1034,3 +1051,7 @@ impl BatchRun {
 #[cfg(test)]
 #[path = "batch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "batch_dynamics_tests.rs"]
+mod dynamics_tests;

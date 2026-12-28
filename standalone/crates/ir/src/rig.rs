@@ -291,6 +291,47 @@ pub enum ConstraintKind {
     /// times the matching `offsets` entry (captured at setup so switching
     /// does not jump).
     ChildOf { spaces: Vec<Target>, offsets: Vec<Trs>, active: u32 },
+    /// Secondary motion (ADR-0078): the bone follows its animated pose like
+    /// a damped spring, so it lags, overshoots and settles when its parent
+    /// moves, and droops under gravity. Simulated over time by
+    /// `bw_dynamics` (the stateless constraint solver leaves it alone) and
+    /// baked to keys on export.
+    Spring {
+        /// N/m: how hard the bone is pulled back to its animated pose.
+        #[serde(default = "default_spring_stiffness")]
+        stiffness: f64,
+        /// Damping ratio: 0 bounces on; 1 swings past once when the parent
+        /// stops and returns without bouncing; above 1, slower still.
+        #[serde(default = "default_spring_damping")]
+        damping: f64,
+        /// kg: heavier lags and droops more (rest droop = mass·g/stiffness).
+        #[serde(default = "one")]
+        mass: f64,
+        /// m/s² in scene space.
+        #[serde(default = "default_gravity")]
+        gravity: [f64; 3],
+        /// Radians the bone may swing from its animated direction.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rotation_limit: Option<f64>,
+        /// Metres the bone's head may move (absent or 0: it only swings).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        translation_limit: Option<f64>,
+    },
+}
+
+/// Spring defaults (ADR-0078): with mass 1 kg, ω = √100 = 10 rad/s
+/// (about 1.6 bounces a second) and a 0.098 m rest droop at 1 m.
+pub const DEFAULT_SPRING_STIFFNESS: f64 = 100.0;
+pub const DEFAULT_SPRING_DAMPING: f64 = 0.3;
+fn default_spring_stiffness() -> f64 {
+    DEFAULT_SPRING_STIFFNESS
+}
+fn default_spring_damping() -> f64 {
+    DEFAULT_SPRING_DAMPING
+}
+/// Earth gravity in canonical space (Y up, metres).
+pub fn default_gravity() -> [f64; 3] {
+    [0.0, -9.81, 0.0]
 }
 
 fn default_iterations() -> u32 {
@@ -324,7 +365,13 @@ impl ConstraintKind {
             Self::Fixed => "fixed",
             Self::Driver { .. } => "driver",
             Self::ChildOf { .. } => "child_of",
+            Self::Spring { .. } => "spring",
         }
+    }
+
+    /// Simulated over time (ADR-0078), not solved per frame.
+    pub fn is_dynamic(&self) -> bool {
+        matches!(self, Self::Spring { .. })
     }
 
     /// Every target this constraint reads.

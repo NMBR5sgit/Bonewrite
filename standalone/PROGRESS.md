@@ -664,3 +664,12 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - app-ui/src/drop_files.rs: drop_kind + drop_files (Open, .bwskel load or fit, .rigplugin review, image to the unambiguous material, .json suggestion, else a status listing). load_skeleton_path split out of the dialog.
 - Tests: archive_rar_tests.rs (stored RAR 5 writer, checked with 7-Zip and bsdtar; import, nesting both ways, unsafe paths, skips, encryption, bad CRC, limits, batch); tests_zip_import.rs (RAR drop, every drop kind). Smoke: all 11 owner archives under assets/ import, both RARs included; no temp folders left.
 - CI: upload-artifact v7, download-artifact v8 (downloads are by name, so the v5 path change does not apply).
+## 2026-12-28: Spring bones, secondary motion slice 1 (ADR-0078); unreleased
+
+- Owner request: secondary motion in three slices (spring bones, pose-space correctives, soft bodies); non-goal exception recorded in PRODUCT_REQUIREMENTS and RISK_REGISTER R-01.
+- IR: ConstraintKind::Spring (stiffness, damping, mass, gravity, rotation/translation limits), is_dynamic; the static solver skips it (ConstraintStats.dynamic); validation CONSTRAINT_SPRING_INVALID / _DUPLICATE; schema 1.5 (29 goldens re-blessed, version line only).
+- New crate bw_dynamics: SpringSim (fixed 1/240 s semi-implicit step, implicit damping, length and swing projection, critically damped pre-roll of max(1 s, 8/omega) up to 10 s), bake_springs (loops simulated twice), strip_springs.
+- Export: profiles bake by default (bake_dynamics, PROFILE_SPRINGS_BAKED / _NO_CLIP / _DROPPED); export_one without a profile bakes too; the project keeps the settings. glTF and FBX re-imports match the simulation within 2e-3 rad.
+- Studio: live springs in Pose mode (settle after FK edits, follow clips and test motions as baked, restart on seek, step back, loop wrap and edits); Rig panel spring fields and Add jiggle bone (rig_tools::add_jiggle_bone, one undo step).
+- Plugin rig JSON carries spring kinds (test). The rar-reader notices test reads Cargo.lock and the registry instead of `cargo metadata --offline`, which failed in the Linux container on an uncached iOS-only crate.
+- Gate: check/test/clippy exit 0, 1,735 tests passed on Windows and in the CI Linux container.

@@ -453,6 +453,7 @@ impl Remap<'_> {
             | ConstraintKind::Ball { .. }
             | ConstraintKind::Slider { .. }
             | ConstraintKind::Fixed
+            | ConstraintKind::Spring { .. }
             | ConstraintKind::Driver { .. } => {}
         }
     }
