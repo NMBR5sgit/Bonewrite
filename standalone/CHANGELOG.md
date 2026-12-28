@@ -10,6 +10,7 @@ per-milestone log is `PROGRESS.md`.
 
 ### Changed
 - **Fit skeleton to model moves the arm onto the model's arm.** After an arm is turned to the model's arm direction, it is also moved across onto the model's arm axis when the rig's shoulder sits beside it (2–20 % of the arm's reach), also when no turn was needed. The report's `arms` entries have a new `shoulder_offset`. On the owner models (rig from an A-pose FBX), the joints left outside fell from 19, 31 and 22 to 0, 12 and 6.
+- **Fit skeleton to model reads arms hanging at the model's sides.** When nothing lies outward of the shoulder (from about 85° down), the arm is read from horizontal slices of the mesh: an outline of its own beside the body, followed down from the shoulder. An arm pressed against the hip still counts when it is its own surface; an arm merged into the body is left alone with a note. The report's `arms` entries have a new `reader` (`outward` or `hanging`).
 
 ### Fixed
 - **Studio crashed after deleting a mesh node** (or Merge meshes, or undoing either): "index out of bounds" in the viewport (`studio.rs`). The viewport kept its GPU meshes for the old mesh list until another document was opened; it now re-uploads them whenever a mesh is added, removed, reordered or reshaped.

@@ -637,3 +637,10 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 ## 2026-12-27: Spec 9.6/9.7 brought up to ABI v4
 
 - At the owner's request: spec 9.6 manifest example shows api_version = "4" ("1" to "3" still load); 9.7 shows RIG_API_VERSION 4 / MIN 1 and gains a v3 subsection (scene_get_rig_json / scene_set_rig_json, bonewrite.rig/1, RIG_HOST_V2_SIZE) and a v4 subsection (RigSuggesterV1, rig_get_suggester, RIG_KIND_SUGGESTER, worker-only, model_licence / model_sha256, compatibility). Wording taken from ADR-0053, ADR-0066 and bonewrite_plugin.h; no behaviour change. ADR-0053 and ADR-0066 note it.
+## 2026-12-27: Skeleton reuse gaps (ADR-0073 amendments), Studio delete-mesh crash; unreleased
+
+- --save-skeleton: save_skeleton_bytes moved into bw_autorig::fit_skeleton; a fitted skeleton is saved for reuse.
+- Shoulder offset (closes the 1.8.0 known issue): the arm is moved across onto the model's arm axis when 2-20 % of reach off; ArmPoseMatch.shoulder_offset. Owner smoke: outside joints 19/31/22 -> 0/12/6.
+- Arms hanging at the sides: hanging_arm_direction reads horizontal cuts as outlines (cut segments chained by crossed mesh edge, even-odd inside test), runs down from the shoulder; ArmPoseMatch.reader outward/hanging. Lateral-interval design rejected on two owner models (arm overlaps hip in projection). Owner models with arms down were really facing-unclear cases; with forward set, outward reader matches them (outside 40 -> 1-2, 39 -> 18). Hanging reader verified on synthetic meshes only.
+- Studio crash (owner report): deleting a mesh node / Merge meshes / undo indexed past scene.meshes; Gpu now re-uploads when the mesh layout changes, not only the epoch. Test tests_viewport_gpu::deleting_a_mesh_node_and_undoing_it_redraws_without_panicking.
+- Gate: check/test/clippy exit 0, 1,672 tests passed on Windows and in the CI Linux container.

@@ -52,7 +52,7 @@ use bw_templates::{Fit, Frame, LandmarkDecl, LandmarkPositions, Template};
 use serde::{Deserialize, Serialize};
 
 use crate::analysis::{Bounds, WorldGeometry, mesh_instances, world_geometry};
-use crate::arm_pose::{elevation_degrees, target_arm_direction};
+use crate::arm_pose::{elevation_degrees, hanging_arm_direction, target_arm_direction};
 use crate::facing::{LateralFrom, MeshFacing, mesh_facing, snap_quarter, turn_between};
 use crate::proposal::{AutoError, Limits};
 use crate::raycast::{RayMesh, ray_hits, volume_snap};
@@ -273,6 +273,11 @@ pub struct ArmPoseMatch {
     /// or the offset was outside the limits).
     #[serde(default)]
     pub shoulder_offset: f64,
+    /// How the model's arm was read: `outward` (the vertices outward of
+    /// the shoulder) or `hanging` (horizontal cross-sections, for an arm
+    /// hanging at the side).
+    #[serde(default)]
+    pub reader: String,
 }
 
 /// What a fit did, for the UI, the CLI JSON and the tests.
@@ -1000,8 +1005,13 @@ fn match_arm_poses(i: &ArmInput<'_>) -> ArmResult {
             res.notes.push(format!("the {side} arm was not matched to the model's arm pose: its shoulder is not off the body's centre line"));
             continue;
         };
-        let Some(t) = target_arm_direction(&i.geometry.points, ps, outward, reach) else {
-            res.notes.push(format!("the {side} arm was not matched to the model's arm pose: the arm direction is not clear on the mesh"));
+        let read = target_arm_direction(&i.geometry.points, ps, outward, reach)
+            .map(|t| (t, "outward"))
+            .or_else(|| hanging_arm_direction(&i.geometry.points, &i.geometry.tris, ps, mid, outward, reach).map(|t| (t, "hanging")));
+        let Some((t, reader)) = read else {
+            res.notes.push(format!(
+                "the {side} arm was not matched to the model's arm pose: the arm direction is not clear on the mesh (nothing outward of the shoulder, and no hanging arm separate from the body below it)"
+            ));
             continue;
         };
         let angle = dot(src, t.dir).clamp(-1.0, 1.0).acos().to_degrees();
@@ -1012,6 +1022,7 @@ fn match_arm_poses(i: &ArmInput<'_>) -> ArmResult {
             rotated_degrees: 0.0,
             confidence: t.confidence,
             shoulder_offset: 0.0,
+            reader: reader.to_string(),
         };
         if angle > ARM_TURN_MAX_DEGREES {
             res.notes.push(format!("the {side} arm was not matched to the model's arm pose: it would have to turn {angle:.0}°, more than {ARM_TURN_MAX_DEGREES:.0}°"));
@@ -1029,8 +1040,11 @@ fn match_arm_poses(i: &ArmInput<'_>) -> ArmResult {
             }
             m.rotated_degrees = angle;
             res.notes.push(format!(
-                "the {side} arm was turned {angle:.0}° about the shoulder to the model's arm (skeleton {:+.0}°, model {:+.0}° from the horizontal; confidence {:.2})",
-                m.source_degrees, m.target_degrees, m.confidence
+                "the {side} arm was turned {angle:.0}° about the shoulder to the model's arm (skeleton {:+.0}°, model {:+.0}° from the horizontal{}; confidence {:.2})",
+                m.source_degrees,
+                m.target_degrees,
+                if reader == "hanging" { ", read from the cross-sections of an arm hanging at the side" } else { "" },
+                m.confidence
             ));
         }
         // After the turn the arm runs along the model's arm direction from

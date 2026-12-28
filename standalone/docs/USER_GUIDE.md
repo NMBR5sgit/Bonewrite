@@ -403,8 +403,13 @@ Build a rig once, then put it on other characters of any size.
       the joints are moved into it. The notes give the angle turned per side (and the angles the
       rig's and the model's arm had). If the rig's shoulder sits a little beside the model's arm
       (higher, lower, in front or behind), the whole arm is then moved across onto the model's arm,
-      also when no turn was needed; the notes give the distance. When the model's arm is not clear (arms down at its sides,
-      no arms), or the rig has no humanoid arm, the arm is left alone and the notes say so.
+      also when no turn was needed; the notes give the distance. Arms hanging straight down at the
+      model's sides are read too, from slices of the mesh, as long as each arm is a surface of its
+      own beside the body. When the model's arm is not clear (no arms, an arm merged into the body),
+      or the rig has no humanoid arm, the arm is left alone and the notes say so. If the model is
+      not in a rest pose and the fit says its facing is unclear, set **Model faces** first (from the
+      command line: the `forward` fit option): the arms are looked for beside the rig's shoulders,
+      so a rig turned across the model finds none.
       Placed wrists and elbows still win.
     - **Landmarks**: the important joints (hips, hands, feet, head, and so on). Each says **auto**
      with the position the fit gives it, until you press **Place** and click the model; the

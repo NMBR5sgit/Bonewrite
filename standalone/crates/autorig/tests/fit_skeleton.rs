@@ -589,6 +589,54 @@ fn an_arm_beside_the_rigs_shoulder_is_moved_onto_the_models_arm() {
     }
 }
 
+/// The test humanoid with its arms hanging `degrees` below the horizontal
+/// from `[±0.26, 1.42, 0]`, clear of the torso (radius 0.18).
+fn hanging_arms_humanoid(degrees: f64) -> TriMesh {
+    let (rings, segs) = (8, 12);
+    let tube = |a: Vec3, b: Vec3, r: f64| TriMesh::tube(a, b, r, rings, segs);
+    let mut parts = vec![tube([0.0, 0.9, 0.0], [0.0, 1.5, 0.0], 0.18), TriMesh::sphere([0.0, 1.68, 0.0], 0.12, rings, segs), tube([0.0, 1.68, 0.1], [0.0, 1.66, 0.17], 0.025)];
+    let a = degrees.to_radians();
+    for side in [-1.0, 1.0] {
+        parts.push(tube([side * 0.26, 1.42, 0.0], [side * (0.26 + 0.6 * a.cos()), 1.42 - 0.6 * a.sin(), 0.0], 0.05));
+        parts.push(tube([side * 0.1, 0.92, 0.0], [side * 0.1, 0.06, 0.0], 0.07));
+        parts.push(tube([side * 0.1, 0.05, -0.04], [side * 0.1, 0.05, 0.26], 0.05));
+    }
+    TriMesh::union(&parts)
+}
+
+#[test]
+fn a_t_pose_skeleton_on_a_model_with_hanging_arms_reads_them_from_cross_sections() {
+    let degrees = 88.0;
+    let (src, sid) = source_scene();
+    let before = joints(&src, sid);
+    let target = scene_of(vec![hanging_arms_humanoid(degrees)]);
+    let f = fit_file(&target, &bw_project::save_skeleton(&src, sid).unwrap().0, &FitOptions::default());
+    let r = &f.report;
+    let after = joints(&applied(&target, &f), r.skeleton);
+    eprintln!("hanging arms: arms {:?}; outside {:?}", r.arms, r.outside);
+    assert_eq!(r.arms.len(), 2, "{:?} {:?}", r.arms, r.assumptions);
+    for a in &r.arms {
+        assert_eq!(a.reader, "hanging", "{a:?}");
+        assert!((a.rotated_degrees - degrees).abs() < 4.0 && (a.target_degrees + degrees).abs() < 4.0, "{a:?}");
+    }
+    assert!(r.assumptions.iter().any(|a| a.contains("hanging at the side")), "{:?}", r.assumptions);
+    // Every arm joint lies on its side's arm axis.
+    let a = degrees.to_radians();
+    let mut worst = (0.0f64, String::new());
+    for n in before.keys().filter(|n| ["upperarm", "forearm", "hand"].iter().any(|k| n.starts_with(k)) && !n.contains('#')) {
+        let p = after[n];
+        let s = if before[n][0] < 0.0 { -1.0 } else { 1.0 };
+        let (o, d) = ([s * 0.26, 1.42, 0.0], [s * a.cos(), -a.sin(), 0.0]);
+        let q = sub(p, o);
+        let off = length(sub(q, [d[0] * (q[0] * d[0] + q[1] * d[1]), d[1] * (q[0] * d[0] + q[1] * d[1]), 0.0]));
+        if off > worst.0 {
+            worst = (off, n.clone());
+        }
+    }
+    eprintln!("hanging arms: worst joint {:.4} m off the arm axis ({})", worst.0, worst.1);
+    assert!(worst.0 < 0.02, "{} is {} off the arm axis", worst.1, worst.0);
+}
+
 #[test]
 fn matching_arms_keeps_frames_so_retargeting_still_works() {
     // The fitted frames are the old ones turned, not rebuilt: the arm bones
