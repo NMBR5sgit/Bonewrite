@@ -116,6 +116,70 @@ fn an_existing_shape_is_kept_and_a_bad_video_changes_nothing() {
     assert!(d2.scene.animations.is_empty() && d2.scene.meshes[0].blend_shapes.is_empty() && d2.history.undo_labels().is_empty());
 }
 
+/// A mono 16-bit PCM WAV: silence, a loud burst, silence.
+fn wav_16bit(seconds: f64, rate: u32) -> Vec<u8> {
+    let n = (seconds * rate as f64) as usize;
+    let mut data = Vec::new();
+    for i in 0..n {
+        let v: i16 = if i > n / 4 && i < n / 2 { (i % 97) as i16 * 300 } else { 0 };
+        data.extend_from_slice(&v.to_le_bytes());
+    }
+    let mut v = b"RIFF".to_vec();
+    v.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+    v.extend_from_slice(b"WAVE");
+    v.extend_from_slice(b"fmt ");
+    v.extend_from_slice(&16u32.to_le_bytes());
+    v.extend_from_slice(&1u16.to_le_bytes());
+    v.extend_from_slice(&1u16.to_le_bytes());
+    v.extend_from_slice(&rate.to_le_bytes());
+    v.extend_from_slice(&(rate * 2).to_le_bytes());
+    v.extend_from_slice(&2u16.to_le_bytes());
+    v.extend_from_slice(&16u16.to_le_bytes());
+    v.extend_from_slice(b"data");
+    v.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    v.extend_from_slice(&data);
+    v
+}
+
+#[test]
+fn lip_sync_from_audio_adds_mouth_shapes_and_one_clip() {
+    let mut d = face_doc();
+    let steps = d.history.undo_labels().len();
+    let summary = d.lip_sync_from_audio(0, &wav_16bit(1.0, 8000)).unwrap();
+    assert!(summary.contains("30 frames"), "{summary}");
+    let mouth = bw_rig_engine::expression::ARKIT_BLENDSHAPES.iter().filter(|n| n.starts_with("mouth") || n.starts_with("jaw")).count();
+    assert_eq!(d.scene.meshes[0].blend_shapes.len(), mouth, "only the mouth and jaw shapes");
+    assert_eq!(d.scene.animations.len(), 1);
+    assert_eq!(d.scene.animations[0].name, "lip_sync");
+    assert_eq!(d.scene.animations[0].channels[0].times.len(), 30);
+    assert_eq!(d.history.undo_labels().len(), steps + 1);
+    assert_eq!(d.history.undo_labels().last().copied(), Some("Lip sync from lip_sync"));
+
+    // A second run keeps a unique name; a bad file changes nothing.
+    d.lip_sync_from_audio(0, &wav_16bit(1.0, 8000)).unwrap();
+    assert_eq!(d.scene.animations.len(), 2);
+    assert_ne!(d.scene.animations[0].name, d.scene.animations[1].name);
+    let mut d2 = face_doc();
+    assert!(d2.lip_sync_from_audio(0, b"junk").unwrap_err().contains("not an audio file"));
+    assert!(d2.scene.animations.is_empty() && d2.scene.meshes[0].blend_shapes.is_empty() && d2.history.undo_labels().is_empty());
+}
+
+#[test]
+fn lip_sync_visemes_adds_15_shapes_and_one_clip() {
+    let mut d = face_doc();
+    let steps = d.history.undo_labels().len();
+    let summary = d.lip_sync_visemes(0, &wav_16bit(1.0, 8000)).unwrap();
+    assert!(summary.contains("15 viseme shape(s) added"), "{summary}");
+    assert_eq!(d.scene.meshes[0].blend_shapes.len(), 15);
+    assert!(d.scene.meshes[0].blend_shapes.iter().all(|b| bw_rig_engine::lip_sync::VISEMES.contains(&b.name.as_str())));
+    assert_eq!(d.scene.animations.len(), 1);
+    assert_eq!(d.scene.animations[0].name, "lip_sync_visemes");
+    assert_eq!(d.scene.animations[0].channels[0].values.len(), 30 * 15);
+    assert_eq!(d.scene.animations[0].channels[0].times.len(), 30);
+    assert_eq!(d.history.undo_labels().len(), steps + 1);
+    assert_eq!(d.history.undo_labels().last().copied(), Some("Lip sync visemes from lip_sync_visemes"));
+}
+
 #[test]
 fn the_workflows_panel_offers_face_blendshape_generation() {
     let mut s = Studio::new(registry());
@@ -131,5 +195,7 @@ fn the_workflows_panel_offers_face_blendshape_generation() {
     out = settle(&mut s, &ctx);
     let l = labels(&out);
     assert!(l.iter().any(|x| x == "Generate face blendshapes"), "{l:?}");
+    assert!(l.iter().any(|x| x == "Lip sync from audio"), "{l:?}");
+    assert!(l.iter().any(|x| x == "Lip sync (15 visemes)"), "{l:?}");
     assert!(l.iter().any(|x| x == "ARKit 52"), "{l:?}");
 }

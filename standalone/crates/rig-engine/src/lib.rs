@@ -23,6 +23,7 @@ pub mod corrective;
 pub mod expression;
 pub mod face_capture;
 pub mod foot_lock;
+pub mod lip_sync;
 pub mod motion;
 pub mod pose_driver;
 mod par;
@@ -109,6 +110,8 @@ mod corrective_tests;
 mod face_capture_tests;
 #[cfg(test)]
 mod foot_lock_tests;
+#[cfg(test)]
+mod lip_sync_tests;
 #[cfg(test)]
 mod nla_tests;
 #[cfg(test)]

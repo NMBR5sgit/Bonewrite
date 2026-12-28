@@ -206,6 +206,80 @@ impl Document {
         ))
     }
 
+    /// Lip sync from audio (roadmap feature 20): analyse a WAV or MP3 and
+    /// drive the mouth ARKit shapes on `mesh` with a clip, one key per frame
+    /// at 30 fps. The missing mouth and jaw shapes are created (zero deltas
+    /// to sculpt). One undo step. Returns the summary.
+    pub fn lip_sync_from_audio(&mut self, mesh: MeshId, audio: &[u8]) -> Result<String, String> {
+        let cap = bw_rig_engine::lip_sync::analyse_audio(audio)?;
+        let mut name = "lip_sync".to_string();
+        while self.scene.animations.iter().any(|c| c.name == name) {
+            name = bw_core::rig_tools::next_in_sequence(&name);
+        }
+        let mut added = 0usize;
+        let clip_name = name.clone();
+        self.group(&format!("Lip sync from {clip_name}"), |doc| {
+            let mi = doc.mesh_index(mesh).ok_or_else(|| "the mesh is gone".to_string())?;
+            let mut m = doc.scene.meshes[mi].clone();
+            added = 0;
+            for n in bw_rig_engine::expression::ARKIT_BLENDSHAPES {
+                if !(n.starts_with("mouth") || n.starts_with("jaw")) || m.blend_shapes.iter().any(|b| b.name == n) {
+                    continue;
+                }
+                m.blend_shapes.push(bw_ir::IrBlendShape { name: (*n).into(), position_deltas: vec![[0.0; 3]; m.positions.len()], normal_deltas: None, default_weight: 0.0 });
+                added += 1;
+            }
+            doc.run(Cmd::ReplaceMesh { mesh: m })?;
+            let shape_count = doc.scene.meshes[doc.mesh_index(mesh).ok_or_else(|| "the mesh is gone".to_string())?].blend_shapes.len();
+            let mut clip = bw_rig_engine::face_capture::weights_to_clip(mesh, shape_count, &cap);
+            clip.name = clip_name.clone();
+            doc.run(Cmd::SetClip { name: clip_name.clone(), clip: Some(clip), index: None })?;
+            Ok(())
+        })?;
+        Ok(format!(
+            "Lip sync: {} frames at 30 fps; {} mouth blend shape(s) added, clip '{clip_name}' drives them (one undo step; sculpt the new shapes, then map the ARKit 52 / VRM presets)",
+            cap.frames,
+            added
+        ))
+    }
+
+    /// Lip sync in the classic 15 visemes (roadmap feature 20): the same
+    /// audio, but the clip drives 15 viseme shapes (`sil`, `PP`, ... `O`)
+    /// instead of the ARKit-52 mouth set. The missing visemes are created
+    /// (zero deltas to sculpt). One undo step. Returns the summary.
+    pub fn lip_sync_visemes(&mut self, mesh: MeshId, audio: &[u8]) -> Result<String, String> {
+        let cap = bw_rig_engine::lip_sync::analyse_audio_visemes(audio)?;
+        let mut name = "lip_sync_visemes".to_string();
+        while self.scene.animations.iter().any(|c| c.name == name) {
+            name = bw_core::rig_tools::next_in_sequence(&name);
+        }
+        let mut added = 0usize;
+        let clip_name = name.clone();
+        self.group(&format!("Lip sync visemes from {clip_name}"), |doc| {
+            let mi = doc.mesh_index(mesh).ok_or_else(|| "the mesh is gone".to_string())?;
+            let mut m = doc.scene.meshes[mi].clone();
+            added = 0;
+            for n in bw_rig_engine::lip_sync::VISEMES {
+                if m.blend_shapes.iter().any(|b| b.name == *n) {
+                    continue;
+                }
+                m.blend_shapes.push(bw_ir::IrBlendShape { name: (*n).into(), position_deltas: vec![[0.0; 3]; m.positions.len()], normal_deltas: None, default_weight: 0.0 });
+                added += 1;
+            }
+            doc.run(Cmd::ReplaceMesh { mesh: m })?;
+            let shape_count = doc.scene.meshes[doc.mesh_index(mesh).ok_or_else(|| "the mesh is gone".to_string())?].blend_shapes.len();
+            let mut clip = bw_rig_engine::lip_sync::visemes_to_clip(mesh, shape_count, &cap);
+            clip.name = clip_name.clone();
+            doc.run(Cmd::SetClip { name: clip_name.clone(), clip: Some(clip), index: None })?;
+            Ok(())
+        })?;
+        Ok(format!(
+            "Lip sync (15 visemes): {} frames at 30 fps; {} viseme shape(s) added, clip '{clip_name}' drives them (one undo step; sculpt the new shapes)",
+            cap.frames,
+            added
+        ))
+    }
+
     /// Straighten arm-like limb chains into a T or A rest pose (spec
     /// §6.3.4 A/T-pose normaliser) as one undo step. On a skeleton no
     /// mesh is bound to, the bind pose follows the rest pose; on a bound

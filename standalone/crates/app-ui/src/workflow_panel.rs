@@ -557,6 +557,30 @@ impl Studio {
                 };
                 self.edit(r);
             }
+            if ui.button("Lip sync from audio").on_hover_text("Pick an audio file (WAV/MP3): reads the dialogue's energy and drives the mouth ARKit shapes on the selected mesh with a clip, one key per frame at 30 fps (the missing mouth and jaw shapes get zero deltas to sculpt), one undo step. Then press ARKit 52 or VRM to map the expressions").clicked() {
+                let mesh = self.doc.selected_mesh();
+                let r = match (mesh, rfd::FileDialog::new().add_filter("Audio", &["wav", "mp3"]).pick_file()) {
+                    (Some(mesh), Some(p)) => match std::fs::read(&p) {
+                        Ok(audio) => self.doc.lip_sync_from_audio(mesh, &audio).map(|s| self.status = s),
+                        Err(e) => Err(format!("cannot read {}: {e}", p.display())),
+                    },
+                    (None, _) => Err("Select the face mesh first".into()),
+                    (_, None) => Err("No audio file chosen".into()),
+                };
+                self.edit(r);
+            }
+            if ui.button("Lip sync (15 visemes)").on_hover_text("The same audio, but the clip drives the classic 15 viseme shapes (sil, PP, FF, TH, DD, kk, CH, SS, zz, nn, RR, aa, E, I, O) instead of the ARKit-52 mouth set; the missing visemes get zero deltas to sculpt. One undo step").clicked() {
+                let mesh = self.doc.selected_mesh();
+                let r = match (mesh, rfd::FileDialog::new().add_filter("Audio", &["wav", "mp3"]).pick_file()) {
+                    (Some(mesh), Some(p)) => match std::fs::read(&p) {
+                        Ok(audio) => self.doc.lip_sync_visemes(mesh, &audio).map(|s| self.status = s),
+                        Err(e) => Err(format!("cannot read {}: {e}", p.display())),
+                    },
+                    (None, _) => Err("Select the face mesh first".into()),
+                    (_, None) => Err("No audio file chosen".into()),
+                };
+                self.edit(r);
+            }
         });
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.workflow.expression_name).desired_width(110.0));

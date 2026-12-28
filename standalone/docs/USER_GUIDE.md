@@ -646,7 +646,9 @@ Tick **Pose mode** in the Rig panel. You can then pose bones to test the rig.
   has sliders for facial expressions. **Generate face blendshapes** turns a face video (MP4/MOV)
   into the 52 ARKit blend shapes on the selected mesh plus a clip that drives their weights, one
   key per frame; sculpt the new shapes and press **ARKit 52** or **VRM** to map them to
-  expression presets.
+  expression presets. **Lip sync from audio** (WAV/MP3) does the same for dialogue: the mouth
+  ARKit shapes follow the recording's energy, or **Lip sync (15 visemes)** drives the classic
+  viseme shapes (sil, PP, FF, ... aa, E, I, O) instead; both are one undo step.
 
 ### Animation clips (Timeline panel)
 
