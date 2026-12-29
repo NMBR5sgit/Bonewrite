@@ -7,7 +7,7 @@ use bw_app_ui::document::Document;
 use bw_core::command::Cmd;
 use bw_core::retarget::RetargetRequest;
 use bw_ir::*;
-use bw_math::{Mat4, Trs, Vec3, mat4_inverse, mat4_mul, normalize, quat_from_to};
+use bw_math::{Mat4, Trs, Vec3, mat4_inverse, mat4_mul, mat4_transform_point, normalize, quat_from_to};
 use bw_plugin_host::Trust;
 use bw_rig_engine::expression::PresetSet;
 use bw_rig_engine::retarget::RetargetOptions;
@@ -101,12 +101,24 @@ fn main() {
     };
     // The meshes are region/material chunks of ONE character (each ~65k verts,
     // overlapping bboxes); the single largest chunk need not reach the feet.
-    // Fit, landmarks and soft-tissue bands all use the union of every mesh.
+    // Fit, landmarks and soft-tissue bands all use the union of every mesh, in
+    // WORLD space: place_on_grid moves the mesh NODES, so raw vertex positions
+    // are mesh-local and would build the skeleton a metre below the mesh.
     let all_pos: Vec<Vec3> = doc
         .scene
         .meshes
         .iter()
-        .flat_map(|m| m.positions.iter().map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]))
+        .enumerate()
+        .flat_map(|(mi, m)| {
+            let world = doc
+                .scene
+                .nodes
+                .iter()
+                .find(|n| n.mesh == Some(mi as u32))
+                .map(|n| bw_core::ops::node_world(&doc.scene, n.id))
+                .unwrap_or(bw_math::IDENTITY);
+            m.positions.iter().map(move |p| mat4_transform_point(&world, [p[0] as f64, p[1] as f64, p[2] as f64]))
+        })
         .collect();
     let lo: Vec3 = [
         all_pos.iter().map(|p| p[0]).fold(f64::MAX, f64::min),
@@ -175,7 +187,9 @@ fn main() {
     // to the full mesh extent (~1.2x over-stretch) and re-anchors, which
     // double-transforms the landmark placement and mangles the legs. The
     // landmarks already put the skeleton at her real proportions.
-    let g = generate(&doc.scene, &tmpl, &ParamValues::new(), &landmarks, Target::NewSkeleton { name: tmpl.id.clone() })
+    let mut params = ParamValues::new();
+    params.set("fingers", true); // the template's optional digit module (3 bones per finger)
+    let g = generate(&doc.scene, &tmpl, &params, &landmarks, Target::NewSkeleton { name: tmpl.id.clone() })
         .unwrap_or_else(|e| panic!("generate: {e}"));
     let sk_id = g.skeleton;
     let rig_bones = g.created.clone();
@@ -430,6 +444,12 @@ fn main() {
     let req = RetargetRequest { clip: None, map: vec![], options: RetargetOptions { target_skeleton: 0, ..RetargetOptions::default() } };
     doc.retarget_from(&motion.scene, &req).expect("retarget");
     println!("clips now: {:?}", doc.scene.animations.iter().map(|c| c.name.clone()).collect::<Vec<_>>());
+    // Bake the springs into every clip so the jiggle is part of the exported
+    // animation (the bake keys the spring bones and removes the constraints).
+    let bakes = bw_dynamics::bake_springs(&mut doc.scene, 30.0).expect("bake springs");
+    for (b, name) in bakes.iter().zip(doc.scene.animations.iter().map(|c| c.name.clone())) {
+        println!("baked springs into '{name}': {} bones, {} keys (looped {})", b.bones, b.keys, b.looped);
+    }
     dump_bones(&doc, sk_id, "retarget");
 
     // 9. Export: rigged, sprung, blend-shaped, dancing GLB.
