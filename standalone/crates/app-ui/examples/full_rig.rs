@@ -7,13 +7,13 @@ use bw_app_ui::document::Document;
 use bw_core::command::Cmd;
 use bw_core::retarget::RetargetRequest;
 use bw_ir::*;
-use bw_math::{Trs, Vec3, mat4_inverse, mat4_mul, normalize, quat_from_to};
+use bw_math::{Mat4, Trs, Vec3, mat4_inverse, mat4_mul, normalize, quat_from_to};
 use bw_plugin_host::Trust;
 use bw_rig_engine::expression::PresetSet;
 use bw_rig_engine::retarget::RetargetOptions;
 use bw_skinning::{AutoSettings, auto_weights, plan_bind};
 use bw_skinning::auto::AutoInput;
-use bw_templates::{LandmarkPositions, ParamValues, builtin};
+use bw_templates::{LandmarkPositions, ParamValues, Target, builtin, generate};
 use std::path::Path;
 
 const Y: Vec3 = [0.0, 1.0, 0.0];
@@ -99,28 +99,130 @@ fn main() {
         let m = doc.scene.mesh(body).unwrap();
         (m.name.clone(), m.positions.clone())
     };
-    println!("imported: {} meshes, body = '{}' ({} verts)", doc.scene.meshes.len(), body_name, body_pos.len());
+    // The meshes are region/material chunks of ONE character (each ~65k verts,
+    // overlapping bboxes); the single largest chunk need not reach the feet.
+    // Fit, landmarks and soft-tissue bands all use the union of every mesh.
+    let all_pos: Vec<Vec3> = doc
+        .scene
+        .meshes
+        .iter()
+        .flat_map(|m| m.positions.iter().map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]))
+        .collect();
     let lo: Vec3 = [
-        body_pos.iter().map(|p| p[0] as f64).fold(f64::MAX, f64::min),
-        body_pos.iter().map(|p| p[1] as f64).fold(f64::MAX, f64::min),
-        body_pos.iter().map(|p| p[2] as f64).fold(f64::MAX, f64::min),
+        all_pos.iter().map(|p| p[0]).fold(f64::MAX, f64::min),
+        all_pos.iter().map(|p| p[1]).fold(f64::MAX, f64::min),
+        all_pos.iter().map(|p| p[2]).fold(f64::MAX, f64::min),
     ];
     let hi: Vec3 = [
-        body_pos.iter().map(|p| p[0] as f64).fold(f64::MIN, f64::max),
-        body_pos.iter().map(|p| p[1] as f64).fold(f64::MIN, f64::max),
-        body_pos.iter().map(|p| p[2] as f64).fold(f64::MIN, f64::max),
+        all_pos.iter().map(|p| p[0]).fold(f64::MIN, f64::max),
+        all_pos.iter().map(|p| p[1]).fold(f64::MIN, f64::max),
+        all_pos.iter().map(|p| p[2]).fold(f64::MIN, f64::max),
     ];
     let h = hi[1] - lo[1];
-    println!("body bbox: {lo:?} .. {hi:?} (height {h:.3})");
+    println!("imported: {} meshes, body = '{}' ({} verts), union bbox {lo:?} .. {hi:?} (height {h:.3})", doc.scene.meshes.len(), body_name, body_pos.len());
 
     // 2. One-click humanoid auto-rig (biped template, fitted to the mesh).
+    //    Landmarks from the mesh so the generated skeleton is built at her
+    //    real proportions (template names, absolute world positions); the fit
+    //    then only fine-tunes. k scales the 1.8 m template to her height.
     let lib = builtin();
     let tmpl = lib.find("biped").expect("biped template").clone();
-    let rig = doc
-        .auto_rig_creature(body, &tmpl, &ParamValues::new(), &LandmarkPositions::new(), &AutoSettings::default())
-        .unwrap_or_else(|e| panic!("auto-rig: {e}"));
-    let sk_id = rig.skeleton;
-    println!("auto-rig: {} bones, {} IK/FK blends", rig.bones.len(), rig.ik_fk);
+    let k = h / 1.8;
+    let cx = (lo[0] + hi[0]) / 2.0;
+    let cz = (lo[2] + hi[2]) / 2.0;
+    let tl = |tx: f64, ty: f64, tz: f64| -> Vec3 { [cx + tx * k, lo[1] + ty * k, cz + tz * k] };
+    // Feet: the lowest 10 % of vertices, split left/right by the x median.
+    let feet: Vec<Vec3> = all_pos.iter().cloned().filter(|p| p[1] <= lo[1] + 0.10 * h).collect();
+    let mut fx: Vec<f64> = feet.iter().map(|p| p[0]).collect();
+    let fx_med = if fx.is_empty() { cx } else { median(&mut fx) };
+    let foot_l: Vec<Vec3> = feet.iter().cloned().filter(|p| p[0] < fx_med).collect();
+    let foot_r: Vec<Vec3> = feet.iter().cloned().filter(|p| p[0] >= fx_med).collect();
+    let ankle_y = lo[1] + 0.06 * h;
+    // Place EVERY template landmark through the rigid map tl(), so the
+    // Shepard displacement is a uniform shift and nothing is under-constrained
+    // (an unplaced chest/head_base/ball/toe otherwise gets pulled around by
+    // the T-pose arms and stretches the spine). Mirrors reflect automatically.
+    let shoulder_y = tl(0.0, 1.42, 0.0)[1];
+    let mut landmarks = LandmarkPositions::new();
+    landmarks.insert("pelvis".into(), tl(0.0, 0.95, 0.0));
+    landmarks.insert("chest".into(), tl(0.0, 1.40, 0.0));
+    landmarks.insert("head_base".into(), tl(0.0, 1.60, 0.0));
+    landmarks.insert("head_top".into(), tl(0.0, 1.82, -0.02));
+    landmarks.insert("hip".into(), tl(0.10, 0.92, 0.0));
+    landmarks.insert("knee".into(), tl(0.11, 0.50, -0.03));
+    // T-pose arms: elbow/wrist/hand at shoulder height, spread in x.
+    landmarks.insert("shoulder".into(), tl(0.20, 1.42, 0.0));
+    landmarks.insert("elbow".into(), [cx + 0.46 * k, shoulder_y, cz + 0.03 * k]);
+    landmarks.insert("wrist".into(), [cx + 0.70 * k, shoulder_y, cz - 0.02 * k]);
+    landmarks.insert("hand_tip".into(), [cx + 0.78 * k, shoulder_y, cz - 0.03 * k]);
+    // Feet from the mesh: ankle at the foot centroid, ball/toe forward of it.
+    // The template mirrors "ankle"/"ball"/"toe" onto .L (the +x side, where
+    // hip.L/knee live) and "ankle_r" onto .R, so the primary landmarks come
+    // from the +x cluster and the _r override from the -x one.
+    if !foot_r.is_empty() {
+        let c = centroid(&foot_r);
+        landmarks.insert("ankle".into(), [c[0], ankle_y, c[2]]);
+        landmarks.insert("ball".into(), [c[0], lo[1] + 0.02 * k, c[2] - 0.12 * k]);
+        landmarks.insert("toe".into(), [c[0], lo[1] + 0.02 * k, c[2] - 0.20 * k]);
+    }
+    if !foot_l.is_empty() {
+        let c = centroid(&foot_l);
+        landmarks.insert("ankle_r".into(), [c[0], ankle_y, c[2]]);
+    }
+    println!("landmarks (k={k:.3}): {:?}", landmarks.iter().map(|(n, p)| (n.clone(), [p[0], p[1], p[2]])).collect::<Vec<_>>());
+    // Generate the skeleton at the landmark positions and bind directly.
+    // fit_skeleton is skipped on purpose: it rescales the joint-HEADS extent
+    // to the full mesh extent (~1.2x over-stretch) and re-anchors, which
+    // double-transforms the landmark placement and mangles the legs. The
+    // landmarks already put the skeleton at her real proportions.
+    let g = generate(&doc.scene, &tmpl, &ParamValues::new(), &landmarks, Target::NewSkeleton { name: tmpl.id.clone() })
+        .unwrap_or_else(|e| panic!("generate: {e}"));
+    let sk_id = g.skeleton;
+    let rig_bones = g.created.clone();
+    run_cmd(&mut doc, g.cmd.clone());
+    let plan0 = plan_bind(&doc.scene, body, sk_id).unwrap_or_else(|e| panic!("plan_bind: {}: {}", e.code, e.message));
+    let sk0 = doc.scene.skeleton(sk_id).unwrap().clone();
+    let input0 = AutoInput { positions: &plan0.positions, indices: &plan0.indices, skeleton: &sk0, existing: None };
+    let w0 = auto_weights(&input0, &AutoSettings::default(), &mut |_, _| true).expect("auto_weights");
+    run_cmd(&mut doc, plan0.finish(w0.weights).expect("plan.finish"));
+    // One pure-IK blend entry per two-bone IK chain.
+    let mut ik_fk = 0usize;
+    let chains: Vec<IrConstraint> = doc
+        .scene
+        .rig
+        .constraints
+        .iter()
+        .filter(|c| c.owner.skeleton == sk_id && matches!(c.kind, ConstraintKind::TwoBoneIk { .. }))
+        .cloned()
+        .collect();
+    for c in &chains {
+        let sk = doc.scene.skeleton(sk_id).unwrap().clone();
+        let lower = sk.index_of(c.owner.bone).expect("ik owner bone");
+        let upper_id = sk.bones[sk.bones[lower].parent_index.max(0) as usize].id;
+        let lower_id = sk.bones[lower].id;
+        run_cmd(&mut doc, Cmd::SetIkFk { upper: BoneKey { skeleton: sk_id, bone: upper_id }, lower: BoneKey { skeleton: sk_id, bone: lower_id }, blend: Some(1.0) });
+        ik_fk += 1;
+    }
+    println!("auto-rig: {} bones, {} IK/FK blends", rig_bones.len(), ik_fk);
+    dump_bones(&doc, sk_id, "auto-rig + IK/FK");
+    for n in &doc.notes {
+        println!("  note: {n}");
+    }
+    // Arm elevation of every arm bone: 0 deg = T-pose, negative = A-pose.
+    {
+        let skn = doc.scene.skeleton(sk_id).unwrap();
+        let w = skn.world_rest_matrices();
+        for (i, b) in skn.bones.iter().enumerate() {
+            if !b.name.contains("arm") && !b.name.contains("forearm") && !b.name.contains("clavicle") {
+                continue;
+            }
+            let m = &w[i];
+            let head = [m[12], m[13], m[14]];
+            let tail = [m[12] + m[4] * b.length, m[13] + m[5] * b.length, m[14] + m[6] * b.length];
+            let dir = normalize([tail[0] - head[0], tail[1] - head[1], tail[2] - head[2]]).unwrap_or(Y);
+            println!("  arm {} elevation {:.1} deg (head {head:?})", b.name, dir[1].asin().to_degrees());
+        }
+    }
     let sk = doc.scene.skeleton(sk_id).unwrap().clone();
     for b in &sk.bones {
         println!("  bone {} '{}' parent_idx={}", b.id, b.name, b.parent_index);
@@ -149,8 +251,21 @@ fn main() {
     let fworld = fsk.world_rest_matrices();
     let bworld = doc.scene.skeleton(sk_id).unwrap().world_rest_matrices();
     let chest_world = bworld[chest_i];
-    let chest_inv = mat4_inverse(&chest_world).expect("chest world is invertible");
     let head_idx = head_i as i32;
+    // The face rig anchors on the whole-body chunk's bbox top (~1.89), far above
+    // the biped's head (~0.74..0.97). Re-anchor to head_01 and scale the spread
+    // to the head bone's length so the features sit on the actual head.
+    let fh = head_i;
+    let fm = fworld[0]; // the face rig's own head joint sits at its bbox top
+    let face_anchor = [fm[12], fm[13], fm[14]];
+    let bh = &bworld[fh];
+    let b_len = sk.bones[fh].length;
+    // Anchor the face rig's head joint (its bbox top) onto the top of the
+    // biped's head (head_01's tail) and scale the feature spread to the head.
+    let face_anchor_world = [bh[12], bh[13] + bh[5] * b_len, bh[14]];
+    let fs = b_len * 0.85 / 0.459; // face rig spread is 0.459 below its head joint
+    let head_world = bworld[head_i];
+    let mut jaw_world: Option<Mat4> = None;
     let mut next_id = doc.scene.skeleton(sk_id).unwrap().next_bone_id();
     let mut face_map: Vec<(String, u32, i32, Vec3, Vec3, f64)> = vec![]; // name, id, parent_index, head, dir, length
     let mut jaw_idx: Option<i32> = None;
@@ -160,8 +275,12 @@ fn main() {
             continue; // the biped already has a head bone
         }
         let world = fworld[i];
-        let head = [world[12], world[13], world[14]];
+        let rel = [world[12] - face_anchor[0], world[13] - face_anchor[1], world[14] - face_anchor[2]];
+        let head = [face_anchor_world[0] + rel[0] * fs, face_anchor_world[1] + rel[1] * fs, face_anchor_world[2] + rel[2] * fs];
         let dir = normalize([head[0] - chest_world[12], head[1] - chest_world[13], head[2] - chest_world[14]]).unwrap_or(Y);
+        // Local transform against the bone's ACTUAL parent world, so the
+        // world head lands exactly on `head` (chest_inv previously added a
+        // stray head_world*chest_inv transform; mouth got it twice).
         let parent_index = match fb.name.as_str() {
             "jaw" => {
                 jaw_idx = Some(idx_base);
@@ -170,23 +289,31 @@ fn main() {
             "mouth" => jaw_idx.unwrap_or(head_idx),
             _ => head_idx,
         };
-        let local = mat4_mul(&chest_inv, &Trs { t: head, r: quat_from_to(Y, dir), s: [1.0; 3] }.to_mat4());
+        let parent_world = if fb.name == "mouth" { jaw_world.unwrap_or(head_world) } else { head_world };
+        let pw_inv = mat4_inverse(&parent_world).expect("parent world is invertible");
+        let local = mat4_mul(&pw_inv, &Trs { t: head, r: quat_from_to(Y, dir), s: [1.0; 3] }.to_mat4());
         let (trs, _) = Trs::from_mat4(&local);
         let len = 0.06;
         let bone = IrBone::new(next_id, parent_index, fb.name.clone(), trs, len);
         run_cmd(&mut doc, Cmd::AddBone { skeleton: sk_id, bone });
+        if fb.name == "jaw" {
+            jaw_world = Some(Trs { t: head, r: quat_from_to(Y, dir), s: [1.0; 3] }.to_mat4());
+        }
         face_map.push((fb.name.clone(), next_id, parent_index, head, dir, len));
         next_id += 1;
         idx_base += 1;
     }
     run_cmd(&mut doc, Cmd::RemoveSkeleton { id: fsk_id });
     println!("face bones transplanted into the biped: {:?}", face_map.iter().map(|m| m.0.clone()).collect::<Vec<_>>());
+    dump_bones(&doc, sk_id, "face transplant");
 
     // 4. Soft tissue: breast bones on the chest, buttock bones on the
     //    pelvis (placed from the mesh itself), each with a spring; plus a
     //    light jiggle bone on each thigh.
-    let pts: Vec<Vec3> = body_pos.iter().map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
-    let cx = (lo[0] + hi[0]) / 2.0;
+    // Bands over the union of all meshes (cx/cz/lo/hi/h are the union, from
+    // the landmark block). Chest sits at ~70-84 % of a standing figure's
+    // height, buttocks at ~40-56 %.
+    let pts = all_pos.clone();
     let zmid = {
         let mut v: Vec<f64> = pts.iter().map(|p| p[2]).collect();
         median(&mut v)
@@ -194,7 +321,7 @@ fn main() {
     let band = |y0: f64, y1: f64| -> Vec<Vec3> {
         pts.iter().cloned().filter(|p| p[1] >= lo[1] + y0 * h && p[1] <= lo[1] + y1 * h).collect()
     };
-    let breast_band = band(0.58, 0.80);
+    let breast_band = band(0.70, 0.84);
     let front_sign = if breast_band.iter().filter(|p| p[2] > zmid).count() * 2 >= breast_band.len() { 1.0 } else { -1.0 };
     let front: Vec<Vec3> = breast_band.iter().cloned().filter(|p| (p[2] - zmid) * front_sign > 0.0).collect();
     let bl: Vec<Vec3> = front.iter().cloned().filter(|p| p[0] < cx).collect();
@@ -265,6 +392,7 @@ fn main() {
         c.influence = 0.35;
         run_cmd(&mut doc, Cmd::SetConstraint { constraint: c });
     }
+    dump_bones(&doc, sk_id, "soft tissue + jiggle");
 
     // 5. Rebind the body with automatic weights over the full skeleton
     //    (biped + face + soft tissue + jiggle bones).
@@ -275,6 +403,7 @@ fn main() {
     let cmd = plan.finish(w.weights).expect("plan.finish");
     run_cmd(&mut doc, cmd);
     println!("rebound body to {} bones", sk.bones.len());
+    dump_bones(&doc, sk_id, "rebound");
 
     // 6. Transfer weights from the body to every other mesh (hair, clothes).
     for m in 0..doc.scene.meshes.len() as u32 {
@@ -301,6 +430,7 @@ fn main() {
     let req = RetargetRequest { clip: None, map: vec![], options: RetargetOptions { target_skeleton: 0, ..RetargetOptions::default() } };
     doc.retarget_from(&motion.scene, &req).expect("retarget");
     println!("clips now: {:?}", doc.scene.animations.iter().map(|c| c.name.clone()).collect::<Vec<_>>());
+    dump_bones(&doc, sk_id, "retarget");
 
     // 9. Export: rigged, sprung, blend-shaped, dancing GLB.
     let glb_out = out.join("female_full_rig_dance.glb");
@@ -310,4 +440,17 @@ fn main() {
 
 fn parent_index_of(sk: &IrSkeleton, bone_id: u32) -> i32 {
     sk.index_of(bone_id).map(|i| i as i32).unwrap_or(-1)
+}
+
+/// Dump every bone's head/tail (GLB coords) to bisect which stage moves them.
+fn dump_bones(doc: &Document, sk_id: u32, label: &str) {
+    let sk = doc.scene.skeleton(sk_id).unwrap();
+    let w = sk.world_rest_matrices();
+    println!("--- bones after {label} ---");
+    for (i, b) in sk.bones.iter().enumerate() {
+        let m = &w[i];
+        let head = [m[12], m[13], m[14]];
+        let tail = [head[0] + m[4] * b.length, head[1] + m[5] * b.length, head[2] + m[6] * b.length];
+        println!("  {:<16} head=({:7.3},{:7.3},{:7.3}) tail=({:7.3},{:7.3},{:7.3}) len={:.3}", b.name, head[0], head[1], head[2], tail[0], tail[1], tail[2], b.length);
+    }
 }
