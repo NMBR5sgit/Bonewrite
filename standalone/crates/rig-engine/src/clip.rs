@@ -320,6 +320,57 @@ pub fn slice_clip(clip: &IrAnimationClip, from: f32, to: f32) -> Result<IrAnimat
     Ok(IrAnimationClip { name: format!("{} slice", clip.name), channels })
 }
 
+/// Retime a clip (roadmap feature 28): scale every key time by `factor`
+/// (0.5 halves the duration, 2.0 doubles it). Targets, interpolation, values
+/// and the name are kept. `factor` must be finite and positive.
+pub fn retime_clip(clip: &IrAnimationClip, factor: f64) -> Result<IrAnimationClip, String> {
+    if !(factor.is_finite() && factor > 0.0) {
+        return Err(format!("retime needs a finite positive factor (got {factor})"));
+    }
+    let f = factor as f32;
+    let channels = clip
+        .channels
+        .iter()
+        .map(|ch| IrAnimChannel { target: ch.target, path: ch.path, interpolation: ch.interpolation, times: ch.times.iter().map(|t| t * f).collect(), values: ch.values.clone() })
+        .collect();
+    Ok(IrAnimationClip { name: clip.name.clone(), channels })
+}
+
+/// Smooth a clip's channel values (roadmap feature 28): every key's values
+/// become the mean of its `window` neighbours on each side (the window
+/// shrinks at the ends). Times, targets and the name are kept; `window` 0
+/// changes nothing. Channels with no derivable width are kept as they are.
+pub fn smooth_clip(clip: &IrAnimationClip, window: usize) -> Result<IrAnimationClip, String> {
+    let mut channels = Vec::with_capacity(clip.channels.len());
+    for ch in &clip.channels {
+        let Some(width) = ch.width() else {
+            channels.push(ch.clone());
+            continue;
+        };
+        let groups = ch.interpolation.groups();
+        let stride = groups * width;
+        let n = ch.times.len();
+        let mut values = ch.values.clone();
+        if window > 0 && n > 1 {
+            let mut out = vec![0.0f32; ch.values.len()];
+            for k in 0..n {
+                let (lo, hi) = (k.saturating_sub(window), (k + window).min(n - 1));
+                let cnt = (hi - lo + 1) as f32;
+                for s in 0..stride {
+                    let mut sum = 0.0;
+                    for j in lo..=hi {
+                        sum += ch.values[j * stride + s];
+                    }
+                    out[k * stride + s] = sum / cnt;
+                }
+            }
+            values = out;
+        }
+        channels.push(IrAnimChannel { target: ch.target, path: ch.path, interpolation: ch.interpolation, times: ch.times.clone(), values });
+    }
+    Ok(IrAnimationClip { name: clip.name.clone(), channels })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -445,5 +496,53 @@ mod tests {
             assert_eq!(TestMotion::from_id(m.id()), Some(m));
         }
         assert_eq!(TestMotion::from_id(" Tail-Sway "), Some(TestMotion::TailSway));
+    }
+
+    /// A one-bone translation clip: keys at 0, 1, 2 s with a spike in the
+    /// middle key's Y.
+    fn spike_clip() -> IrAnimationClip {
+        IrAnimationClip {
+            name: "spike".into(),
+            channels: vec![IrAnimChannel {
+                target: AnimTarget::Bone { skeleton: 7, bone_id: 10 },
+                path: AnimPath::Translation,
+                interpolation: Interpolation::Linear,
+                times: vec![0.0, 1.0, 2.0],
+                values: vec![0.0, 0.0, 0.0, 0.0, 9.0, 0.0, 0.0, 0.0, 0.0],
+            }],
+        }
+    }
+
+    #[test]
+    fn retime_scales_the_key_times_and_keeps_the_rest() {
+        let clip = spike_clip();
+        let fast = retime_clip(&clip, 0.5).unwrap();
+        assert_eq!(fast.name, "spike", "the name is kept");
+        assert_eq!(fast.channels[0].times, vec![0.0, 0.5, 1.0]);
+        assert_eq!(fast.channels[0].values, clip.channels[0].values, "values are untouched");
+        let slow = retime_clip(&clip, 2.0).unwrap();
+        assert_eq!(slow.channels[0].times, vec![0.0, 2.0, 4.0]);
+        // A factor of 1 is the identity on times.
+        assert_eq!(retime_clip(&clip, 1.0).unwrap().channels[0].times, clip.channels[0].times);
+        for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert!(retime_clip(&clip, bad).is_err(), "factor {bad}");
+        }
+    }
+
+    #[test]
+    fn smooth_averages_the_values_over_the_window() {
+        let clip = spike_clip();
+        // Window 1: each key is the mean of itself and its neighbours.
+        let s = smooth_clip(&clip, 1).unwrap();
+        assert_eq!(s.name, "spike");
+        assert_eq!(s.channels[0].times, clip.channels[0].times, "times are untouched");
+        let v = &s.channels[0].values;
+        // y: (0+9)/2 at the ends, (0+9+0)/3 in the middle.
+        assert!((v[1] - 4.5).abs() < 1e-6 && (v[4] - 3.0).abs() < 1e-6 && (v[7] - 4.5).abs() < 1e-6, "{v:?}");
+        // Window 0 changes nothing.
+        assert_eq!(smooth_clip(&clip, 0).unwrap().channels[0].values, clip.channels[0].values);
+        // A window past the ends flattens every key to the full mean.
+        let flat = smooth_clip(&clip, 2).unwrap();
+        assert!((flat.channels[0].values[1] - 3.0).abs() < 1e-6, "the ends reach the full mean: {:?}", flat.channels[0].values);
     }
 }

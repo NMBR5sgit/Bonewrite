@@ -692,6 +692,10 @@ and BVH. OBJ, STL and PLY drop them, and the export report says so.
   translations and scales lerp, rotations slerp and morph weights blend. **Slice** cuts the
   selected clip to the **from**/**to** window into a new clip; keys outside the window are
   dropped and the edges are interpolated. All three are undo steps.
+- **Retime and Smooth** (roadmap feature 28) act on the selected clip in place. **Retime ×**
+   scales every key time (×0.5 halves the duration, ×2 doubles it). **Smooth** replaces each
+   key's values with the mean of its neighbours (the window shrinks at the ends), keeping the
+   times; 0 leaves the clip as it is. Both are undo steps.
 - **Clips from other files.** An imported clip plays the same way. If some of its channels
   aim at bones that are not in the scene, the panel says how many were skipped.
 

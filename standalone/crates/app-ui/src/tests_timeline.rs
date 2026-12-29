@@ -236,6 +236,35 @@ fn clip_tools_reorder_blend_and_slice() {
     assert_eq!(d.scene.animations.iter().find(|c| c.name == "walk").unwrap().channels.len(), walk.channels.len());
 }
 
+/// Feature 28: retiming scales the key times, smoothing averages the values;
+/// both replace the clip in place, one undo step each.
+#[test]
+fn clip_tools_retime_and_smooth_in_place() {
+    let mut d = quadruped();
+    bake(&mut d, TestMotion::Walk, "walk");
+    let walk = d.scene.animations.iter().find(|c| c.name == "walk").unwrap().clone();
+    let before = d.history.undo_labels().len();
+    // Retime ×2: the clip lasts twice as long, in place with its name.
+    d.retime_clip("walk", 2.0).unwrap();
+    assert_eq!(d.history.undo_labels().len(), before + 1, "one undo step");
+    assert_eq!(d.history.undo_labels().last(), Some(&"retime clip"));
+    let t = d.scene.animations.iter().find(|c| c.name == "walk").unwrap();
+    assert!(t.end_time() > walk.end_time() * 1.9, "{} vs {}", t.end_time(), walk.end_time());
+    assert_eq!(t.channels[0].values, walk.channels[0].values, "values are untouched");
+    d.undo().unwrap();
+    assert_eq!(d.scene.animations.iter().find(|c| c.name == "walk").unwrap().end_time(), walk.end_time());
+    d.redo().unwrap();
+    // Smoothing averages the values and keeps the (retime-adjusted) times.
+    let retimed = d.scene.animations.iter().find(|c| c.name == "walk").unwrap().channels[0].times.clone();
+    d.smooth_clip("walk", 1).unwrap();
+    assert_eq!(d.history.undo_labels().last(), Some(&"smooth clip"));
+    let sm = d.scene.animations.iter().find(|c| c.name == "walk").unwrap();
+    assert_eq!(sm.channels[0].times, retimed, "times are untouched");
+    assert_ne!(sm.channels[0].values, walk.channels[0].values, "the values moved");
+    assert!(d.retime_clip("nope", 2.0).is_err());
+    assert!(d.smooth_clip("nope", 1).is_err());
+}
+
 // ------------------------------------------------------------ preview
 
 #[test]

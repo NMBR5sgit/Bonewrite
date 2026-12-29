@@ -154,13 +154,17 @@ pub struct TimelineUi {
     pub blend_w: f32,
     pub slice_from: f32,
     pub slice_to: f32,
+    /// Animation smoothing and retiming (roadmap feature 28): the time scale
+    /// and the smoothing window (neighbours per side).
+    pub retime_factor: f64,
+    pub smooth_window: usize,
     /// Last bake / rename / delete error.
     pub error: Option<String>,
 }
 
 impl Default for TimelineUi {
     fn default() -> Self {
-        Self { selected: None, looping: true, speed: 1.0, motion: TestMotion::Idle, fps: 30.0, loops: 1, name: String::new(), rename: String::new(), rename_for: None, nla_new: String::new(), nla_on: false, blend_a: None, blend_b: None, blend_w: 0.5, slice_from: 0.0, slice_to: 0.0, error: None }
+        Self { selected: None, looping: true, speed: 1.0, motion: TestMotion::Idle, fps: 30.0, loops: 1, name: String::new(), rename: String::new(), rename_for: None, nla_new: String::new(), nla_on: false, blend_a: None, blend_b: None, blend_w: 0.5, slice_from: 0.0, slice_to: 0.0, retime_factor: 1.0, smooth_window: 1, error: None }
     }
 }
 
@@ -309,6 +313,24 @@ impl Document {
         let cmd_name = out.clone();
         self.group("slice clip", move |d| d.run(Cmd::SetClip { name: cmd_name, clip: Some(clip), index: None }))?;
         Ok(out)
+    }
+
+    /// Retime the clip `name` in place (roadmap feature 28): every key time
+    /// is scaled by `factor`, as one undo step.
+    pub fn retime_clip(&mut self, name: &str, factor: f64) -> Result<(), String> {
+        let source = self.scene.animations.iter().find(|c| c.name == name).ok_or_else(|| format!("no clip named '{name}'"))?;
+        let clip = bw_rig_engine::retime_clip(source, factor)?;
+        let name = name.to_string();
+        self.group("retime clip", move |d| d.run(Cmd::SetClip { name, clip: Some(clip), index: None }))
+    }
+
+    /// Smooth the clip `name` in place (roadmap feature 28): every key's
+    /// values become the mean of its `window` neighbours, as one undo step.
+    pub fn smooth_clip(&mut self, name: &str, window: usize) -> Result<(), String> {
+        let source = self.scene.animations.iter().find(|c| c.name == name).ok_or_else(|| format!("no clip named '{name}'"))?;
+        let clip = bw_rig_engine::smooth_clip(source, window)?;
+        let name = name.to_string();
+        self.group("smooth clip", move |d| d.run(Cmd::SetClip { name, clip: Some(clip), index: None }))
     }
 }
 
@@ -529,6 +551,31 @@ impl Studio {
             }
         });
         self.timeline.slice_to = slice_to;
+        // Animation smoothing and retiming (roadmap feature 28).
+        ui.horizontal(|ui| {
+            ui.add(egui::DragValue::new(&mut self.timeline.retime_factor).speed(0.05).range(0.1f64..=4.0).prefix("Retime ×"));
+            if ui.button("Retime").on_hover_text("Scale the selected clip's key times in place (undoable)").clicked() {
+                self.doc.end_edit();
+                match self.doc.retime_clip(sel, self.timeline.retime_factor) {
+                    Ok(()) => {
+                        self.status = format!("Retimed '{sel}' (Ctrl+Z to undo)");
+                        self.timeline.error = None;
+                    }
+                    Err(m) => self.timeline.error = Some(m),
+                }
+            }
+            ui.add(egui::DragValue::new(&mut self.timeline.smooth_window).speed(1.0).range(0usize..=8).prefix("Smooth "));
+            if ui.button("Smooth").on_hover_text("Average the selected clip's key values over this many neighbours (undoable)").clicked() {
+                self.doc.end_edit();
+                match self.doc.smooth_clip(sel, self.timeline.smooth_window) {
+                    Ok(()) => {
+                        self.status = format!("Smoothed '{sel}' (Ctrl+Z to undo)");
+                        self.timeline.error = None;
+                    }
+                    Err(m) => self.timeline.error = Some(m),
+                }
+            }
+        });
         if let Some(to) = move_to {
             self.doc.end_edit();
             if let Err(m) = self.doc.move_clip(sel, to) {

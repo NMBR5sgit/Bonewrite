@@ -32,7 +32,7 @@ pub mod retarget;
 pub mod retarget_quality;
 mod skin;
 
-pub use clip::{AUTO_MOTIONS, BakeSettings, BakedMotion, ClipSample, animate_scene, auto_motion, bake_motion, put_clip, sample_clip, slice_clip};
+pub use clip::{AUTO_MOTIONS, BakeSettings, BakedMotion, ClipSample, animate_scene, auto_motion, bake_motion, put_clip, retime_clip, sample_clip, slice_clip, smooth_clip};
 pub use nla::{bake_nla, blend_clips, nla_end, sample_nla};
 pub use constraints::{ConstraintStats, Problem, apply_constraints, path_point, read_channel, skeleton_node_world, solve_two_bone, write_channel};
 pub use foot_lock::{Effector, FootLockOptions, FootLockReport, lock_contacts};
