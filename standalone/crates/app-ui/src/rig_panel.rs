@@ -50,6 +50,8 @@ pub(crate) struct RigUi {
     pub split_parts: u32,
     pub roll_deg: f64,
     pub align_axis: usize,
+    /// Joint-limit arcs in the viewport (roadmap feature 27).
+    pub show_limits: bool,
     pub chain_count: u32,
     pub radial_count: u32,
     pub radial_axis: usize,
@@ -83,6 +85,7 @@ impl Default for RigUi {
             split_parts: 2,
             roll_deg: 15.0,
             align_axis: 2,
+            show_limits: false,
             chain_count: 3,
             radial_count: 4,
             radial_axis: 1,
@@ -159,6 +162,7 @@ impl Studio {
                 self.bone_heat_cache = None;
                 self.update_heatmap();
             }
+            ui.checkbox(&mut self.rig.show_limits, "Show limits").on_hover_text("Draw the joint-limit range of every limited bone as arcs about its local axes (viewport overlay)");
             if self.bone_heat {
                 let mut mode = self.bone_heat_mode;
                 egui::ComboBox::from_id_salt("bone_heat_mode").selected_text(mode.label()).show_ui(ui, |ui| {

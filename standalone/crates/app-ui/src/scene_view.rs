@@ -367,6 +367,50 @@ impl SceneView {
         v
     }
 
+    /// Joint-limit arcs (roadmap feature 27): for every bone with limits, an
+    /// arc at the bone's head spanning `[lower, upper]` radians about each of
+    /// the bone's local axes (X red, Y green, Z blue), plus a radial tick at
+    /// each end. The active bone is drawn brighter. Bones without limits
+    /// contribute nothing.
+    pub fn limit_lines(&self, scene: &IrScene, active: Option<BoneRef>) -> Vec<LineVertex> {
+        const AXIS_COLOR: [[f32; 4]; 3] = [[1.0, 0.35, 0.35, 1.0], [0.35, 1.0, 0.35, 1.0], [0.4, 0.6, 1.0, 1.0]];
+        let mut v = Vec::new();
+        for s in &self.bones {
+            let Some(bone) = scene.skeletons.get(s.bone.skeleton).and_then(|k| k.bones.get(s.bone.bone)) else { continue };
+            let Some(lim) = bone.limits else { continue };
+            if !(lim.lower.is_finite() && lim.upper.is_finite() && lim.lower < lim.upper) {
+                continue;
+            }
+            let on = active == Some(s.bone);
+            let r = (0.3 * s.length).max(0.05);
+            let w = s.world;
+            // The bone's local axes in world space.
+            let ax = [w.col(0).truncate().normalize_or_zero(), w.col(1).truncate().normalize_or_zero(), w.col(2).truncate().normalize_or_zero()];
+            for a in 0..3 {
+                let (u, v2) = (ax[(a + 1) % 3], ax[(a + 2) % 3]);
+                if u.length_squared() < 1e-8 || v2.length_squared() < 1e-8 {
+                    continue;
+                }
+                let c = AXIS_COLOR[a];
+                let col = [c[0], c[1], c[2], if on { 1.0 } else { 0.5 }];
+                let pt = |t: f32| s.head + r * (u * t.cos() + v2 * t.sin());
+                let steps = 16;
+                for k in 0..steps {
+                    let t0 = lim.lower as f32 + (lim.upper - lim.lower) as f32 * k as f32 / steps as f32;
+                    let t1 = lim.lower as f32 + (lim.upper - lim.lower) as f32 * (k + 1) as f32 / steps as f32;
+                    v.push(LineVertex { position: pt(t0).to_array(), color: col });
+                    v.push(LineVertex { position: pt(t1).to_array(), color: col });
+                }
+                // Ticks at the range ends.
+                for t in [lim.lower as f32, lim.upper as f32] {
+                    v.push(LineVertex { position: s.head.to_array(), color: col });
+                    v.push(LineVertex { position: pt(t).to_array(), color: col });
+                }
+            }
+        }
+        v
+    }
+
     /// Interleaved vertices of a mesh for the GPU. Missing normals are sent
     /// as zero; the shader then shades the face flat.
     pub fn vertices(&self, mesh_index: usize) -> Vec<MeshVertex> {

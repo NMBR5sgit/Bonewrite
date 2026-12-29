@@ -361,6 +361,9 @@ Every edit is one undo step (`Ctrl+Z`).
    and a **Squash** checkbox (roadmap feature 14): with stretch on, an out-of-reach target
    extends the chain's tip bone along its length instead of clamping, up to `max` times the
    chain's rest total; Squash preserves volume by thinning the bone.
+    **Show limits** draws the joint-limit range of every limited bone in the viewport: an arc
+    about each local axis (X red, Y green, Z blue) spanning the limit range, with ticks at the
+    ends; the active bone is drawn at full brightness (roadmap feature 27).
 7. **File → Save skeleton…** and **Load skeleton…** write and read a skeleton file
    (`.bwskel`) with its rig data on its own, to reuse it in another scene. **Load skeleton**
    puts the skeleton back exactly where it was saved. To put it onto a model of another

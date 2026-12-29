@@ -1822,6 +1822,9 @@ impl Studio {
         if self.skin.show_envelopes {
             overlay.extend(self.view.envelope_lines(scene, self.doc.selected_bone()));
         }
+        if self.rig.show_limits {
+            overlay.extend(self.view.limit_lines(scene, self.doc.selected_bone()));
+        }
         if let Some((c, r)) = self.skin.brush_cursor {
             overlay.extend(crate::scene_view::brush_lines(c, r, [1.0, 1.0, 1.0, 0.8]));
         }

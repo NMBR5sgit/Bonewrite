@@ -284,6 +284,32 @@ fn envelopes_edit_and_validate() {
     assert!(lines.iter().any(|l| l.color == [1.0, 0.75, 0.2, 1.0]), "the active bone is highlighted");
 }
 
+/// Feature 27: joint-limit arcs — one set of three axis arcs per limited
+/// bone, nothing for unlimited ones.
+#[test]
+fn limit_lines_draw_one_arc_set_per_limited_bone() {
+    let mut d = bound();
+    assert!(v_lines(&d, None).is_empty(), "no limits yet");
+    let b = BoneRef { skeleton: 0, bone: 1 };
+    d.edit_props(&[b], |p| p.limits = Some(bw_ir::JointLimits { lower: -0.5, upper: 0.5 })).unwrap();
+    // Three axes × (16 arc segments + 2 end ticks) × 2 vertices.
+    assert_eq!(v_lines(&d, None).len(), 3 * (16 + 2) * 2);
+    let active = v_lines(&d, Some(b));
+    assert_eq!(active.len(), 3 * (16 + 2) * 2);
+    assert!(active.iter().all(|l| l.color[3] == 1.0), "the active bone is drawn at full alpha");
+    // Removing the limits draws nothing again.
+    d.edit_props(&[b], |p| p.limits = None).unwrap();
+    assert!(v_lines(&d, None).is_empty());
+}
+
+fn v_lines(d: &Document, active: Option<BoneRef>) -> Vec<bw_render::LineVertex> {
+    let mut v = SceneView::default();
+    v.evaluate(&d.scene);
+    let lines = v.limit_lines(&d.scene, active);
+    assert!(lines.iter().all(|l| l.position.iter().all(|p| p.is_finite())));
+    lines
+}
+
 #[test]
 fn region_of_selects_dominant_vertices() {
     let w = vec![vec![Influence { bone_index: 0, weight: 0.7 }, Influence { bone_index: 1, weight: 0.3 }], vec![Influence { bone_index: 1, weight: 1.0 }], vec![]];
