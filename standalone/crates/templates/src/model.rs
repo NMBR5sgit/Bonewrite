@@ -347,6 +347,19 @@ pub struct ConstraintSpec {
     /// `aim`: the landmark to look at.
     #[serde(default)]
     pub target_landmark: Option<String>,
+    /// `driver`: the source bone as `module@selector` (e.g. `"leg@2"`).
+    #[serde(default)]
+    pub source_attach: Option<String>,
+    /// `driver`: the driven channel — rot_x (default), rot_y, rot_z,
+    /// trans_x, trans_y or trans_z.
+    #[serde(default)]
+    pub channel: Option<String>,
+    /// `driver`: source-to-target ratio (the patella half-angle uses 0.5).
+    #[serde(default)]
+    pub ratio: Option<f64>,
+    /// `driver`: offset added after scaling.
+    #[serde(default)]
+    pub offset: Option<f64>,
     #[serde(default)]
     pub spring: Option<f64>,
     #[serde(default)]

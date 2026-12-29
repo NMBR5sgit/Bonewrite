@@ -153,7 +153,7 @@ fn main() {
     // the heel is the max-z end and the toe the min-z end. The feet need not
     // be symmetric (stride stances put one foot far behind the other), so
     // each side gets its own ankle/ball/toe instead of mirrored offsets.
-    let foot_frame = |cluster: &[Vec3]| -> ([f64; 3], [f64; 3], [f64; 3]) {
+    let foot_frame = |cluster: &[Vec3]| -> ([f64; 3], [f64; 3], [f64; 3], [f64; 3]) {
         let ground: Vec<Vec3> = cluster.iter().cloned().filter(|p| p[1] <= lo[1] + 0.06 * h).collect();
         let src: &[Vec3] = if ground.is_empty() { cluster } else { &ground };
         let c = centroid(src);
@@ -163,11 +163,13 @@ fn main() {
         // Reverse-foot pivots from the anthropometric reference: the ankle
         // sits ~24 % of foot length forward of the heel at ~4 % of stature;
         // the ball at ~79 %; the toe just inside the tip. A flat foot: the
-        // heel end sits low, not angled up like a heel.
+        // heel end sits low, not angled up like a heel. The heel pivot sits
+        // at the very back of the foot (0 % of foot length) at floor level.
         (
             [c[0], lo[1] + 0.040 * h, heel_z - 0.24 * len],
             [c[0], lo[1] + 0.015 * h, heel_z - 0.79 * len],
             [c[0], lo[1] + 0.012 * h, toe_z + 0.015 * k],
+            [c[0], lo[1], heel_z],
         )
     };
     // Place EVERY template landmark through the rigid map tl(), so the
@@ -201,16 +203,18 @@ fn main() {
     // where hip.L/knee live) and the "_r" landmarks onto .R, so the primary
     // landmarks come from the +x cluster and the _r overrides from the -x one.
     if !foot_r.is_empty() {
-        let (ankle, ball, toe) = foot_frame(&foot_r);
+        let (ankle, ball, toe, heel) = foot_frame(&foot_r);
         landmarks.insert("ankle".into(), ankle);
         landmarks.insert("ball".into(), ball);
         landmarks.insert("toe".into(), toe);
+        landmarks.insert("heel".into(), heel);
     }
     if !foot_l.is_empty() {
-        let (ankle, ball, toe) = foot_frame(&foot_l);
+        let (ankle, ball, toe, heel) = foot_frame(&foot_l);
         landmarks.insert("ankle_r".into(), ankle);
         landmarks.insert("ball_r".into(), ball);
         landmarks.insert("toe_r".into(), toe);
+        landmarks.insert("heel_r".into(), heel);
     }
     println!("landmarks (k={k:.3}): {:?}", landmarks.iter().map(|(n, p)| (n.clone(), [p[0], p[1], p[2]])).collect::<Vec<_>>());
     // Generate the skeleton at the landmark positions and bind directly.

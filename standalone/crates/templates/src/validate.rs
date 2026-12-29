@@ -10,7 +10,7 @@ use crate::params::Num;
 use crate::params::{Cond, ParamValue};
 
 /// Constraint types a module may emit.
-pub const MODULE_CONSTRAINTS: [&str; 6] = ["limit_rotation", "hinge", "ball", "slider", "aim", "fixed"];
+pub const MODULE_CONSTRAINTS: [&str; 7] = ["limit_rotation", "hinge", "ball", "slider", "aim", "fixed", "driver"];
 
 /// Names every template can read besides its own parameters.
 pub const IMPLICIT_PARAMS: [&str; 2] = ["size", "naming"];
@@ -28,24 +28,44 @@ pub(crate) enum AttachSel {
     Index(usize),
 }
 
-pub(crate) fn parse_attach(spec: &str) -> Result<(&str, AttachSel), String> {
+/// Parses `"module"`, `"module@sel"` or `"module@sel@t"` where `t` is a
+/// fraction in 0..=1 along the selected bone (0 = head, 1 = tail; the tail
+/// is the default). Returns (module id, bone selector, optional fraction).
+pub(crate) fn parse_attach(spec: &str) -> Result<(&str, AttachSel, Option<f64>), String> {
     let (id, sel) = match spec.split_once('@') {
         Some((id, sel)) => (id, Some(sel)),
         None => (spec, None),
     };
-    let sel = match sel {
-        None | Some("nearest") => AttachSel::Nearest,
-        Some("first") => AttachSel::First,
-        Some("last") => AttachSel::Last,
-        Some(n) => match n.parse::<usize>() {
+    let (sel_str, t_str) = match sel {
+        Some(s) => match s.split_once('@') {
+            Some((s, t)) => (s, Some(t)),
+            None => (s, None),
+        },
+        None => ("nearest", None),
+    };
+    let sel = match sel_str {
+        "nearest" => AttachSel::Nearest,
+        "first" => AttachSel::First,
+        "last" => AttachSel::Last,
+        n => match n.parse::<usize>() {
             Ok(k) if k >= 1 => AttachSel::Index(k - 1),
             _ => return Err(format!("'{n}' is not first, last, nearest or a 1-based index")),
         },
     };
+    let t = match t_str {
+        Some(t) => {
+            let v: f64 = t.parse().map_err(|_| format!("'{t}' is not a fraction in 0..=1"))?;
+            if !(0.0..=1.0).contains(&v) {
+                return Err(format!("'{t}' is not a fraction in 0..=1"));
+            }
+            Some(v)
+        }
+        None => None,
+    };
     if id.is_empty() {
         return Err("attach names no module".to_string());
     }
-    Ok((id, sel))
+    Ok((id, sel, t))
 }
 
 fn valid_id(s: &str, extra: &[char]) -> bool {
@@ -187,6 +207,25 @@ impl Ctx<'_> {
                 Some(n) if !self.landmarks.contains(n) => self.bad(format!("{path}.target_landmark"), format!("unknown landmark '{n}'")),
                 _ => {}
             },
+            "driver" => {
+                match &c.source_attach {
+                    None => self.bad(path, "a driver needs source_attach (module@selector)"),
+                    Some(sa) => {
+                        if let Err(e) = parse_attach(sa) {
+                            self.bad(format!("{path}.source_attach"), e);
+                        }
+                    }
+                }
+                match c.channel.as_deref() {
+                    None | Some("rot_x") | Some("rot_y") | Some("rot_z") | Some("trans_x") | Some("trans_y") | Some("trans_z") => {}
+                    Some(o) => self.bad(format!("{path}.channel"), format!("'{o}' is not rot_x, rot_y, rot_z, trans_x, trans_y or trans_z")),
+                }
+                if let Some(r) = c.ratio
+                    && !r.is_finite()
+                {
+                    self.bad(format!("{path}.ratio"), "must be finite");
+                }
+            }
             _ => {}
         }
     }
@@ -341,7 +380,7 @@ impl Template {
             if let Some(a) = &m.attach {
                 match parse_attach(a) {
                     Err(e) => ctx.bad(format!("{path}.attach"), e),
-                    Ok((id, sel)) => {
+                    Ok((id, sel, _)) => {
                         attach_nearest = sel == AttachSel::Nearest;
                         if id == m.id {
                             ctx.bad(format!("{path}.attach"), format!("module '{id}' attaches to itself"));
@@ -478,7 +517,42 @@ fn ancestor_mirror(t: &Template, index: usize) -> Option<String> {
         if m.repeat.as_ref().is_some_and(|r| r.mirror) {
             return Some(m.id.clone());
         }
-        cur = m.attach.as_deref().and_then(|a| parse_attach(a).ok()).and_then(|(id, _)| t.modules.iter().position(|x| x.id == id)).filter(|p| *p < i);
+        cur = m.attach.as_deref().and_then(|a| parse_attach(a).ok()).and_then(|(id, _, _)| t.modules.iter().position(|x| x.id == id)).filter(|p| *p < i);
     }
     None
+}
+
+#[cfg(test)]
+mod parse_attach_tests {
+    use super::{AttachSel, parse_attach};
+
+    #[test]
+    fn bare_module_is_nearest_without_fraction() {
+        assert_eq!(parse_attach("arm").unwrap(), ("arm", AttachSel::Nearest, None));
+        assert_eq!(parse_attach("arm@nearest").unwrap(), ("arm", AttachSel::Nearest, None));
+    }
+
+    #[test]
+    fn selectors() {
+        assert_eq!(parse_attach("arm@first").unwrap(), ("arm", AttachSel::First, None));
+        assert_eq!(parse_attach("arm@last").unwrap(), ("arm", AttachSel::Last, None));
+        assert_eq!(parse_attach("arm@3").unwrap(), ("arm", AttachSel::Index(2), None));
+    }
+
+    #[test]
+    fn fractions_attach_at_a_point_along_the_bone() {
+        assert_eq!(parse_attach("arm@2@0.5").unwrap(), ("arm", AttachSel::Index(1), Some(0.5)));
+        assert_eq!(parse_attach("arm@first@0").unwrap(), ("arm", AttachSel::First, Some(0.0)));
+        assert_eq!(parse_attach("arm@last@1").unwrap(), ("arm", AttachSel::Last, Some(1.0)));
+        assert_eq!(parse_attach("arm@nearest@0.5").unwrap(), ("arm", AttachSel::Nearest, Some(0.5)));
+    }
+
+    #[test]
+    fn bad_fractions_and_selectors() {
+        assert!(parse_attach("arm@2@1.5").is_err());
+        assert!(parse_attach("arm@2@-0.1").is_err());
+        assert!(parse_attach("arm@2@abc").is_err());
+        assert!(parse_attach("arm@0").is_err());
+        assert!(parse_attach("@first").is_err());
+    }
 }

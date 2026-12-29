@@ -131,6 +131,11 @@ pos = [0.10, 0.09, 0.03]
 mirror = "ankle_r"
 
 [[landmarks]]
+name = "heel"
+pos = [0.10, 0.02, 0.06]
+mirror = "heel_r"
+
+[[landmarks]]
 name = "ball"
 pos = [0.10, 0.02, -0.12]
 mirror = "ball_r"
@@ -289,3 +294,107 @@ ik = { kind = "two_bone", at = 2, target = "control", pole = [0.0, 0.0, -0.6], c
 constraints = [{ type = "hinge", on = 2, axis = [1.0, 0.0, 0.0], limits = [-150.0, 0.0] }]
 weighting = "smooth"
 standard_map = { humanoid = ["{side}UpperLeg", "{side}LowerLeg", "{side}Foot", "{side}Toes"] }
+
+# ---- twist leaf joints --------------------------------------------------------
+# Spec 3.2/4.1: 2-3 twist leaves per limb segment distributing axial twist
+# from 0% at the root to 100% at the next joint. Each leaf hangs at a
+# fraction along its segment (attach-at-fraction) and runs to the distal
+# landmark, so it follows the limb's actual direction. Leaves are children
+# of the segment bone; engines that strip them keep the IK/FK chains intact.
+
+[[modules]]
+id = "upperarm_twist_a"
+kind = "generic"
+attach = "arm@2@0.3333333333"
+path = [[0.0, 0.0, 0.0], "elbow"]
+segments = 1
+segment_names = ["upperarm_twist_1"]
+weighting = "smooth"
+
+[[modules]]
+id = "upperarm_twist_b"
+kind = "generic"
+attach = "arm@2@0.6666666667"
+path = [[0.0, 0.0, 0.0], "elbow"]
+segments = 1
+segment_names = ["upperarm_twist_2"]
+weighting = "smooth"
+
+[[modules]]
+id = "forearm_twist_a"
+kind = "generic"
+attach = "arm@3@0.3333333333"
+path = [[0.0, 0.0, 0.0], "wrist"]
+segments = 1
+segment_names = ["forearm_twist_1"]
+weighting = "smooth"
+
+[[modules]]
+id = "forearm_twist_b"
+kind = "generic"
+attach = "arm@3@0.6666666667"
+path = [[0.0, 0.0, 0.0], "wrist"]
+segments = 1
+segment_names = ["forearm_twist_2"]
+weighting = "smooth"
+
+[[modules]]
+id = "thigh_twist_a"
+kind = "generic"
+attach = "leg@1@0.3333333333"
+path = [[0.0, 0.0, 0.0], "knee"]
+segments = 1
+segment_names = ["thigh_twist_1"]
+weighting = "smooth"
+
+[[modules]]
+id = "thigh_twist_b"
+kind = "generic"
+attach = "leg@1@0.6666666667"
+path = [[0.0, 0.0, 0.0], "knee"]
+segments = 1
+segment_names = ["thigh_twist_2"]
+weighting = "smooth"
+# ---- patella ----------------------------------------------------------------
+# Spec 4.1: a patella helper bone that tracks the knee at a half-angle,
+# driven by the thigh's local X rotation (ratio 0.5). It sits slightly in
+# front of the knee joint so skin weights can carry the kneecap with the
+# shin without deforming the thigh.
+
+[[modules]]
+id = "patella"
+kind = "generic"
+attach = "leg@2@0.0"
+path = [[0.0, 0.0, 0.0], [0.0, 0.0, -0.06]]
+segments = 1
+segment_names = ["patella"]
+weighting = "smooth"
+constraints = [{ type = "hinge", on = 1, axis = [1.0, 0.0, 0.0], limits = [-30.0, 30.0] }, { type = "driver", on = 1, source_attach = "leg@1", channel = "rot_x", ratio = 0.5 }]
+
+# ---- chest volume helper -----------------------------------------------------
+# Spec 2.3: a single helper bone at T4 (mid-chest height) pointing forward
+# off the spine. Drives the chest-volume spring band and gives skin weights
+# a stable front-of-chest anchor without adding a deformable rib.
+
+[[modules]]
+id = "chest_volume"
+kind = "generic"
+attach = "spine_thoracic@4"
+path = [[0.0, 0.0, 0.0], [0.0, 0.0, -0.08]]
+segments = 1
+segment_names = ["chest_volume"]
+weighting = "smooth"
+
+# ---- heel pivot control ------------------------------------------------------
+# Spec 4.2: a control bone at the very back of the foot at floor level —
+# the pivot the whole foot rolls around when the toe bends and the heel
+# lifts (en pointe, tiptoe). Attached to the foot bone's head (the ankle),
+# pointing back to the heel landmark; non-deforming control.
+
+[[modules]]
+id = "heel_pivot"
+kind = "control"
+attach = "leg@3@0.0"
+path = [[0.0, 0.0, 0.0], "heel"]
+segments = 1
+segment_names = ["heel_pivot"]

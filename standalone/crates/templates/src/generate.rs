@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bw_core::rig_tools::{self, Placement, ToolOutput, head_of, tail_of};
 use bw_core::{BoneProps, Cmd, CmdError};
-use bw_ir::{BoneDisplay, BoneRole, BoneShape, BoneSide, ConstraintKind, IrBone, IrScene, IrSkeleton, Range, SelectionSet, SkeletonId};
+use bw_ir::{BoneDisplay, BoneRole, BoneShape, BoneSide, Channel, ConstraintKind, DriverSource, IrBone, IrScene, IrSkeleton, Range, SelectionSet, SkeletonId};
 use bw_math::{IDENTITY, Mat4, Vec3, add, dot, length, mat4_inverse, mat4_mul, mat4_transform_point, normalize, scale, sub};
 
 use crate::error::{TemplateError, module_err};
@@ -420,8 +420,9 @@ impl Gen<'_> {
         }
         let mut parent_state = None;
         let mut sel = AttachSel::Nearest;
+        let mut attach_t: Option<f64> = None;
         if let Some(a) = &m.attach {
-            let (pid, s) = parse_attach(a).map_err(|e| module_err(id, format!("attach: {e}")))?;
+            let (pid, s, t) = parse_attach(a).map_err(|e| module_err(id, format!("attach: {e}")))?;
             let ps = self.states.get(pid).ok_or_else(|| module_err(id, format!("attach: module '{pid}' is not part of this generation")))?;
             if !ps.active {
                 self.skip(id, format!("the module '{pid}' it attaches to produced no bones"));
@@ -429,6 +430,7 @@ impl Gen<'_> {
             }
             parent_state = Some(ps.clone());
             sel = s;
+            attach_t = t;
         }
         let (count, mirror) = self.count_of(m)?;
         if count == 0 {
@@ -484,7 +486,14 @@ impl Gen<'_> {
                     (Some(b), self.bone_ends(b)?.1, Some(p0))
                 } else {
                     let b = bone.ok_or_else(|| module_err(id, format!("attach: '{}' has only {} bone(s)", m.attach.as_deref().unwrap_or(""), ps.chain.len())))?;
-                    (Some(b), self.bone_ends(b)?.1, None)
+                    let (h, tl) = self.bone_ends(b)?;
+                    // Attach-at-fraction: t = 0 hangs from the bone head,
+                    // t = 1 (the default) from the tail.
+                    let origin = match attach_t {
+                        Some(t) => add(h, scale(sub(tl, h), t)),
+                        None => tl,
+                    };
+                    (Some(b), origin, None)
                 }
             }
         };
@@ -626,6 +635,20 @@ impl Gen<'_> {
         }
     }
 
+    /// Maps a template driver `channel` string to a `Channel` variant.
+    fn driver_channel(id: &str, ci: usize, name: Option<&str>) -> Result<Channel, TemplateError> {
+        let ch = match name.unwrap_or("rot_x") {
+            "rot_x" => Channel::RotateX,
+            "rot_y" => Channel::RotateY,
+            "rot_z" => Channel::RotateZ,
+            "trans_x" => Channel::TranslateX,
+            "trans_y" => Channel::TranslateY,
+            "trans_z" => Channel::TranslateZ,
+            other => return Err(module_err(id, format!("constraints[{ci}]: channel '{other}' is not a rot/trans channel"))),
+        };
+        Ok(ch)
+    }
+
     fn gen_constraint(&mut self, m: &Module, ci: usize, c: &ConstraintSpec, chain: &[u32]) -> Result<(), TemplateError> {
         let id = m.id.as_str();
         for seg in self.select(&c.on, chain.len()) {
@@ -640,6 +663,20 @@ impl Gen<'_> {
             };
             let target = match (&c.target_landmark, c.kind.as_str()) {
                 (Some(l), "aim") => Some(bw_ir::Target::Point { position: self.fit.get(l).ok_or_else(|| module_err(id, format!("constraints[{ci}]: unknown landmark '{l}'")))? }),
+                (_, "driver") => {
+                    // The driver's source bone: another module's chain bone,
+                    // named `module@selector` (first/last/index).
+                    let sa = c.source_attach.as_deref().ok_or_else(|| module_err(id, format!("constraints[{ci}]: a driver needs source_attach")))?;
+                    let (pid, sel, _) = parse_attach(sa).map_err(|e| module_err(id, format!("constraints[{ci}]: source_attach: {e}")))?;
+                    let ps = self.states.get(pid).cloned().ok_or_else(|| module_err(id, format!("constraints[{ci}]: source module '{pid}' is not part of this generation")))?;
+                    let b = match sel {
+                        AttachSel::First | AttachSel::Nearest => ps.chain.first().copied(),
+                        AttachSel::Last => ps.chain.last().copied(),
+                        AttachSel::Index(k) => ps.chain.get(k).copied(),
+                    }
+                    .ok_or_else(|| module_err(id, format!("constraints[{ci}]: source module '{pid}' has no bones")))?;
+                    Some(bw_ir::Target::Bone { skeleton: self.sk, bone: b })
+                }
                 _ => None,
             };
             let (mut cmd, notes) = self.add_constraint_cmd(id, owner, &c.kind, target)?;
@@ -667,6 +704,15 @@ impl Gen<'_> {
                         *limits = c.limits.map(|[a, b]| Range { min: a * self.k, max: b * self.k });
                         (*spring, *damping) = (c.spring, c.damping);
                     }
+                    ConstraintKind::Driver { source, channel, ratio, offset, clamp: _ } => {
+                        let ch = Self::driver_channel(id, ci, c.channel.as_deref())?;
+                        *channel = ch;
+                        if let DriverSource::Bone { channel: sc, .. } = source {
+                            *sc = ch;
+                        }
+                        *ratio = c.ratio.unwrap_or(1.0);
+                        *offset = c.offset.unwrap_or(0.0);
+                    }
                     _ => {}
                 }
                 if let Some(i) = c.influence {
@@ -691,7 +737,7 @@ impl Gen<'_> {
                 continue;
             }
             let m = &self.t.modules[gi];
-            if let Some((pid, _)) = m.attach.as_deref().and_then(|a| parse_attach(a).ok())
+            if let Some((pid, _, _)) = m.attach.as_deref().and_then(|a| parse_attach(a).ok())
                 && set.contains(pid)
             {
                 set.insert(m.id.clone());
@@ -959,7 +1005,7 @@ fn run(scene: &IrScene, t: &Template, res: &Resolved, landmarks: &LandmarkPositi
     for &i in &group {
         let m = &t.modules[i];
         if let Some(a) = &m.attach {
-            let (pid, _) = parse_attach(a).map_err(|e| module_err(&m.id, format!("attach: {e}")))?;
+            let (pid, _, _) = parse_attach(a).map_err(|e| module_err(&m.id, format!("attach: {e}")))?;
             if !ids.contains(pid) {
                 detached.push(i);
             }
