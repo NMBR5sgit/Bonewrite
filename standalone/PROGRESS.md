@@ -687,3 +687,5 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 ## 2026-12-28: Version 1.10.0
 
 - Roadmap complete: all 28 features built (rig checker through animation smoothing and retiming; see CHANGELOG). Version 1.10.0; round-trip table re-blessed (version string only).
+- GitHub release v1.10.0 (owner approved), tag on 0d0d632, assets: MSI + .sha256, .deb, AppImage, Arch package, SHA256SUMS, SHA256SUMS.arch (checksums verified before upload). Arch package install-tested in archlinux:latest: PASS.
+- AUR recipe regenerated for 1.10.0 from the published SHA256SUMS; built from the release download and install-tested in archlinux:latest: PASS. Not pushed to the AUR: registration paused (checked 2026-12-29, HTTP 503 "New account registration is temporarily closed").
