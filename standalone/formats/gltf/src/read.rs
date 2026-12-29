@@ -1079,6 +1079,27 @@ impl Imp<'_> {
             };
 
             let extras: Vec<SplitExtras> = joints.iter().map(|&j| split_extras(nodes[j].extras())).collect();
+            // Tail markers ("{name}_end", deform:false leaf joints) are an
+            // export-only hint for readers that infer leaf lengths from the
+            // node graph; fold them away so a skeleton round-trips to exactly
+            // the exported bones (a parent's length comes from its extras).
+            let mut has_child = vec![false; n];
+            for &q in &order {
+                if let Some(pj) = parent_joint(q) {
+                    has_child[pj] = true;
+                }
+            }
+            let is_marker = |p: usize| {
+                !has_child[p]
+                    && nodes[joints[p]].name().is_some_and(|nm| nm.ends_with("_end"))
+                    && extras[p].1.as_ref().and_then(|b| b.get("deform")).and_then(Value::as_bool) == Some(false)
+            };
+            order.retain(|&p| !is_marker(p));
+            let nbones = order.len();
+            remap = vec![u32::MAX; n];
+            for (b, &p) in order.iter().enumerate() {
+                remap[p] = b as u32;
+            }
             let bw_ids: Vec<Option<u32>> =
                 extras.iter().map(|(_, b)| b.as_ref().and_then(|b| b.get("id")).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok())).collect();
             let unique: BTreeSet<u32> = bw_ids.iter().flatten().copied().collect();
@@ -1169,7 +1190,7 @@ impl Imp<'_> {
                     derived |= l.is_some();
                 }
             }
-            for b in 0..n {
+            for b in 0..bones.len() {
                 if len[b].is_none() {
                     derived = true;
                     len[b] = Some(if bones[b].parent >= 0 { len[bones[b].parent as usize].unwrap_or(0.1) } else { 0.1 });
@@ -1241,10 +1262,13 @@ impl Imp<'_> {
             let mut members = Some(members);
             for (m, s) in members_in.iter().enumerate() {
                 let own: HashMap<usize, usize> = s.joints.iter().enumerate().map(|(p, &j)| (j, p)).collect();
-                let mut sorted = vec![IDENTITY; n];
+                // One IBM per skeleton bone; folded tail markers contribute none.
+                let mut sorted = vec![IDENTITY; nbones];
                 let mut skin_remap = vec![0u32; s.joints.len()];
                 for p in 0..n {
-                    sorted[remap[p] as usize] = own.get(&joints[p]).map_or(primary[p], |&q| s.ibms[q]);
+                    if remap[p] != u32::MAX {
+                        sorted[remap[p] as usize] = own.get(&joints[p]).map_or(primary[p], |&q| s.ibms[q]);
+                    }
                     if let Some(&q) = own.get(&joints[p]) {
                         skin_remap[q] = remap[p];
                     }

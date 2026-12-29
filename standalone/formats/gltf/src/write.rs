@@ -7,7 +7,7 @@ use crate::b64;
 use crate::constraints;
 use crate::vrm::{NODE_FREE_ROOT_EXTENSIONS, Resolver};
 use crate::vrm_export::{self, Layout, Target};
-use bw_math::{IDENTITY, Mat4, Trs, mat4_inverse, mat4_mul};
+use bw_math::{IDENTITY, Mat4, Trs, mat4_inverse, mat4_mul, QUAT_IDENTITY};
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
 use serde_json::{Map, Value, json};
@@ -404,6 +404,38 @@ fn build(r: &SceneReader, t: &Target) -> Built {
             }
         }
     }
+    // Leaf deform bones get a tail-marker child joint. Readers (Blender and
+    // most engines) derive a bone's tail from its child node; a leaf has
+    // none, so its tail falls back to its own node translation — which
+    // encodes the PARENT's length (a short toe bone would render stretched
+    // to the foot's length). The marker node sits at the bone's true tail.
+    let mut markers: Vec<(usize, usize, Mat4)> = Vec::new();
+    for (s, (_, bones)) in skels.iter().enumerate() {
+        let wb = world_bind(bones);
+        for (b, bone) in bones.iter().enumerate() {
+            let g = bone_base[s] + b;
+            if !children[g].is_empty() || !bone.deform || bone.length <= 1e-9 {
+                continue;
+            }
+            // Readers infer a leaf's length from its node translation, which
+            // is the parent's length; a marker is only needed when they differ.
+            let parent_len = usize::try_from(bone.parent_index)
+                .ok()
+                .filter(|&p| p < bones.len())
+                .map_or(0.0, |p| bones[p].length);
+            if (bone.length - parent_len).abs() <= 1e-6 {
+                continue;
+            }
+            let local = Trs { t: [0.0, bone.length, 0.0], r: QUAT_IDENTITY, s: [1.0; 3] }.to_mat4();
+            markers.push((s, b, mat4_mul(&wb[b], &local)));
+        }
+    }
+    let marker_base = next;
+    next += markers.len();
+    children.resize(next, Vec::new());
+    for (i, &(s, b, _)) in markers.iter().enumerate() {
+        children[bone_base[s] + b].push(marker_base + i);
+    }
 
     let mut bin = Bin::default();
     // One skin per skeleton, in skeleton order, even when no mesh is skinned
@@ -646,6 +678,21 @@ fn build(r: &SceneReader, t: &Target) -> Built {
             gl_nodes.push(Value::Object(o));
         }
     }
+    // Tail markers for leaf bones (see the marker computation above): plain
+    // child joints at each leaf's true tail, no mesh of their own.
+    for &(s, b, _) in &markers {
+        let bone = &skels[s].1[b];
+        let mut o = Map::new();
+        o.insert("name".into(), format!("{}_end", bone.name).into());
+        put_trs(&mut o, &RigTrs { t: [0.0, bone.length, 0.0], r: [0.0, 0.0, 0.0, 1.0], s: [1.0; 3] });
+        let mut extras = Map::new();
+        extras.insert(
+            "bonewrite".into(),
+            json!({ "id": bone.id.saturating_add(1_000_000), "length": bone.length, "roll": 0.0, "role": 0, "deform": false }),
+        );
+        o.insert("extras".into(), Value::Object(extras));
+        gl_nodes.push(Value::Object(o));
+    }
     // A mesh that no node places would be written but never instanced:
     // invisible in every viewer and, when skinned, without its skin (a glTF
     // skin hangs on the node). Each such mesh gets a new root node at the
@@ -679,9 +726,16 @@ fn build(r: &SceneReader, t: &Target) -> Built {
     let gl_skins: Vec<Value> = skins
         .iter()
         .map(|(s, ibms)| {
+            let mut ibms = ibms.clone();
+            let mut joints: Vec<usize> = (0..skels[*s].1.len()).map(|b| bone_base[*s] + b).collect();
+            for (i, &(ms, _, w)) in markers.iter().enumerate() {
+                if ms == *s {
+                    joints.push(marker_base + i);
+                    ibms.push(mat4_inverse(&w).unwrap_or(IDENTITY));
+                }
+            }
             let flat: Vec<f32> = ibms.iter().flatten().map(|v| *v as f32).collect();
             let acc = bin.floats(&flat, 16, "MAT4", false, None);
-            let joints: Vec<usize> = (0..skels[*s].1.len()).map(|b| bone_base[*s] + b).collect();
             json!({ "name": skels[*s].0, "joints": joints, "inverseBindMatrices": acc })
         })
         .collect();
