@@ -736,6 +736,7 @@ fn copy_constraints(st: &mut Scratch<'_>, pairs: &BTreeMap<u32, u32>, place: &Pl
                 *pole = pole.map(|p| map_target(st, p, &mut notes));
             }
             ConstraintKind::Fabrik { target, .. } | ConstraintKind::Ccd { target, .. } | ConstraintKind::Distance { target, .. } => *target = map_target(st, *target, &mut notes),
+            ConstraintKind::EyeLookAt { target, .. } => *target = map_target(st, *target, &mut notes),
             ConstraintKind::Aim { target, aim_axis, up_axis, up_target } => {
                 *target = map_target(st, *target, &mut notes);
                 *up_target = up_target.map(|u| map_target(st, u, &mut notes));
@@ -1147,17 +1148,18 @@ fn unique_constraint_name(scene: &IrScene, base: String) -> String {
 }
 
 /// Constraint type names [`new_constraint`] accepts, in menu order.
-pub const CONSTRAINT_TYPES: [&str; 15] =
-    ["two_bone_ik", "fabrik", "ccd", "aim", "copy_transform", "limit_rotation", "distance", "path", "hinge", "ball", "slider", "fixed", "driver", "child_of", "spring"];
+pub const CONSTRAINT_TYPES: [&str; 16] =
+    ["two_bone_ik", "fabrik", "ccd", "aim", "eye_look_at", "copy_transform", "limit_rotation", "distance", "path", "hinge", "ball", "slider", "fixed", "driver", "child_of", "spring"];
 
-/// One-click rig component names (roadmap feature 10), in menu order.
-pub const COMPONENT_TYPES: [&str; 4] = ["wheel", "piston", "hinge", "look_at"];
+/// One-click rig component names (roadmap features 10 and 22), in menu order.
+pub const COMPONENT_TYPES: [&str; 5] = ["wheel", "piston", "hinge", "look_at", "eyes"];
 
 /// Add a rig component to `owner`: **wheel** (free rotation about the local
 /// X axle, driven by the target bone's X rotation), **piston** (translation
 /// along the bone's Y axis within its length, driven by the target's Y
-/// translation), **hinge** (rotation about local X, ±90°) and **look_at**
-/// (aims local +Z at the target, +Z up). A wheel and a piston add two
+/// translation), **hinge** (rotation about local X, ±90°), **look_at** (aims
+/// local +Z at the target, +Z up) and **eyes** (aims local +Z at the target,
+/// clamped to a 0.5 rad socket cone). A wheel and a piston add two
 /// constraints (the mechanism plus its driver) in one undo step; the drive
 /// source falls back to the first rig attribute when the target is a point.
 pub fn new_component(scene: &IrScene, owner: BoneKey, component: &str, target: Option<Target>) -> Result<ToolOutput, CmdError> {
@@ -1190,6 +1192,7 @@ pub fn new_component(scene: &IrScene, owner: BoneKey, component: &str, target: O
         ],
         "hinge" => vec![ConstraintKind::Hinge { axis: [1.0, 0.0, 0.0], limits: Some(Range { min: deg(-90.0), max: deg(90.0) }), spring: None, damping: None }],
         "look_at" => vec![ConstraintKind::Aim { target, aim_axis: [0.0, 0.0, 1.0], up_axis: Y, up_target: None }],
+        "eyes" => vec![ConstraintKind::EyeLookAt { target, cone: 0.5 }],
         other => return Err(e("TOOL_ARG_INVALID", format!("unknown component '{other}'"))),
     };
     let base = format!("{}_{component}", bone.name);
@@ -1224,6 +1227,7 @@ pub fn new_constraint(scene: &IrScene, owner: BoneKey, type_name: &str, target: 
         "fabrik" => ConstraintKind::Fabrik { target, chain_len: 2, iterations: 16, tolerance: 1e-4 },
         "ccd" => ConstraintKind::Ccd { target, chain_len: 2, iterations: 16, tolerance: 1e-4 },
         "aim" => ConstraintKind::Aim { target, aim_axis: Y, up_axis: [0.0, 0.0, 1.0], up_target: None },
+        "eye_look_at" => ConstraintKind::EyeLookAt { target, cone: 0.5 },
         "copy_transform" => ConstraintKind::CopyTransform { source: target, location: true, rotation: true, scale: false },
         "limit_rotation" => ConstraintKind::LimitRotation { axes: [Some(Range { min: deg(-45.0), max: deg(45.0) }); 3] },
         "distance" => ConstraintKind::Distance { target, range: Range { min: 0.0, max: len } },

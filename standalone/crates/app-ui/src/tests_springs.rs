@@ -110,6 +110,32 @@ fn without_springs_the_live_preview_is_the_plain_one() {
 }
 
 #[test]
+fn settle_physics_writes_the_settled_pose_back_into_fk() {
+    let s = scene(default_gravity());
+    let mut p = PoseMode::new(&s);
+    // The FK rest pose points b1 along +X; settling lets gravity droop it.
+    assert!(p.settle_physics(&s));
+    let want = (9.81f64 / 100.0).atan();
+    let d = droop(&s, &p.fk);
+    assert!((d - want).abs() < 1e-3, "the working FK pose carries the droop: {d}");
+    let d2 = droop(&s, &p.preview(&s).pose);
+    assert!((d2 - want).abs() < 1e-3, "and the preview shows it: {d2}");
+    // Settling again droops it one more gravity's worth (the target moved).
+    assert!(p.settle_physics(&s));
+    let d3 = droop(&s, &p.fk);
+    assert!(d3 > d, "each settle adds its droop: {d} -> {d3}");
+}
+
+#[test]
+fn settle_physics_without_springs_says_so() {
+    let mut s = scene(default_gravity());
+    s.rig.constraints.clear();
+    let mut p = PoseMode::new(&s);
+    assert!(!p.settle_physics(&s));
+    assert_eq!(p.fk, ScenePose::rest(&s), "the pose is untouched");
+}
+
+#[test]
 fn a_document_change_rebuilds_the_simulation() {
     let mut s = scene(default_gravity());
     let mut p = PoseMode::new(&s);

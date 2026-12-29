@@ -96,6 +96,7 @@ fn map_kind(d: &dyn Dir, k: &ConstraintKind) -> Option<ConstraintKind> {
             *target = map_target(d, target)?;
             *up_target = map_opt_target(d, up_target)?;
         }
+        ConstraintKind::EyeLookAt { target, .. } => *target = map_target(d, target)?,
         ConstraintKind::CopyTransform { source, .. } => *source = map_target(d, source)?,
         ConstraintKind::ChildOf { spaces, .. } => {
             for s in spaces.iter_mut() {

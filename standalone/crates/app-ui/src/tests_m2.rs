@@ -295,6 +295,9 @@ fn rig_components_add_mechanisms_in_one_undo_step() {
     d.add_component("look_at").unwrap();
     assert_eq!(d.scene.rig.constraints.len(), 6);
     assert!(matches!(d.scene.rig.constraints[5].kind, ConstraintKind::Aim { .. }));
+    d.add_component("eyes").unwrap();
+    assert_eq!(d.scene.rig.constraints.len(), 7);
+    assert!(matches!(d.scene.rig.constraints[6].kind, ConstraintKind::EyeLookAt { cone, .. } if (cone - 0.5).abs() < 1e-9), "{:?}", d.scene.rig.constraints[6].kind);
     assert!(d.add_component("bogus").is_err());
 }
 

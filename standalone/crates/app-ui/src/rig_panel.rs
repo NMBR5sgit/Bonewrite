@@ -194,6 +194,17 @@ impl Studio {
             if ui.button("Reset pose").on_hover_text("Every bone back to its rest transform").clicked() {
                 p.reset(&self.doc.scene);
             }
+            if ui
+                .button("Settle physics")
+                .on_hover_text("Physics-assisted posing: settle the spring bones onto the current pose (gravity droop and spring relaxation applied once) and keep the result as the working pose")
+                .clicked()
+            {
+                if p.settle_physics(&self.doc.scene) {
+                    self.status = "Springs settled onto the pose (physics-assisted posing)".to_string();
+                } else {
+                    self.status = "No spring bones in the scene".to_string();
+                }
+            }
             ui.horizontal(|ui| {
                 ui.label("Test pose:");
                 for preset in [crate::test_pose::TestPosePreset::Action, crate::test_pose::TestPosePreset::TPose, crate::test_pose::TestPosePreset::Relaxed] {
@@ -811,6 +822,14 @@ impl Studio {
         if let bw_ir::ConstraintKind::ChildOf { spaces, offsets, active } = &mut edited.kind {
             self.child_of_row(ui, spaces, offsets, active);
         }
+        if let bw_ir::ConstraintKind::EyeLookAt { cone, .. } = &mut edited.kind {
+            let r = ui.add(egui::Slider::new(cone, 0.05..=1.5).custom_formatter(|v, _| format!("{:.0}°", v.to_degrees())).text("socket cone"));
+            let (changed, id) = (r.changed(), r.id);
+            r.on_hover_text("How far the eye may rotate from rest (a human eye is about 29°)");
+            if changed {
+                self.drag_tx("eye cone", id);
+            }
+        }
         ui.horizontal(|ui| {
             if ui.small_button("▲").on_hover_text("Evaluate earlier").clicked() {
                 act = Some(self.doc.move_constraint(c.id, -1));
@@ -937,7 +956,7 @@ impl Studio {
 pub fn set_main_target(kind: &mut bw_ir::ConstraintKind, t: Target) {
     use bw_ir::{ConstraintKind as K, DriverSource};
     match kind {
-        K::TwoBoneIk { target, .. } | K::Fabrik { target, .. } | K::Ccd { target, .. } | K::Aim { target, .. } | K::Distance { target, .. } => *target = t,
+        K::TwoBoneIk { target, .. } | K::Fabrik { target, .. } | K::Ccd { target, .. } | K::Aim { target, .. } | K::EyeLookAt { target, .. } | K::Distance { target, .. } => *target = t,
         K::CopyTransform { source, .. } => *source = t,
 
         K::Driver { source: DriverSource::Bone { skeleton, bone, .. }, .. } => {

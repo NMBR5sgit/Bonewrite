@@ -305,6 +305,7 @@ fn shift_constraint(kind: &mut ConstraintKind, d: Vec3) -> bool {
             pole.as_mut().map(&mut t);
         }
         ConstraintKind::Fabrik { target, .. } | ConstraintKind::Ccd { target, .. } | ConstraintKind::Distance { target, .. } => t(target),
+        ConstraintKind::EyeLookAt { target, .. } => t(target),
         ConstraintKind::Aim { target, up_target, .. } => {
             t(target);
             up_target.as_mut().map(&mut t);

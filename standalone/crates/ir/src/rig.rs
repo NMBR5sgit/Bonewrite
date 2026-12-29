@@ -215,6 +215,14 @@ pub enum ConstraintKind {
         #[serde(default)]
         up_target: Option<Target>,
     },
+    /// Eye look-at (roadmap feature 22): point the bone's local +Z at
+    /// `target`, clamped to a socket cone of `cone` radians from rest (the
+    /// eye cannot roll; world +Y stays up as far as the cone allows).
+    EyeLookAt {
+        target: Target,
+        #[serde(default = "default_eye_cone")]
+        cone: f64,
+    },
     /// Copy the source's world location / rotation / scale.
     CopyTransform {
         source: Target,
@@ -346,6 +354,11 @@ fn axis_y() -> [f64; 3] {
 fn axis_z() -> [f64; 3] {
     [0.0, 0.0, 1.0]
 }
+/// Default eye socket cone (roadmap feature 22): about 28.6°, a typical
+/// human eye's rotation range from centre.
+fn default_eye_cone() -> f64 {
+    0.5
+}
 
 impl ConstraintKind {
     /// Stable snake_case type name (as serialized).
@@ -355,6 +368,7 @@ impl ConstraintKind {
             Self::Fabrik { .. } => "fabrik",
             Self::Ccd { .. } => "ccd",
             Self::Aim { .. } => "aim",
+            Self::EyeLookAt { .. } => "eye_look_at",
             Self::CopyTransform { .. } => "copy_transform",
             Self::LimitRotation { .. } => "limit_rotation",
             Self::Distance { .. } => "distance",
@@ -380,6 +394,7 @@ impl ConstraintKind {
             Self::TwoBoneIk { target, pole } => std::iter::once(*target).chain(*pole).collect(),
             Self::Fabrik { target, .. } | Self::Ccd { target, .. } | Self::Distance { target, .. } => vec![*target],
             Self::Aim { target, up_target, .. } => std::iter::once(*target).chain(*up_target).collect(),
+            Self::EyeLookAt { target, .. } => vec![*target],
             Self::CopyTransform { source, .. } => vec![*source],
             Self::ChildOf { spaces, .. } => spaces.clone(),
             Self::Driver { source: DriverSource::Bone { skeleton, bone, .. }, .. } => vec![Target::Bone { skeleton: *skeleton, bone: *bone }],

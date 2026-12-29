@@ -318,6 +318,30 @@ fn solve(st: &mut State<'_>, pose: &mut ScenePose, c: &IrConstraint, s: usize, o
             st.set_world(pose, s, owner, &rotate_about(&w, q, h));
             Ok(true)
         }
+        ConstraintKind::EyeLookAt { target, cone } => {
+            // Aim local +Z at the target, world +Y up as far as allowed...
+            let w = st.world[s][owner];
+            let h = head(&w);
+            let dir = unit(sub(tpos(st, target)?, h))?;
+            let r = Trs::from_mat4(&w).0.r;
+            let q1 = quat_from_to(quat_rotate(r, [0.0, 0.0, 1.0]), dir);
+            let want_up = vector(&st.skel_inv[s], [0.0, 1.0, 0.0]);
+            let cur_up = quat_rotate(q1, quat_rotate(r, [0.0, 1.0, 0.0]));
+            let flat = |v: Vec3| normalize(sub(v, scale(dir, dot(v, dir))));
+            let q = match (flat(cur_up), flat(want_up)) {
+                (Some(a), Some(b)) => quat_mul(quat_from_axis_angle(dir, dot(cross(a, b), dir).atan2(dot(a, b))), q1),
+                _ => q1, // up parallel to the aim: aim only
+            };
+            // ...then clamp to the socket cone: the rotation from rest may
+            // not exceed `cone` radians (a human eye is about 0.5 rad).
+            let aimed = rotate_about(&w, q, h);
+            let loc = st.local_for_world(s, owner, &aimed);
+            let delta = quat_mul(quat_conj(rest.r), loc.r);
+            let a = quat_angle(delta);
+            let delta = if a > *cone && a > 1e-12 { quat_slerp(QUAT_IDENTITY, delta, cone.max(0.0) / a) } else { delta };
+            pose.skeletons[s].locals[owner] = Trs { t: loc.t, r: quat_mul(rest.r, delta), s: loc.s };
+            Ok(true)
+        }
         ConstraintKind::CopyTransform { source, location, rotation, scale: copy_scale } => {
             let src = Trs::from_mat4(&st.target(source, s).ok_or(Problem::TargetMissing)?).0;
             let point = matches!(source, Target::Point { .. });

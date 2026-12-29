@@ -2,7 +2,7 @@
 
 use crate::{Problem, ScenePose, apply_constraints, path_point, read_channel, write_channel};
 use bw_ir::*;
-use bw_math::{Trs, Vec3, length, mat4_transform_point, quat_angle, quat_conj, quat_from_axis_angle, quat_mul, quat_rotate, sub};
+use bw_math::{Trs, Vec3, dot, length, mat4_transform_point, quat_angle, quat_conj, quat_from_axis_angle, quat_mul, quat_rotate, sub};
 
 const EPS: f64 = 1e-6;
 
@@ -153,6 +153,39 @@ fn aim_points_the_axis_and_respects_skeleton_placement() {
     add(&mut s, 0, ConstraintKind::Aim { target: point([10.0, 0.0, -3.0]), aim_axis: [0.0, 1.0, 0.0], up_axis: [0.0, 0.0, 1.0], up_target: None });
     let (p, _) = solve(&s);
     assert!(near(tail(&s, &p, 0), [0.0, 0.0, -1.0], EPS), "skeleton space: {:?}", tail(&s, &p, 0));
+}
+
+#[test]
+fn eye_look_at_aims_and_clamps_to_the_socket_cone() {
+    // Straight ahead (the rest +Z direction): the eye points at it.
+    let mut s = chain(&[1.0]);
+    add(&mut s, 0, ConstraintKind::EyeLookAt { target: point([0.0, 0.0, 5.0]), cone: 0.5 });
+    let (p, st) = solve(&s);
+    assert_eq!(st.applied, 1, "{st:?}");
+    let w = worlds(&s, &p)[0];
+    let z = sub(mat4_transform_point(&w, [0.0, 0.0, 1.0]), head(&s, &p, 0));
+    assert!(near(z, [0.0, 0.0, 1.0], EPS), "{z:?}");
+
+    // Inside the cone (0.3 rad off-axis): aimed exactly.
+    let a = 0.3f64;
+    let mut s = chain(&[1.0]);
+    add(&mut s, 0, ConstraintKind::EyeLookAt { target: point([a.sin() * 5.0, 0.0, a.cos() * 5.0]), cone: 0.5 });
+    let (p, st) = solve(&s);
+    assert_eq!(st.applied, 1, "{st:?}");
+    let w = worlds(&s, &p)[0];
+    let z = sub(mat4_transform_point(&w, [0.0, 0.0, 1.0]), head(&s, &p, 0));
+    assert!(near(z, [a.sin(), 0.0, a.cos()], 1e-6), "{z:?}");
+
+    // 90° to the side: clamped to the 0.5 rad cone, up kept.
+    let mut s = chain(&[1.0]);
+    add(&mut s, 0, ConstraintKind::EyeLookAt { target: point([5.0, 0.0, 0.0]), cone: 0.5 });
+    let (p, st) = solve(&s);
+    assert_eq!(st.applied, 1, "{st:?}");
+    let w = worlds(&s, &p)[0];
+    let z = sub(mat4_transform_point(&w, [0.0, 0.0, 1.0]), head(&s, &p, 0));
+    let ang = dot(z, [0.0, 0.0, 1.0]).clamp(-1.0, 1.0).acos();
+    assert!((ang - 0.5).abs() < 1e-6, "cone clamped: {ang} {z:?}");
+    assert!(z[1].abs() < EPS, "up kept: {z:?}");
 }
 
 #[test]

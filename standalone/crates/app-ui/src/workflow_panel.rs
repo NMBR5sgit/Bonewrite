@@ -53,6 +53,11 @@ pub(crate) struct WorkflowUi {
     pub show_landmarks: bool,
     /// Module of the template to drop on the selected bone.
     pub module: usize,
+    /// Rig transfer wizard (roadmap feature 25): source and destination
+    /// mesh indices, and the transfer radius in metres.
+    pub transfer_src: usize,
+    pub transfer_dst: usize,
+    pub transfer_dist: f64,
     /// User templates folder (`<user data>/templates`, ADR-0073); `None` =
     /// none (tests inject one). Save as template writes here.
     pub user_dir: Option<std::path::PathBuf>,
@@ -168,6 +173,9 @@ impl Default for WorkflowUi {
             placing: None,
             show_landmarks: true,
             module: 0,
+            transfer_src: 0,
+            transfer_dst: 1,
+            transfer_dist: 0.5,
             user_dir: None,
         }
     }
@@ -190,6 +198,7 @@ impl Studio {
         egui::CollapsingHeader::new("Test motion").default_open(true).show(ui, |ui| self.motion_section(ui));
         egui::CollapsingHeader::new("Mechanical").default_open(false).show(ui, |ui| self.mechanical_section(ui));
         egui::CollapsingHeader::new("Rigid parts").default_open(false).show(ui, |ui| self.rigid_section(ui));
+        egui::CollapsingHeader::new("Rig transfer").default_open(false).show(ui, |ui| self.transfer_section(ui));
         egui::CollapsingHeader::new("Expressions").default_open(false).show(ui, |ui| self.expressions_section(ui));
         if !self.doc.notes.is_empty() {
             for n in &self.doc.notes {
@@ -535,6 +544,59 @@ impl Studio {
             let r = self.doc.rigid_bind(mesh, &target, &options).map(|s| self.status = format!("{} part bone(s) from {} part(s)", s.bones.len(), s.parts));
             self.edit(r);
         }
+    }
+
+    /// Rig transfer wizard (roadmap feature 25): pick a skinned source mesh
+    /// and a destination mesh, then bind the destination to the source's
+    /// skeleton with the source's weights transferred (closest surface
+    /// point, barycentric). One undo step.
+    fn transfer_section(&mut self, ui: &mut egui::Ui) {
+        let meshes: Vec<(u32, String)> = self.doc.scene.meshes.iter().map(|m| (m.id, m.name.clone())).collect();
+        if meshes.is_empty() {
+            ui.weak("No meshes in the scene.");
+            return;
+        }
+        let src = self.workflow.transfer_src.min(meshes.len() - 1);
+        let dst = self.workflow.transfer_dst.min(meshes.len() - 1);
+        let name = |i: usize| meshes[i].1.clone();
+        ui.horizontal(|ui| {
+            ui.label("Source:");
+            egui::ComboBox::from_id_salt("transfer_src").selected_text(name(src)).show_ui(ui, |ui| {
+                for (i, (_, n)) in meshes.iter().enumerate() {
+                    ui.selectable_value(&mut self.workflow.transfer_src, i, n);
+                }
+            });
+        });
+        ui.horizontal(|ui| {
+            ui.label("Destination:");
+            egui::ComboBox::from_id_salt("transfer_dst").selected_text(name(dst)).show_ui(ui, |ui| {
+                for (i, (_, n)) in meshes.iter().enumerate() {
+                    ui.selectable_value(&mut self.workflow.transfer_dst, i, n);
+                }
+            });
+        });
+        let r = ui.add(egui::Slider::new(&mut self.workflow.transfer_dist, 0.05..=5.0).text("max distance (m)"));
+        let (changed, id) = (r.changed(), r.id);
+        r.on_hover_text("Vertices farther than this from the source surface take their nearest bone");
+        if changed {
+            self.drag_tx("transfer distance", id);
+        }
+        if ui
+            .button("Transfer rig")
+            .on_hover_text("Bind the destination mesh to the source's skeleton with the source's weights transferred (closest surface point, barycentric), in one undo step")
+            .clicked()
+        {
+            let r = match (meshes.get(src), meshes.get(dst)) {
+                (Some((s, _)), Some((d, _))) if s != d => self
+                    .doc
+                    .transfer_weights(*s, *d, self.workflow.transfer_dist)
+                    .map(|st| self.status = format!("Rig transferred: {} vertex weight(s) changed", st.changed.len())),
+                (Some(_), Some(_)) => Err("Source and destination are the same mesh".into()),
+                _ => Err("Pick a source and a destination mesh".into()),
+            };
+            self.edit(r);
+        }
+        ui.weak("The source must be skinned; the destination keeps its own mesh data and takes the source's skeleton and weights.");
     }
 
     fn expressions_section(&mut self, ui: &mut egui::Ui) {

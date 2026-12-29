@@ -422,6 +422,7 @@ impl Remap<'_> {
                 *pole = pole.map(|p| self.target(p, outside));
             }
             ConstraintKind::Fabrik { target, .. } | ConstraintKind::Ccd { target, .. } | ConstraintKind::Distance { target, .. } => *target = self.target(*target, outside),
+            ConstraintKind::EyeLookAt { target, .. } => *target = self.target(*target, outside),
             ConstraintKind::Aim { target, up_target, .. } => {
                 *target = self.target(*target, outside);
                 *up_target = up_target.map(|u| self.target(u, outside));

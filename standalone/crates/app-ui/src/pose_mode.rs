@@ -399,6 +399,25 @@ impl PoseMode {
         moved && clock.is_none()
     }
 
+    /// Physics-assisted posing (roadmap feature 24): settle the spring bones
+    /// onto the current FK pose — the gravity droop and the spring relaxation
+    /// applied once, pre-rolled — and write the result back as the working FK
+    /// pose, so it can be posed further. The live simulation starts over on
+    /// the next tick. True when the scene has springs.
+    pub fn settle_physics(&mut self, scene: &IrScene) -> bool {
+        let mut sim = bw_dynamics::SpringSim::new(scene);
+        if sim.is_empty() {
+            return false;
+        }
+        let fixed = self.fk.clone();
+        let mut pose = fixed.clone();
+        let mut pose_at = |_: f64| fixed.clone();
+        sim.advance(scene, 0.0, &mut pose_at, &mut pose);
+        self.fk = pose;
+        self.springs = None;
+        true
+    }
+
     /// [`Self::preview`] with the spring bones simulated up to the time of
     /// the last [`Self::tick_springs`]. Without springs, the same as
     /// `preview`.

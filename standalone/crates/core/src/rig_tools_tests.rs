@@ -486,7 +486,8 @@ fn new_constraints_have_usable_defaults() {
     let ConstraintKind::TwoBoneIk { target: Target::Point { position }, .. } = s.rig.constraints[0].kind else { panic!() };
     assert!(near(position, tail(&s, fore), 1e-9));
     // Child-of captures the rest offset: space world × offset = owner world.
-    let ConstraintKind::ChildOf { offsets, .. } = &s.rig.constraints[13].kind else { panic!() };
+    let child_of = s.rig.constraints.iter().find(|c| c.kind.type_name() == "child_of").expect("child_of");
+    let ConstraintKind::ChildOf { offsets, .. } = &child_of.kind else { panic!() };
     let m = mat4_mul(&world(&s, spine), &offsets[0].to_mat4());
     assert!(m.iter().zip(world(&s, fore).iter()).all(|(a, b)| (a - b).abs() < 1e-9));
     // A second constraint of the same type gets a fresh name.
@@ -541,4 +542,18 @@ fn duplicate_subtree_places_renames_and_copies_constraints() {
     assert_eq!(duplicate_subtree(&s, SK, 999, &place, None, &|n| n.into()).unwrap_err().code, "BONE_MISSING");
     assert_eq!(duplicate_subtree(&s, SK, up, &place, Some(999), &|n| n.into()).unwrap_err().code, "BONE_MISSING");
     assert_eq!(duplicate_subtree(&s, SK, up, &place, Some(fore), &|n| n.into()).unwrap_err().code, "TOOL_ARG_INVALID");
+}
+
+#[test]
+fn eyes_component_adds_an_eye_look_at_constraint() {
+    let mut s = torso();
+    let spine = by_name(&s, "spine");
+    let key = BoneKey { skeleton: SK, bone: spine };
+    run(&mut s, |s| new_component(s, key, "eyes", None));
+    let c = s.rig.constraints.iter().find(|c| c.name == "spine_eyes").expect("the eyes constraint");
+    assert!(matches!(c.kind, ConstraintKind::EyeLookAt { cone, .. } if (cone - 0.5).abs() < EPS), "{:?}", c.kind);
+    // The same component as a plain constraint type, with a point target.
+    run(&mut s, |s| new_constraint(s, key, "eye_look_at", Some(Target::Point { position: [0.0, 1.0, 2.0] })));
+    let c = s.rig.constraints.iter().find(|c| c.name == "spine_eye_look_at").expect("the constraint");
+    assert!(matches!(c.kind, ConstraintKind::EyeLookAt { target: Target::Point { position: [0.0, 1.0, 2.0] }, .. }), "{:?}", c.kind);
 }

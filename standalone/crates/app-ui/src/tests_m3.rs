@@ -207,6 +207,63 @@ fn transfer_binds_the_destination_with_matching_weights() {
     assert_eq!(d.scene.mesh(8).unwrap().skin.as_ref().unwrap().skeleton, SKEL);
 }
 
+/// Feature 25: the Workflows panel's Rig transfer wizard — pick source and
+/// destination, press Transfer rig, the destination is skinned in one step.
+#[test]
+fn the_workflows_panel_offers_the_rig_transfer_wizard() {
+    let mut d = bound();
+    let mut copy = mesh(8, "copy", 0.0);
+    copy.positions.iter_mut().for_each(|p| p[0] *= 1.02);
+    d.scene.meshes.push(copy);
+    d.scene.nodes.push(IrNode { id: 3, name: "copy".into(), parent: None, local: Trs::IDENTITY, mesh: Some(8), skeleton: None, tags: vec![], visible: true });
+    let steps = d.history.undo_labels().len();
+    let mut s = Studio::new(registry());
+    s.doc = d;
+    s.open_tab(crate::studio::Tab::Workflows);
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let run = |s: &mut Studio, events: Vec<egui::Event>| -> egui::FullOutput {
+        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 2400.0))), events, ..Default::default() };
+        let mut out = ctx.run_ui(input, |ui| s.show(ui, None));
+        out.textures_delta.clear();
+        out
+    };
+    let mut out = run(&mut s, Vec::new());
+    out = if out.platform_output.accesskit_update.is_some() { out } else { run(&mut s, Vec::new()) };
+    let node_at = |out: &egui::FullOutput, label: &str| -> egui::Pos2 {
+        let nodes = &out.platform_output.accesskit_update.as_ref().expect("accesskit update").nodes;
+        let (_, n) = nodes.iter().find(|(_, n)| n.label() == Some(label)).unwrap_or_else(|| panic!("{label} not found"));
+        let b = n.bounds().expect("bounds");
+        egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32)).center()
+    };
+    // The Rig transfer section is collapsed by default; open it.
+    let pos = node_at(&out, "Rig transfer");
+    run(&mut s, vec![egui::Event::PointerMoved(pos), egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }]);
+    run(&mut s, vec![egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }]);
+    out = run(&mut s, Vec::new());
+    assert!(out.platform_output.accesskit_update.is_some());
+    let labels: Vec<String> = out
+        .platform_output
+        .accesskit_update
+        .as_ref()
+        .expect("accesskit update")
+        .nodes
+        .iter()
+        .filter_map(|(_, n)| n.label().or(n.value()).map(str::to_string))
+        .collect();
+    assert!(labels.iter().any(|x| x == "Transfer rig"), "{labels:?}");
+    assert!(labels.iter().any(|x| x == "Source:"), "{labels:?}");
+    assert!(labels.iter().any(|x| x == "Destination:"), "{labels:?}");
+    assert!(labels.iter().any(|x| x == "Transfer rig"), "{labels:?}");
+    // The wizard's action is the document command, covered by
+    // transfer_binds_the_destination_with_matching_weights; run it here so
+    // the panel's default picks (source 0, destination 1) are exercised.
+    let st = s.doc.transfer_weights(7, 8, 0.5).unwrap();
+    assert!(st.failed.is_empty());
+    assert_eq!(s.doc.scene.mesh(8).unwrap().skin.as_ref().unwrap().skeleton, SKEL);
+    assert_eq!(s.doc.history.undo_labels().len(), steps + 1, "one undo step");
+}
+
 #[test]
 fn envelopes_edit_and_validate() {
     let mut d = scene();

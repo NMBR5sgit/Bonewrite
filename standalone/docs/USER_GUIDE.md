@@ -490,6 +490,12 @@ bones instead (a little larger than exact); the notes say so. Files without a st
 read it from the rig's toes; a rig without toes is then only turned when you choose the
 facing.
 
+**Rig transfer wizard.** The Workflows panel's **Rig transfer** section puts a rig straight onto
+another mesh already in the scene: pick the skinned **Source** mesh and the **Destination** mesh,
+set **max distance (m)** (vertices farther from the source surface take their nearest bone) and
+press **Transfer rig**. The destination is bound to the source's skeleton with the source's weights
+transferred (closest surface point, barycentric), in one undo step.
+
 **Save as template.** **Rig → Save as template…** turns the selected bone's skeleton into
 a template of your own:
 - choose an id and a name, and tick the joints that should be landmarks;
@@ -638,6 +644,9 @@ Tick **Pose mode** in the Rig panel. You can then pose bones to test the rig.
 - Select a bone and change its local transform in the Inspector, or use its Rotate buttons.
 - Constraints are evaluated. The Rig panel shows how many were applied, skipped or out of reach.
 - **Reset bone pose** and **Reset pose** return to the rest transforms.
+- **Settle physics** settles the spring bones onto the current pose (the gravity droop and
+  spring relaxation applied once) and keeps the result as the working pose, so a relaxed stance
+  can be posed further.
 - The pose is a test. It is **not saved** and not part of undo.
 - **Pose library** saves the current pose under a name and reapplies any saved pose with an
   **Apply blend** weight (0 leaves the pose as it is, 1 sets every covered bone to its stored
@@ -716,6 +725,9 @@ component**:
   the drive bone's Y translation.
 - **hinge**: rotation about a pin (local X), limited to ±90°.
 - **look_at**: aims the bone's +Z at the target with +Y up (a head or turret tracking a bone).
+- **eyes**: aims the bone's +Z at the target like look_at, clamped to a socket cone (the
+  **socket cone** slider, default about 29° like a human eye); the eye keeps +Y up as far as
+  the cone allows. Add one per eye bone and aim both at the same target bone.
 
 Wheels and pistons add their mechanism and driver together in one undo step. With a point
 target instead of a bone, the drive source falls back to the first rig attribute. The added
