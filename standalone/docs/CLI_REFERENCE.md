@@ -1,6 +1,6 @@
 # Bonewrite command line reference
 
-`bonewrite` is the headless command line of Bonewrite 1.9.0. It never opens a window.
+`bonewrite` is the headless command line of Bonewrite 1.10.0. It never opens a window.
 It imports one asset, can run the automation analysers on it, writes it to one or more
 files and prints a fidelity report for every step.
 
@@ -203,7 +203,7 @@ bonewrite --import rigged_hero.fbx --save-skeleton hero.bwskel
 | `--suggester-options` | `<json>` | Options for `--suggester`, validated against the plugin's schema. File options the manifest lists in `[suggester] path_options` must exist; the plugin may read their folder (with its `read_files` approval). Needs `--suggester`. |
 | `--use-suggested-weights` | | With `--suggest` or `--suggester`: once `skeleton.learned` is applied, also propose the suggestion's own weights as `weights.learned`. They are checked with `check_skin`; rejected ones are named with `LEARNED_WEIGHTS_REJECTED` on `weights.auto`. Needs `--suggest` or `--suggester`. |
 
-Proposal ids in 1.9.0: `symmetry.plane`, `skeleton.curve`, `humanoid.biped`, `rigid.parts`,
+Proposal ids in 1.10.0: `symmetry.plane`, `skeleton.curve`, `humanoid.biped`, `rigid.parts`,
 `weights.auto`, and with `--suggest` or `--suggester`: `skeleton.learned`, `weights.learned`. An analyser that
 has nothing to propose is listed as "not proposed" with its reason. Which proposals exist
 depends on the mesh, so read the printed ids first.

@@ -683,3 +683,7 @@ Owner request: rebuild the Linux handoff bundle and upgrade the install on this 
 - Studio: Pose mode preview applies drivers (live and static); Rig panel Pose drivers section (add driver, add pose from current, go to pose, shapes and weights, mode, radius), Automatic corrective per skinned mesh (Document::add_corrective: shape + driver pose + deltas in one undo step), corrective sculpt mode (CorrectiveSculpt; corrective shapes only, Pose mode only, excludes weight paint).
 - ADR-0078 amendment 1 records the as-built choices (solver in rig-engine with LU, Taubin, no brush symmetry yet, capture UI with slice 3, re-generating adds a new shape).
 - Gate: check/test/clippy exit 0, 1,761 tests passed on Windows and in the CI Linux container.
+
+## 2026-12-28: Version 1.10.0
+
+- Roadmap complete: all 28 features built (rig checker through animation smoothing and retiming; see CHANGELOG). Version 1.10.0; round-trip table re-blessed (version string only).
