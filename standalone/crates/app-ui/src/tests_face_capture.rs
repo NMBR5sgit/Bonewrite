@@ -37,7 +37,8 @@ fn mp4(frames: u32, timescale: u32, duration: u32) -> Vec<u8> {
 
 fn face_doc() -> Document {
     let mut d = Document::default();
-    d.scene.meshes.push(IrMesh { id: 0, name: "face".into(), positions: vec![[0.0; 3]; 8], indices: vec![0, 1, 2], ..Default::default() });
+    let positions: Vec<[f32; 3]> = (0..8u32).map(|i| [(i & 1) as f32, ((i >> 1) & 1) as f32, ((i >> 2) & 1) as f32]).collect();
+    d.scene.meshes.push(IrMesh { id: 0, name: "face".into(), positions, indices: vec![0, 1, 2], ..Default::default() });
     d
 }
 
@@ -181,6 +182,23 @@ fn lip_sync_visemes_adds_15_shapes_and_one_clip() {
 }
 
 #[test]
+fn auto_rig_face_creates_five_bound_bones_in_one_undo_step() {
+    let mut d = face_doc();
+    let steps = d.history.undo_labels().len();
+    let n = d.auto_rig_face(0).unwrap();
+    assert_eq!(n, 5);
+    assert_eq!(d.scene.skeletons.len(), 1);
+    let sk = &d.scene.skeletons[0];
+    assert_eq!(sk.name, "Face rig");
+    assert_eq!(sk.bones.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(), ["head", "jaw", "eye_left", "eye_right", "mouth"]);
+    let skin = d.scene.meshes[0].skin.as_ref().expect("the mesh is bound");
+    assert_eq!(skin.influences_per_vertex.len(), 8);
+    assert!(skin.influences_per_vertex.iter().all(|w| !w.is_empty()), "every vertex has a bone");
+    assert_eq!(d.history.undo_labels().len(), steps + 1);
+    assert_eq!(d.history.undo_labels().last().copied(), Some("auto-rig face"));
+}
+
+#[test]
 fn the_workflows_panel_offers_face_blendshape_generation() {
     let mut s = Studio::new(registry());
     s.doc = face_doc();
@@ -197,5 +215,6 @@ fn the_workflows_panel_offers_face_blendshape_generation() {
     assert!(l.iter().any(|x| x == "Generate face blendshapes"), "{l:?}");
     assert!(l.iter().any(|x| x == "Lip sync from audio"), "{l:?}");
     assert!(l.iter().any(|x| x == "Lip sync (15 visemes)"), "{l:?}");
+    assert!(l.iter().any(|x| x == "Face rig (bones)"), "{l:?}");
     assert!(l.iter().any(|x| x == "ARKit 52"), "{l:?}");
 }

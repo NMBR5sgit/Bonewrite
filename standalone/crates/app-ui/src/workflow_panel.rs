@@ -581,6 +581,14 @@ impl Studio {
                 };
                 self.edit(r);
             }
+            if ui.button("Face rig (bones)").on_hover_text("Put five face bones on the selected mesh from its shape: head, jaw, both eyes and mouth, each vertex bound to its nearest face bone, in one undo step. An ordinary skeleton you edit with the rig tools; the jaw and mouth bones drive the face without blendshapes").clicked() {
+                let mesh = self.doc.selected_mesh();
+                let r = match mesh {
+                    Some(mesh) => self.doc.auto_rig_face(mesh).map(|n| self.status = format!("Face rig: {n} face bones created and the mesh bound to them (one undo step)")),
+                    None => Err("Select the face mesh first".into()),
+                };
+                self.edit(r);
+            }
         });
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.workflow.expression_name).desired_width(110.0));

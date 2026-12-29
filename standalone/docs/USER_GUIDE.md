@@ -649,6 +649,10 @@ Tick **Pose mode** in the Rig panel. You can then pose bones to test the rig.
   expression presets. **Lip sync from audio** (WAV/MP3) does the same for dialogue: the mouth
   ARKit shapes follow the recording's energy, or **Lip sync (15 visemes)** drives the classic
   viseme shapes (sil, PP, FF, ... aa, E, I, O) instead; both are one undo step.
+- **Face rig (bones)** puts five face bones (head, jaw, both eyes, mouth) on the selected mesh
+  from its shape and binds every vertex to its nearest face bone, in one undo step. It is an
+  ordinary skeleton, so the rig tools work on it, and the jaw and mouth bones drive the face
+  without blendshapes.
 
 ### Animation clips (Timeline panel)
 

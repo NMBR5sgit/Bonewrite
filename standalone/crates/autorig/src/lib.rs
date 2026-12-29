@@ -34,6 +34,7 @@ pub mod fit_region;
 pub mod facing;
 pub mod arm_pose;
 pub mod limb_pose;
+pub mod face;
 pub mod fit_skeleton;
 pub mod learned;
 pub mod suite;

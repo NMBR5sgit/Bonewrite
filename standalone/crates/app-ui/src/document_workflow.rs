@@ -243,6 +243,28 @@ impl Document {
         ))
     }
 
+    /// Bone-based facial auto-rig (roadmap feature 21): five face bones
+    /// (head, jaw, both eyes, mouth) on `mesh`'s bounding box, every vertex
+    /// bound to its nearest face bone, in one undo step. The new bones
+    /// become the selection. Returns the number of bones created.
+    pub fn auto_rig_face(&mut self, mesh: MeshId) -> Result<usize, String> {
+        let rig = bw_autorig::face::face_rig(&self.scene, mesh, &bw_autorig::Limits::default()).map_err(|e| e.to_string())?;
+        let n = rig.skeleton.preview.bones.len();
+        self.group("auto-rig face", |doc| {
+            doc.run(rig.skeleton.cmd.clone())?;
+            doc.run(rig.weights.cmd.clone())?;
+            Ok(())
+        })?;
+        let keys: Vec<BoneKey> = self
+            .scene
+            .skeletons
+            .last()
+            .map(|sk| sk.bones.iter().map(|b| BoneKey { skeleton: sk.id, bone: b.id }).collect())
+            .unwrap_or_default();
+        self.select_keys(&keys);
+        Ok(n)
+    }
+
     /// Lip sync in the classic 15 visemes (roadmap feature 20): the same
     /// audio, but the clip drives 15 viseme shapes (`sil`, `PP`, ... `O`)
     /// instead of the ARKit-52 mouth set. The missing visemes are created
