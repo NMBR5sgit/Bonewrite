@@ -84,6 +84,17 @@ fn main() {
     let body = (0..doc.scene.meshes.len() as u32)
         .max_by_key(|&i| doc.scene.mesh(i).map(|m| m.positions.len()).unwrap_or(0))
         .expect("no meshes");
+    // 1b. Place her on the grid first (the Studio's offer after import):
+    //     ground + centred in x/z, one undo step.
+    let placed = bw_core::placement::place_on_grid(&doc.scene, bw_core::placement::PlaceOptions::default())
+        .unwrap_or_else(|e| panic!("place_on_grid: {}: {}", e.code, e.message));
+    if !placed.is_noop() {
+        println!("placed on grid: offset {:?}", placed.offset);
+        run_cmd(&mut doc, placed.output.cmd);
+    } else {
+        println!("already on the grid");
+    }
+
     let (body_name, body_pos): (String, Vec<[f32; 3]>) = {
         let m = doc.scene.mesh(body).unwrap();
         (m.name.clone(), m.positions.clone())
