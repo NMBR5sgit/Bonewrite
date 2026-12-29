@@ -1,0 +1,291 @@
+# Anatomical humanoid: every structural bone group of a real human body.
+# +X is the character's left, forward is -Z, +Z is behind.
+#
+# The spine runs from the base of the skull (C1) down to the tailbone:
+#   cervical C1-C7 (7, roughly equal, small),
+#   thoracic T1-T12 (12, medium, ribs attach here),
+#   lumbar L1-L5 (5, the largest, load-bearing),
+#   sacrum + coccyx.
+# Adult default ("fused_spine" = true): the bottom nine vertebrae are fused,
+# giving 24 movable + sacrum + coccyx = 26 spine bones. With fused_spine =
+# false the sacrum splits into S1-S5 and the coccyx into Co1-Co4 = 33.
+# Segment lengths follow the real size gradient: short cervical, medium
+# thoracic, longest lumbar, small sacrum, tiny coccyx. Regional shares of the
+# total spine length (skull base to coccyx tip): cervical ~17.5%, thoracic
+# ~41%, lumbar ~23.5%, sacrum ~16%, coccyx ~3.5% (anthropometric reference:
+# bonewrite_skeleton_proportions.md). Lumbar vertebrae are ~1.9x the height
+# of cervical ones, thickening toward L4/L5.
+format = "bonewrite.template/1"
+id = "anatomical"
+name = "Anatomical Humanoid"
+family = "biped"
+description = "Full human skeleton: 26 (or 33) vertebrae from skull base to tailbone, skull, jaw, clavicles, scapulae, arms with fingers, legs with feet."
+reference_size = 1.8
+
+[export]
+standards = ["humanoid"]
+max_influences = 4
+notes = ["Standard-skeleton names follow the VRM humanoid set (lowerCamelCase)."]
+
+[[parameters]]
+name = "fused_spine"
+type = "bool"
+default = true
+label = "Adult fused sacrum/coccyx (26 spine bones)"
+
+[[parameters]]
+name = "fingers"
+type = "bool"
+default = true
+label = "Fingers"
+
+[[parameters]]
+name = "finger_segments"
+type = "int"
+default = 3
+min = 2
+max = 4
+label = "Bones per finger"
+
+[[parameters]]
+name = "arm_scale"
+type = "float"
+default = 1.0
+min = 0.5
+max = 2.0
+label = "Arm length"
+
+[[parameters]]
+name = "leg_scale"
+type = "float"
+default = 1.0
+min = 0.5
+max = 2.0
+label = "Leg length"
+
+[[landmarks]]
+name = "skull_base"
+pos = [0.0, 1.60, 0.01]
+
+[[landmarks]]
+name = "neck_base"
+pos = [0.0, 1.475, 0.012]
+
+[[landmarks]]
+name = "mid_back"
+pos = [0.0, 1.182, 0.018]
+
+[[landmarks]]
+name = "sacrum_top"
+pos = [0.0, 1.014, 0.02]
+
+[[landmarks]]
+name = "sacrum_bottom"
+pos = [0.0, 0.9, 0.035]
+
+[[landmarks]]
+name = "coccyx"
+pos = [0.0, 0.875, 0.048]
+
+[[landmarks]]
+name = "head_top"
+pos = [0.0, 1.82, -0.02]
+
+[[landmarks]]
+name = "chest"
+pos = [0.0, 1.40, 0.0]
+
+[[landmarks]]
+name = "shoulder"
+pos = [0.20, 1.42, 0.0]
+mirror = "shoulder_r"
+
+[[landmarks]]
+name = "elbow"
+pos = [0.46, 1.18, 0.03]
+mirror = "elbow_r"
+
+[[landmarks]]
+name = "wrist"
+pos = [0.70, 0.96, -0.02]
+mirror = "wrist_r"
+
+[[landmarks]]
+name = "hand_tip"
+pos = [0.78, 0.88, -0.03]
+mirror = "hand_tip_r"
+
+[[landmarks]]
+name = "hip"
+pos = [0.10, 0.92, 0.0]
+mirror = "hip_r"
+
+[[landmarks]]
+name = "knee"
+pos = [0.11, 0.50, -0.03]
+mirror = "knee_r"
+
+[[landmarks]]
+name = "ankle"
+pos = [0.10, 0.09, 0.03]
+mirror = "ankle_r"
+
+[[landmarks]]
+name = "ball"
+pos = [0.10, 0.02, -0.12]
+mirror = "ball_r"
+
+[[landmarks]]
+name = "toe"
+pos = [0.10, 0.02, -0.20]
+mirror = "toe_r"
+
+[[landmarks]]
+name = "jaw_back"
+pos = [0.0, 1.685, 0.015]
+
+[[landmarks]]
+name = "jaw_front"
+pos = [0.0, 1.655, -0.125]
+
+# ---- spine: skull base down to tailbone ------------------------------------
+
+[[modules]]
+id = "spine_cervical"
+kind = "spine"
+path = ["skull_base", "neck_base"]
+segments = 7
+segment_names = ["C1", "C2", "C3", "C4", "C5", "C6", "C7"]
+weighting = "smooth"
+standard_map = { humanoid = ["neck"] }
+
+[[modules]]
+id = "spine_thoracic"
+kind = "spine"
+attach = "spine_cervical@last"
+path = ["neck_base", "mid_back"]
+segments = 12
+segment_names = ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9", "T10", "T11", "T12"]
+weighting = "smooth"
+standard_map = { humanoid = ["chest"] }
+
+[[modules]]
+id = "spine_lumbar"
+kind = "spine"
+attach = "spine_thoracic@last"
+path = ["mid_back", "sacrum_top"]
+segments = 5
+segment_names = ["L1", "L2", "L3", "L4", "L5"]
+weighting = "smooth"
+standard_map = { humanoid = ["spine"] }
+
+[[modules]]
+id = "sacrum_fused"
+kind = "spine"
+when = "fused_spine"
+attach = "spine_lumbar@last"
+path = ["sacrum_top", "sacrum_bottom"]
+segments = 1
+segment_names = ["sacrum"]
+weighting = "smooth"
+standard_map = { humanoid = ["hips"] }
+
+[[modules]]
+id = "sacrum_split"
+kind = "spine"
+when = "!fused_spine"
+attach = "spine_lumbar@last"
+path = ["sacrum_top", "sacrum_bottom"]
+segments = 5
+segment_names = ["S1", "S2", "S3", "S4", "S5"]
+weighting = "smooth"
+standard_map = { humanoid = ["hips"] }
+
+[[modules]]
+id = "coccyx_fused"
+kind = "spine"
+when = "fused_spine"
+attach = "sacrum_fused@last"
+path = ["sacrum_bottom", "coccyx"]
+segments = 1
+segment_names = ["coccyx"]
+weighting = "smooth"
+
+[[modules]]
+id = "coccyx_split"
+kind = "spine"
+when = "!fused_spine"
+attach = "sacrum_split@last"
+path = ["sacrum_bottom", "coccyx"]
+segments = 4
+segment_names = ["Co1", "Co2", "Co3", "Co4"]
+weighting = "smooth"
+
+# ---- skull ------------------------------------------------------------------
+
+[[modules]]
+id = "head"
+kind = "head"
+attach = "spine_cervical@first"
+path = ["skull_base", "head_top"]
+weighting = "smooth"
+standard_map = { humanoid = ["head"] }
+
+[[modules]]
+id = "jaw"
+kind = "jaw"
+attach = "head@first"
+path = ["jaw_back", "jaw_front"]
+weighting = "smooth"
+
+# ---- shoulder girdle ---------------------------------------------------------
+
+[[modules]]
+id = "scapula"
+kind = "generic"
+attach = "spine_thoracic@first"
+path = [[0.05, -0.05, 0.055], [0.16, -0.13, 0.095]]
+segment_names = ["scapula"]
+weighting = "smooth"
+repeat = { mirror = true }
+
+# ---- arms and hands ----------------------------------------------------------
+
+[[modules]]
+id = "arm"
+kind = "arm"
+attach = "spine_thoracic@first"
+path = ["chest", "shoulder", "elbow", "wrist", "hand_tip"]
+length_scale = "${arm_scale}"
+segment_names = ["clavicle", "upperarm", "forearm", "hand"]
+repeat = { mirror = true }
+ik = { kind = "two_bone", at = 3, target = "control", pole = [0.0, 0.0, 0.6], control_shape = "box", pattern = "ik_hand" }
+constraints = [{ type = "hinge", on = 3, axis = [1.0, 0.0, 0.0], limits = [0.0, 150.0] }]
+weighting = "smooth"
+standard_map = { humanoid = ["{side}Shoulder", "{side}UpperArm", "{side}LowerArm", "{side}Hand"] }
+
+[[modules]]
+id = "finger"
+kind = "digit"
+when = "fingers"
+attach = "arm@last"
+path = [[0.0, 0.0, 0.036], [0.072, -0.068, 0.036]]
+segments = "${finger_segments}"
+pattern = "{name}{i}_{n2}"
+repeat = { count = 5, step = [0.0, 0.0, -0.018] }
+weighting = "smooth"
+
+# ---- legs and feet -----------------------------------------------------------
+
+[[modules]]
+id = "leg"
+kind = "leg"
+attach = "spine_lumbar@last"
+path = ["hip", "knee", "ankle", "ball", "toe"]
+length_scale = "${leg_scale}"
+segment_names = ["thigh", "shin", "foot", "toe"]
+repeat = { mirror = true }
+ik = { kind = "two_bone", at = 2, target = "control", pole = [0.0, 0.0, -0.6], control_shape = "box", pattern = "ik_foot" }
+constraints = [{ type = "hinge", on = 2, axis = [1.0, 0.0, 0.0], limits = [-150.0, 0.0] }]
+weighting = "smooth"
+standard_map = { humanoid = ["{side}UpperLeg", "{side}LowerLeg", "{side}Foot", "{side}Toes"] }

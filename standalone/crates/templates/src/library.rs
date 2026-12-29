@@ -53,6 +53,7 @@ macro_rules! builtin_files {
 
 builtin_files!(
     "biped.toml",
+    "anatomical.toml",
     "quadruped.toml",
     "bird.toml",
     "dragon.toml",

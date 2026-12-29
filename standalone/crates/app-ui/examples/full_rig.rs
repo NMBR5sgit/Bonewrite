@@ -4,7 +4,7 @@
 //! Usage: cargo run -p bw_app_ui --release --example full_rig -- <model.glb> <out_dir> <dance.fbx>
 
 use bw_app_ui::document::Document;
-use bw_core::command::Cmd;
+use bw_core::command::{BoneProps, Cmd};
 use bw_core::retarget::RetargetRequest;
 use bw_ir::*;
 use bw_math::{Mat4, Trs, Vec3, mat4_inverse, mat4_mul, mat4_transform_point, normalize, quat_from_to};
@@ -138,7 +138,7 @@ fn main() {
     //    real proportions (template names, absolute world positions); the fit
     //    then only fine-tunes. k scales the 1.8 m template to her height.
     let lib = builtin();
-    let tmpl = lib.find("biped").expect("biped template").clone();
+    let tmpl = lib.find("anatomical").expect("anatomical template").clone();
     let k = h / 1.8;
     let cx = (lo[0] + hi[0]) / 2.0;
     let cz = (lo[2] + hi[2]) / 2.0;
@@ -160,12 +160,13 @@ fn main() {
         let heel_z = src.iter().map(|p| p[2]).fold(f64::MIN, f64::max);
         let toe_z = src.iter().map(|p| p[2]).fold(f64::MAX, f64::min);
         let len = (heel_z - toe_z).max(0.05);
-        // Ankle above the rear third of the foot at real ankle height (~4.5 %
-        // of stature); ball under the forward 70 % point; toe just inside the
-        // tip. A flat foot: the heel end sits low, not angled up like a heel.
+        // Reverse-foot pivots from the anthropometric reference: the ankle
+        // sits ~24 % of foot length forward of the heel at ~4 % of stature;
+        // the ball at ~79 %; the toe just inside the tip. A flat foot: the
+        // heel end sits low, not angled up like a heel.
         (
-            [c[0], lo[1] + 0.045 * h, heel_z - 0.30 * len],
-            [c[0], lo[1] + 0.015 * h, heel_z - 0.70 * len],
+            [c[0], lo[1] + 0.040 * h, heel_z - 0.24 * len],
+            [c[0], lo[1] + 0.015 * h, heel_z - 0.79 * len],
             [c[0], lo[1] + 0.012 * h, toe_z + 0.015 * k],
         )
     };
@@ -175,10 +176,19 @@ fn main() {
     // the T-pose arms and stretches the spine). Mirrors reflect automatically.
     let shoulder_y = tl(0.0, 1.42, 0.0)[1];
     let mut landmarks = LandmarkPositions::new();
-    landmarks.insert("pelvis".into(), tl(0.0, 0.95, 0.0));
     landmarks.insert("chest".into(), tl(0.0, 1.40, 0.0));
-    landmarks.insert("head_base".into(), tl(0.0, 1.60, 0.0));
     landmarks.insert("head_top".into(), tl(0.0, 1.82, -0.02));
+    // Anatomical spine landmarks: base of the skull down to the tailbone,
+    // with the region boundaries (C7/T1, T12/L1, L5/S1) and the sacrum/coccyx
+    // split points. Template proportions; tl() scales them to her height.
+    landmarks.insert("skull_base".into(), tl(0.0, 1.60, 0.01));
+    landmarks.insert("neck_base".into(), tl(0.0, 1.475, 0.012));
+    landmarks.insert("mid_back".into(), tl(0.0, 1.182, 0.018));
+    landmarks.insert("sacrum_top".into(), tl(0.0, 1.014, 0.02));
+    landmarks.insert("sacrum_bottom".into(), tl(0.0, 0.9, 0.035));
+    landmarks.insert("coccyx".into(), tl(0.0, 0.875, 0.048));
+    landmarks.insert("jaw_back".into(), tl(0.0, 1.685, 0.015));
+    landmarks.insert("jaw_front".into(), tl(0.0, 1.655, -0.125));
     landmarks.insert("hip".into(), tl(0.10, 0.92, 0.0));
     landmarks.insert("knee".into(), tl(0.11, 0.50, -0.03));
     // T-pose arms: elbow/wrist/hand at shoulder height, spread in x.
@@ -215,6 +225,75 @@ fn main() {
     let sk_id = g.skeleton;
     let rig_bones = g.created.clone();
     run_cmd(&mut doc, g.cmd.clone());
+    // Per-finger phalangeal ratios from the anthropometric reference
+    // (bonewrite_skeleton_proportions.md 3.3): thumb 58.8/41.2 (its distal
+    // share split over the 3-bone chain), index 51.7/28.1/20.2, middle
+    // 50.9/30.1/18.9, ring 49.9/29.8/20.3, pinky 49.1/27.9/23.0 (a
+    // proportionally larger tip). Whole digits scale relative to the middle
+    // finger; the pinky is ~75 % of it.
+    {
+        let ratios: [(f64, [f64; 3]); 5] = [
+            (0.72, [0.588, 0.247, 0.165]),
+            (0.90, [0.517, 0.281, 0.202]),
+            (1.00, [0.509, 0.301, 0.189]),
+            (0.93, [0.499, 0.298, 0.203]),
+            (0.75, [0.491, 0.279, 0.230]),
+        ];
+        let skn = doc.scene.skeleton(sk_id).unwrap().clone();
+        let bworld = skn.world_rest_matrices();
+        let mut edits: Vec<(u32, usize, Trs, f64)> = vec![]; // bone_id, bone_index, rest_local, length
+        for (d, (rel, ph)) in ratios.iter().enumerate() {
+            for side in [".L", ".R"] {
+                let prefix = format!("finger{}_", d + 1);
+                let mut chain: Vec<usize> = (0..skn.bones.len())
+                    .filter(|&i| {
+                        let n = &skn.bones[i].name;
+                        n.starts_with(&prefix) && n.ends_with(side)
+                    })
+                    .collect();
+                if chain.is_empty() {
+                    continue;
+                }
+                chain.sort_by_key(|&i| skn.bones[i].name.clone());
+                let head0 = {
+                    let w = &bworld[chain[0]];
+                    [w[12], w[13], w[14]]
+                };
+                let last = *chain.last().unwrap();
+                let tail_last = {
+                    let w = &bworld[last];
+                    let l = skn.bones[last].length;
+                    [w[12] + w[4] * l, w[13] + w[5] * l, w[14] + w[6] * l]
+                };
+                let dir = normalize([tail_last[0] - head0[0], tail_last[1] - head0[1], tail_last[2] - head0[2]]).unwrap_or(Y);
+                let total: f64 = chain.iter().map(|&i| skn.bones[i].length).sum();
+                let new_total = total * rel;
+                let n_seg = chain.len();
+                let mut head = head0;
+                let mut parent_world = bworld[skn.bones[chain[0]].parent_index.max(0) as usize];
+                for (s, &bi) in chain.iter().enumerate() {
+                    let frac = if n_seg == 3 { ph[s] } else { 1.0 / n_seg as f64 };
+                    let len = new_total * frac;
+                    let rot = quat_from_to(Y, dir);
+                    let local = mat4_mul(
+                        &mat4_inverse(&parent_world).expect("parent world invertible"),
+                        &Trs { t: head, r: rot, s: [1.0; 3] }.to_mat4(),
+                    );
+                    let (trs, _) = Trs::from_mat4(&local);
+                    edits.push((skn.bones[bi].id, bi, trs, len));
+                    parent_world = Trs { t: head, r: rot, s: [1.0; 3] }.to_mat4();
+                    head = [head[0] + dir[0] * len, head[1] + dir[1] * len, head[2] + dir[2] * len];
+                }
+            }
+        }
+        for (bone_id, bi, trs, len) in &edits {
+            run_cmd(&mut doc, Cmd::SetBoneLocals { skeleton: sk_id, bone_id: *bone_id, rest_local: *trs, bind_local: *trs });
+            let mut props = BoneProps::of(&skn.bones[*bi]);
+            props.length = *len;
+            run_cmd(&mut doc, Cmd::SetBoneProps { skeleton: sk_id, bone_id: *bone_id, props });
+        }
+        println!("fingers rescaled to phalangeal ratios: {} bones", edits.len());
+    }
     let plan0 = plan_bind(&doc.scene, body, sk_id).unwrap_or_else(|e| panic!("plan_bind: {}: {}", e.code, e.message));
     let sk0 = doc.scene.skeleton(sk_id).unwrap().clone();
     let input0 = AutoInput { positions: &plan0.positions, indices: &plan0.indices, skeleton: &sk0, existing: None };
@@ -263,19 +342,34 @@ fn main() {
         println!("  bone {} '{}' parent_idx={}", b.id, b.name, b.parent_index);
     }
     let head_i = find_bone(&sk, &["head"]).expect("no head bone");
-    // The topmost spine bone is the chest; the root bone carries the hips.
+    // The breast band sits at ~70-84 % of stature: the mid-thoracic vertebrae
+    // (T3/T4) carry it. The buttock bones hang from the sacrum (the pelvis of
+    // the top-down anatomical spine, whose root is C1 at the skull base).
     let chest_i = sk
         .bones
         .iter()
         .enumerate()
         .filter(|(_, b)| {
             let n = b.name.to_lowercase();
-            n.contains("spine") || n.contains("chest")
+            n.starts_with('t') && n.len() <= 3
         })
         .map(|(i, _)| i)
-        .last()
-        .expect("no chest/spine bone");
-    let pelvis_i = sk.bones.iter().position(|b| b.parent_index < 0).expect("no root bone");
+        .nth(2)
+        .or_else(|| {
+            sk.bones
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| {
+                    let n = b.name.to_lowercase();
+                    n.contains("spine") || n.contains("chest")
+                })
+                .map(|(i, _)| i)
+                .last()
+        })
+        .expect("no thoracic/chest bone");
+    let pelvis_i = find_bone(&sk, &["sacrum"])
+        .or_else(|| find_bone(&sk, &["s1"]))
+        .unwrap_or_else(|| sk.bones.iter().position(|b| b.parent_index < 0).expect("no sacrum/root bone"));
 
     // 3. Face auto-rig on its own skeleton, then transplant the five face
     //    bones into the biped (the mesh can only carry one skin).
