@@ -1,0 +1,24 @@
+# Face tracker suggester (ABI v4, ADR-0066 slice 2): the face-tracking
+# suggester skeleton (roadmap feature 19). It reads a face video, runs the
+# ARKit-52 tracker slot and proposes a face-bone skeleton. The shipped
+# tracker is a deterministic synthetic stream; a real MediaPipe ARKit-52
+# tracker plugs into `MediaPipeArkit52`.
+# Build: cargo build --release -p bw_example_face_tracker
+[package]
+name = "bw_example_face_tracker"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT"
+publish = false
+description = "Face-tracking suggester plugin skeleton (RIG_API_VERSION 4): ARKit-52 tracker slot, MediaPipe plug-in point, face-bone suggestion."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bw_plugin_abi = { path = "../../../crates/plugin-abi" }
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,13 @@
+id = "bonewrite.example.face-tracker"
+name = "Face tracker (MediaPipe ARKit-52 slot)"
+version = "0.1.0"
+api_version = "4"
+kinds = ["suggester"]
+license = "MIT"
+capabilities = ["read_files"]
+library = "bw_example_face_tracker"
+description = "Face-tracking suggester skeleton: reads a face video named by the 'file' option, runs the ARKit-52 tracker slot (a deterministic synthetic stream until a MediaPipe tracker is plugged in) and proposes a face-bone skeleton (head, jaw, eyes, mouth) with the mid-frame ARKit-52 weights recorded in the provenance."
+
+[suggester]
+model_licence = "Apache-2.0: MediaPipe Face Landmarker (the plug-in slot); the shipped stub carries no model"
+path_options = ["file"]

@@ -17,6 +17,7 @@ members = [
     "plugins/examples/wasm-ply",
     "plugins/examples/wasm-mirror-names",
     "plugins/examples/echo-suggester",
+    "plugins/examples/face-tracker",
     "crates/builtins",
     "crates/roundtrip",
     "crates/cli",

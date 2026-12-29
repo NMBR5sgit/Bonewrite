@@ -717,6 +717,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "bw_example_face_tracker"
+version = "0.1.0"
+dependencies = [
+ "bw_plugin_abi",
+ "serde_json",
+]
+
+[[package]]
 name = "bw_example_wasm_mirror_names"
 version = "1.9.0"
 dependencies = [
