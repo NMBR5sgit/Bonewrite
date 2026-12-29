@@ -149,7 +149,26 @@ fn main() {
     let fx_med = if fx.is_empty() { cx } else { median(&mut fx) };
     let foot_l: Vec<Vec3> = feet.iter().cloned().filter(|p| p[0] < fx_med).collect();
     let foot_r: Vec<Vec3> = feet.iter().cloned().filter(|p| p[0] >= fx_med).collect();
-    let ankle_y = lo[1] + 0.06 * h;
+    // Per-foot frame from the ACTUAL ground-band vertices: she faces -z, so
+    // the heel is the max-z end and the toe the min-z end. The feet need not
+    // be symmetric (stride stances put one foot far behind the other), so
+    // each side gets its own ankle/ball/toe instead of mirrored offsets.
+    let foot_frame = |cluster: &[Vec3]| -> ([f64; 3], [f64; 3], [f64; 3]) {
+        let ground: Vec<Vec3> = cluster.iter().cloned().filter(|p| p[1] <= lo[1] + 0.06 * h).collect();
+        let src: &[Vec3] = if ground.is_empty() { cluster } else { &ground };
+        let c = centroid(src);
+        let heel_z = src.iter().map(|p| p[2]).fold(f64::MIN, f64::max);
+        let toe_z = src.iter().map(|p| p[2]).fold(f64::MAX, f64::min);
+        let len = (heel_z - toe_z).max(0.05);
+        // Ankle above the rear third of the foot at real ankle height (~4.5 %
+        // of stature); ball under the forward 70 % point; toe just inside the
+        // tip. A flat foot: the heel end sits low, not angled up like a heel.
+        (
+            [c[0], lo[1] + 0.045 * h, heel_z - 0.30 * len],
+            [c[0], lo[1] + 0.015 * h, heel_z - 0.70 * len],
+            [c[0], lo[1] + 0.012 * h, toe_z + 0.015 * k],
+        )
+    };
     // Place EVERY template landmark through the rigid map tl(), so the
     // Shepard displacement is a uniform shift and nothing is under-constrained
     // (an unplaced chest/head_base/ball/toe otherwise gets pulled around by
@@ -167,19 +186,21 @@ fn main() {
     landmarks.insert("elbow".into(), [cx + 0.46 * k, shoulder_y, cz + 0.03 * k]);
     landmarks.insert("wrist".into(), [cx + 0.70 * k, shoulder_y, cz - 0.02 * k]);
     landmarks.insert("hand_tip".into(), [cx + 0.78 * k, shoulder_y, cz - 0.03 * k]);
-    // Feet from the mesh: ankle at the foot centroid, ball/toe forward of it.
-    // The template mirrors "ankle"/"ball"/"toe" onto .L (the +x side, where
-    // hip.L/knee live) and "ankle_r" onto .R, so the primary landmarks come
-    // from the +x cluster and the _r override from the -x one.
+    // Feet from the mesh: per-side ankle/ball/toe from each foot's own ground
+    // band. The template mirrors "ankle"/"ball"/"toe" onto .L (the +x side,
+    // where hip.L/knee live) and the "_r" landmarks onto .R, so the primary
+    // landmarks come from the +x cluster and the _r overrides from the -x one.
     if !foot_r.is_empty() {
-        let c = centroid(&foot_r);
-        landmarks.insert("ankle".into(), [c[0], ankle_y, c[2]]);
-        landmarks.insert("ball".into(), [c[0], lo[1] + 0.02 * k, c[2] - 0.12 * k]);
-        landmarks.insert("toe".into(), [c[0], lo[1] + 0.02 * k, c[2] - 0.20 * k]);
+        let (ankle, ball, toe) = foot_frame(&foot_r);
+        landmarks.insert("ankle".into(), ankle);
+        landmarks.insert("ball".into(), ball);
+        landmarks.insert("toe".into(), toe);
     }
     if !foot_l.is_empty() {
-        let c = centroid(&foot_l);
-        landmarks.insert("ankle_r".into(), [c[0], ankle_y, c[2]]);
+        let (ankle, ball, toe) = foot_frame(&foot_l);
+        landmarks.insert("ankle_r".into(), ankle);
+        landmarks.insert("ball_r".into(), ball);
+        landmarks.insert("toe_r".into(), toe);
     }
     println!("landmarks (k={k:.3}): {:?}", landmarks.iter().map(|(n, p)| (n.clone(), [p[0], p[1], p[2]])).collect::<Vec<_>>());
     // Generate the skeleton at the landmark positions and bind directly.
