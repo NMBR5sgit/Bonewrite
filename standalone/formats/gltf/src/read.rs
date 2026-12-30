@@ -1008,7 +1008,7 @@ impl Imp<'_> {
                     return Err(self.fail("GLTF_SKIN", format!("skin {si} lists node {j} twice")));
                 }
             }
-            let mut ibms: Vec<Mat4> = match skin.inverse_bind_matrices() {
+            let ibms: Vec<Mat4> = match skin.inverse_bind_matrices() {
                 Some(acc) => {
                     expect(&acc, "inverseBindMatrices", &[DataType::F32], &[Dimensions::Mat4]).map_err(|m| self.fail("GLTF_ACCESSOR_TYPE", m))?;
                     if acc.count() < n {

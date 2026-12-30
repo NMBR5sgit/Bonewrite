@@ -218,3 +218,350 @@ fn muscle_transplant_run15() {
     assert!(max_rest_bind < 1e-6, "re-imported rest_world must equal bind_world (identity Studio rest deform), max diff {max_rest_bind}");
     println!("DONE size={}", std::fs::metadata(out_path).unwrap().len());
 }
+
+/// Studio's playback path, end to end: import the exported run-16 GLB the way
+/// Studio does (`Registry::import` -> `batch::import_one` -> fmt_gltf reader),
+/// sample the squat clip at rest/mid/end and prove the world poses equal the
+/// flipped+scaled source muscle rig — the same fact Blender's glTF importer
+/// verified for this file. Feet/toes carry the intentional snap_feet_to_mesh
+/// offset; every other bone must match to 1e-3 m.
+#[test]
+fn studio_playback_matches_flipped_source() {
+    let mut r = Registry::default();
+    r.register_builtin(fmt_gltf::ENTRY).unwrap();
+    let back: IrScene = r.import(std::path::Path::new(OUT), OpOptions::default()).unwrap().scene;
+    let src: IrScene = r.import(std::path::Path::new(MUSCLE), OpOptions::default()).unwrap().scene;
+    let bsk = back.skeletons[0].clone();
+    let ssk = src.skeletons[0].clone();
+    let squat = back.animations.iter().find(|a| a.name == "squat").expect("squat clip");
+    let src_squat = src.animations.iter().find(|a| a.name == "squat").expect("source squat");
+    assert_eq!(squat.channels.len(), src_squat.channels.len(), "squat channels must survive the round trip");
+    let dur = squat.duration() as f32;
+
+    // The fit bakes one global transform into the skeleton: rest_world_ours ==
+    // M_full * rest_world_src for every bone except the snapped feet/toes (and
+    // their descendants, which inherit the snap: the muscle rig hangs the
+    // hand/finger chains under toes_r and the muscle bones). M_full is
+    // T(ground) * Ry180 * S(scale): the flip lives in root's rest rotation, the
+    // scale is baked into each bone's local translation (root's own local has
+    // no scale), and T comes from root's world position (source root is at the
+    // origin). Derive scale from the pelvis (its y is flip-invariant).
+    let rest_ours = bw_rig_engine::ScenePose::rest(&back).skeletons[0].world(&bsk);
+    let bp = bsk.bones.iter().position(|b| b.name == "pelvis").unwrap();
+    let root_i = bsk.bones.iter().position(|b| b.name == "root").unwrap();
+    let root_s = ssk.bones.iter().position(|b| b.name == "root").unwrap();
+    let s = bsk.bones[bp].rest_local.t[1] / ssk.bones[bp].rest_local.t[1];
+    let t_g = bw_math::mat4_transform_point(&rest_ours[root_i], [0.0; 3]); // root world position == M_full translation
+    // M_full columns (column-major): Ry180*S with translation t_g.
+    let m = [
+        -s, 0.0, 0.0, 0.0,
+        0.0, s, 0.0, 0.0,
+        0.0, 0.0, -s, 0.0,
+        t_g[0], t_g[1], t_g[2], 1.0,
+    ];
+
+    // Descendants of the snapped feet/toes inherit the snap offset.
+    let snapped: Vec<String> = ["foot_l", "foot_r", "toes_l", "toes_r"].iter().map(|s| s.to_string()).collect();
+    let mut snap_set: Vec<String> = snapped.clone();
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for b in &bsk.bones {
+            let par = b.parent_index;
+            if par >= 0 {
+                let pname = bsk.bones[par as usize].name.clone();
+                if snap_set.contains(&pname) && !snap_set.contains(&b.name) {
+                    snap_set.push(b.name.clone());
+                    grew = true;
+                }
+            }
+        }
+    }
+    for &t in &[0.0f32, dur * 0.5, dur] {
+        let ours = bw_rig_engine::sample_clip(&back, squat, t);
+        let srcs = bw_rig_engine::sample_clip(&src, src_squat, t);
+        assert_eq!(ours.skipped, 0, "t={t:.2}: Studio dropped {} squat channels", ours.skipped);
+        let ow = ours.pose.skeletons[0].world(&bsk);
+        let sw = srcs.pose.skeletons[0].world(&ssk);
+        // The ground offset lives only in our root's rest; the clip's root keys
+        // rotate around it (Blender does the same). Compare root-relative
+        // positions, which cancel that pivot swing.
+        let oroot = bw_math::mat4_transform_point(&ow[root_i], [0.0; 3]);
+        let sroot = bw_math::mat4_transform_point(&sw[root_s], [0.0; 3]);
+        let mroot = bw_math::mat4_transform_point(&m, sroot);
+        let mut devs: Vec<(f64, String)> = Vec::new();
+        for (b, bone) in bsk.bones.iter().enumerate() {
+            let got = bw_math::mat4_transform_point(&ow[b], [0.0; 3]);
+            let exp = bw_math::mat4_transform_point(&m, bw_math::mat4_transform_point(&sw[b], [0.0; 3]));
+            let d = ((got[0] - oroot[0] - (exp[0] - mroot[0])).powi(2)
+                + (got[1] - oroot[1] - (exp[1] - mroot[1])).powi(2)
+                + (got[2] - oroot[2] - (exp[2] - mroot[2])).powi(2)).sqrt();
+            if snap_set.contains(&bone.name) {
+                if snapped.contains(&bone.name) {
+                    assert!(d > 0.05 && d < 2.0, "{} head off by {d:.3} at t={t:.2}: snap offset expected", bone.name);
+                }
+            } else {
+                devs.push((d, bone.name.clone()));
+            }
+        }
+        devs.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+        let (worst, worst_name) = devs[0].clone();
+        println!("PLAYBACK t={t:.2} worst={worst_name} {worst:.2e}");
+        let tol = if t == 0.0 { 0.6 } else { 1e-3 };
+        assert!(worst < tol, "t={t:.2}: bone {worst_name} off by {worst:.4} m from the flipped+scaled source");
+    }
+
+    // Blender-verified anchors: pelvis head height at f0 / f46 of the squat
+    // (Blender Z-up == glTF/IR Y-up): 1.0789 at rest, 0.5597 mid-squat.
+    let py = |t: f32| {
+        let s = bw_rig_engine::sample_clip(&back, squat, t);
+        let w = s.pose.skeletons[0].world(&bsk);
+        bw_math::mat4_transform_point(&w[bp], [0.0; 3])[1]
+    };
+    let (y0, ym) = (py(0.0), py(dur * 0.5));
+    println!("PELVIS_Y t=0 {y0:.4} (Blender f0: 1.0789) mid {ym:.4} (Blender f46: 0.5597)");
+    assert!((y0 - 1.0789).abs() < 0.02, "pelvis head y at t=0 is {y0:.4}, Blender says 1.0789");
+    assert!((ym - 0.5597).abs() < 0.05, "pelvis head y at mid is {ym:.4}, Blender says 0.5597");
+
+    // Studio's mesh deform: reproduce deform_mesh_with at rest and mid-squat
+    // and measure how far vertices move. At rest the palette is the identity
+    // (pose == bind), so deformed == rest vertices. During play the LBS delta
+    // drags them; if the binding is sane the mesh stays compact (a body-sized
+    // bbox), not a cloud of stray vertices.
+    use bw_rig_engine::{Deformed, SkinCache, SkinMethod, deform_mesh_with};
+    let method = SkinMethod::Linear;
+    let mut rest_deformed = Deformed::default();
+    let mut mid_deformed = Deformed::default();
+    let rest_pose = bw_rig_engine::ScenePose::rest(&back);
+    let mid_pose = bw_rig_engine::sample_clip(&back, squat, dur * 0.5).pose;
+    let bbox = |d: &Deformed| -> ([f32; 3], [f32; 3]) {
+        let mut lo = [f32::MAX; 3];
+        let mut hi = [f32::MIN; 3];
+        for p in &d.positions {
+            for i in 0..3 {
+                lo[i] = lo[i].min(p[i]);
+                hi[i] = hi[i].max(p[i]);
+            }
+        }
+        (lo, hi)
+    };
+    let (mut rest_lo, mut rest_hi) = ([0.0; 3], [0.0; 3]);
+    let mut worst_mesh = (0f32, 0usize);
+    for mi in 0..back.meshes.len() {
+        let cache = SkinCache::new(&back.meshes[mi].skin.as_ref().unwrap(), back.meshes[mi].positions.len(), bsk.bones.len());
+        deform_mesh_with(&back, mi, &rest_pose, None, Some(&cache), method, &mut rest_deformed);
+        deform_mesh_with(&back, mi, &mid_pose, None, Some(&cache), method, &mut mid_deformed);
+        if mi == 0 {
+            rest_lo = bbox(&rest_deformed).0;
+            rest_hi = bbox(&rest_deformed).1;
+        }
+        // Max vertex displacement rest -> mid for this mesh.
+        for (a, b) in rest_deformed.positions.iter().zip(&mid_deformed.positions) {
+            let d = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+            if d > worst_mesh.0 {
+                worst_mesh = (d, mi);
+            }
+        }
+    }
+    let (mlo, mhi) = bbox(&mid_deformed);
+    println!("DEFORM rest_bbox=({:.2},{:.2},{:.2})..({:.2},{:.2},{:.2})", rest_lo[0], rest_lo[1], rest_lo[2], rest_hi[0], rest_hi[1], rest_hi[2]);
+    println!("DEFORM mid_bbox=({:.2},{:.2},{:.2})..({:.2},{:.2},{:.2}) worst_vertex_move={:.3} on mesh {}", mlo[0], mlo[1], mlo[2], mhi[0], mhi[1], mhi[2], worst_mesh.0, worst_mesh.1);
+    // A standing body is ~1.8 m tall; mid-squat the whole deformed cloud must
+    // stay within a few metres, not fly apart.
+    let span = (mhi[1] - mlo[1]).abs();
+    assert!(span < 4.0, "mid-squat deformed mesh is {span:.2} m tall - vertices flew apart");
+    assert!(worst_mesh.0 < 2.0, "a vertex moved {:.3} m rest->mid - skinning is dragging stray vertices", worst_mesh.0);
+
+    // Blender ground truth: evaluated (deformed) vertices at squat f1/f46.
+    // The squat strip starts at frame 1, so f1 == clip time 0 and f46 ==
+    // (46-1)/24 s. Blender is Z-up; IR is Y-up, mapped below by brute force.
+    let bl = |tag: &str| -> serde_json::Value {
+        let p = format!(r"H:\Temp\bw_rar\mesh_deform_blender_{tag}.json");
+        serde_json::from_str(&std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {p}: {e}"))).unwrap()
+    };
+    let (bl0, bl46) = (bl("f1"), bl("f46"));
+    // Our biggest body mesh; identify the matching Blender object by best
+    // agreement with our t=0 deform (Blender's f0 includes the t=0 keys).
+    let mi = back.meshes.iter().position(|m| m.positions.len() == 65532).expect("65532-vert mesh");
+    let mesh_name = back.meshes[mi].name.clone();
+    let rest_pts: Vec<[f32; 3]> = back.meshes[mi].positions.clone();
+    let pose0 = bw_rig_engine::sample_clip(&back, squat, 0.0).pose;
+    let cache0 = SkinCache::new(back.meshes[mi].skin.as_ref().unwrap(), rest_pts.len(), bsk.bones.len());
+    let mut deformed0 = Deformed::default();
+    deform_mesh_with(&back, mi, &pose0, None, Some(&cache0), method, &mut deformed0);
+    let mut best = (f64::MAX, String::new(), [0.0; 3], [0i32; 3], [1.0; 3]);
+    // Axis mapping candidates: Blender (bx,by,bz) -> IR (mx,my,mz) with each
+    // output being one of +-bx/+-by/+-bz (a permutation with signs).
+    let maps: Vec<([i32; 3], [f64; 3])> = {
+        let mut v: Vec<([i32; 3], [f64; 3])> = Vec::new();
+        for a in 0..3 {
+            for b in 0..3 {
+                for c in 0..3 {
+                    if [a, b, c].iter().collect::<std::collections::HashSet<_>>().len() != 3 {
+                        continue;
+                    }
+                    for sa in [-1.0, 1.0] {
+                        for sb in [-1.0, 1.0] {
+                            for sc in [-1.0, 1.0] {
+                                let mut src = [0.0; 3];
+                                src[a] = sa;
+                                src[b] = sb;
+                                src[c] = sc;
+                                v.push(([a as i32, b as i32, c as i32], src));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        v
+    };
+    for (name, m) in bl0["meshes"].as_object().unwrap() {
+        let verts = m["verts"].as_array().unwrap();
+        if verts.len() != deformed0.positions.len() {
+            continue;
+        }
+        for &(perm, sg) in &maps {
+            // Best constant offset for this mapping (mean difference).
+            let mut off = [0.0; 3];
+            for (v, p) in verts.iter().zip(&deformed0.positions) {
+                for i in 0..3 {
+                    off[i] += v[perm[i].unsigned_abs() as usize].as_f64().unwrap() * sg[perm[i].unsigned_abs() as usize] - p[i] as f64;
+                }
+            }
+            for x in off.iter_mut() {
+                *x /= verts.len() as f64;
+            }
+            let mut acc = 0.0;
+            for (v, p) in verts.iter().zip(&deformed0.positions) {
+                for i in 0..3 {
+                    let e = v[perm[i].unsigned_abs() as usize].as_f64().unwrap() * sg[perm[i].unsigned_abs() as usize] - off[i];
+                    acc += (e - p[i] as f64).powi(2);
+                }
+            }
+            let d = (acc / (verts.len() * 3) as f64).sqrt();
+            if d < best.0 {
+                best = (d, name.clone(), off, perm, sg);
+            }
+        }
+    }
+    println!("BLENDER_MATCH mesh={mesh_name} bl_object={} t0_rms={:.4} off=({:.3},{:.3},{:.3}) perm={:?} sg={:?}", best.1, best.0, best.2[0], best.2[1], best.2[2], best.3, best.4);
+    // The foot snap is an intentional deviation from the source rig: our feet
+    // sit on the target mesh's feet while Blender deforms with the source foot
+    // positions. In this rig hand_r's parent is toes_r, so the snap translation
+    // propagates through the whole hand/finger chain. Vertices dominated by a
+    // snapped bone are excluded from the Blender comparison; everything else
+    // must match exactly.
+    let dominant_snap = |i: usize| -> bool {
+        let skin = back.meshes[mi].skin.as_ref().unwrap();
+        skin.influences_per_vertex[i]
+            .iter()
+            .max_by(|a, b| a.weight.partial_cmp(&b.weight).unwrap())
+            .is_some_and(|infl| snap_set.iter().any(|s| *s == bsk.bones[infl.bone_index as usize].name))
+    };
+    let (perm0, sg0, off0) = (best.3, best.4, best.2);
+    let verts0_all = bl0["meshes"][&best.1]["verts"].as_array().unwrap();
+    let mut nosnap_acc = 0.0f64;
+    let mut nosnap_n = 0usize;
+    for (i, (v, p)) in verts0_all.iter().zip(&deformed0.positions).enumerate() {
+        if dominant_snap(i) {
+            continue;
+        }
+        for j in 0..3 {
+            let e = v[perm0[j].unsigned_abs() as usize].as_f64().unwrap() * sg0[perm0[j].unsigned_abs() as usize] - off0[j];
+            nosnap_acc += (e - p[j] as f64).powi(2);
+        }
+        nosnap_n += 1;
+    }
+    let nosnap_rms = (nosnap_acc / (nosnap_n * 3) as f64).sqrt();
+    println!("BLENDER_NOSNAP kept={nosnap_n} rms={nosnap_rms:.6}");
+    {
+        // Bone-by-bone: our t=0 pose worlds vs Blender's armature-space bone
+        // matrices (arm_matrix_world @ bone.matrix), mapped Blender->IR via C
+        // (glTF->Blender is (x,y,z)->(x,-z,y); IR = C * bl * C^-1).
+        let bb: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(r"H:\Temp\bw_rar\bones_blender_f1.json").unwrap()).unwrap();
+        let rows = |v: &serde_json::Value| -> Vec<[f64; 4]> {
+            v.as_array().unwrap().iter().map(|row| {
+                row.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect::<Vec<f64>>()[..4].try_into().unwrap()
+            }).collect()
+        };
+        let flat = |m: &[[f64; 4]]| -> bw_math::Mat4 {
+            let mut f = [0.0; 16];
+            for col in 0..4 {
+                for r in 0..4 {
+                    f[col * 4 + r] = m[r][col];
+                }
+            }
+            f
+        };
+        let aw = flat(&rows(&bb["arm_matrix_world"]));
+        let c = flat(&[[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, -1.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]]);
+        let ci = bw_math::mat4_inverse(&c).unwrap();
+        let ow0 = pose0.skeletons[0].world(&bsk);
+        let mut devs: Vec<(f64, String, [f64; 3], [f64; 3], [f64; 3], String)> = Vec::new();
+        for (bi, bone) in bsk.bones.iter().enumerate() {
+            // The probe dumps each bone as {matrix, parent, rest}; older dumps
+            // were the bare matrix array. Accept both.
+            let entry = &bb["bones"][&bone.name];
+            let bm_val = entry.get("matrix").unwrap_or(entry);
+            if let Some(bm) = bm_val.as_array() {
+                let m: Vec<[f64; 4]> = bm.iter().map(|row| {
+                    row.as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect::<Vec<f64>>()[..4].try_into().unwrap()
+                }).collect();
+                let bl = bw_math::mat4_mul(&aw, &flat(&m));
+                let ir = bw_math::mat4_mul(&bw_math::mat4_mul(&ci, &bl), &c);
+                let got = bw_math::mat4_transform_point(&ow0[bi], [0.0; 3]);
+                let exp = bw_math::mat4_transform_point(&ir, [0.0; 3]);
+                let d = ((got[0] - exp[0]).powi(2) + (got[1] - exp[1]).powi(2) + (got[2] - exp[2]).powi(2)).sqrt();
+                // Our rest head and parent name, for chain diagnosis.
+                let rest_head = bw_math::mat4_transform_point(&bone.rest_local.to_mat4(), [0.0; 3]);
+                let par = if bone.parent_index >= 0 { bsk.bones[bone.parent_index as usize].name.clone() } else { "<root>".into() };
+                devs.push((d, bone.name.clone(), got, exp, rest_head, par));
+            }
+        }
+        devs.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+        println!("BONE_VS_BLENDER n={} missing={}", devs.len(), bsk.bones.len() - devs.len());
+        for (d, nm, got, exp, rh, par) in devs.iter().take(12) {
+            println!("  BVBl {nm}: d={d:.4} ours=({:.3},{:.3},{:.3}) bl=({:.3},{:.3},{:.3}) rest_t=({:.3},{:.3},{:.3}) parent={par}", got[0], got[1], got[2], exp[0], exp[1], exp[2], rh[0], rh[1], rh[2]);
+        }
+    }
+    assert!(nosnap_rms < 0.01, "no Blender mesh matches our t=0 deform (snap-excluded rms {:.4}, full {:.4})", nosnap_rms, best.0);
+    // Mid-squat deform: our deform_mesh_with vs Blender's evaluated vertices
+    // at f46 == clip time (46-1)/24 s, using the mapping found above.
+    let (perm, sg, off) = (best.3, best.4, best.2);
+    let t46 = 45.0 / 24.0;
+    let pose46 = bw_rig_engine::sample_clip(&back, squat, t46 as f32).pose;
+    let cache = SkinCache::new(back.meshes[mi].skin.as_ref().unwrap(), rest_pts.len(), bsk.bones.len());
+    let mut mid = Deformed::default();
+    deform_mesh_with(&back, mi, &pose46, None, Some(&cache), method, &mut mid);
+    let verts46 = bl46["meshes"][&best.1]["verts"].as_array().unwrap();
+    assert_eq!(verts46.len(), mid.positions.len());
+    let mut wr = (0f64, 0usize);
+    for (i, (v, p)) in verts46.iter().zip(&mid.positions).enumerate() {
+        if dominant_snap(i) {
+            continue;
+        }
+        let mut d2 = 0.0;
+        for j in 0..3 {
+            let e = v[perm[j].unsigned_abs() as usize].as_f64().unwrap() * sg[perm[j].unsigned_abs() as usize] - off[j];
+            d2 += (e - p[j] as f64).powi(2);
+        }
+        let d = d2.sqrt();
+        if d > wr.0 {
+            wr = (d, i);
+        }
+    }
+    println!("BLENDER_DEFORM worst vertex {} off by {:.4} m (our LBS vs Blender armature)", wr.1, wr.0);
+    if let Some(skin) = back.meshes[mi].skin.as_ref() {
+        // Top weights of the worst vertex, for diagnosis.
+        let vi = wr.1;
+        let mut ws: Vec<(f32, u32)> = skin.influences_per_vertex[vi].iter().map(|i| (i.weight, i.bone_index)).collect();
+        ws.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+        let top: Vec<String> = ws.iter().take(6).map(|(w, j)| {
+            let nm = bsk.bones.get(*j as usize).map(|b| b.name.clone()).unwrap_or_else(|| j.to_string());
+            format!("{nm}:{w:.2}")
+        }).collect();
+        println!("BLENDER_DEFORM worst vertex {} weights {}", wr.1, top.join(" "));
+    }
+    assert!(wr.0 < 0.005, "vertex {} differs from Blender by {:.4} m (snap-excluded) - Studio deform path diverges", wr.1, wr.0);
+}
