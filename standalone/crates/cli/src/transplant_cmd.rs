@@ -53,7 +53,7 @@ fn transplant(scene: &mut IrScene, src: &IrScene, out: &mut dyn Write, err: &mut
         let _ = writeln!(err, "error: --transplant: the imported scene has no skinned mesh to transplant onto");
         return (json!({ "ok": false, "error": "the imported scene has no skinned mesh" }), false);
     };
-    let Some(sk_idx) = scene.skeletons.iter().position(|s| s.id == sk_id) else {
+    let Some(_sk_idx) = scene.skeletons.iter().position(|s| s.id == sk_id) else {
         let _ = writeln!(err, "error: --transplant: skeleton {sk_id} is missing from the scene");
         return (json!({ "ok": false, "error": format!("skeleton {sk_id} is missing") }), false);
     };
@@ -107,30 +107,17 @@ fn transplant(scene: &mut IrScene, src: &IrScene, out: &mut dyn Write, err: &mut
         scene.meshes[mi].skin = Some(IrSkinBinding { skeleton: sk_id, influences_per_vertex: weights, inverse_bind_matrices: sk.world_bind_matrices() });
     }
 
-    // Carry the source's clips over: the fit preserves bone ids, so the
-    // retarget map is the identity and root motion is rescaled.
-    let overrides: std::collections::BTreeMap<u32, Option<u32>> = src_sk.bones.iter().map(|b| (b.id, Some(b.id))).collect();
+    // Carry the source's clips over verbatim: the fit preserves bone ids,
+    // names and hierarchy, so the channels stay valid as-is; copy_clip only
+    // scales translations, fixes the root's keys for the facing flip, and
+    // rewrites the channel skeleton id to the kept target id.
     let mut clips: Vec<Value> = Vec::new();
     for a in &src.animations {
-        let ret = match bw_rig_engine::retarget_clip(
-            src,
-            a,
-            scene,
-            &bw_rig_engine::RetargetOptions { target_skeleton: sk_idx, overrides: overrides.clone(), name: a.name.clone(), ..Default::default() },
-        ) {
-            Ok(r) => r,
-            Err(e) => {
-                if text {
-                    let _ = writeln!(err, "warning: --transplant: clip '{}' was skipped: {e}", a.name);
-                }
-                clips.push(json!({ "name": a.name, "ok": false, "error": e.to_string() }));
-                continue;
-            }
-        };
+        let clip = bw_rig_engine::copy_clip(&src_sk, a, fitted.scale, fitted.flipped, sk_id);
         if text {
-            let _ = writeln!(out, "transplant: clip '{}' retargeted ({} channels, {:.2} s)", ret.clip.name, ret.clip.channels.len(), ret.clip.duration());
+            let _ = writeln!(out, "transplant: clip '{}' carried ({} channels, {:.2} s)", clip.name, clip.channels.len(), clip.duration());
         }
-        scene.animations.push(ret.clip);
+        scene.animations.push(clip);
         clips.push(json!({ "name": a.name, "ok": true, "channels": a.channels.len() }));
     }
 

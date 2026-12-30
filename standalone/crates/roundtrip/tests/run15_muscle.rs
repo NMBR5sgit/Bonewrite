@@ -5,11 +5,10 @@
 
 use bw_ir::{IrScene, IrSkinBinding};
 use bw_plugin_host::{OpOptions, Registry};
-use std::collections::BTreeMap;
 
 const TARGET: &str = r"H:\Temp\bw_rar\full_rig_out\run14\female_full_rig_dance.glb";
 const MUSCLE: &str = r"H:\Temp\bw_rar\human_muscle_rig\female\human-muscle-rig-female-head-muscles-1.2.0\human-muscle-rig.female.complete.glb";
-const OUT: &str = r"H:\Temp\bw_rar\full_rig_out\run15\female_muscle_transplant.glb";
+const OUT: &str = r"H:\Temp\bw_rar\full_rig_out\run16\female_muscle_transplant.glb";
 
 #[test]
 fn muscle_transplant_run15() {
@@ -126,25 +125,53 @@ fn muscle_transplant_run15() {
     println!("REBIND meshes={} unweighted_vertices={}", scene.meshes.len(), total_unweighted);
     assert_eq!(total_unweighted, 0, "every vertex must get weights");
 
-    // Retarget every source clip; bone ids are preserved by the fit, so the
-    // map is the identity. The Studio Timeline can then play them all.
-    let overrides: BTreeMap<u32, Option<u32>> = src_sk.bones.iter().map(|b| (b.id, Some(b.id))).collect();
+    // Carry every source clip verbatim: the fit preserves bone ids, names and
+    // hierarchy, so the channels stay valid as-is (copy_clip scales
+    // translations, fixes the root's keys for the Ry180 facing flip, and
+    // rewrites the channel skeleton id to the kept target id).
     let mut carried = 0usize;
     for a in &src.animations {
-        let ret = bw_rig_engine::retarget_clip(
-            &src,
-            a,
-            &scene,
-            &bw_rig_engine::RetargetOptions { target_skeleton: 0, overrides: overrides.clone(), name: a.name.clone(), ..Default::default() },
-        )
-        .unwrap_or_else(|e| panic!("retarget {}: {e}", a.name));
-        assert!(!ret.clip.channels.is_empty(), "retargeted clip {} has no channels", a.name);
-        assert!(ret.clip.duration() > 0.1, "clip {} too short: {}", a.name, ret.clip.duration());
-        println!("CLIP {} channels={} dur={:.2}", a.name, ret.clip.channels.len(), ret.clip.duration());
-        scene.animations.push(ret.clip);
+        let clip = bw_rig_engine::copy_clip(&src_sk, a, t.scale, t.flipped, sk_id);
+        assert!(!clip.channels.is_empty(), "carried clip {} has no channels", a.name);
+        assert!(clip.duration() > 0.1, "clip {} too short: {}", a.name, clip.duration());
+        assert_eq!(clip.channels.len(), a.channels.len(), "clip {} must carry every channel", a.name);
+        println!("CLIP {} channels={} dur={:.2}", a.name, clip.channels.len(), clip.duration());
+        scene.animations.push(clip);
         carried += 1;
     }
     assert!(carried >= 8, "expected the 8 muscle clips, carried {carried}");
+
+    // Key-level proof: a non-root bone's rotation keys are copied verbatim,
+    // and the root's translation keys are the flipped, scaled source keys.
+    use bw_ir::{AnimPath, AnimTarget};
+    let bone_id = |name: &str| src_sk.bones.iter().find(|b| b.name == name).expect("bone").id;
+    fn chan(clip: &bw_ir::IrAnimationClip, id: u32, path: AnimPath) -> &[f32] {
+        &clip
+            .channels
+            .iter()
+            .find(|c| matches!(&c.target, AnimTarget::Bone { bone_id: b, .. } if *b == id) && c.path == path)
+            .unwrap_or_else(|| panic!("no {path:?} channel for bone {id}"))
+            .values
+    }
+    let src_push = src.animations.iter().find(|a| a.name == "push_up").expect("push_up");
+    let out_push = scene.animations.iter().find(|a| a.name == "push_up").expect("push_up");
+    // shin_l / foot_l rotations: verbatim (these were scrambled by the old
+    // humanoid-retarget path).
+    for nm in ["shin_l", "foot_l", "thigh_l"] {
+        let id = bone_id(nm);
+        assert_eq!(chan(src_push, id, AnimPath::Rotation), chan(out_push, id, AnimPath::Rotation), "{nm} rotation keys must be verbatim");
+    }
+    // root translation: (x,y,z) -> (-x, y, -z) * scale.
+    let root_id = bone_id("root");
+    let (rs, ro) = (chan(src_push, root_id, AnimPath::Translation), chan(out_push, root_id, AnimPath::Translation));
+    assert_eq!(rs.len(), ro.len(), "root translation key count");
+    for k in 0..rs.len() / 3 {
+        let (s, o) = (&rs[k * 3..k * 3 + 3], &ro[k * 3..k * 3 + 3]);
+        assert!((o[0] - (-s[0] * t.scale as f32)).abs() < 1e-4, "root t x key {k}: {} vs {}", o[0], -s[0] * t.scale as f32);
+        assert!((o[1] - (s[1] * t.scale as f32)).abs() < 1e-4, "root t y key {k}");
+        assert!((o[2] - (-s[2] * t.scale as f32)).abs() < 1e-4, "root t z key {k}");
+    }
+    println!("CLIP KEYS verbatim rotations + flipped/scaled root translation verified on push_up");
 
     // Carry the muscle rig's attribution into the exported asset.
     if let Some(v) = src.extensions.data.get("gltf:asset") {

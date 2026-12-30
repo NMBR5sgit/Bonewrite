@@ -44,7 +44,7 @@ pub use retarget::{
 };
 pub use retarget_quality::{QualityCode, QualityIssue, QualityReport, check_retarget_quality};
 pub use skin::{Palette, SkinCache, SkinMethod, SkinStats, apply_morphs, palette};
-pub use transplant::{MuscleKind, TransplantError, TransplantOptions, Transplanted, classify_bone, fit_skeleton, snap_feet_to_mesh, transplant_scene};
+pub use transplant::{MuscleKind, TransplantError, TransplantOptions, Transplanted, classify_bone, copy_clip, fit_skeleton, snap_feet_to_mesh, transplant_scene};
 
 /// Deform one mesh of `scene` with `pose`: morph targets first, then skinning.
 /// Writes skeleton-space positions and normals into `out`, resizing it.

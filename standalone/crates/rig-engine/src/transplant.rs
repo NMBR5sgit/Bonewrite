@@ -5,15 +5,15 @@
 //! The fit bakes one rigid transform `M = T · R_y(180° if flipped) · S` into
 //! the skeleton's local TRS so the world rest/bind matrices become
 //! `M · W_src`. Bone ids, names and hierarchy are preserved, which keeps
-//! existing clips' channels valid (root translation is rescaled by the
-//! retarget pass) and lets [`crate::retarget::retarget_clip`] map 1:1.
+//! existing clips' channels valid verbatim: [`copy_clip`] copies them as-is
+//! (scaling translations and fixing the root's keys for the facing flip).
 //!
 //! Facing: Bonewrite's canonical convention is -Z forward (toes at the mesh's
 //! lower-z end). The muscle rigs are +Z forward (toes at local +z), so a
 //! naive transplant puts the toes on the heels — a 180° phase error. The fit
 //! detects this from the source's toe-bone direction and flips around Y.
 
-use bw_ir::{IrBone, IrScene, IrSkeleton, MeshId};
+use bw_ir::{AnimPath, AnimTarget, IrAnimationClip, IrBone, IrScene, IrSkeleton, MeshId, SkeletonId};
 use bw_math::{Mat4, Trs, Vec3, mat4_inverse, mat4_mul, mat4_transform_point};
 
 /// Axis-aligned bounds as (min, max).
@@ -410,6 +410,58 @@ pub fn transplant_scene(
         skin.inverse_bind_matrices.clear();
     }
     Ok(fitted)
+}
+
+/// Copy a source clip onto a transplanted skeleton.
+///
+/// The transplant preserves the source's bone ids, names and hierarchy, so
+/// the clip's channels stay valid verbatim: rotation keys are copied as-is
+/// and translation keys are scaled. The rest chain is translation-only in
+/// both skeletons (the fit bakes the scale into the translations), so every
+/// non-root bone's local key frame is identical to the source's.
+///
+/// When the fit flipped the source (180° around Y, baked into the root
+/// bone's local TRS), the root's rotation keys are left-multiplied by that
+/// flip (`q -> F·q` with `F = Ry180`) and the root's translation keys get
+/// their x/z negated, so the played world pose equals the flipped source's
+/// world pose. The generic humanoid retargeter must NOT be used here: with
+/// identical bone names it applies a per-bone `align_rest` twist that is
+/// arbitrary for a flipped twin, scrambling the leg/foot/spine keys.
+///
+/// `dst_skeleton` is the skeleton id the channels are rewritten to: the
+/// transplant keeps the target's skeleton id, not the source's, so the
+/// source's channel ids would dangle and the writer would drop the clip.
+pub fn copy_clip(src: &IrSkeleton, clip: &IrAnimationClip, scale: f64, flipped: bool, dst_skeleton: SkeletonId) -> IrAnimationClip {
+    let root_id = src.bones.iter().find(|b| b.parent_index < 0).map(|b| b.id);
+    // Ry180 as a quaternion (x, y, z, w).
+    const FLIP: bw_math::Quat = [0.0, 1.0, 0.0, 0.0];
+    let mut channels = Vec::with_capacity(clip.channels.len());
+    for ch in &clip.channels {
+        let mut c = ch.clone();
+        if let AnimTarget::Bone { skeleton, .. } = &mut c.target {
+            *skeleton = dst_skeleton;
+        }
+        let is_root = matches!(&ch.target, AnimTarget::Bone { bone_id, .. } if root_id == Some(*bone_id));
+        match ch.path {
+            AnimPath::Rotation if is_root && flipped => {
+                for v in c.values.chunks_exact_mut(4) {
+                    let q = bw_math::quat_mul(FLIP, [v[0] as f64, v[1] as f64, v[2] as f64, v[3] as f64]);
+                    v.copy_from_slice(&[q[0] as f32, q[1] as f32, q[2] as f32, q[3] as f32]);
+                }
+            }
+            AnimPath::Translation => {
+                let (sx, sz) = if is_root && flipped { (-1.0, -1.0) } else { (1.0, 1.0) };
+                for v in c.values.chunks_exact_mut(3) {
+                    v[0] *= (scale * sx) as f32;
+                    v[1] *= scale as f32;
+                    v[2] *= (scale * sz) as f32;
+                }
+            }
+            _ => {}
+        }
+        channels.push(c);
+    }
+    IrAnimationClip { name: clip.name.clone(), channels }
 }
 
 #[cfg(test)]

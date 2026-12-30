@@ -5,6 +5,12 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.11.1 (2026-12-30)
+
+### Fixed
+- **Transplanted clips play correctly** (run-16): `--transplant` no longer routes source clips through the generic humanoid retargeter. Its per-bone `align_rest` twist is arbitrary for a Ry180-flipped twin, scrambling shin/foot/root keys (the frame-0 distortion in Studio and Blender). The new `bw_rig_engine::copy_clip` copies every channel verbatim — rotation keys untouched, translations scaled by the fit scale — and for the flipped source conjugates the root's rotation keys with the 180° Y flip (`q → F·q`) and negates the root translation's x/z, so the played world pose equals the flipped, scaled source's. Verified in Blender: all 118 bones of all 8 muscle clips match the flipped+scaled source exactly at frame 0/mid/end (the only deltas are the intentional `snap_feet_to_mesh` foot offsets).
+- **Carried clips survive the export**: the transplant keeps the target's skeleton id, so the source clips' channel skeleton ids dangled and the writer dropped them ("clip missing from the export" in the CLI test). `copy_clip` now rewrites every bone channel's skeleton id to the kept target id.
+
 ## 1.11.0 (2026-12-30)
 
 ### Added
