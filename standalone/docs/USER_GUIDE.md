@@ -516,11 +516,16 @@ From the command line:
 bonewrite --import model.fbx --fit-skeleton biped.bwskel --fit-options '{"bind": true}' --export rigged.glb
 bonewrite --import "models/*.obj" --fit-skeleton biped.bwskel --target glb --out-dir rigged
 bonewrite --import rigged.glb --save-template my_biped
+bonewrite --import character.glb --transplant muscle-rig.glb --export fitted.glb
 ```
 
 `--fit-options` takes `meshes`, `scale` (`uniform` or `per_axis`), `landmarks`
 (`{"hand.L": [x, y, z]}`, world positions; `"bone#tail"` for a tail), `forward`,
-`snap_to_volume`, `mirror` and `bind`. See `docs/CLI_REFERENCE.md`.
+`snap_to_volume`, `mirror` and `bind`. `--transplant` replaces the scene's skeleton
+with another file's first skeleton (a human-muscle-rig GLB, a project, ...): it is
+fitted to the meshes (a +Z-facing source is flipped to -Z, scaled and grounded),
+every mesh is rebound with automatic weights, and the source's clips and credit
+are carried over. See `docs/CLI_REFERENCE.md`.
 
 ### Automatic assistance (Assist panel)
 

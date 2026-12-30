@@ -21,6 +21,7 @@ bw_roundtrip = { path = "../roundtrip" }
 bw_conformance = { path = "../conformance" }
 bw_autorig = { path = "../autorig" }
 bw_rig_engine = { path = "../rig-engine" }
+bw_skinning = { path = "../skinning" }
 bw_platform = { path = "../../platform" }
 bw_crash = { path = "../crash" }
 bw_templates = { path = "../templates" }

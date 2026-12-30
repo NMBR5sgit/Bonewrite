@@ -9,7 +9,7 @@ the export and re-import reports; a difference no report mentions fails the test
 
 | source | 3mf | abc | bvh | dae | fbx | glb | gltf | obj | ply | pmx | sdf | stl | urdf | usda | usdc | usdz | vmd | vrm |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| arm_2link.urdf | 3148 diff / 12 group(s) | 2863 diff / 12 group(s) | 34 diff / 19 group(s) | 2939 diff / 27 group(s) | 2869 diff / 19 group(s) | 14 diff / 11 group(s) | 14 diff / 11 group(s) | 2931 diff / 21 group(s) | 12 diff / 12 group(s) | 42 diff / 22 group(s) | 9 diff / 5 group(s) | 12 diff / 12 group(s) | lossless | lossless | lossless | lossless | 14 diff / 14 group(s) | failed |
+| arm_2link.urdf | 3148 diff / 12 group(s) | 2863 diff / 12 group(s) | 34 diff / 19 group(s) | 2939 diff / 27 group(s) | 2869 diff / 19 group(s) | 10 diff / 10 group(s) | 10 diff / 10 group(s) | 2931 diff / 21 group(s) | 12 diff / 12 group(s) | 42 diff / 22 group(s) | 9 diff / 5 group(s) | 12 diff / 12 group(s) | lossless | lossless | lossless | lossless | 14 diff / 14 group(s) | failed |
 | chain_3bone.fbx | 1915 diff / 11 group(s) | 1537 diff / 9 group(s) | 34 diff / 16 group(s) | 2952 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2489 diff / 9 group(s) | 10 diff / 10 group(s) | 1586 diff / 24 group(s) | 43 diff / 23 group(s) | 1863 diff / 13 group(s) | 42 diff / 23 group(s) | lossless | lossless | lossless | 10 diff / 10 group(s) | failed |
 | chain_3bone.glb | 1913 diff / 12 group(s) | 1236 diff / 12 group(s) | 12 diff / 11 group(s) | 3008 diff / 14 group(s) | 21 diff / 6 group(s) | lossless | lossless | 2547 diff / 11 group(s) | 11 diff / 11 group(s) | 19 diff / 16 group(s) | 22 diff / 19 group(s) | 1864 diff / 14 group(s) | 21 diff / 18 group(s) | lossless | lossless | lossless | 22 diff / 16 group(s) | failed |
 | chain_3bone_demo.fbx | 1916 diff / 12 group(s) | 1234 diff / 10 group(s) | 31 diff / 17 group(s) | 2954 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2490 diff / 10 group(s) | 11 diff / 11 group(s) | 1279 diff / 25 group(s) | 42 diff / 24 group(s) | 1864 diff / 14 group(s) | 41 diff / 23 group(s) | lossless | lossless | lossless | 38 diff / 21 group(s) | failed |
@@ -27,7 +27,7 @@ the export and re-import reports; a difference no report mentions fails the test
 | nonuniform_scale.glb | 117 diff / 12 group(s) | 47 diff / 10 group(s) | 12 diff / 11 group(s) | 291 diff / 11 group(s) | 15 diff / 6 group(s) | lossless | lossless | 290 diff / 11 group(s) | 11 diff / 11 group(s) | 19 diff / 16 group(s) | 22 diff / 19 group(s) | 117 diff / 14 group(s) | 21 diff / 18 group(s) | lossless | lossless | lossless | 22 diff / 16 group(s) | failed |
 | nonuniform_scale_demo.fbx | 117 diff / 12 group(s) | 45 diff / 8 group(s) | 27 diff / 16 group(s) | 287 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 283 diff / 10 group(s) | 11 diff / 11 group(s) | 83 diff / 23 group(s) | 40 diff / 23 group(s) | 118 diff / 14 group(s) | 39 diff / 22 group(s) | lossless | lossless | lossless | 36 diff / 20 group(s) | failed |
 | parts_plate.3mf | lossless | 6 diff / 6 group(s) | failed | 43 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 13 diff / 10 group(s) | 8 diff / 8 group(s) | 13 diff / 13 group(s) | 14 diff / 14 group(s) | 8 diff / 8 group(s) | 14 diff / 14 group(s) | lossless | lossless | lossless | 10 diff / 10 group(s) | failed |
-| pendulum.sdf | 3310 diff / 11 group(s) | 3050 diff / 11 group(s) | 17 diff / 13 group(s) | 3127 diff / 24 group(s) | 3057 diff / 16 group(s) | 11 diff / 9 group(s) | 11 diff / 9 group(s) | 3119 diff / 18 group(s) | 10 diff / 10 group(s) | 28 diff / 18 group(s) | lossless | 10 diff / 10 group(s) | 3081 diff / 11 group(s) | lossless | lossless | lossless | 12 diff / 12 group(s) | failed |
+| pendulum.sdf | 3310 diff / 11 group(s) | 3050 diff / 11 group(s) | 17 diff / 13 group(s) | 3127 diff / 24 group(s) | 3057 diff / 16 group(s) | 8 diff / 8 group(s) | 8 diff / 8 group(s) | 3119 diff / 18 group(s) | 10 diff / 10 group(s) | 28 diff / 18 group(s) | lossless | 10 diff / 10 group(s) | 3081 diff / 11 group(s) | lossless | lossless | lossless | 12 diff / 12 group(s) | failed |
 | quad_ngon.obj | 5 diff / 5 group(s) | 9 diff / 3 group(s) | failed | 42 diff / 9 group(s) | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 1 diff / 1 group(s) | 34 diff / 3 group(s) | 6 diff / 6 group(s) | 12 diff / 11 group(s) | 13 diff / 11 group(s) | 32 diff / 10 group(s) | 11 diff / 10 group(s) | lossless | lossless | 1 diff / 1 group(s) | 7 diff / 7 group(s) | failed |
 | quadruped_skeleton.fbx | 836 diff / 11 group(s) | 9 diff / 7 group(s) | 258 diff / 19 group(s) | 2143 diff / 10 group(s) | 2 diff / 2 group(s) | lossless | lossless | 2122 diff / 9 group(s) | 10 diff / 10 group(s) | 326 diff / 23 group(s) | 273 diff / 43 group(s) | 837 diff / 13 group(s) | 276 diff / 42 group(s) | lossless | lossless | lossless | 10 diff / 10 group(s) | failed |
 | quadruped_skeleton.glb | 837 diff / 12 group(s) | 11 diff / 9 group(s) | 233 diff / 17 group(s) | 2188 diff / 10 group(s) | 351 diff / 6 group(s) | lossless | lossless | 2170 diff / 11 group(s) | 11 diff / 11 group(s) | 134 diff / 18 group(s) | 229 diff / 41 group(s) | 837 diff / 14 group(s) | 232 diff / 40 group(s) | lossless | lossless | lossless | 205 diff / 19 group(s) | failed |
@@ -37,7 +37,7 @@ the export and re-import reports; a difference no report mentions fails the test
 | robot_arm_hinges.fbx | 1220 diff / 12 group(s) | 13 diff / 8 group(s) | 44 diff / 16 group(s) | 4053 diff / 13 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3588 diff / 10 group(s) | 11 diff / 11 group(s) | 84 diff / 22 group(s) | 72 diff / 27 group(s) | 1225 diff / 14 group(s) | 64 diff / 25 group(s) | lossless | lossless | lossless | 11 diff / 11 group(s) | failed |
 | robot_arm_hinges.glb | 1220 diff / 12 group(s) | 17 diff / 10 group(s) | 16 diff / 11 group(s) | 3055 diff / 12 group(s) | 48 diff / 6 group(s) | lossless | lossless | 3048 diff / 11 group(s) | 11 diff / 11 group(s) | 29 diff / 16 group(s) | 43 diff / 23 group(s) | 1222 diff / 14 group(s) | 35 diff / 21 group(s) | lossless | lossless | lossless | 46 diff / 16 group(s) | failed |
 | robot_arm_hinges_demo.fbx | 1221 diff / 13 group(s) | 14 diff / 9 group(s) | 45 diff / 17 group(s) | 4055 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 3589 diff / 11 group(s) | 12 diff / 12 group(s) | 85 diff / 23 group(s) | 73 diff / 28 group(s) | 1226 diff / 15 group(s) | 65 diff / 26 group(s) | lossless | lossless | lossless | 59 diff / 21 group(s) | failed |
-| rover_4wheel.urdf | 1034 diff / 11 group(s) | 18 diff / 7 group(s) | 26 diff / 16 group(s) | 195 diff / 25 group(s) | 22 diff / 17 group(s) | 20 diff / 15 group(s) | 20 diff / 15 group(s) | 182 diff / 21 group(s) | 13 diff / 13 group(s) | 45 diff / 21 group(s) | 10 diff / 4 group(s) | 13 diff / 13 group(s) | lossless | lossless | lossless | lossless | 15 diff / 15 group(s) | failed |
+| rover_4wheel.urdf | 1034 diff / 11 group(s) | 18 diff / 7 group(s) | 26 diff / 16 group(s) | 195 diff / 25 group(s) | 22 diff / 17 group(s) | 14 diff / 14 group(s) | 14 diff / 14 group(s) | 182 diff / 21 group(s) | 13 diff / 13 group(s) | 45 diff / 21 group(s) | 10 diff / 4 group(s) | 13 diff / 13 group(s) | lossless | lossless | lossless | lossless | 15 diff / 15 group(s) | failed |
 | shear_node.glb | 6 diff / 6 group(s) | 5 diff / 5 group(s) | failed | 3 diff / 3 group(s) | 3 diff / 3 group(s) | lossless | lossless | 8 diff / 8 group(s) | 9 diff / 9 group(s) | 23 diff / 17 group(s) | 11 diff / 11 group(s) | 9 diff / 9 group(s) | 11 diff / 11 group(s) | lossless | lossless | lossless | 9 diff / 9 group(s) | failed |
 | skinned_2bone.dae | 8 diff / 8 group(s) | 8 diff / 7 group(s) | 9 diff / 9 group(s) | 1 diff / 1 group(s) | 3 diff / 3 group(s) | lossless | lossless | 6 diff / 6 group(s) | 10 diff / 10 group(s) | 14 diff / 13 group(s) | 14 diff / 13 group(s) | 10 diff / 10 group(s) | 13 diff / 12 group(s) | lossless | lossless | lossless | 10 diff / 10 group(s) | failed |
 | skinned_blend4.fbx | 1316 diff / 12 group(s) | 1181 diff / 9 group(s) | 47 diff / 17 group(s) | 2436 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1750 diff / 10 group(s) | 11 diff / 11 group(s) | 1253 diff / 25 group(s) | 58 diff / 26 group(s) | 1264 diff / 14 group(s) | 57 diff / 25 group(s) | lossless | lossless | lossless | 52 diff / 21 group(s) | failed |
@@ -161,7 +161,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2869 difference(s
   Length rig.constraints x1 (e.g. rig.constraints: 3 -> 0)
   Length rig.rigid x1 (e.g. rig.rigid: 4 -> 0)
   Missing skeletons[*].bones[*].extensions x4 (e.g. skeletons[0].bones[0].extensions: {"urdf:collisions":[{"geometry":{"cylinder":{"length":0.1... -> null)
-round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 14 difference(s)
+round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 10 difference(s)
   export: Converted: GLTF_SKIN_REROOTED, GLTF_BAG_IN_EXTRAS, GLTF_CONSTRAINT_EXTRAS_ONLY; Dropped: EXPORT_RIGID_ATTACHMENTS_DROPPED, EXPORT_BONE_PROPERTIES_DROPPED
   import: nothing converted, approximated or dropped
   Changed nodes.arm_2link.skeleton x1 (e.g. nodes.arm_2link.skeleton: 0 -> null)
@@ -174,8 +174,7 @@ round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 14 difference(s
   Added nodes.tool_tip x1 (e.g. nodes.tool_tip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Added nodes.upper_arm_visual0 x1 (e.g. nodes.upper_arm_visual0: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length rig.rigid x1 (e.g. rig.rigid: 4 -> 0)
-  Missing skeletons[*].bones[*].extensions x4 (e.g. skeletons[0].bones[0].extensions: {"urdf:collisions":[{"geometry":{"cylinder":{"length":0.1... -> null)
-round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 14 difference(s)
+round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 10 difference(s)
   export: Converted: GLTF_SKIN_REROOTED, GLTF_BAG_IN_EXTRAS, GLTF_CONSTRAINT_EXTRAS_ONLY; Dropped: EXPORT_RIGID_ATTACHMENTS_DROPPED, EXPORT_BONE_PROPERTIES_DROPPED
   import: nothing converted, approximated or dropped
   Changed nodes.arm_2link.skeleton x1 (e.g. nodes.arm_2link.skeleton: 0 -> null)
@@ -188,7 +187,6 @@ round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 14 difference(
   Added nodes.tool_tip x1 (e.g. nodes.tool_tip: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Added nodes.upper_arm_visual0 x1 (e.g. nodes.upper_arm_visual0: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length rig.rigid x1 (e.g. rig.rigid: 4 -> 0)
-  Missing skeletons[*].bones[*].extensions x4 (e.g. skeletons[0].bones[0].extensions: {"urdf:collisions":[{"geometry":{"cylinder":{"length":0.1... -> null)
 round trip via roundtrip.obj (bonewrite.obj -> bonewrite.obj): 2931 difference(s)
   export: Converted: OBJ_MATERIALS_WRITTEN, OBJ_HIERARCHY_FLATTENED; Dropped: EXPORT_RIGID_ATTACHMENTS_DROPPED, EXPORT_CONSTRAINTS_DROPPED, EXPORT_BONE_PROPERTIES_DROPPED, OBJ_SKELETONS_DROPPED, OBJ_EXTENSIONS_DROPPED, OBJ_SKIN_WEIGHTS_DROPPED
   import: Converted: OBJ_UV_FLIPPED; Dropped: OBJ_LOOSE_VERTICES_DROPPED, OBJ_UNUSED_NORMALS_DROPPED, OBJ_UNUSED_UVS_DROPPED; Warning: OBJ_UNITS_ASSUMED
@@ -3921,7 +3919,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 3057 difference(s
   Length rig.constraints x1 (e.g. rig.constraints: 3 -> 0)
   Length rig.rigid x1 (e.g. rig.rigid: 3 -> 0)
   Missing skeletons[*].bones[*].extensions x3 (e.g. skeletons[0].bones[0].extensions: {"urdf:collisions":[{"geometry":{"cylinder":{"length":1.0... -> null)
-round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 11 difference(s)
+round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 8 difference(s)
   export: Converted: GLTF_SKIN_REROOTED, GLTF_CONSTRAINT_EXTRAS_ONLY; Dropped: EXPORT_RIGID_ATTACHMENTS_DROPPED, EXPORT_BONE_PROPERTIES_DROPPED
   import: nothing converted, approximated or dropped
   Added nodes.arm1_visual x1 (e.g. nodes.arm1_visual: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
@@ -3932,8 +3930,7 @@ round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 11 difference(s
   Missing nodes["pendulum/post_visual"] x1 (e.g. nodes["pendulum/post_visual"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.post_visual x1 (e.g. nodes.post_visual: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length rig.rigid x1 (e.g. rig.rigid: 3 -> 0)
-  Missing skeletons[*].bones[*].extensions x3 (e.g. skeletons[0].bones[0].extensions: {"urdf:collisions":[{"geometry":{"cylinder":{"length":1.0... -> null)
-round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 11 difference(s)
+round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 8 difference(s)
   export: Converted: GLTF_SKIN_REROOTED, GLTF_CONSTRAINT_EXTRAS_ONLY; Dropped: EXPORT_RIGID_ATTACHMENTS_DROPPED, EXPORT_BONE_PROPERTIES_DROPPED
   import: nothing converted, approximated or dropped
   Added nodes.arm1_visual x1 (e.g. nodes.arm1_visual: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
@@ -3944,7 +3941,6 @@ round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 11 difference(
   Missing nodes["pendulum/post_visual"] x1 (e.g. nodes["pendulum/post_visual"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Added nodes.post_visual x1 (e.g. nodes.post_visual: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length rig.rigid x1 (e.g. rig.rigid: 3 -> 0)
-  Missing skeletons[*].bones[*].extensions x3 (e.g. skeletons[0].bones[0].extensions: {"urdf:collisions":[{"geometry":{"cylinder":{"length":1.0... -> null)
 round trip via roundtrip.obj (bonewrite.obj -> bonewrite.obj): 3119 difference(s)
   export: Converted: OBJ_MATERIALS_WRITTEN, OBJ_HIERARCHY_FLATTENED; Dropped: EXPORT_RIGID_ATTACHMENTS_DROPPED, EXPORT_CONSTRAINTS_DROPPED, EXPORT_BONE_PROPERTIES_DROPPED, OBJ_SKELETONS_DROPPED, OBJ_SKIN_WEIGHTS_DROPPED
   import: Converted: OBJ_UV_FLIPPED; Dropped: OBJ_LOOSE_VERTICES_DROPPED, OBJ_UNUSED_NORMALS_DROPPED, OBJ_UNUSED_UVS_DROPPED; Warning: OBJ_UNITS_ASSUMED
@@ -6373,7 +6369,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 22 difference(s)
   Length rig.constraints x1 (e.g. rig.constraints: 7 -> 0)
   Length rig.rigid x1 (e.g. rig.rigid: 6 -> 0)
   Missing skeletons[*].bones[*].extensions x6 (e.g. skeletons[0].bones[0].extensions: {"urdf:collisions":[{"geometry":{"box":{"size":[0.6,0.4,0... -> null)
-round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 20 difference(s)
+round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 14 difference(s)
   export: Converted: GLTF_SKIN_REROOTED, GLTF_CONSTRAINT_EXTRAS_ONLY; Dropped: EXPORT_RIGID_ATTACHMENTS_DROPPED, EXPORT_BONE_PROPERTIES_DROPPED
   import: nothing converted, approximated or dropped
   Added nodes.chassis_visual0 x1 (e.g. nodes.chassis_visual0: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
@@ -6390,8 +6386,7 @@ round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 20 difference(s
   Added nodes.wheel_rear_left_visual0 x1 (e.g. nodes.wheel_rear_left_visual0: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Added nodes.wheel_rear_right_visual0 x1 (e.g. nodes.wheel_rear_right_visual0: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length rig.rigid x1 (e.g. rig.rigid: 6 -> 0)
-  Missing skeletons[*].bones[*].extensions x6 (e.g. skeletons[0].bones[0].extensions: {"urdf:collisions":[{"geometry":{"box":{"size":[0.6,0.4,0... -> null)
-round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 20 difference(s)
+round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 14 difference(s)
   export: Converted: GLTF_SKIN_REROOTED, GLTF_CONSTRAINT_EXTRAS_ONLY; Dropped: EXPORT_RIGID_ATTACHMENTS_DROPPED, EXPORT_BONE_PROPERTIES_DROPPED
   import: nothing converted, approximated or dropped
   Added nodes.chassis_visual0 x1 (e.g. nodes.chassis_visual0: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
@@ -6408,7 +6403,6 @@ round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 20 difference(
   Added nodes.wheel_rear_left_visual0 x1 (e.g. nodes.wheel_rear_left_visual0: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Added nodes.wheel_rear_right_visual0 x1 (e.g. nodes.wheel_rear_right_visual0: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Length rig.rigid x1 (e.g. rig.rigid: 6 -> 0)
-  Missing skeletons[*].bones[*].extensions x6 (e.g. skeletons[0].bones[0].extensions: {"urdf:collisions":[{"geometry":{"box":{"size":[0.6,0.4,0... -> null)
 round trip via roundtrip.obj (bonewrite.obj -> bonewrite.obj): 182 difference(s)
   export: Converted: OBJ_MATERIALS_WRITTEN, OBJ_HIERARCHY_FLATTENED; Dropped: EXPORT_RIGID_ATTACHMENTS_DROPPED, EXPORT_CONSTRAINTS_DROPPED, EXPORT_BONE_PROPERTIES_DROPPED, OBJ_SKELETONS_DROPPED, OBJ_SKIN_WEIGHTS_DROPPED
   import: Converted: OBJ_UV_FLIPPED; Warning: OBJ_UNITS_ASSUMED

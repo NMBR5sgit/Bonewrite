@@ -89,21 +89,25 @@ fn muscle_transplant_run15() {
     println!("REBIND meshes={} unweighted_vertices={}", scene.meshes.len(), total_unweighted);
     assert_eq!(total_unweighted, 0, "every vertex must get weights");
 
-    // Retarget the squat clip; bone ids are preserved by the fit, so the map
-    // is the identity.
-    let squat = src.animations.iter().find(|a| a.name.contains("squat")).expect("squat clip");
+    // Retarget every source clip; bone ids are preserved by the fit, so the
+    // map is the identity. The Studio Timeline can then play them all.
     let overrides: BTreeMap<u32, Option<u32>> = src_sk.bones.iter().map(|b| (b.id, Some(b.id))).collect();
-    let ret = bw_rig_engine::retarget_clip(
-        &src,
-        squat,
-        &scene,
-        &bw_rig_engine::RetargetOptions { target_skeleton: 0, overrides, name: "squat".into(), ..Default::default() },
-    )
-    .expect("retarget squat");
-    assert!(!ret.clip.channels.is_empty(), "retargeted clip has no channels");
-    assert!(ret.clip.duration() > 0.1, "clip too short: {}", ret.clip.duration());
-    println!("CLIP squat channels={} dur={:.2}", ret.clip.channels.len(), ret.clip.duration());
-    scene.animations.push(ret.clip);
+    let mut carried = 0usize;
+    for a in &src.animations {
+        let ret = bw_rig_engine::retarget_clip(
+            &src,
+            a,
+            &scene,
+            &bw_rig_engine::RetargetOptions { target_skeleton: 0, overrides: overrides.clone(), name: a.name.clone(), ..Default::default() },
+        )
+        .unwrap_or_else(|e| panic!("retarget {}: {e}", a.name));
+        assert!(!ret.clip.channels.is_empty(), "retargeted clip {} has no channels", a.name);
+        assert!(ret.clip.duration() > 0.1, "clip {} too short: {}", a.name, ret.clip.duration());
+        println!("CLIP {} channels={} dur={:.2}", a.name, ret.clip.channels.len(), ret.clip.duration());
+        scene.animations.push(ret.clip);
+        carried += 1;
+    }
+    assert!(carried >= 8, "expected the 8 muscle clips, carried {carried}");
 
     // Carry the muscle rig's attribution into the exported asset.
     if let Some(v) = src.extensions.data.get("gltf:asset") {
@@ -124,7 +128,9 @@ fn muscle_transplant_run15() {
     println!("BACK bones={} muscle_tags={} ease_tags={} anims={}", back.skeletons[0].bones.len(), muscles, ease, back.animations.len());
     assert_eq!(muscles, 36, "muscle tags must survive export/import");
     assert_eq!(ease, 16, "ease tags must survive export/import");
-    assert!(back.animations.iter().any(|a| a.name == "squat" && !a.channels.is_empty()), "squat clip missing after re-import");
+    for want in ["crunch", "side_bend", "chin_up", "push_up", "handstand_push_up", "jumping_jack", "pike_push_up", "squat"] {
+        assert!(back.animations.iter().any(|a| a.name == want && !a.channels.is_empty()), "clip {want} missing after re-import");
+    }
     let att = back.extensions.data.get("gltf:asset").expect("attribution bag missing");
     assert!(att.to_string().contains("Robin Neubauer"), "attribution bag missing after re-import");
     println!("DONE size={}", std::fs::metadata(out_path).unwrap().len());

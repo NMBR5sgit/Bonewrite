@@ -231,3 +231,116 @@ fn animate_bakes_clips_and_refuses_bad_input() {
     assert_eq!(code, EXIT_AUTOMATION);
     assert!(String::from_utf8_lossy(&err).contains("rig it first"));
 }
+
+#[test]
+fn transplant_flag_parses_and_needs_an_import() {
+    let a = p(&["--import", "in.glb", "--transplant", "src.glb"]).unwrap();
+    assert_eq!(a.transplant.as_deref(), Some(Path::new("src.glb")));
+    assert!(p(&["--transplant", "src.glb"]).unwrap_err().contains("--import"));
+    assert!(p(&["--import", "a", "--transplant", "x", "--transplant", "y"]).unwrap_err().contains("more than once"));
+    assert!(usage().contains("--transplant"));
+}
+
+/// Run-15 through the CLI: a muscle-rig-style source (+Z toes, muscle and
+/// ease bones, one clip) replaces the scene's skeleton, every mesh is
+/// rebound, the clip is carried over and the export names the new bones.
+#[test]
+fn transplant_replaces_skeleton_rebinds_and_carries_clips() {
+    use bw_ir::{AnimPath, AnimTarget, BoneRole, Interpolation, IrAnimChannel, IrAnimationClip, IrBone, IrMesh, IrNode, IrSkeleton, IrSkinBinding};
+    use bw_math::Trs;
+    let dir = std::env::temp_dir().join(format!("bw_cli_tp_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    // Target: an old 3-bone rig bound to a box mesh standing on the grid.
+    let t = |y: f64| Trs { t: [0.0, y, 0.0], ..Trs::IDENTITY };
+    let mut old_bones = vec![IrBone::new(1, -1, "root", t(0.0), 0.1), IrBone::new(2, 0, "spine", t(0.1), 0.5), IrBone::new(3, 1, "head", t(0.6), 0.3)];
+    old_bones[0].role = BoneRole::Root;
+    let mut old_sk = IrSkeleton { id: 0, name: "old_rig".into(), bones: old_bones, root_count: 0 };
+    old_sk.recount_roots();
+    let ibms = old_sk.world_bind_matrices();
+    let positions: Vec<[f32; 3]> = vec![
+        [-0.2, 0.0, -0.15], [0.2, 0.0, -0.15], [0.2, 0.0, 0.15], [-0.2, 0.0, 0.15],
+        [-0.2, 1.0, -0.15], [0.2, 1.0, -0.15], [0.2, 1.0, 0.15], [-0.2, 1.0, 0.15],
+    ];
+    let indices: Vec<u32> = vec![0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7];
+    let mesh = IrMesh {
+        id: 0,
+        name: "body".into(),
+        positions,
+        indices,
+        skin: Some(IrSkinBinding { skeleton: 0, influences_per_vertex: vec![vec![]; 8], inverse_bind_matrices: ibms }),
+        ..Default::default()
+    };
+    let nodes = vec![
+        IrNode { id: 0, name: "rig_node".into(), parent: None, local: Trs::IDENTITY, mesh: None, skeleton: Some(0), tags: vec![], visible: true },
+        IrNode { id: 1, name: "body_node".into(), parent: None, local: Trs::IDENTITY, mesh: Some(0), skeleton: None, tags: vec![], visible: true },
+    ];
+    let target = IrScene { skeletons: vec![old_sk], meshes: vec![mesh], nodes, ..Default::default() };
+    bw_project::save(&target, &dir.join("target.bonewrite")).unwrap();
+
+    // Source: muscle-rig style, +Z toes, one muscle + one ease bone, squat clip.
+    let st = |x: f64, y: f64, z: f64| Trs { t: [x, y, z], ..Trs::IDENTITY };
+    let src_bones = vec![
+        IrBone::new(10, -1, "root", st(0.0, 0.0, 0.0), 0.1),
+        IrBone::new(11, 0, "pelvis", st(0.0, 0.9, 0.0), 0.15),
+        IrBone::new(12, 1, "thigh_r", st(0.09, -0.45, 0.0), 0.45),
+        IrBone::new(13, 2, "shin_r", st(0.0, -0.45, 0.0), 0.45),
+        IrBone::new(14, 3, "foot_r", st(0.0, -0.45, 0.0), 0.06),
+        IrBone::new(15, 4, "toes_r", st(0.0, 0.0, 0.09), 0.12),
+        IrBone::new(16, 1, "pectoral_inner_r", st(0.05, 0.35, -0.1), 0.15),
+        IrBone::new(17, 2, "thigh_ease1_r", st(0.0, -0.2, 0.0), 0.1),
+    ];
+    let mut src_sk = IrSkeleton { id: 5, name: "muscle_rig".into(), bones: src_bones, root_count: 0 };
+    src_sk.recount_roots();
+    let clip = IrAnimationClip {
+        name: "squat".into(),
+        channels: vec![IrAnimChannel {
+            target: AnimTarget::Bone { skeleton: 5, bone_id: 11 },
+            path: AnimPath::Translation,
+            interpolation: Interpolation::Linear,
+            times: vec![0.0, 1.0, 2.0],
+            values: vec![0.0, 0.9, 0.0, 0.0, 0.4, -0.2, 0.0, 0.9, 0.0],
+        }],
+    };
+    let src = IrScene { skeletons: vec![src_sk], animations: vec![clip], ..Default::default() };
+    bw_project::save(&src, &dir.join("source.bonewrite")).unwrap();
+
+    let out_file = dir.join("out.glb");
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+    let args: Vec<String> = vec![
+        "--import".into(),
+        s(&dir.join("target.bonewrite")).into(),
+        "--transplant".into(),
+        s(&dir.join("source.bonewrite")).into(),
+        "--export".into(),
+        s(&out_file).into(),
+        "--report".into(),
+        "json".into(),
+    ];
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(args, &mut out, &mut err);
+    let err_text = String::from_utf8_lossy(&err).into_owned();
+    assert_eq!(code, EXIT_OK, "{err_text}");
+    let doc: Value = serde_json::from_slice(&out).unwrap();
+    let tp = &doc["transplant"];
+    assert_eq!(tp["ok"], true, "{tp}");
+    assert_eq!(tp["flipped"], true, "+Z source must flip onto the -Z target");
+    assert_eq!(tp["bones"], 8);
+    assert_eq!(tp["muscle_bones"], 1, "{tp}");
+    assert_eq!(tp["ease_bones"], 1, "{tp}");
+    assert!(tp["scale"].as_f64().is_some_and(|s| s > 0.0), "{tp}");
+    assert_eq!(tp["meshes_rebound"], 1);
+    assert_eq!(tp["unweighted_vertices"], 0, "{tp}");
+    assert_eq!(tp["clips"][0]["name"], "squat", "{tp}");
+    assert_eq!(tp["clips"][0]["ok"], true, "{tp}");
+
+    // The export carries the new skeleton, its muscle/ease bones and the clip.
+    let raw = String::from_utf8_lossy(&std::fs::read(&out_file).unwrap()).into_owned();
+    assert!(raw.contains("pectoral_inner_r"), "muscle bone missing from the export");
+    assert!(raw.contains("thigh_ease1_r"), "ease bone missing from the export");
+    assert!(raw.contains("toes_r"), "toe bone missing from the export");
+    assert!(raw.contains("squat"), "clip missing from the export");
+    assert!(!raw.contains("old_rig"), "the old skeleton must be gone");
+    let _ = std::fs::remove_dir_all(&dir);
+}
