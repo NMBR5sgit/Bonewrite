@@ -5,6 +5,15 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.11.0 (2026-12-30)
+
+### Added
+- **Muscle-rig transplant** (ADR-0079): swap a scene's skeleton for a foreign one with one call. `bw_rig_engine::transplant_scene` fits the source skeleton to the mesh bounds, auto-detects the source's facing (a +Z-forward muscle rig is flipped 180° around Y to the −Z-forward canonical), scales to the target height with the scale baked rigidly into every joint node, snaps the feet to the mesh (ankles and toes, bind pose follows the snap), classifies bones into `muscle`/`ease` semantic tags that ride the existing rig extras blob, rebinds every skinned mesh and retargets every source clip with an identity map. The source's copyright and extras survive in a `gltf:asset` bag and are re-emitted on export, so the redistribution credit travels with the file. CLI: `--transplant <file>` runs the whole thing on an imported scene.
+- **Absolute inverse bind matrices end-to-end**: the invariant is now one rule — `ibm = inv(bind_world)` for every bone, in every format. The glTF reader passes file IBMs through bit-exact and falls back to `inv(node world)` for skins without IBMs; a per-bone-tree chokepoint divides trees whose `h = ibm·bind_world` is constant so mixed conventions land on absolute. The FBX writer uses `link = inv(ibm)`, `transform = inv(link)·mesh_world`; the glTF writer compares and emits variant skins in absolute form. Round-trip golden matrix re-blessed; all 120 joint palettes of the run-15 export are identity.
+
+### Fixed
+- **Blender rest-pose skin deform is identity on transplanted rigs**: the rest chain now comes from the source's bind worlds (rest == bind), so node TRS, skin IBM and mesh binding share one orientation, and `bind_local` follows the foot snap. The run-15 harness asserts the re-imported skeleton has `rest_world == bind_world` for every bone (max diff 6.15e-8). Blender's residual ~0.11 m chest sag is a pre-existing Bonewrite→Blender importer artifact (root-bone pure-Y rotation stripped as bone roll); the un-transplanted run-14 rig shows the same.
+
 ## 1.10.0 (2026-12-28)
 
 ### Added
