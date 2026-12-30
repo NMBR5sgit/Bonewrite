@@ -1128,6 +1128,11 @@ fn build(r: &SceneReader, t: &Target) -> Built {
     if let Some(c) = bag.get("gltf:asset").and_then(|a| a.get("copyright")).and_then(Value::as_str) {
         asset["copyright"] = c.into();
     }
+    // Attribution (license/credit) lives in the source asset's extras; keep it
+    // on the exported asset so redistributed files carry the credit.
+    if let Some(x) = bag.get("gltf:asset").and_then(|a| a.get("extras")) {
+        asset["extras"] = x.clone();
+    }
     let mut bw = Map::new();
     if let Some(x) = rig_extras {
         bw.insert("rig".into(), x);

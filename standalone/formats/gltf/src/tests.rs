@@ -347,6 +347,29 @@ fn foreign_bag_entries_and_bone_metadata_round_trip() {
     assert_same(&a, &b, "bag");
 }
 
+#[test]
+fn asset_attribution_survives_round_trip() {
+    let t = Tmp::new("attrib");
+    let mut a = import(&fixtures().join("chain_3bone.glb")).scene;
+    let credit = "human-muscle-rig © 2026 Robin Neubauer, licensed under CC BY 4.0. Adapted from BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.";
+    a.extensions.data.insert(
+        "gltf:asset".into(),
+        json!({"copyright": credit, "extras": {"attribution": credit, "license": "CC-BY-4.0", "version": "1.2.0"}}),
+    );
+    let o = t.0.join("o.glb");
+    reg().export(&a, &o, OpOptions::default()).unwrap();
+    // The credit must be visible in the exported file's asset block, not just
+    // buried in scene extras.
+    let raw = String::from_utf8_lossy(&std::fs::read(&o).unwrap()).to_string();
+    assert!(raw.contains("Robin Neubauer"), "attribution missing from exported GLB asset");
+    assert!(raw.contains("CC-BY-4.0"), "license missing from exported GLB asset");
+    let b = import(&o).scene;
+    let back = b.extensions.data.get("gltf:asset").expect("gltf:asset bag entry");
+    assert_eq!(back.get("copyright").and_then(Value::as_str), Some(credit));
+    assert_eq!(back.get("extras").and_then(|e| e.get("attribution")).and_then(Value::as_str), Some(credit));
+    assert_eq!(back.get("extras").and_then(|e| e.get("license")).and_then(Value::as_str), Some("CC-BY-4.0"));
+}
+
 // ------------------------------------------------------------------ export issues
 
 #[test]

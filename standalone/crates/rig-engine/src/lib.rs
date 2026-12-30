@@ -31,6 +31,7 @@ mod pose;
 pub mod retarget;
 pub mod retarget_quality;
 mod skin;
+pub mod transplant;
 
 pub use clip::{AUTO_MOTIONS, BakeSettings, BakedMotion, ClipSample, animate_scene, auto_motion, bake_motion, put_clip, retime_clip, sample_clip, slice_clip, smooth_clip};
 pub use nla::{bake_nla, blend_clips, nla_end, sample_nla};
@@ -43,6 +44,7 @@ pub use retarget::{
 };
 pub use retarget_quality::{QualityCode, QualityIssue, QualityReport, check_retarget_quality};
 pub use skin::{Palette, SkinCache, SkinMethod, SkinStats, apply_morphs, palette};
+pub use transplant::{MuscleKind, TransplantError, TransplantOptions, Transplanted, classify_bone, fit_skeleton, transplant_scene};
 
 /// Deform one mesh of `scene` with `pose`: morph targets first, then skinning.
 /// Writes skeleton-space positions and normals into `out`, resizing it.

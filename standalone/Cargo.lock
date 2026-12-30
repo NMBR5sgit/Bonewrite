@@ -856,6 +856,7 @@ dependencies = [
  "bw_math",
  "bw_plugin_host",
  "bw_rig_engine",
+ "bw_skinning",
  "fmt_fbx",
  "fmt_gltf",
  "serde",

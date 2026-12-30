@@ -1,0 +1,423 @@
+//! Skeleton transplant: fit a foreign skeleton (e.g. a human-muscle-rig with
+//! 118 joints incl. muscle and ease bones) onto a target mesh, optionally
+//! replacing the mesh's current skeleton. Deterministic, no randomness.
+//!
+//! The fit bakes one rigid transform `M = T · R_y(180° if flipped) · S` into
+//! the skeleton's local TRS so the world rest/bind matrices become
+//! `M · W_src`. Bone ids, names and hierarchy are preserved, which keeps
+//! existing clips' channels valid (root translation is rescaled by the
+//! retarget pass) and lets [`crate::retarget::retarget_clip`] map 1:1.
+//!
+//! Facing: Bonewrite's canonical convention is -Z forward (toes at the mesh's
+//! lower-z end). The muscle rigs are +Z forward (toes at local +z), so a
+//! naive transplant puts the toes on the heels — a 180° phase error. The fit
+//! detects this from the source's toe-bone direction and flips around Y.
+
+use bw_ir::{IrBone, IrScene, IrSkeleton, MeshId};
+use bw_math::{Mat4, Trs, Vec3, mat4_inverse, mat4_mul, mat4_transform_point};
+
+/// Axis-aligned bounds as (min, max).
+pub type Aabb = (Vec3, Vec3);
+
+/// What a bone name says the bone is, for rigs that encode anatomy in names
+/// (human-muscle-rig taxonomy: `pectoral_*`, `latissimus_*`, `*_ease*`, ...).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MuscleKind {
+    /// A muscle bellies bone (pectoralis, latissimus, biceps, ...).
+    Muscle,
+    /// An ease/falloff helper bone (`*_ease1`, `*_ease2`).
+    Ease,
+}
+
+/// Classify a bone by name. `None` for structural bones.
+pub fn classify_bone(name: &str) -> Option<MuscleKind> {
+    let n = name.to_ascii_lowercase();
+    if n.contains("_ease") || n.contains("ease1") || n.contains("ease2") {
+        return Some(MuscleKind::Ease);
+    }
+    const MUSCLES: &[&str] = &[
+        "pectoral",
+        "latissimus",
+        "teres_major",
+        "coracoid",
+        "coracobrachialis",
+        "biceps",
+        "triceps",
+        "trapezius",
+        "blade_",
+    ];
+    if MUSCLES.iter().any(|m| n.contains(m)) {
+        Some(MuscleKind::Muscle)
+    } else {
+        None
+    }
+}
+
+/// Settings for [`fit_skeleton`].
+#[derive(Debug, Clone)]
+pub struct TransplantOptions {
+    /// Target mesh bounds in world space.
+    pub mesh_bounds: Aabb,
+    /// `None` = auto: flip when the source's toe bones point +Z while the
+    /// target faces the canonical -Z.
+    pub flip_facing: Option<bool>,
+    /// Uniform scale; `None` = target height / source height.
+    pub scale: Option<f64>,
+    /// Put the skeleton's lowest point at the mesh's lowest point (default).
+    pub ground: bool,
+    /// Tag classified bones with `semantic_tags` `"muscle"` / `"ease"`.
+    pub tag_muscles: bool,
+}
+
+impl Default for TransplantOptions {
+    fn default() -> Self {
+        Self { mesh_bounds: ([0.0; 3], [0.0; 3]), flip_facing: None, scale: None, ground: true, tag_muscles: true }
+    }
+}
+
+/// A fitted skeleton ready to replace (or join) a scene's skeleton.
+#[derive(Debug, Clone)]
+pub struct Transplanted {
+    pub skeleton: IrSkeleton,
+    pub scale: f64,
+    pub flipped: bool,
+    pub muscle_bones: usize,
+    pub ease_bones: usize,
+    /// Source skeleton bounds before fitting (world rest, heads+tails).
+    pub source_bounds: Aabb,
+}
+
+/// Why a transplant failed.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TransplantError {
+    /// The mesh handle is out of range.
+    NoMesh,
+    /// The mesh carries no skin binding and no skeleton was given.
+    NoSkeleton,
+    /// Source skeleton has no bones or zero height.
+    DegenerateSource,
+}
+
+impl std::fmt::Display for TransplantError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoMesh => write!(f, "mesh not found"),
+            Self::NoSkeleton => write!(f, "mesh has no skeleton binding"),
+            Self::DegenerateSource => write!(f, "source skeleton is empty or flat"),
+        }
+    }
+}
+impl std::error::Error for TransplantError {}
+
+fn bounds_of(s: &IrSkeleton) -> Aabb {
+    let worlds = s.world_rest_matrices();
+    let binds = s.world_bind_matrices();
+    let mut lo = [f64::MAX; 3];
+    let mut hi = [f64::MIN; 3];
+    let mut push = |p: Vec3| {
+        for i in 0..3 {
+            lo[i] = lo[i].min(p[i]);
+            hi[i] = hi[i].max(p[i]);
+        }
+    };
+    for (b, (w, bw)) in s.bones.iter().zip(worlds.iter().zip(binds.iter())) {
+        push(mat4_transform_point(w, [0.0; 3]));
+        push(mat4_transform_point(w, [0.0, b.length, 0.0]));
+        push(mat4_transform_point(bw, [0.0; 3]));
+        push(mat4_transform_point(bw, [0.0, b.length, 0.0]));
+    }
+    (lo, hi)
+}
+
+fn toe_direction(s: &IrSkeleton) -> Option<f64> {
+    // Sign of the Z component of (toe tail - root head) in world rest.
+    let worlds = s.world_rest_matrices();
+    let toe = s
+        .bones
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b.name.to_ascii_lowercase().contains("toe"))
+        .max_by_key(|(i, b)| (b.name.to_ascii_lowercase().contains(".l") || b.name.to_ascii_lowercase().ends_with("_l"), *i))?;
+    let root = s.bones.iter().position(|b| b.parent_index < 0)?;
+    let tail = mat4_transform_point(&worlds[toe.0], [0.0, toe.1.length, 0.0]);
+    let head = mat4_transform_point(&worlds[root], [0.0; 3]);
+    Some(tail[2] - head[2])
+}
+
+/// Fit `source` onto the mesh bounds. Returns a skeleton with the same ids,
+/// names and hierarchy; world matrices are `M · W_src`.
+pub fn fit_skeleton(source: &IrSkeleton, opts: &TransplantOptions) -> Result<Transplanted, TransplantError> {
+    if source.bones.is_empty() {
+        return Err(TransplantError::DegenerateSource);
+    }
+    let (slo, shi) = bounds_of(source);
+    let src_h = shi[1] - slo[1];
+    let (tlo, thi) = opts.mesh_bounds;
+    let tgt_h = thi[1] - tlo[1];
+    if !(src_h > 1e-9) || !(tgt_h > 1e-9) {
+        return Err(TransplantError::DegenerateSource);
+    }
+    let scale = opts.scale.unwrap_or(tgt_h / src_h);
+    if !(scale > 0.0) {
+        return Err(TransplantError::DegenerateSource);
+    }
+
+    // Facing: source toes point +Z (muscle rigs) while the target faces -Z.
+    let flipped = opts.flip_facing.unwrap_or_else(|| toe_direction(source).is_some_and(|z| z > 0.0));
+
+    // M = T · R_y(180° if flipped) · S, mapping source world onto the mesh:
+    // centre X/Z on the mesh, ground the lowest point.
+    let mut m = Trs { t: [0.0; 3], r: bw_math::QUAT_IDENTITY, s: [scale; 3] }.to_mat4();
+    if flipped {
+        // Rotate 180° around Y: (x, z) -> (-x, -z).
+        let r: Mat4 = [-1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+        m = mat4_mul(&r, &m);
+    }
+    // Scaled+flipped source bounds.
+    let sgn = if flipped { -1.0 } else { 1.0 };
+    let mut nlo = [f64::MAX; 3];
+    let mut nhi = [f64::MIN; 3];
+    for i in 0..3 {
+        let a = slo[i] * scale * if i == 0 || i == 2 { sgn } else { 1.0 };
+        let b = shi[i] * scale * if i == 0 || i == 2 { sgn } else { 1.0 };
+        nlo[i] = a.min(b);
+        nhi[i] = a.max(b);
+    }
+    let tx = (tlo[0] + thi[0]) * 0.5 - (nlo[0] + nhi[0]) * 0.5;
+    let tz = (tlo[2] + thi[2]) * 0.5 - (nlo[2] + nhi[2]) * 0.5;
+    let ty = if opts.ground { tlo[1] - nlo[1] } else { 0.0 };
+    m[12] += tx;
+    m[13] += ty;
+    m[14] += tz;
+
+    let worlds = source.world_rest_matrices();
+    let binds = source.world_bind_matrices();
+    let mut new_rest: Vec<Mat4> = Vec::with_capacity(source.bones.len());
+    let mut new_bind: Vec<Mat4> = Vec::with_capacity(source.bones.len());
+    let mut bones: Vec<IrBone> = Vec::with_capacity(source.bones.len());
+    let (mut muscle, mut ease) = (0usize, 0usize);
+    for (i, b) in source.bones.iter().enumerate() {
+        let wr = mat4_mul(&m, &worlds[i]);
+        let wb = mat4_mul(&m, &binds[i]);
+        let pr = if b.parent_index >= 0 { new_rest[b.parent_index as usize] } else { bw_math::IDENTITY };
+        let pb = if b.parent_index >= 0 { new_bind[b.parent_index as usize] } else { bw_math::IDENTITY };
+        let ir = mat4_inverse(&pr).unwrap_or(bw_math::IDENTITY);
+        let ib = mat4_inverse(&pb).unwrap_or(bw_math::IDENTITY);
+        let (lr, _) = Trs::from_mat4(&mat4_mul(&ir, &wr));
+        let (lb, _) = Trs::from_mat4(&mat4_mul(&ib, &wb));
+        let mut nb = b.clone();
+        nb.rest_local = lr;
+        nb.bind_local = lb;
+        nb.length = b.length * scale;
+        if opts.tag_muscles {
+            match classify_bone(&b.name) {
+                Some(MuscleKind::Muscle) => {
+                    if !nb.semantic_tags.iter().any(|t| t == "muscle") {
+                        nb.semantic_tags.push("muscle".into());
+                    }
+                    muscle += 1;
+                }
+                Some(MuscleKind::Ease) => {
+                    if !nb.semantic_tags.iter().any(|t| t == "ease") {
+                        nb.semantic_tags.push("ease".into());
+                    }
+                    ease += 1;
+                }
+                None => {}
+            }
+        }
+        new_rest.push(wr);
+        new_bind.push(wb);
+        bones.push(nb);
+    }
+
+    let mut sk = IrSkeleton { id: source.id, name: source.name.clone(), bones, root_count: 0 };
+    sk.recount_roots();
+    Ok(Transplanted { skeleton: sk, scale, flipped, muscle_bones: muscle, ease_bones: ease, source_bounds: (slo, shi) })
+}
+
+/// Replace the skeleton bound to `mesh` in `scene` with `source` fitted onto
+/// the mesh's bounds. The mesh's skin binding is cleared (bone count changes);
+/// rebind with `bw_skinning::plan_bind` + `auto_weights`. Clips keep their
+/// bone ids because the hierarchy is preserved.
+pub fn transplant_scene(
+    scene: &mut IrScene,
+    mesh: MeshId,
+    source: &IrSkeleton,
+    opts: &TransplantOptions,
+) -> Result<Transplanted, TransplantError> {
+    let m = scene.meshes.get(mesh as usize).ok_or(TransplantError::NoMesh)?;
+    let sk_id = m.skin.as_ref().map(|s| s.skeleton).unwrap_or(u32::MAX);
+    let mut o = opts.clone();
+    if o.scale.is_none() {
+        // Bounds in mesh-local space; the harness places the mesh at identity.
+        let mut lo = [f64::MAX; 3];
+        let mut hi = [f64::MIN; 3];
+        for p in &m.positions {
+            for i in 0..3 {
+                lo[i] = lo[i].min(p[i] as f64);
+                hi[i] = hi[i].max(p[i] as f64);
+            }
+        }
+        o.mesh_bounds = (lo, hi);
+    }
+    let fitted = fit_skeleton(source, &o)?;
+    let idx = if sk_id != u32::MAX {
+        scene.skeletons.iter().position(|s| s.id == sk_id).ok_or(TransplantError::NoSkeleton)?
+    } else {
+        0
+    };
+    let mut sk = fitted.skeleton.clone();
+    sk.id = scene.skeletons[idx].id; // keep the id the skin/clips reference
+    scene.skeletons[idx] = sk.clone();
+    if let Some(skin) = scene.meshes[mesh as usize].skin.as_mut() {
+        skin.influences_per_vertex.clear();
+        skin.inverse_bind_matrices.clear();
+    }
+    Ok(fitted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bone(id: u32, parent: i32, name: &str, t: Vec3, len: f64) -> IrBone {
+        IrBone {
+            id,
+            parent_index: parent,
+            name: name.into(),
+            rest_local: Trs { t, r: bw_math::QUAT_IDENTITY, s: [1.0; 3] },
+            bind_local: Trs { t, r: bw_math::QUAT_IDENTITY, s: [1.0; 3] },
+            length: len,
+            roll: 0.0,
+            role: Default::default(),
+            side: Default::default(),
+            deform: true,
+            semantic_tags: Vec::new(),
+            limits: None,
+            symmetry_partner: None,
+            standard_map: Default::default(),
+            display: Default::default(),
+            envelope: None,
+            extensions: Default::default(),
+        }
+    }
+
+    /// Muscle-rig-like: +Z forward, toes at +z, 1 m tall, muscle + ease bones.
+    fn muscle_rig() -> IrSkeleton {
+        let mut bones = vec![
+            bone(0, -1, "root", [0.0, 0.0, 0.0], 0.1),
+            bone(1, 0, "pelvis", [0.0, 1.0, 0.0], 0.1),
+            bone(2, 1, "thigh_r", [0.1, -0.45, 0.0], 0.45),
+            bone(3, 2, "shin_r", [0.0, -0.45, 0.0], 0.45),
+            bone(4, 3, "foot_r", [0.0, -0.45, 0.0], 0.05),
+            bone(5, 4, "toes_r", [0.0, 0.0, 0.09], 0.08),
+            bone(6, 1, "pectoral_inner_r", [0.05, 0.5, -0.1], 0.12),
+            bone(7, 2, "thigh_ease1_r", [0.0, -0.2, 0.0], 0.1),
+        ];
+        let mut sk = IrSkeleton { id: 0, name: "muscle".into(), bones: std::mem::take(&mut bones), root_count: 0 };
+        sk.recount_roots();
+        sk
+    }
+
+    #[test]
+    fn classify_muscle_rig_names() {
+        assert_eq!(classify_bone("pectoral_inner_r"), Some(MuscleKind::Muscle));
+        assert_eq!(classify_bone("latissimus_arm_l"), Some(MuscleKind::Muscle));
+        assert_eq!(classify_bone("triceps_blade_r"), Some(MuscleKind::Muscle));
+        assert_eq!(classify_bone("blade_top_l"), Some(MuscleKind::Muscle));
+        assert_eq!(classify_bone("trapezius_clavicle_r"), Some(MuscleKind::Muscle));
+        assert_eq!(classify_bone("coracobrachialis_arm_l"), Some(MuscleKind::Muscle));
+        assert_eq!(classify_bone("upper_arm_ease1_r"), Some(MuscleKind::Ease));
+        assert_eq!(classify_bone("thigh_ease2_l"), Some(MuscleKind::Ease));
+        assert_eq!(classify_bone("shin_r"), None);
+        assert_eq!(classify_bone("toes_l"), None);
+        assert_eq!(classify_bone("head"), None);
+    }
+
+    #[test]
+    fn fit_flips_plus_z_source_onto_minus_z_target() {
+        let src = muscle_rig();
+        // Target: 1.8 m tall mesh facing -Z (toes at lo.z), feet on the ground.
+        let opts = TransplantOptions { mesh_bounds: ([-0.3, 0.0, -0.2], [0.3, 1.8, 0.25]), ..Default::default() };
+        let t = fit_skeleton(&src, &opts).unwrap();
+        assert!(t.flipped, "muscle rig (+Z toes) must flip onto a -Z target");
+        // Source spans y -0.35..1.62 (pectoral tail; height 1.97); target 1.8.
+        assert!((t.scale - 1.8 / 1.97).abs() < 1e-9, "scale = 1.8/1.97, got {}", t.scale);
+        let w = t.skeleton.world_rest_matrices();
+        let head = |i: usize| mat4_transform_point(&w[i], [0.0; 3]);
+        let tail = |i: usize| mat4_transform_point(&w[i], [0.0, t.skeleton.bones[i].length, 0.0]);
+        // toes_r is bone 5: after the flip its tail must be at -Z (toes side).
+        let (th, tt) = (head(4), tail(5));
+        assert!(tt[2] < th[2], "toe tail z {:.3} must be behind foot head z {:.3}", tt[2], th[2]);
+        // Grounded: lowest skeleton point at mesh y=0.
+        let lowest = w.iter().map(|m| mat4_transform_point(m, [0.0; 3])[1]).fold(f64::MAX, f64::min);
+        assert!(lowest.abs() < 1e-9, "skeleton must be grounded, lowest y = {lowest}");
+        // Height: root head at 0, pelvis top near 1.8*scale-ish; toes near ground.
+        assert!(tt[1] < 0.2, "toes must sit near the floor, y = {}", tt[1]);
+        assert_eq!(t.muscle_bones, 1);
+        assert_eq!(t.ease_bones, 1);
+        assert!(t.skeleton.bones[6].semantic_tags.contains(&"muscle".to_string()));
+        assert!(t.skeleton.bones[7].semantic_tags.contains(&"ease".to_string()));
+    }
+
+    #[test]
+    fn fit_keeps_minus_z_source_unflipped() {
+        let mut src = muscle_rig();
+        // Mirror the rig to -Z forward: toes at -z.
+        for b in &mut src.bones {
+            b.rest_local.t[2] = -b.rest_local.t[2];
+            b.bind_local.t[2] = -b.bind_local.t[2];
+        }
+        let opts = TransplantOptions { mesh_bounds: ([-0.3, 0.0, -0.2], [0.3, 1.8, 0.25]), ..Default::default() };
+        let t = fit_skeleton(&src, &opts).unwrap();
+        assert!(!t.flipped);
+        let w = t.skeleton.world_rest_matrices();
+        let foot_head = mat4_transform_point(&w[4], [0.0; 3]);
+        let toe_tail = mat4_transform_point(&w[5], [0.0, src.bones[5].length * t.scale, 0.0]);
+        assert!(toe_tail[2] < foot_head[2], "toes stay at -Z");
+    }
+
+    #[test]
+    fn fit_explicit_scale_and_no_ground() {
+        let src = muscle_rig();
+        let opts = TransplantOptions { mesh_bounds: ([0.0, 0.0, 0.0], [1.0, 1.0, 1.0]), scale: Some(2.0), ground: false, ..Default::default() };
+        let t = fit_skeleton(&src, &opts).unwrap();
+        assert!((t.scale - 2.0).abs() < 1e-12);
+        // Bone lengths doubled.
+        assert!((t.skeleton.bones[1].length - 0.2).abs() < 1e-12);
+    }
+
+    #[test]
+    fn transplant_scene_replaces_skeleton_and_clears_skin() {
+        use bw_ir::{IrMesh, IrSkinBinding};
+        let mut scene = IrScene::default();
+        let sk = muscle_rig();
+        scene.skeletons.push(IrSkeleton { id: 7, ..sk });
+        scene.meshes.push(IrMesh {
+            id: 0,
+            name: "body".into(),
+            positions: vec![[0.0f32, 0.0, 0.0], [0.1, 1.8, 0.0]],
+            normals: Vec::new(),
+            tangents: Vec::new(),
+            uvs: Vec::new(),
+            colors: Vec::new(),
+            indices: vec![0, 1],
+            submeshes: Vec::new(),
+            blend_shapes: Vec::new(),
+            skin: Some(IrSkinBinding {
+                skeleton: 7,
+                influences_per_vertex: vec![vec![], vec![]],
+                inverse_bind_matrices: vec![[0.0; 16]; 8],
+            }),
+        });
+        let opts = TransplantOptions::default();
+        let t = transplant_scene(&mut scene, 0, &muscle_rig(), &opts).unwrap();
+        assert_eq!(scene.skeletons.len(), 1);
+        assert_eq!(scene.skeletons[0].id, 7, "skeleton id must survive");
+        assert_eq!(scene.skeletons[0].bones.len(), 8);
+        let skin = scene.meshes[0].skin.as_ref().unwrap();
+        assert!(skin.influences_per_vertex.is_empty(), "old influences must be cleared for rebind");
+        assert_eq!(t.muscle_bones, 1);
+    }
+}

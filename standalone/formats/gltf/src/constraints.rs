@@ -326,6 +326,11 @@ pub(crate) fn export(rig: &Value, gl_nodes: &mut [Value], lay: &GlLayout, policy
     put("constraints", written.into_iter().map(|(_, e)| e).collect());
     put("opaque_constraints", opaque.to_vec());
     put("attributes", attrs.to_vec());
+    // Bone records (side, semantic_tags, standard_map, limits, ...) ride along
+    // so tags survive the round trip; the host re-applies them on import.
+    if let Some(bones) = rig.get("bones").filter(|b| b.is_array()) {
+        out.insert("bones".into(), bones.clone());
+    }
     (Some(Value::Object(out)), issues)
 }
 
@@ -406,6 +411,9 @@ pub(crate) struct Read {
     pub constraints: Vec<Value>,
     pub opaque: Vec<Value>,
     pub attributes: Vec<Value>,
+    /// Per-bone records (side, semantic_tags, standard_map, limits, ...) from
+    /// the source rig copy; re-applied on import so tags survive the trip.
+    pub bones: Vec<Value>,
     /// The extras held a rig copy (its lists replace the scene's).
     pub present: bool,
     /// (category, severity, code, message)
@@ -428,7 +436,15 @@ impl Read {
         if self.present || !self.constraints.is_empty() {
             rig.insert("constraints".into(), Value::Array(self.constraints.clone()));
         }
-        (!rig.is_empty()).then(|| json!({ "schema": SCHEMA, "rig": rig }))
+        let mut doc = Map::new();
+        if self.present || !self.constraints.is_empty() || !self.bones.is_empty() {
+            doc.insert("schema".into(), Value::from(SCHEMA));
+            if !self.bones.is_empty() {
+                doc.insert("bones".into(), Value::Array(self.bones.clone()));
+            }
+            doc.insert("rig".into(), Value::Object(rig));
+        }
+        (!doc.is_empty()).then(|| Value::Object(doc))
     }
 }
 
@@ -478,6 +494,7 @@ pub(crate) fn import_extras(v: &Value, lk: &Lookup) -> Read {
     }
     out.opaque.extend(arr(Some(v), "opaque_constraints").iter().cloned());
     out.attributes = arr(Some(v), "attributes").to_vec();
+    out.bones = arr(Some(v), "bones").to_vec();
     out
 }
 
