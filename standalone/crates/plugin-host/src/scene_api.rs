@@ -445,7 +445,7 @@ extern "C" fn scene_set_skin_weights(s: *mut RigScene, mesh: i32, skeleton: i32,
         if bones.iter().any(|&b| b as usize >= nb) || weights.iter().any(|w| !w.is_finite() || *w < 0.0) {
             return Err(RIG_ERR_INVALID);
         }
-        let ibm: Vec<bw_math::Mat4> = match d.ibm_count {
+        let mut ibm: Vec<bw_math::Mat4> = match d.ibm_count {
             0 => {
                 let w = sk.world_bind_matrices();
                 let inv: Option<Vec<_>> = w.iter().map(mat4_inverse).collect();
@@ -462,6 +462,46 @@ extern "C" fn scene_set_skin_weights(s: *mut RigScene, mesh: i32, skeleton: i32,
             }
             _ => return Err(RIG_ERR_INVALID),
         };
+        // IR invariant: the inverse bind matrices are the absolute inverses of
+        // each bone's bind-chain world, ibm[b] = inv(bind_world[b]), so the
+        // rest palette (bind world · IBM) is the identity and a skinned mesh's
+        // stored vertices land exactly where its rig node places them.
+        // Every bone tree is checked on its own (multi-root skeletons may mix
+        // forms): if h[b] = ibm[b]·bind_world[b] is the same matrix h for the
+        // whole tree — the constant-offset form ibm[b] = inv(bind_world[b])·h
+        // (USD's geomBindTransform, FBX's topmost-relative IBMs with h =
+        // bind_world[root], absolute importers with h = I) — the tree is divided
+        // by h and lands on the absolute form. Per-bone IBMs that invert a
+        // *different* chain than the bind pose (Blender's rest chain, FBX
+        // bind-vs-rest deltas) have a varying h and pass through as imported.
+        {
+            let bw = sk.world_bind_matrices();
+            let orig = ibm.clone();
+            let mut tops = vec![0usize; nb];
+            for b in 0..nb {
+                let mut t = b;
+                while sk.bones[t].parent_index >= 0 {
+                    t = sk.bones[t].parent_index as usize;
+                }
+                tops[b] = t;
+            }
+            let mut done = vec![false; nb];
+            for r in 0..nb {
+                if sk.bones[r].parent_index >= 0 || done[r] {
+                    continue;
+                }
+                let h = bw_math::mat4_mul(&orig[r], &bw[r]);
+                let members: Vec<usize> = (0..nb).filter(|&b| tops[b] == r).collect();
+                let constant = members.iter().all(|&b| bw_math::mat4_max_abs_diff(&bw_math::mat4_mul(&orig[b], &bw[b]), &h) <= 1e-9);
+                if constant {
+                    let h_inv = bw_math::mat4_inverse(&h).unwrap_or(h);
+                    for &b in &members {
+                        ibm[b] = bw_math::mat4_mul(&ibm[b], &h_inv);
+                        done[b] = true;
+                    }
+                }
+            }
+        }
         let mut at = 0usize;
         let infl = counts
             .iter()

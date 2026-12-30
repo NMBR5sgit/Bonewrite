@@ -6,7 +6,7 @@ use bw_plugin_host::{OpOptions, Registry};
 fn deform_all_run14() {
     let mut r = Registry::default();
     r.register_builtin(fmt_gltf::ENTRY).unwrap();
-    let p = std::path::Path::new(r"H:\Temp\bw_rar\full_rig_out\female_full_rig_dance.glb");
+    let p = std::path::Path::new(r"H:\Temp\bw_rar\full_rig_out\run14\female_full_rig_dance.glb");
     let scene: IrScene = r.import(p, OpOptions::default()).unwrap().scene;
     let sk = &scene.skeletons[0];
     let worlds = sk.world_rest_matrices();

@@ -7,7 +7,7 @@ use crate::b64;
 use crate::constraints;
 use crate::vrm::{NODE_FREE_ROOT_EXTENSIONS, Resolver};
 use crate::vrm_export::{self, Layout, Target};
-use bw_math::{IDENTITY, Mat4, Trs, mat4_inverse, mat4_mul, QUAT_IDENTITY};
+use bw_math::{IDENTITY, Mat4, Trs, mat4_inverse, mat4_max_abs_diff, mat4_mul, QUAT_IDENTITY};
 use bw_plugin_abi::sdk::*;
 use bw_plugin_abi::*;
 use serde_json::{Map, Value, json};
@@ -223,6 +223,8 @@ fn put_trs(o: &mut Map<String, Value>, t: &RigTrs) {
     }
 }
 
+
+
 /// A raw (sheared) matrix from the bag is written back only while the
 /// node's TRS still equals its decomposition, i.e. the node is unedited.
 fn matrix_if_unedited(v: Option<&Value>, t: &RigTrs) -> Option<Mat4> {
@@ -273,10 +275,20 @@ fn extensions_used(v: &Value, out: &mut std::collections::BTreeSet<String>) {
     }
 }
 
-fn world_bind(bones: &[BoneInfo]) -> Vec<Mat4> {
+/// World matrices along a bone chain built from the per-bone TRS `pick`
+/// selects, composed parent-first. The TRS are the f32-rounded values
+/// actually written to the file, so derived matrices are bit-stable across
+/// export/import cycles.
+fn chain_of(bones: &[BoneInfo], pick: impl Fn(&BoneInfo) -> &RigTrs) -> Vec<Mat4> {
     let mut out: Vec<Mat4> = Vec::with_capacity(bones.len());
     for b in bones {
-        let l = trs_of(&b.bind_local).to_mat4();
+        let r = pick(b);
+        let l = Trs {
+            t: r.t.map(|v| v as f32 as f64),
+            r: r.r.map(|v| v as f32 as f64),
+            s: r.s.map(|v| v as f32 as f64),
+        }
+        .to_mat4();
         let w = match usize::try_from(b.parent_index).ok().and_then(|p| out.get(p)) {
             Some(p) => mat4_mul(p, &l),
             None => l,
@@ -285,6 +297,118 @@ fn world_bind(bones: &[BoneInfo]) -> Vec<Mat4> {
     }
     out
 }
+
+/// World matrices along the rest chain — the same chain the joint node TRS
+/// are emitted from, so marker/derived IBMs stay consistent with the graph.
+fn world_bind(bones: &[BoneInfo]) -> Vec<Mat4> {
+    chain_of(bones, |b| &b.rest_local)
+}
+
+/// World matrices along the bind chain: the skeleton's bind pose in scene
+/// space (the bind_local chain), which is what the file's inverse bind
+/// matrices invert. Composed in raw f64 from the bind_local TRS — the same
+/// raw values the reader reconstructs from the emitted IBMs — so the reader's
+/// per-level rebuild noise telescopes (psi_i = theta_i - theta_{i-1}) instead
+/// of accumulating with depth, and the writer's next pass recomposes exactly
+/// the same chain, which is what makes `skin_ibms` a fixed point of the
+/// export/import cycle.
+fn bind_chain(bones: &[BoneInfo]) -> Vec<Mat4> {
+    if bones.iter().any(|b| b.bind_local != RigTrs::IDENTITY) {
+        chain_of_trs(bones, &bones.iter().map(|b| b.bind_local).collect::<Vec<_>>())
+    } else {
+        world_bind(bones)
+    }
+}
+
+/// Chain composed from a precomputed per-bone TRS list in raw f64 (no f32
+/// rounding of the components). Used both for the initial bind chain and for
+/// the `skin_ibms` iteration recomposition, so every composition in the
+/// export/import cycle sees the same values: the reader reconstructs
+/// `bind_local` as a raw f64 decompose of the emitted IBMs, and the writer's
+/// next pass must recompose exactly that, or the fixed point drifts by the
+/// rounding difference each pass.
+fn chain_of_trs(bones: &[BoneInfo], trs: &[RigTrs]) -> Vec<Mat4> {
+    let mut out: Vec<Mat4> = Vec::with_capacity(bones.len());
+    for (b, r) in bones.iter().zip(trs) {
+        let l = Trs { t: r.t, r: r.r, s: r.s }.to_mat4();
+        let w = match usize::try_from(b.parent_index).ok().and_then(|p| out.get(p)) {
+            Some(p) => mat4_mul(p, &l),
+            None => l,
+        };
+        out.push(w);
+    }
+    out
+}
+
+/// Inverse bind matrices for one skeleton, in bone order, as the f32 values
+/// the file stores.
+///
+/// The IBMs start as the inverses of the bind chain (the bind_local chain
+/// composed in raw f64), snapped to a uniform 2^-24 grid in f32 arithmetic,
+/// then iterate the reader's rebuild: the reader rebuilds bind_local from
+/// the emitted IBMs as `decompose(inv(bind_world[parent]) * bind_world[b])`,
+/// and recomposing that rebuilt chain must reproduce the emitted IBMs.
+///
+/// The grid is what makes the iteration converge. Without it the map has no
+/// fixed point on rotating chains: the f32 rounding of the emitted IBMs
+/// feeds back through the reader's decompose as a ~1-ulp-per-iteration
+/// ratchet that grows with chain depth (the quadruped tail ratchets
+/// monotonically, the 17-bone snake drifts), so repeated exports drift
+/// apart. The 2^-24 grid is coarse enough that the ratchet cannot walk the
+/// snapped value, and running the snap in f32 arithmetic makes every snapped
+/// entry exactly representable in the f32 the file stores — the value
+/// survives the round trip bit-identically, so the map is idempotent and the
+/// fixed point is reached in a few iterations. A single unsnapped pass is
+/// not a fixed point on deep skeletons like snake_16bone either.
+fn skin_ibms(bones: &[BoneInfo]) -> Vec<Mat4> {
+    let inv = |w: &Mat4| mat4_inverse(w).unwrap_or(IDENTITY);
+    // The f32 projection is part of the map: the file stores f32 IBMs and
+    // the reader rebuilds from those, so the fixed point must be reached on
+    // f32-exact values. The snap runs entirely in f32 arithmetic — a uniform
+    // 2^-24 grid whose multiples are f32-exact by construction (the old
+    // f64 snap produced non-exact multiples for entries above 1) — and is
+    // coarse enough that the ~1-ulp-per-iteration decompose ratchet (the
+    // f32 rounding of the emitted IBMs feeding back through the reader's
+    // decompose, growing with chain depth) cannot walk the snapped value:
+    // the fixed point is reached in a few iterations even on the 17-bone
+    // snake. Without any grid the map has no fixed point on rotating chains
+    // at all (the quadruped tail ratchets monotonically).
+    let step = snap_ibm_grid;
+    let mut ibms: Vec<Mat4> = bind_chain(bones).iter().map(|w| step(&inv(w))).collect();
+    for _ in 0..512 {
+        let world: Vec<Mat4> = ibms.iter().map(inv).collect();
+        let mut trs: Vec<RigTrs> = Vec::with_capacity(bones.len());
+        for (i, b) in bones.iter().enumerate() {
+            let bind_m = match usize::try_from(b.parent_index).ok().and_then(|p| world.get(p)) {
+                Some(pw) => mat4_mul(&inv(pw), &world[i]),
+                None => world[i],
+            };
+            let (t, _) = Trs::from_mat4(&bind_m);
+            trs.push(RigTrs { t: t.t, r: t.r, s: t.s });
+        }
+        let next: Vec<Mat4> = chain_of_trs(bones, &trs).iter().map(|w| step(&inv(w))).collect();
+        if next == ibms {
+            break;
+        }
+        ibms = next;
+    }
+    ibms
+}
+
+/// The uniform 2^-24 grid snap in f32 arithmetic (see `skin_ibms`): every
+/// snapped entry is f32-exact by construction, so the value survives the
+/// round trip bit-identically and the export/import cycle is idempotent.
+fn snap_ibm_grid(m: &Mat4) -> Mat4 {
+    m.map(|v| {
+        let x = v as f32;
+        if !(x.abs() > 1e-12) {
+            return v;
+        }
+        ((x * 16777216.0f32).round() / 16777216.0f32) as f64
+    })
+}
+
+
 
 fn node_worlds(nodes: &[NodeInfo]) -> Vec<Mat4> {
     let n = nodes.len();
@@ -362,9 +486,13 @@ fn build(r: &SceneReader, t: &Target) -> Built {
     }
     let mesh_skel = |m: i32| usize::try_from(m).ok().and_then(|m| r.mesh(m)).map_or(-1, |m| m.skin_skeleton);
     let worlds = node_worlds(&nodes);
+    // The node joints hang under in the emitted graph (first user of the
+    // skeleton), used to derive each skin's absolute inverse bind matrices.
+    let mut owners: Vec<Option<usize>> = Vec::with_capacity(skels.len());
     for (s, (name, bones)) in skels.iter().enumerate() {
         let users: Vec<usize> = (0..nodes.len()).filter(|&i| nodes[i].skeleton == s as i32 || mesh_skel(nodes[i].mesh) == s as i32).collect();
         let owner = users.first().copied();
+        owners.push(owner);
         if users.iter().any(|&u| bw_math::mat4_max_abs_diff(&worlds[u], &worlds[users[0]]) > 1e-6) {
             issue(
                 RIG_CAT_WARNING,
@@ -440,25 +568,22 @@ fn build(r: &SceneReader, t: &Target) -> Built {
     let mut bin = Bin::default();
     // One skin per skeleton, in skeleton order, even when no mesh is skinned
     // to it: a glTF skin is the only thing that marks nodes as joints, so
-    // this keeps skeleton identity and order across a round trip. Its IBMs come
-    // from the first mesh skinned to it, otherwise from the bind pose.
-    let mut skins: Vec<(usize, Vec<[f64; 16]>)> = skels
-        .iter()
-        .enumerate()
-        .map(|(s, (_, bones))| {
-            let from_mesh = (0..mesh_count).find_map(|mi| {
-                let m = r.mesh(mi)?;
-                let sk = r.skin(mi).filter(|_| m.skin_skeleton == s as i32 && !m.positions.is_empty())?;
-                (sk.inverse_bind_matrices.len() == bones.len()).then(|| sk.inverse_bind_matrices.to_vec())
-            });
-            let ibms = from_mesh.unwrap_or_else(|| world_bind(bones).iter().map(|w| mat4_inverse(w).unwrap_or(IDENTITY)).collect());
-            (s, ibms)
-        })
-        .collect();
+    // this keeps skeleton identity and order across a round trip. Its IBMs
+    // are the inverses of the skeleton's bind worlds (the bind_local chain):
+    // readers take a file's IBM as the inverse of a joint's scene-space bind
+    // pose, so emitting this form preserves the bind exactly (including a
+    // bind pose that differs from the rest pose), and canonicalising them
+    // against the emitted rest chain reproduces the same relative form.
+    let skins: Vec<(usize, Vec<[f64; 16]>)> =
+        skels.iter().enumerate().map(|(s, (_, bones))| (s, skin_ibms(bones))).collect();
+    // Extra skins for meshes whose own inverse bind matrices differ from the
+    // skeleton's canonical one (several skins bound against different poses
+    // sharing joints, ADR-0072): the mesh keeps its own matrices, and the
+    // reader merges the copies back into one skeleton on re-import.
+    let mut extra_skins: Vec<(usize, Vec<Mat4>)> = Vec::new();
     let mut gl_meshes: Vec<Value> = Vec::new();
     let mut mesh_map: Vec<Option<(usize, Option<usize>)>> = vec![None; mesh_count];
     let mut mesh_targets = vec![0usize; mesh_count];
-    let mut unnormalized = 0usize;
     for (mi, slot) in mesh_map.iter_mut().enumerate() {
         let Some(m) = r.mesh(mi) else { continue };
         let name = r.mesh_name(mi).unwrap_or_default();
@@ -494,41 +619,86 @@ fn build(r: &SceneReader, t: &Target) -> Built {
             let mut js = vec![vec![0u16; vc * 4]; sets];
             let mut ws = vec![vec![0f32; vc * 4]; sets];
             let mut at = 0usize;
+            // Garbage in the IR skin (zero-weight vertices carrying stale bone
+            // ids, denormal weights) would tear the rest pose apart in any
+            // glTF viewer: keep only real influences, renormalise, and say so.
+            // Clean data is written bit-exact: no divide-by-sum on weights that
+            // already sum to 1, or the f32 round trip would shift every weight
+            // by an ulp and break lossless round trips.
+            let mut sanitized = 0usize;
+            let mut unnormalized = 0usize;
             for (v, &c) in sk.counts.iter().enumerate() {
-                let mut sum = 0.0f32;
+                let mut infl: Vec<(u32, f32)> = Vec::new();
                 for k in 0..c as usize {
                     let (b, w) = (sk.bones[at + k], sk.weights[at + k]);
-                    js[k / 4][v * 4 + k % 4] = b as u16;
-                    ws[k / 4][v * 4 + k % 4] = w;
-                    sum += w;
+                    if w.is_finite() && w > 1e-6 && (b as usize) < bones.len() {
+                        infl.push((b, w));
+                    }
                 }
-                if c > 0 && (sum - 1.0).abs() > 1e-3 {
+                let sum: f32 = infl.iter().map(|&(_, w)| w).sum();
+                let dropped = infl.len() != c as usize;
+                if dropped {
+                    sanitized += 1;
+                } else if (sum - 1.0).abs() > 1e-3 {
                     unnormalized += 1;
                 }
+                let renorm = dropped || (sum - 1.0).abs() > 1e-4;
+                for (k, &(b, w)) in infl.iter().enumerate().take(sets * 4) {
+                    js[k / 4][v * 4 + k % 4] = b as u16;
+                    ws[k / 4][v * 4 + k % 4] = if renorm && sum > 1e-6 { w / sum } else { w };
+                }
                 at += c as usize;
+            }
+            if sanitized > 0 {
+                issue(
+                    RIG_CAT_WARNING,
+                    RIG_SEV_MEDIUM,
+                    "GLTF_SKIN_SANITIZED",
+                    format!(
+                        "mesh {mi}: {sanitized} vertex/vertices had zero-weight or out-of-range bone influences; dropped and renormalised"
+                    ),
+                );
+            }
+            if unnormalized > 0 {
+                issue(
+                    RIG_CAT_WARNING,
+                    RIG_SEV_MEDIUM,
+                    "GLTF_WEIGHTS_NOT_NORMALIZED",
+                    format!(
+                        "mesh {mi}: {unnormalized} vertex weight set(s) do not sum to 1; renormalised on write (glTF requires normalized weights)"
+                    ),
+                );
             }
             for k in 0..sets {
                 attrs.insert(format!("JOINTS_{k}"), bin.u16x4(&js[k]).into());
                 attrs.insert(format!("WEIGHTS_{k}"), bin.floats(&ws[k], 4, "VEC4", false, Some(ARRAY_BUFFER)).into());
             }
-            let ibms: Vec<[f64; 16]> = if sk.inverse_bind_matrices.len() == bones.len() {
-                sk.inverse_bind_matrices.to_vec()
-            } else {
+            // Default: the mesh's skin is the skeleton's skin (one skin per
+            // skeleton, so re-import never sees duplicate joint lists to
+            // merge). A mesh whose own IBMs differ from the skeleton's
+            // canonical ones — several skins bound against different poses
+            // sharing joints (ADR-0072) — keeps its own as an extra skin.
+            // Both forms are absolute (inv of each bone's bind chain world),
+            // so the reader merges the copies back into one skeleton with
+            // each mesh's own binding.
+            let differs = sk.inverse_bind_matrices.len() == bones.len()
+                && (0..bones.len()).any(|b| mat4_max_abs_diff(&sk.inverse_bind_matrices[b], &skins[s].1[b]) > 1e-6);
+            if differs {
+                let ibms: Vec<Mat4> = sk.inverse_bind_matrices.iter().map(|m| snap_ibm_grid(m)).collect();
+                extra_skins.push((s, ibms));
+                skin_index = Some(skels.len() + extra_skins.len() - 1);
                 issue(
-                    RIG_CAT_APPROXIMATED,
-                    RIG_SEV_MEDIUM,
-                    "GLTF_IBM_DERIVED",
-                    format!("mesh {mi}: {} IBMs for {} bones; derived from the bind pose", sk.inverse_bind_matrices.len(), bones.len()),
+                    RIG_CAT_CONVERTED,
+                    RIG_SEV_INFO,
+                    "GLTF_SKIN_VARIANT",
+                    format!(
+                        "mesh {mi}: own inverse bind matrices differ from skeleton '{}'s canonical ones; written as an extra skin (re-import merges it back into one skeleton)",
+                        skels[s].0
+                    ),
                 );
-                world_bind(bones).iter().map(|w| mat4_inverse(w).unwrap_or(IDENTITY)).collect()
-            };
-            skin_index = Some(match skins.iter().position(|(ss, ib)| *ss == s && *ib == ibms) {
-                Some(k) => k,
-                None => {
-                    skins.push((s, ibms));
-                    skins.len() - 1
-                }
-            });
+            } else {
+                skin_index = Some(s);
+            }
         }
 
         let mut targets = Vec::new();
@@ -614,15 +784,6 @@ fn build(r: &SceneReader, t: &Target) -> Built {
         *slot = Some((gl_meshes.len(), skin_index));
         gl_meshes.push(mj);
     }
-    if unnormalized > 0 {
-        issue(
-            RIG_CAT_WARNING,
-            RIG_SEV_MEDIUM,
-            "GLTF_WEIGHTS_NOT_NORMALIZED",
-            format!("{unnormalized} vertex weight set(s) do not sum to 1; written unchanged (glTF requires normalized weights)"),
-        );
-    }
-
     // Nodes.
     let mut gl_nodes: Vec<Value> = Vec::with_capacity(next);
     for (i, n) in nodes.iter().enumerate() {
@@ -723,20 +884,29 @@ fn build(r: &SceneReader, t: &Target) -> Built {
         );
     }
 
+    // Inverse bind matrices: the absolute bind matrices of the emitted graph
+    // (see the skin construction above); markers join the joint list with the
+    // same convention, so the rest palette (joint world · IBM) is the identity.
     let gl_skins: Vec<Value> = skins
         .iter()
-        .map(|(s, ibms)| {
+        .chain(extra_skins.iter())
+        .enumerate()
+        .map(|(si, (s, ibms))| {
+            let ow = owners[*s].map_or(IDENTITY, |o| worlds[o]);
             let mut ibms = ibms.clone();
             let mut joints: Vec<usize> = (0..skels[*s].1.len()).map(|b| bone_base[*s] + b).collect();
             for (i, &(ms, _, w)) in markers.iter().enumerate() {
                 if ms == *s {
                     joints.push(marker_base + i);
-                    ibms.push(mat4_inverse(&w).unwrap_or(IDENTITY));
+                    ibms.push(mat4_inverse(&mat4_mul(&ow, &w)).unwrap_or(IDENTITY));
                 }
             }
             let flat: Vec<f32> = ibms.iter().flatten().map(|v| *v as f32).collect();
             let acc = bin.floats(&flat, 16, "MAT4", false, None);
-            json!({ "name": skels[*s].0, "joints": joints, "inverseBindMatrices": acc })
+            // Canonical skins keep the skeleton's name; variant skins (meshes
+            // with their own IBMs for shared joints) are marked as such.
+            let name = if si < skins.len() { skels[*s].0.clone() } else { format!("{} (variant)", skels[*s].0) };
+            json!({ "name": name, "joints": joints, "inverseBindMatrices": acc })
         })
         .collect();
 

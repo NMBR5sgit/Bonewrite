@@ -19,7 +19,7 @@ the export and re-import reports; a difference no report mentions fails the test
 | cylinder_2bone_demo.fbx | 1436 diff / 12 group(s) | 10 diff / 8 group(s) | 21 diff / 16 group(s) | 2129 diff / 15 group(s) | 2 diff / 2 group(s) | lossless | lossless | 1910 diff / 10 group(s) | 11 diff / 11 group(s) | 37 diff / 22 group(s) | 32 diff / 22 group(s) | 1372 diff / 14 group(s) | 31 diff / 21 group(s) | lossless | lossless | lossless | 29 diff / 20 group(s) | failed |
 | extras_cube.glb | 45 diff / 11 group(s) | 7 diff / 5 group(s) | failed | 145 diff / 10 group(s) | 4 diff / 4 group(s) | lossless | lossless | 157 diff / 10 group(s) | 32 diff / 9 group(s) | 36 diff / 13 group(s) | 163 diff / 16 group(s) | 46 diff / 12 group(s) | 162 diff / 15 group(s) | lossless | lossless | lossless | 9 diff / 9 group(s) | failed |
 | morph_cube.glb | 333 diff / 11 group(s) | 6 diff / 5 group(s) | failed | 968 diff / 10 group(s) | 3 diff / 3 group(s) | lossless | lossless | 894 diff / 10 group(s) | 104 diff / 9 group(s) | 110 diff / 14 group(s) | 900 diff / 16 group(s) | 335 diff / 12 group(s) | 899 diff / 15 group(s) | lossless | lossless | lossless | 8 diff / 8 group(s) | failed |
-| morph_cube_blender_cm.usda | 262 diff / 13 group(s) | 7 diff / 6 group(s) | 12 diff / 12 group(s) | 7 diff / 7 group(s) | 586 diff / 11 group(s) | 7 diff / 5 group(s) | 7 diff / 5 group(s) | 407 diff / 12 group(s) | 410 diff / 15 group(s) | 590 diff / 22 group(s) | 415 diff / 20 group(s) | 267 diff / 18 group(s) | 411 diff / 16 group(s) | lossless | lossless | lossless | 13 diff / 13 group(s) | failed |
+| morph_cube_blender_cm.usda | 262 diff / 13 group(s) | 7 diff / 6 group(s) | 12 diff / 12 group(s) | 7 diff / 7 group(s) | 578 diff / 8 group(s) | 7 diff / 5 group(s) | 7 diff / 5 group(s) | 407 diff / 12 group(s) | 410 diff / 15 group(s) | 590 diff / 22 group(s) | 415 diff / 20 group(s) | 267 diff / 18 group(s) | 411 diff / 16 group(s) | lossless | lossless | lossless | 13 diff / 13 group(s) | failed |
 | multiroot_skeleton.fbx | 261 diff / 12 group(s) | 574 diff / 10 group(s) | 87 diff / 20 group(s) | 660 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 651 diff / 10 group(s) | 11 diff / 11 group(s) | 672 diff / 26 group(s) | 118 diff / 31 group(s) | 262 diff / 14 group(s) | 24 diff / 20 group(s) | lossless | lossless | lossless | 11 diff / 11 group(s) | failed |
 | multiroot_skeleton.glb | 261 diff / 12 group(s) | 418 diff / 12 group(s) | 50 diff / 18 group(s) | 674 diff / 12 group(s) | 45 diff / 6 group(s) | lossless | lossless | 667 diff / 11 group(s) | 11 diff / 11 group(s) | 42 diff / 19 group(s) | 76 diff / 29 group(s) | 261 diff / 14 group(s) | 23 diff / 20 group(s) | lossless | lossless | lossless | 49 diff / 20 group(s) | failed |
 | multiroot_skeleton_demo.fbx | 262 diff / 13 group(s) | 415 diff / 11 group(s) | 83 diff / 21 group(s) | 662 diff / 14 group(s) | 2 diff / 2 group(s) | lossless | lossless | 652 diff / 11 group(s) | 12 diff / 12 group(s) | 509 diff / 27 group(s) | 114 diff / 32 group(s) | 263 diff / 15 group(s) | 25 diff / 21 group(s) | lossless | lossless | lossless | 73 diff / 23 group(s) | failed |
@@ -46,9 +46,9 @@ the export and re-import reports; a difference no report mentions fails the test
 | skinned_blend6.glb | 2033 diff / 12 group(s) | 1735 diff / 11 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 290 diff / 17 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | lossless | 48 diff / 16 group(s) | failed |
 | skinned_blend6_inf6.glb | 2033 diff / 12 group(s) | 1735 diff / 11 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 290 diff / 17 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | lossless | 48 diff / 16 group(s) | failed |
 | skinned_blend6_inf8.glb | 2033 diff / 12 group(s) | 1735 diff / 11 group(s) | 18 diff / 11 group(s) | 4502 diff / 14 group(s) | 51 diff / 6 group(s) | lossless | lossless | 2695 diff / 11 group(s) | 11 diff / 11 group(s) | 290 diff / 17 group(s) | 38 diff / 24 group(s) | 1984 diff / 14 group(s) | 37 diff / 23 group(s) | lossless | lossless | lossless | 48 diff / 16 group(s) | failed |
-| snake_16bone.fbx | 45 diff / 12 group(s) | 3449 diff / 9 group(s) | 271 diff / 18 group(s) | 118 diff / 12 group(s) | 2 diff / 2 group(s) | lossless | lossless | 99 diff / 10 group(s) | 11 diff / 11 group(s) | 3856 diff / 26 group(s) | 177 diff / 36 group(s) | 46 diff / 14 group(s) | 182 diff / 37 group(s) | lossless | lossless | lossless | 11 diff / 11 group(s) | failed |
+| snake_16bone.fbx | 45 diff / 12 group(s) | 3449 diff / 9 group(s) | 271 diff / 18 group(s) | 118 diff / 12 group(s) | 2 diff / 2 group(s) | 5 diff / 1 group(s) | 5 diff / 1 group(s) | 99 diff / 10 group(s) | 11 diff / 11 group(s) | 3856 diff / 26 group(s) | 177 diff / 36 group(s) | 46 diff / 14 group(s) | 182 diff / 37 group(s) | lossless | lossless | lossless | 11 diff / 11 group(s) | failed |
 | snake_16bone.glb | 45 diff / 12 group(s) | 3454 diff / 11 group(s) | 246 diff / 15 group(s) | 116 diff / 10 group(s) | 108 diff / 6 group(s) | lossless | lossless | 102 diff / 11 group(s) | 11 diff / 11 group(s) | 296 diff / 18 group(s) | 61 diff / 31 group(s) | 45 diff / 14 group(s) | 64 diff / 32 group(s) | lossless | lossless | lossless | 218 diff / 18 group(s) | failed |
-| snake_16bone_demo.fbx | 46 diff / 13 group(s) | 3450 diff / 10 group(s) | 272 diff / 19 group(s) | 120 diff / 14 group(s) | 2 diff / 2 group(s) | lossless | lossless | 100 diff / 11 group(s) | 12 diff / 12 group(s) | 3857 diff / 27 group(s) | 178 diff / 37 group(s) | 47 diff / 15 group(s) | 183 diff / 38 group(s) | lossless | lossless | lossless | 233 diff / 23 group(s) | failed |
+| snake_16bone_demo.fbx | 46 diff / 13 group(s) | 3450 diff / 10 group(s) | 272 diff / 19 group(s) | 120 diff / 14 group(s) | 2 diff / 2 group(s) | 5 diff / 1 group(s) | 5 diff / 1 group(s) | 100 diff / 11 group(s) | 12 diff / 12 group(s) | 3857 diff / 27 group(s) | 178 diff / 37 group(s) | 47 diff / 15 group(s) | 183 diff / 38 group(s) | lossless | lossless | lossless | 233 diff / 23 group(s) | failed |
 | vertex_colors.ply | 3 diff / 3 group(s) | 2 diff / 2 group(s) | failed | 1 diff / 1 group(s) | 1 diff / 1 group(s) | lossless | lossless | 1 diff / 1 group(s) | 3 diff / 3 group(s) | 10 diff / 10 group(s) | 7 diff / 7 group(s) | 6 diff / 6 group(s) | 7 diff / 7 group(s) | lossless | lossless | lossless | 5 diff / 5 group(s) | failed |
 | walk_cycle.bvh | failed | 3 diff / 3 group(s) | 1 diff / 1 group(s) | 100 diff / 9 group(s) | 114 diff / 9 group(s) | 111 diff / 6 group(s) | 111 diff / 6 group(s) | failed | failed | 23 diff / 7 group(s) | 26 diff / 7 group(s) | failed | 26 diff / 7 group(s) | lossless | lossless | lossless | 116 diff / 13 group(s) | failed |
 
@@ -2100,18 +2100,15 @@ round trip via roundtrip.dae (bonewrite.dae -> bonewrite.dae): 7 difference(s)
   Missing nodes["root/morph_cube/Cube_001"] x1 (e.g. nodes["root/morph_cube/Cube_001"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Changed nodes["root/morph_cube/Skel"].skeleton x1 (e.g. nodes["root/morph_cube/Skel"].skeleton: 0 -> null)
   Changed skeletons[*].name x1 (e.g. skeletons[0].name: "Skel" -> "skeleton_0")
-round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 586 difference(s)
+round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 578 difference(s)
   export: Converted: FBX_SOURCE_REGENERATED
   import: Converted: FBX_SKINNED_MESH_REROOTED, FBX_UV_FLIPPED; Approximated: FBX_ANIMATION_RESAMPLED
   Added extensions.data["fbx:source"] x1 (e.g. extensions.data["fbx:source"]: null -> {"ascii":false,"creator":"Bonewrite FBX exporter 1.10.0",...)
   Changed meshes[*].blend_shapes[*].position_deltas[*][*] x174 max delta 4.455000e-1 (e.g. meshes[0].blend_shapes[0].position_deltas[1][1]: 0.00449999981 -> 0.449999988)
   Changed meshes[*].positions[*][*] x396 max delta 9.950000e-1 (e.g. meshes[0].positions[0][0]: -0.00499999989 -> -0.5)
-  Changed meshes[*].skin.inverse_bind_matrices[*][*] x4 max delta 9.900000e-1 (e.g. meshes[0].skin.inverse_bind_matrices[0][0]: 1.0 -> 0.01)
   Added nodes.Cube_001 x1 (e.g. nodes.Cube_001: null -> {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0....)
   Missing nodes["root/morph_cube/Cube_001"] x1 (e.g. nodes["root/morph_cube/Cube_001"]: {"local":{"r":[0.0,0.0,0.0,1.0],"s":[1.0,1.0,1.0],"t":[0.... -> null)
   Changed nodes["root/morph_cube/Skel"].skeleton x1 (e.g. nodes["root/morph_cube/Skel"].skeleton: 0 -> null)
-  Changed skeletons[*].bones[*].bind_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].bind_local.s[0]: 1.0 -> 100.0)
-  Changed skeletons[*].bones[*].bind_local.t[*] x1 max delta 5.000000e-1 (e.g. skeletons[0].bones[0].bind_local.t[1]: 0.0 -> 0.5)
   Changed skeletons[*].bones[*].rest_local.s[*] x3 max delta 9.900000e1 (e.g. skeletons[0].bones[0].rest_local.s[0]: 1.0 -> 100.0)
   Changed skeletons[*].bones[*].rest_local.t[*] x1 max delta 5.000000e-1 (e.g. skeletons[0].bones[0].rest_local.t[1]: 0.0 -> 0.5)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 7 difference(s)
@@ -8295,12 +8292,14 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   import: nothing converted, approximated or dropped
   Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.10.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
-round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
-  export: Converted: GLTF_BAG_IN_EXTRAS
-  import: nothing converted, approximated or dropped
-round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): lossless
-  export: Converted: GLTF_BAG_IN_EXTRAS
-  import: nothing converted, approximated or dropped
+round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 5 difference(s)
+  export: Converted: GLTF_SKIN_VARIANT, GLTF_BAG_IN_EXTRAS
+  import: Converted: GLTF_SKINS_MERGED, GLTF_SKIN_IBM_DIFFERS
+  Changed skeletons[*].bones[*].bind_local.t[*] x5 max delta 3.315223e-5 (e.g. skeletons[0].bones[13].bind_local.t[2]: -8.36189128e-11 -> 0.0000305151097)
+round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 5 difference(s)
+  export: Converted: GLTF_SKIN_VARIANT, GLTF_BAG_IN_EXTRAS
+  import: Converted: GLTF_SKINS_MERGED, GLTF_SKIN_IBM_DIFFERS
+  Changed skeletons[*].bones[*].bind_local.t[*] x5 max delta 3.315223e-5 (e.g. skeletons[0].bones[13].bind_local.t[2]: -8.36189128e-11 -> 0.0000305151097)
 round trip via roundtrip.obj (bonewrite.obj -> bonewrite.obj): 99 difference(s)
   export: Converted: OBJ_MATERIALS_WRITTEN, OBJ_HIERARCHY_FLATTENED; Dropped: OBJ_SKELETONS_DROPPED, OBJ_EXTENSIONS_DROPPED, OBJ_SKIN_WEIGHTS_DROPPED
   import: Warning: OBJ_UNITS_ASSUMED
@@ -8801,12 +8800,14 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 2 difference(s)
   import: Approximated: FBX_ANIMATION_RESAMPLED
   Changed extensions.data["fbx:source"].creator x1 (e.g. extensions.data["fbx:source"].creator: "Blender (stable FBX IO) - 5.3.0 - 5.15.0" -> "Bonewrite FBX exporter 1.10.0")
   Changed extensions.data["fbx:source"].unit_meters x1 max delta 9.900000e-1 (e.g. extensions.data["fbx:source"].unit_meters: 0.01 -> 1.0)
-round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): lossless
-  export: Converted: GLTF_BAG_IN_EXTRAS
-  import: nothing converted, approximated or dropped
-round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): lossless
-  export: Converted: GLTF_BAG_IN_EXTRAS
-  import: nothing converted, approximated or dropped
+round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 5 difference(s)
+  export: Converted: GLTF_SKIN_VARIANT, GLTF_BAG_IN_EXTRAS
+  import: Converted: GLTF_SKINS_MERGED, GLTF_SKIN_IBM_DIFFERS
+  Changed skeletons[*].bones[*].bind_local.t[*] x5 max delta 3.315223e-5 (e.g. skeletons[0].bones[13].bind_local.t[2]: -8.36189128e-11 -> 0.0000305151097)
+round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 5 difference(s)
+  export: Converted: GLTF_SKIN_VARIANT, GLTF_BAG_IN_EXTRAS
+  import: Converted: GLTF_SKINS_MERGED, GLTF_SKIN_IBM_DIFFERS
+  Changed skeletons[*].bones[*].bind_local.t[*] x5 max delta 3.315223e-5 (e.g. skeletons[0].bones[13].bind_local.t[2]: -8.36189128e-11 -> 0.0000305151097)
 round trip via roundtrip.obj (bonewrite.obj -> bonewrite.obj): 100 difference(s)
   export: Converted: OBJ_MATERIALS_WRITTEN, OBJ_HIERARCHY_FLATTENED; Dropped: OBJ_ANIMATIONS_DROPPED, OBJ_SKELETONS_DROPPED, OBJ_EXTENSIONS_DROPPED, OBJ_SKIN_WEIGHTS_DROPPED
   import: Warning: OBJ_UNITS_ASSUMED
@@ -9145,7 +9146,7 @@ round trip via roundtrip.fbx (bonewrite.fbx -> bonewrite.fbx): 114 difference(s)
 round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 111 difference(s)
   export: Converted: GLTF_BAG_IN_EXTRAS
   import: nothing converted, approximated or dropped
-  Changed skeletons[*].bones[*].bind_local.t[*] x27 max delta 5.400000e-1 (e.g. skeletons[0].bones[2].bind_local.t[0]: 0.0 -> 0.0900000036)
+  Changed skeletons[*].bones[*].bind_local.t[*] x27 max delta 5.400000e-1 (e.g. skeletons[0].bones[2].bind_local.t[0]: 0.0 -> 0.0900000334)
   Changed skeletons[*].bones[*].id x15 max delta 1.100000e1 (e.g. skeletons[0].bones[2].id: 2 -> 11)
   Changed skeletons[*].bones[*].length x13 max delta 3.400000e-1 (e.g. skeletons[0].bones[2].length: 0.15 -> 0.42)
   Changed skeletons[*].bones[*].name x15 (e.g. skeletons[0].bones[2].name: "Chest" -> "LeftUpLeg")
@@ -9154,7 +9155,7 @@ round trip via roundtrip.glb (bonewrite.gltf -> bonewrite.gltf): 111 difference(
 round trip via roundtrip.gltf (bonewrite.gltf -> bonewrite.gltf): 111 difference(s)
   export: Converted: GLTF_BAG_IN_EXTRAS
   import: nothing converted, approximated or dropped
-  Changed skeletons[*].bones[*].bind_local.t[*] x27 max delta 5.400000e-1 (e.g. skeletons[0].bones[2].bind_local.t[0]: 0.0 -> 0.0900000036)
+  Changed skeletons[*].bones[*].bind_local.t[*] x27 max delta 5.400000e-1 (e.g. skeletons[0].bones[2].bind_local.t[0]: 0.0 -> 0.0900000334)
   Changed skeletons[*].bones[*].id x15 max delta 1.100000e1 (e.g. skeletons[0].bones[2].id: 2 -> 11)
   Changed skeletons[*].bones[*].length x13 max delta 3.400000e-1 (e.g. skeletons[0].bones[2].length: 0.15 -> 0.42)
   Changed skeletons[*].bones[*].name x15 (e.g. skeletons[0].bones[2].name: "Chest" -> "LeftUpLeg")

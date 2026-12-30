@@ -649,7 +649,6 @@ fn build(r: &SceneReader) -> Built {
                 objects.push(Node::new("Deformer").p(skin_id).p(obj_name(&m.name, "Deformer")).p("Skin").c(Node::new("Version").p(101i32)).c(Node::new("Link_DeformAcuracy").p(50.0f64)));
                 conns.push((skin_id, gid, None));
                 let ws = skel_world[s];
-                let ws_inv = mat4_inverse(&ws).unwrap_or(IDENTITY);
                 let skel_bind = chain_worlds(bones, |b| trs(&b.bind_local).to_mat4());
                 let mut per_bone: Vec<(Vec<i32>, Vec<f64>)> = vec![(Vec::new(), Vec::new()); bones.len()];
                 let mut at = 0usize;
@@ -666,16 +665,26 @@ fn build(r: &SceneReader) -> Built {
                     at += c as usize;
                 }
                 for (b, (idx, wts)) in per_bone.into_iter().enumerate() {
-                    let ibm = skin.inverse_bind_matrices.get(b).copied().unwrap_or_else(|| mat4_inverse(&skel_bind[b]).unwrap_or(IDENTITY));
-                    let default_ibm = mat4_inverse(&skel_bind[b]).unwrap_or(IDENTITY);
+                    // IR invariant: mesh IBMs are absolute — the inverse of each
+                    // bone's bind chain world (ibm = inv(bind_world), so the
+                    // rest palette bind_world · ibm is the identity). The
+                    // skeleton's default in that form is inv(skel_bind[b]).
+                    let skel_ibm = mat4_inverse(&skel_bind[b]).unwrap_or(IDENTITY);
+                    let default_ibm = skel_ibm;
+                    let ibm = skin.inverse_bind_matrices.get(b).copied().unwrap_or(default_ibm);
                     if idx.is_empty() && max_diff(&ibm, &default_ibm) <= IBM_TOL {
                         continue;
                     }
+                    // TransformLink is what the FBX reader takes as the bone's
+                    // bind world: inv(ibm) is the bind chain world (skeleton
+                    // space), so the re-imported bind_local and the absolute
+                    // IBMs reproduce the source. Transform maps mesh space into
+                    // bone bind space: inv(link) · mesh_world.
                     let link = match mat4_inverse(&ibm) {
-                        Some(inv) => mat4_mul(&ws, &inv),
+                        Some(inv) => inv,
                         None => mat4_mul(&ws, &skel_bind[b]),
                     };
-                    let transform = mat4_mul(&mat4_mul(&ibm, &ws_inv), &mesh_world);
+                    let transform = mat4_mul(&mat4_inverse(&link).unwrap_or(IDENTITY), &mesh_world);
                     let cid = ids.next();
                     objects.push(
                         Node::new("Deformer")

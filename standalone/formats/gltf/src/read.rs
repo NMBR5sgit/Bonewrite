@@ -936,11 +936,14 @@ fn non_identity(m: Mat4, tol: f64) -> Option<Mat4> {
     (bw_math::mat4_max_abs_diff(&m, &IDENTITY) > tol).then_some(m)
 }
 
-/// One glTF skin as read: its joint nodes and inverse bind matrices.
+/// One glTF skin as read: its joint nodes, the inverse bind matrices as
+/// canonicalised for the IR, and the file's own IBMs (used to derive the
+/// skeleton's bind pose, which lives in scene space).
 struct SkinIn {
     index: usize,
     joints: Vec<usize>,
     ibms: Vec<Mat4>,
+    file: Vec<Mat4>,
 }
 
 /// Groups of skin indices that list at least one common joint node, each
@@ -1005,7 +1008,7 @@ impl Imp<'_> {
                     return Err(self.fail("GLTF_SKIN", format!("skin {si} lists node {j} twice")));
                 }
             }
-            let ibms: Vec<Mat4> = match skin.inverse_bind_matrices() {
+            let mut ibms: Vec<Mat4> = match skin.inverse_bind_matrices() {
                 Some(acc) => {
                     expect(&acc, "inverseBindMatrices", &[DataType::F32], &[Dimensions::Mat4]).map_err(|m| self.fail("GLTF_ACCESSOR_TYPE", m))?;
                     if acc.count() < n {
@@ -1018,12 +1021,18 @@ impl Imp<'_> {
                         }
                     }
                 }
-                None => vec![IDENTITY; n],
+                None => joints.iter().map(|&j| mat4_inverse(&g.world[j]).unwrap_or(IDENTITY)).collect(),
             };
+            // The IR's inverse bind matrices are the absolute inverses of each
+            // joint's bind-chain world (ibm = inv(bind_world), rest palette =
+            // identity), which is exactly the form glTF stores for canonical
+            // files: the file's own IBMs pass through bit-exact. A skin without
+            // IBMs falls back to inv(node graph world), the same absolute form.
+            let file_ibms = ibms.clone();
             if ibms.iter().flatten().any(|v| !v.is_finite()) {
                 return Err(self.fail("GLTF_SKIN", format!("skin {si}: non-finite inverse bind matrix")));
             }
-            ins.push(SkinIn { index: si, joints, ibms });
+            ins.push(SkinIn { index: si, joints, ibms, file: file_ibms });
         }
 
         let groups = skin_groups(&ins, merge);
@@ -1039,17 +1048,23 @@ impl Imp<'_> {
             // that lists each one (its IBM is the skeleton's bind pose there).
             let mut joints: Vec<usize> = Vec::new();
             let mut pos_of: HashMap<usize, usize> = HashMap::new();
+            // `primary` holds the file's IBMs: the skeleton's bind pose is the
+            // joint's scene-space world at bind time, which is the inverse of
+            // the file's (absolute) IBM. `norm_primary` holds the canonicalised
+            // IBMs, which is what a skin that does not list a joint falls back to.
             let mut primary: Vec<Mat4> = Vec::new();
+            let mut norm_primary: Vec<Mat4> = Vec::new();
             let mut listed = 0usize;
             for s in &members_in {
                 listed += s.joints.len();
                 for (p, &j) in s.joints.iter().enumerate() {
                     match pos_of.get(&j) {
-                        Some(&u) => ibm_differs += usize::from(bw_math::mat4_max_abs_diff(&primary[u], &s.ibms[p]) > 1e-6),
+                        Some(&u) => ibm_differs += usize::from(bw_math::mat4_max_abs_diff(&norm_primary[u], &s.ibms[p]) > 1e-6),
                         None => {
                             pos_of.insert(j, joints.len());
                             joints.push(j);
-                            primary.push(s.ibms[p]);
+                            primary.push(s.file[p]);
+                            norm_primary.push(s.ibms[p]);
                         }
                     }
                 }
@@ -1267,7 +1282,7 @@ impl Imp<'_> {
                 let mut skin_remap = vec![0u32; s.joints.len()];
                 for p in 0..n {
                     if remap[p] != u32::MAX {
-                        sorted[remap[p] as usize] = own.get(&joints[p]).map_or(primary[p], |&q| s.ibms[q]);
+                        sorted[remap[p] as usize] = own.get(&joints[p]).map_or(norm_primary[p], |&q| s.ibms[q]);
                     }
                     if let Some(&q) = own.get(&joints[p]) {
                         skin_remap[q] = remap[p];

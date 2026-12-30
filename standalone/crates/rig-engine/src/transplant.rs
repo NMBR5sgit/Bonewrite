@@ -166,8 +166,12 @@ pub fn fit_skeleton(source: &IrSkeleton, opts: &TransplantOptions) -> Result<Tra
     let flipped = opts.flip_facing.unwrap_or_else(|| toe_direction(source).is_some_and(|z| z > 0.0));
 
     // M = T · R_y(180° if flipped) · S, mapping source world onto the mesh:
-    // centre X/Z on the mesh, ground the lowest point.
-    let mut m = Trs { t: [0.0; 3], r: bw_math::QUAT_IDENTITY, s: [scale; 3] }.to_mat4();
+    // centre X/Z on the mesh, ground the lowest point. The scale is kept rigid
+    // (baked into the source worlds' translations below) so every joint node —
+    // including the root — is rigid; a scaled root node otherwise desyncs
+    // Blender's per-bone rest (matrix_local, scale 1) from its pose
+    // (inv(IBM) = node world, scale S) and deforms the mesh at rest.
+    let mut m = Trs { t: [0.0; 3], r: bw_math::QUAT_IDENTITY, s: [1.0; 3] }.to_mat4();
     if flipped {
         // Rotate 180° around Y: (x, z) -> (-x, -z).
         let r: Mat4 = [-1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
@@ -190,8 +194,23 @@ pub fn fit_skeleton(source: &IrSkeleton, opts: &TransplantOptions) -> Result<Tra
     m[13] += ty;
     m[14] += tz;
 
-    let worlds = source.world_rest_matrices();
-    let binds = source.world_bind_matrices();
+    // Bake the uniform scale into the source worlds' translations so the rigid
+    // M below yields target-sized, rigid joint worlds (see the note on `m`).
+    let scale_w = |w: &Mat4| -> Mat4 {
+        let mut o = *w;
+        o[12] *= scale;
+        o[13] *= scale;
+        o[14] *= scale;
+        o
+    };
+    // Use the bind worlds for the rest chain too: the muscle rig's rest worlds
+    // are translation-only (identity rotation) while its bind worlds carry each
+    // bone's orientation (e.g. the 30° X on the blade/triceps bones). Keeping
+    // rest == bind makes the node TRS (from rest_local), the skin IBM (from
+    // bind_local) and the mesh binding share one orientation, so Blender's
+    // per-bone rest frame matches inv(IBM) and the rest deform is the identity.
+    let worlds: Vec<Mat4> = source.world_bind_matrices().iter().map(scale_w).collect();
+    let binds: Vec<Mat4> = source.world_bind_matrices().iter().map(scale_w).collect();
     let mut new_rest: Vec<Mat4> = Vec::with_capacity(source.bones.len());
     let mut new_bind: Vec<Mat4> = Vec::with_capacity(source.bones.len());
     let mut bones: Vec<IrBone> = Vec::with_capacity(source.bones.len());
@@ -236,6 +255,120 @@ pub fn fit_skeleton(source: &IrSkeleton, opts: &TransplantOptions) -> Result<Tra
     Ok(Transplanted { skeleton: sk, scale, flipped, muscle_bones: muscle, ease_bones: ease, source_bounds: (slo, shi) })
 }
 
+fn side_of(name: &str) -> Option<f64> {
+    let n = name.to_ascii_lowercase();
+    if n.contains(".l") || n.contains("_l") || n.contains("left") {
+        Some(1.0)
+    } else if n.contains(".r") || n.contains("_r") || n.contains("right") {
+        Some(-1.0)
+    } else {
+        None
+    }
+}
+
+/// Snap each side's foot chain onto the mesh's actual foot: the ankle lands on
+/// the leg axis at ankle height, the toe bone's head lands at the ball of the
+/// foot (35% from the ankle towards the toe tip) and its length reaches the
+/// toe tip, and the shin's length closes the gap to the moved ankle. Returns
+/// the number of sides snapped.
+pub fn snap_feet_to_mesh(sk: &mut IrSkeleton, positions: &[[f32; 3]], bounds: Aabb) -> usize {
+    let h = (bounds.1[1] - bounds.0[1]).max(1e-9);
+    let cx = (bounds.0[0] + bounds.1[0]) * 0.5;
+    let mut worlds = sk.world_rest_matrices();
+    let head = |worlds: &[Mat4], i: usize| mat4_transform_point(&worlds[i], [0.0; 3]);
+    let mut snapped = 0usize;
+    for side_sign in [1.0, -1.0] {
+        let foot = sk
+            .bones
+            .iter()
+            .position(|b| b.name.to_ascii_lowercase().contains("foot") && side_of(&b.name) == Some(side_sign));
+        let Some(fi) = foot else { continue };
+        let Some(ti) = sk
+            .bones
+            .iter()
+            .position(|b| b.name.to_ascii_lowercase().contains("toe") && side_of(&b.name) == Some(side_sign))
+        else {
+            continue;
+        };
+        let ah = head(&worlds, fi);
+        // Leg axis: centroid of mesh vertices in a band around the ankle, on
+        // this side of the body and near this leg.
+        let (mut sx, mut sz, mut n) = (0.0f64, 0.0f64, 0usize);
+        for p in positions {
+            let (x, y, z) = (p[0] as f64, p[1] as f64, p[2] as f64);
+            // Shin band above the ankle, so foot/toe vertices do not bias it.
+            if y < ah[1] + 0.05 * h || y > ah[1] + 0.25 * h {
+                continue;
+            }
+            if (x - cx).signum() != side_sign || (x - ah[0]).abs() > 0.4 * h {
+                continue;
+            }
+            sx += x;
+            sz += z;
+            n += 1;
+        }
+        if n == 0 {
+            continue;
+        }
+        let ankle = [sx / n as f64, ah[1], sz / n as f64];
+        // Move the ankle: rest_local.t is in parent space, and the current
+        // local t equals inv(parent world) applied to the current head, so the
+        // new local t is simply inv(parent world) applied to the target.
+        let pw = if sk.bones[fi].parent_index >= 0 { worlds[sk.bones[fi].parent_index as usize] } else { bw_math::IDENTITY };
+        let ip = mat4_inverse(&pw).unwrap_or(bw_math::IDENTITY);
+        let old_t = sk.bones[fi].rest_local.t;
+        sk.bones[fi].rest_local.t = mat4_transform_point(&ip, ankle);
+        // The bind pose follows the snap (the mesh is bound after it), keeping
+        // any pre-existing bind-vs-rest offset as a delta, so the skeleton's
+        // bind chain and the rebound meshes share one post-snap pose.
+        let d = [sk.bones[fi].rest_local.t[0] - old_t[0], sk.bones[fi].rest_local.t[1] - old_t[1], sk.bones[fi].rest_local.t[2] - old_t[2]];
+        sk.bones[fi].bind_local.t = [sk.bones[fi].bind_local.t[0] + d[0], sk.bones[fi].bind_local.t[1] + d[1], sk.bones[fi].bind_local.t[2] + d[2]];
+        worlds = sk.world_rest_matrices();
+        let ah2 = head(&worlds, fi);
+        // Toe tip: the low vertex furthest along the facing direction.
+        let fs = (head(&worlds, ti)[2] - ah2[2]).signum();
+        let facing = if fs == 0.0 { -1.0 } else { fs };
+        let mut tip: Option<[f64; 3]> = None;
+        let mut best = f64::NEG_INFINITY;
+        for p in positions {
+            let (x, y, z) = (p[0] as f64, p[1] as f64, p[2] as f64);
+            if y > ah2[1] + 0.08 * h || (x - ah2[0]).abs() > 0.35 * h || (x - cx).signum() != side_sign {
+                continue;
+            }
+            let d = facing * z;
+            if d > best {
+                best = d;
+                tip = Some([x, y, z]);
+            }
+        }
+        if let Some(tip) = tip {
+            // Ball of the foot: 35% from the ankle towards the toe tip.
+            let ball = [ah2[0] + 0.35 * (tip[0] - ah2[0]), ah2[1], ah2[2] + 0.35 * (tip[2] - ah2[2])];
+            let ptw = if sk.bones[ti].parent_index >= 0 { worlds[sk.bones[ti].parent_index as usize] } else { bw_math::IDENTITY };
+            let ipt = mat4_inverse(&ptw).unwrap_or(bw_math::IDENTITY);
+            // Same trick as the ankle: the new local t is inv(parent world)
+            // applied to the ball-of-the-foot point; the bind pose follows.
+            let old_tt = sk.bones[ti].rest_local.t;
+            sk.bones[ti].rest_local.t = mat4_transform_point(&ipt, ball);
+            let dt = [sk.bones[ti].rest_local.t[0] - old_tt[0], sk.bones[ti].rest_local.t[1] - old_tt[1], sk.bones[ti].rest_local.t[2] - old_tt[2]];
+            sk.bones[ti].bind_local.t = [sk.bones[ti].bind_local.t[0] + dt[0], sk.bones[ti].bind_local.t[1] + dt[1], sk.bones[ti].bind_local.t[2] + dt[2]];
+            sk.bones[ti].length = bw_math::length([tip[0] - ball[0], tip[1] - ball[1], tip[2] - ball[2]]);
+            worlds = sk.world_rest_matrices();
+        }
+        // Close the shin gap: its tail should reach the moved ankle.
+        if sk.bones[fi].parent_index >= 0 {
+            let shi = sk.bones[fi].parent_index as usize;
+            let nm = sk.bones[shi].name.to_ascii_lowercase();
+            if nm.contains("shin") || nm.contains("calf") {
+                let sh = head(&worlds, shi);
+                sk.bones[shi].length = bw_math::length([ah2[0] - sh[0], ah2[1] - sh[1], ah2[2] - sh[2]]);
+            }
+        }
+        snapped += 1;
+    }
+    snapped
+}
+
 /// Replace the skeleton bound to `mesh` in `scene` with `source` fitted onto
 /// the mesh's bounds. The mesh's skin binding is cleared (bone count changes);
 /// rebind with `bw_skinning::plan_bind` + `auto_weights`. Clips keep their
@@ -269,6 +402,8 @@ pub fn transplant_scene(
     };
     let mut sk = fitted.skeleton.clone();
     sk.id = scene.skeletons[idx].id; // keep the id the skin/clips reference
+    // Feet on the mesh's actual feet: ankle on the leg axis, toes at the tips.
+    snap_feet_to_mesh(&mut sk, &m.positions, o.mesh_bounds);
     scene.skeletons[idx] = sk.clone();
     if let Some(skin) = scene.meshes[mesh as usize].skin.as_mut() {
         skin.influences_per_vertex.clear();
@@ -386,6 +521,45 @@ mod tests {
         assert!((t.scale - 2.0).abs() < 1e-12);
         // Bone lengths doubled.
         assert!((t.skeleton.bones[1].length - 0.2).abs() < 1e-12);
+    }
+
+    #[test]
+    fn snap_feet_puts_ankle_on_leg_axis_and_toes_at_the_tip() {
+        let src = muscle_rig();
+        // Mesh: right leg column at x=-0.15 (the fit mirrors +x source to -x),
+        // shin band y 0..0.45 at z=-0.05, one toe-tip vertex forward at z=-0.24.
+        let mut pos: Vec<[f32; 3]> = Vec::new();
+        for y in [0.0f32, 0.15, 0.3, 0.45] {
+            pos.push([-0.15, y, -0.05]);
+        }
+        pos.push([-0.15, 0.02, -0.24]); // toe tip
+        pos.push([0.0, 1.2, 0.0]); // torso, ignored by the foot bands
+        let opts = TransplantOptions { mesh_bounds: ([-0.3, 0.0, -0.25], [0.3, 1.8, 0.25]), ..Default::default() };
+        let mut t = fit_skeleton(&src, &opts).unwrap();
+        let n = snap_feet_to_mesh(&mut t.skeleton, &pos, opts.mesh_bounds);
+        assert_eq!(n, 1, "only the right foot exists");
+        let w = t.skeleton.world_rest_matrices();
+        let head = |i: usize| mat4_transform_point(&w[i], [0.0; 3]);
+        let fi = t.skeleton.bones.iter().position(|b| b.name == "foot_r").unwrap();
+        let ti = t.skeleton.bones.iter().position(|b| b.name == "toes_r").unwrap();
+        let ah = head(fi);
+        // Ankle on the leg axis: the band centroid is exactly (-0.15, *, -0.05).
+        assert!((ah[0] + 0.15).abs() < 1e-6, "ankle x {}", ah[0]);
+        assert!((ah[2] + 0.05).abs() < 1e-6, "ankle z {}", ah[2]);
+        // Toe head at the ball: 35% from the ankle towards the toe tip.
+        let th = head(ti);
+        assert!((th[0] - (ah[0] + 0.35 * (-0.15 - ah[0]))).abs() < 1e-6, "ball x {}", th[0]);
+        assert!((th[2] - (ah[2] + 0.35 * (-0.24 - ah[2]))).abs() < 1e-6, "ball z {}", th[2]);
+        // Toe length reaches the tip.
+        let want_len = ((-0.15 - th[0]).powi(2) + (0.02 - th[1]).powi(2) + (-0.24 - th[2]).powi(2)).sqrt();
+        assert!((t.skeleton.bones[ti].length - want_len).abs() < 1e-6, "toe length {}", t.skeleton.bones[ti].length);
+        // Toes in front of the ankle (-Z facing).
+        assert!(th[2] < ah[2], "toe z {} must be ahead of ankle z {}", th[2], ah[2]);
+        // Shin length closes the gap to the moved ankle.
+        let si = t.skeleton.bones.iter().position(|b| b.name == "shin_r").unwrap();
+        let sh = head(si);
+        let want_shin = ((ah[0] - sh[0]).powi(2) + (ah[1] - sh[1]).powi(2) + (ah[2] - sh[2]).powi(2)).sqrt();
+        assert!((t.skeleton.bones[si].length - want_shin).abs() < 1e-6, "shin length {}", t.skeleton.bones[si].length);
     }
 
     #[test]

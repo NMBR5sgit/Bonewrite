@@ -23,7 +23,7 @@ pub fn run_transplant(
     err: &mut dyn Write,
     text: bool,
 ) -> (Value, bool) {
-    let (src, import_report, plugin) = match batch::import_one(reg, source, None, None) {
+    let (src, _, _) = match batch::import_one(reg, source, None, None) {
         Ok(v) => v,
         Err((msg, report)) => {
             let _ = writeln!(err, "error: --transplant: cannot read {}: {msg}", source.display());

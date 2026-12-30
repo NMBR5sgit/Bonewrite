@@ -6,7 +6,7 @@
 use super::*;
 use crate::binary;
 use bw_ir::{IrMesh, IrScene};
-use bw_math::{Mat4, Trs, mat4_mul, mat4_transform_point};
+use bw_math::{Mat4, Trs, mat4_inverse, mat4_mul, mat4_transform_point};
 use bw_plugin_host::{HostError, ImportOutcome, OpOptions, Registry};
 use std::path::{Path, PathBuf};
 
@@ -561,17 +561,19 @@ fn zup_centimetre_skinned_file_converts_to_canonical_space() {
     assert!((sk.bones[0].length - 1.0).abs() < 1e-9 && (sk.bones[1].length - 1.0).abs() < 1e-9);
     assert!(sk.bones.iter().all(|b| b.deform));
 
-    // At rest (= bind) the skin reproduces the stored positions.
+    // At rest (= bind) the skin places the mesh at its rig node (an identity
+    // root): IBMs are absolute (ibm = inv(bind_world)), so w[b] · ibm[b] = I.
     let skin = m.skin.as_ref().unwrap();
     let w = bone_worlds(sk);
     for (v, p) in m.positions.iter().enumerate() {
         let p = p.map(f64::from);
+        let want = p;
         let mut acc = [0.0; 3];
         for i in &skin.influences_per_vertex[v] {
             let q = mat4_transform_point(&mat4_mul(&w[i.bone_index as usize], &skin.inverse_bind_matrices[i.bone_index as usize]), p);
             acc = bw_math::add(acc, bw_math::scale(q, f64::from(i.weight)));
         }
-        assert!(acc.iter().zip(p).all(|(a, b)| (a - b).abs() < 1e-6), "vertex {v}: {acc:?} vs {p:?}");
+        assert!(acc.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-6), "vertex {v}: {acc:?} vs {want:?}");
     }
     assert_eq!(skin.influences_per_vertex[2], vec![bw_ir::Influence { bone_index: 1, weight: 1.0 }]);
 
@@ -1185,7 +1187,10 @@ fn rig_with_prop_scene() -> IrScene {
     ik.bind_local = ik.rest_local;
     sk.bones.push(ik);
     sk.recount_roots();
-    let ibm = bw_math::mat4_inverse(&sk.world_bind_matrices().last().copied().unwrap()).unwrap();
+    // IBMs are absolute (the inverse of each bone's bind chain world): the
+    // extra root's bind world is its bind_local (a root chain starts at the
+    // bone), so its IBM is inv(bind_local).
+    let ibm = mat4_inverse(&Trs { t: [0.5, 0.25, 0.0], r: [0.0, 0.0, 0.0, 1.0], s: [1.0, 1.0, 1.0] }.to_mat4()).unwrap_or(bw_math::IDENTITY);
     for m in s.meshes.iter_mut() {
         if let Some(skin) = &mut m.skin {
             skin.inverse_bind_matrices.push(ibm);
