@@ -218,7 +218,18 @@ pub(crate) fn export(rig: &Value, gl_nodes: &mut [Value], lay: &GlLayout, policy
     let mut issues = Vec::new();
     let r = rig.get("rig");
     let (cons, opaque, attrs) = (arr(r, "constraints"), arr(r, "opaque_constraints"), arr(r, "attributes"));
-    if cons.is_empty() && opaque.is_empty() && attrs.is_empty() {
+    // Bone records ride along in the same copy: a rig with tagged bones but
+    // no constraints must still write it (run 18: the muscle transplant's
+    // muscle/ease tags vanished once her old IK constraints were removed).
+    let filled = |b: &Value, k: &str| match b.get(k) {
+        None | Some(Value::Null) => false,
+        Some(Value::Array(a)) => !a.is_empty(),
+        Some(Value::Object(o)) => !o.is_empty(),
+        Some(Value::String(s)) => s != "none",
+        Some(_) => true,
+    };
+    let bone_data = arr(Some(rig), "bones").iter().any(|b| ["semantic_tags", "standard_map", "side", "limits", "envelope"].iter().any(|k| filled(b, k)));
+    if cons.is_empty() && opaque.is_empty() && attrs.is_empty() && !bone_data {
         return (None, issues);
     }
     let mut written = Vec::with_capacity(cons.len());

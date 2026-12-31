@@ -325,6 +325,10 @@ fn transplant_replaces_skeleton_rebinds_and_carries_clips() {
     let doc: Value = serde_json::from_slice(&out).unwrap();
     let tp = &doc["transplant"];
     assert_eq!(tp["ok"], true, "{tp}");
+    // A box has no feet and the old rig no toes: the facing falls back to
+    // -Z, reported as such, and the +Z source is mirrored onto it.
+    assert_eq!(tp["facing"]["evidence"], "assumed -Z", "{tp}");
+    assert_eq!(tp["facing"]["sign"], -1.0, "{tp}");
     assert_eq!(tp["flipped"], true, "+Z source must flip onto the -Z target");
     assert_eq!(tp["bones"], 8);
     assert_eq!(tp["muscle_bones"], 1, "{tp}");

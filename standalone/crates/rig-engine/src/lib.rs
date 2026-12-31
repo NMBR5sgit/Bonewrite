@@ -23,6 +23,7 @@ pub mod corrective;
 pub mod expression;
 pub mod face_capture;
 pub mod foot_lock;
+pub mod humanoid_map;
 pub mod lip_sync;
 pub mod motion;
 pub mod pose_driver;
@@ -37,6 +38,7 @@ pub use clip::{AUTO_MOTIONS, BakeSettings, BakedMotion, ClipSample, animate_scen
 pub use nla::{bake_nla, blend_clips, nla_end, sample_nla};
 pub use constraints::{ConstraintStats, Problem, apply_constraints, path_point, read_channel, skeleton_node_world, solve_two_bone, write_channel};
 pub use foot_lock::{Effector, FootLockOptions, FootLockReport, lock_contacts};
+pub use humanoid_map::{HumanoidAssignment, VRM_REQUIRED_BONES, assign_vrm_humanoid, vrm_humanoid_map};
 pub use pose::{Pose, ScenePose, node_world_matrices};
 pub use pose_driver::{apply_pose_drivers, full_weights};
 pub use retarget::{
@@ -44,7 +46,10 @@ pub use retarget::{
 };
 pub use retarget_quality::{QualityCode, QualityIssue, QualityReport, check_retarget_quality};
 pub use skin::{Palette, SkinCache, SkinMethod, SkinStats, apply_morphs, palette};
-pub use transplant::{MuscleKind, TransplantError, TransplantOptions, Transplanted, classify_bone, copy_clip, fit_skeleton, snap_feet_to_mesh, transplant_scene};
+pub use transplant::{
+    CONFORM_JOINTS, ConformReport, align_bone_axes, cap_helper_lengths, centre_limb_joints, conform_to_points, guide_joints, reframe_clip, MuscleKind, SceneClipFate, TransplantError, TransplantOptions, Transplanted, classify_bone, conform_to_rig, copy_clip, fit_skeleton, prune_rig_refs, source_deform_skeleton, source_skin_surface, SkinSurface, unmirror_clip, unmirror_frames,
+    rebind_ibms, scene_mesh_bounds, snap_feet_to_mesh, snap_feet_facing, target_facing, Facing, transplant_scene,
+};
 
 /// Deform one mesh of `scene` with `pose`: morph targets first, then skinning.
 /// Writes skeleton-space positions and normals into `out`, resizing it.

@@ -28,5 +28,12 @@ Modeling/sculpting, texture painting, simulation, physics engine (exception, own
 ## Non-functional targets (§13)
 30 fps @ 100k verts with live skinning (60 fps @ 1M tris / 500 bones target); brush latency < 50 ms; auto-weights 500k verts < 60 s; 100 MB glTF import < 10 s; ≤ 4 GB RAM at 1M tris + 500 bones; keyboard nav, screen-reader labels, high-contrast + colorblind-safe palettes, scalable UI; external string tables.
 
+## Skeleton transplant (owner requirements, 2026-12; ADR-0079, ADR-0080)
+- The fitted rig respects the target's T-pose; no bone extends outside the body; feet match the mesh (toes at toes, heels at heels).
+- Every source clip plays in Studio and Blender without tearing (no worse than the source rig on its own body) and without cracks between mesh chunks.
+- Fit scale and every distance used in rebinding are measured from the model the skeleton is placed into, never assumed.
+- VRM export carries the humanoid bone roles VRM requires.
+- Source attribution (CC BY credits) survives every export.
+
 ## Success metric (headline)
 A non-expert rigs a never-seen model (humanoid, vehicle or creature) in < 10 minutes and exports a file that loads correctly in at least 3 target applications (§5.5).

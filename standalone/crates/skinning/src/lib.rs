@@ -27,6 +27,7 @@ pub mod sculpt;
 pub mod solve;
 pub mod spatial;
 pub mod topology;
+pub mod transplant_bind;
 pub mod validate;
 mod voxel;
 

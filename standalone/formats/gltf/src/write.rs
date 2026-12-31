@@ -374,8 +374,21 @@ fn skin_ibms(bones: &[BoneInfo]) -> Vec<Mat4> {
     // snake. Without any grid the map has no fixed point on rotating chains
     // at all (the quadruped tail ratchets monotonically).
     let step = snap_ibm_grid;
-    let mut ibms: Vec<Mat4> = bind_chain(bones).iter().map(|w| step(&inv(w))).collect();
+    let initial: Vec<Mat4> = bind_chain(bones).iter().map(|w| step(&inv(w))).collect();
+    let mut ibms = initial.clone();
+    // A chain the grid cannot hold still (long rotated chains such as a
+    // T-pose arm out to the fingertips) ratchets ~1 ulp per pass instead of
+    // converging; 512 passes walked a fingertip's bind 3e-5 away from the
+    // skeleton's (run-17 muscle transplant). Stop as soon as the iteration
+    // has drifted measurably from the exact inverse and emit the exact
+    // inverse instead: accurate, and a re-export moves it by at most one
+    // pass, never by an accumulated ratchet.
+    const MAX_DRIFT: f64 = 1e-6;
+    let drift = |a: &[Mat4]| a.iter().zip(&initial).flat_map(|(x, y)| x.iter().zip(y).map(|(p, q)| (p - q).abs())).fold(0.0, f64::max);
     for _ in 0..512 {
+        if drift(&ibms) > MAX_DRIFT {
+            return initial;
+        }
         let world: Vec<Mat4> = ibms.iter().map(inv).collect();
         let mut trs: Vec<RigTrs> = Vec::with_capacity(bones.len());
         for (i, b) in bones.iter().enumerate() {

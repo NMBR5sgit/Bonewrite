@@ -165,6 +165,38 @@ fn every_constraint_kind_round_trips_through_glb() {
 }
 
 #[test]
+fn bone_tags_survive_a_rig_without_constraints() {
+    // Run 18: tags rode along only in the constraints' extras copy, so a
+    // tagged rig without constraints lost them.
+    let t = Tmp::new("constags");
+    let mut a = import(&fixtures().join("chain_3bone.glb")).scene;
+    assert!(a.rig.constraints.is_empty() && a.rig.attributes.is_empty() && a.rig.opaque_constraints.is_empty());
+    {
+        let b = &mut a.skeletons[0].bones;
+        b[0].semantic_tags = vec!["muscle".into()];
+        b[1].standard_map.insert("humanoid".into(), "spine".into());
+        b[1].side = bw_ir::BoneSide::Left;
+        b[2].limits = Some(bw_ir::JointLimits { lower: -0.5, upper: 1.25 });
+    }
+    let o = t.0.join("a.glb");
+    reg().export(&a, &o, OpOptions::default()).unwrap();
+    let x = &doc_of(&o)["scenes"][0]["extras"]["bonewrite"]["rig"];
+    assert_eq!(x["schema"], "bonewrite.rig/1", "the rig copy is written for the bones alone");
+    assert!(x.get("constraints").is_none(), "no empty constraint list");
+    let b = import(&o).scene;
+    let (x, y) = (&a.skeletons[0].bones, &b.skeletons[0].bones);
+    assert_eq!(y[0].semantic_tags, x[0].semantic_tags);
+    assert_eq!(y[1].standard_map, x[1].standard_map);
+    assert_eq!(y[1].side, x[1].side);
+    assert_eq!(y[2].limits, x[2].limits);
+    // An untagged rig still writes no rig copy.
+    let plain = import(&fixtures().join("chain_3bone.glb")).scene;
+    let o2 = t.0.join("plain.glb");
+    reg().export(&plain, &o2, OpOptions::default()).unwrap();
+    assert!(doc_of(&o2)["scenes"][0]["extras"]["bonewrite"].get("rig").is_none(), "nothing to carry, nothing written");
+}
+
+#[test]
 fn renumbered_nodes_resolve_by_name_and_unresolvable_ones_stay_opaque() {
     let t = Tmp::new("consrn");
     let a = rig_scene();
