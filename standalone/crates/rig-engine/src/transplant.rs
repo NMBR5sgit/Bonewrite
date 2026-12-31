@@ -2,16 +2,27 @@
 //! 118 joints incl. muscle and ease bones) onto a target mesh, optionally
 //! replacing the mesh's current skeleton. Deterministic, no randomness.
 //!
-//! The fit bakes one rigid transform `M = T · R_y(180° if flipped) · S` into
-//! the skeleton's local TRS so the world rest/bind matrices become
-//! `M · W_src`. Bone ids, names and hierarchy are preserved, which keeps
-//! existing clips' channels valid verbatim: [`copy_clip`] copies them as-is
-//! (scaling translations and fixing the root's keys for the facing flip).
+//! The fit bakes one transform `M = T · Zmirror(if flipped) · S` into the
+//! skeleton's local TRS so the world rest/bind matrices become `M · W_src`.
+//! Bone ids, names and hierarchy are preserved, which keeps existing clips'
+//! channels valid verbatim: [`copy_clip`] copies them as-is (scaling
+//! translations and fixing the root's keys for the facing mirror).
 //!
 //! Facing: Bonewrite's canonical convention is -Z forward (toes at the mesh's
 //! lower-z end). The muscle rigs are +Z forward (toes at local +z), so a
 //! naive transplant puts the toes on the heels — a 180° phase error. The fit
-//! detects this from the source's toe-bone direction and flips around Y.
+//! detects this from the source's toe-bone direction and mirrors Z.
+//!
+//! Why a Z-mirror and not a 180° Y rotation: `R_y(180°) = diag(-1,1,-1)` also
+//! maps +X -> -X, which crosses left and right — every `_l` bone lands on the
+//! target's right side and vice versa, so a squat plays its left-leg motion on
+//! the right leg. A Z-mirror `diag(1,1,-1)` sends +Z -> -Z (facing correct)
+//! while leaving Y (up) and X (left/right) untouched, so the source's left
+//! stays on the target's left. The mirror is a reflection (det -1); `Trs::
+//! from_mat4` carries it as a negative X scale, which the glTF/Blender paths
+//! round-trip. `copy_clip` left-multiplies the root's rotation keys by Ry180
+//! (cancelling the rest chain's Ry180 so only the Z-mirror remains in the
+//! played world) and negates only the root's translation Z.
 
 use bw_ir::{AnimPath, AnimTarget, IrAnimationClip, IrBone, IrScene, IrSkeleton, MeshId, SkeletonId};
 use bw_math::{Mat4, Trs, Vec3, mat4_inverse, mat4_mul, mat4_transform_point};
@@ -165,7 +176,7 @@ pub fn fit_skeleton(source: &IrSkeleton, opts: &TransplantOptions) -> Result<Tra
     // Facing: source toes point +Z (muscle rigs) while the target faces -Z.
     let flipped = opts.flip_facing.unwrap_or_else(|| toe_direction(source).is_some_and(|z| z > 0.0));
 
-    // M = T · R_y(180° if flipped) · S, mapping source world onto the mesh:
+    // M = T · Zmirror(if flipped) · S, mapping source world onto the mesh:
     // centre X/Z on the mesh, ground the lowest point. The scale is kept rigid
     // (baked into the source worlds' translations below) so every joint node —
     // including the root — is rigid; a scaled root node otherwise desyncs
@@ -173,17 +184,22 @@ pub fn fit_skeleton(source: &IrSkeleton, opts: &TransplantOptions) -> Result<Tra
     // (inv(IBM) = node world, scale S) and deforms the mesh at rest.
     let mut m = Trs { t: [0.0; 3], r: bw_math::QUAT_IDENTITY, s: [1.0; 3] }.to_mat4();
     if flipped {
-        // Rotate 180° around Y: (x, z) -> (-x, -z).
-        let r: Mat4 = [-1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+        // Mirror Z: (x, y, z) -> (x, y, -z). Keeps Y up and X (left/right)
+        // intact so the source's left stays on the target's left; only the
+        // facing axis flips. A reflection (det -1), carried by Trs as a
+        // negative X scale.
+        let r: Mat4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
         m = mat4_mul(&r, &m);
     }
-    // Scaled+flipped source bounds.
+    // Scaled+mirrored source bounds. Only Z is mirrored (the facing axis);
+    // X and Y keep their sign.
     let sgn = if flipped { -1.0 } else { 1.0 };
     let mut nlo = [f64::MAX; 3];
     let mut nhi = [f64::MIN; 3];
     for i in 0..3 {
-        let a = slo[i] * scale * if i == 0 || i == 2 { sgn } else { 1.0 };
-        let b = shi[i] * scale * if i == 0 || i == 2 { sgn } else { 1.0 };
+        let f = if i == 2 { sgn } else { 1.0 };
+        let a = slo[i] * scale * f;
+        let b = shi[i] * scale * f;
         nlo[i] = a.min(b);
         nhi[i] = a.max(b);
     }
@@ -420,13 +436,18 @@ pub fn transplant_scene(
 /// both skeletons (the fit bakes the scale into the translations), so every
 /// non-root bone's local key frame is identical to the source's.
 ///
-/// When the fit flipped the source (180° around Y, baked into the root
-/// bone's local TRS), the root's rotation keys are left-multiplied by that
-/// flip (`q -> F·q` with `F = Ry180`) and the root's translation keys get
-/// their x/z negated, so the played world pose equals the flipped source's
-/// world pose. The generic humanoid retargeter must NOT be used here: with
-/// identical bone names it applies a per-bone `align_rest` twist that is
-/// arbitrary for a flipped twin, scrambling the leg/foot/spine keys.
+/// When the fit mirrored the source (Z-mirror `diag(1,1,-1)`, baked into the
+/// root bone's local TRS as Ry180 rotation + negative X scale), the mirror
+/// lives in the rest chain, so only the root's channels need fixing: its
+/// rotation keys are left-multiplied by `F = Ry180` (the sampler applies the
+/// root's rest Ry180 as an extra left factor once the negative X scale is
+/// present, and `F·F = diag(1,1,-1)` is exactly the mirror), and its
+/// translation keys get only their Z negated (the facing axis); X
+/// (left/right) and Y (up) are left alone. The played world pose therefore
+/// equals the Z-mirrored source's world pose with left/right preserved. The
+/// generic humanoid retargeter must NOT be used here: with identical bone
+/// names it applies a per-bone `align_rest` twist that is arbitrary for a
+/// mirrored twin, scrambling the leg/foot/spine keys.
 ///
 /// `dst_skeleton` is the skeleton id the channels are rewritten to: the
 /// transplant keeps the target's skeleton id, not the source's, so the
@@ -450,9 +471,10 @@ pub fn copy_clip(src: &IrSkeleton, clip: &IrAnimationClip, scale: f64, flipped: 
                 }
             }
             AnimPath::Translation => {
-                let (sx, sz) = if is_root && flipped { (-1.0, -1.0) } else { (1.0, 1.0) };
+                // Z-mirror: only the facing axis (Z) flips; X keeps left/right.
+                let sz = if is_root && flipped { -1.0 } else { 1.0 };
                 for v in c.values.chunks_exact_mut(3) {
-                    v[0] *= (scale * sx) as f32;
+                    v[0] *= scale as f32;
                     v[1] *= scale as f32;
                     v[2] *= (scale * sz) as f32;
                 }

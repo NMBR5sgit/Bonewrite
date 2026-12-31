@@ -8,7 +8,7 @@ use bw_plugin_host::{OpOptions, Registry};
 
 const TARGET: &str = r"H:\Temp\bw_rar\full_rig_out\run14\female_full_rig_dance.glb";
 const MUSCLE: &str = r"H:\Temp\bw_rar\human_muscle_rig\female\human-muscle-rig-female-head-muscles-1.2.0\human-muscle-rig.female.complete.glb";
-const OUT: &str = r"H:\Temp\bw_rar\full_rig_out\run16\female_muscle_transplant.glb";
+const OUT: &str = r"H:\Temp\bw_rar\full_rig_out\run17\female_muscle_transplant.glb";
 
 #[test]
 fn muscle_transplant_run15() {
@@ -161,13 +161,14 @@ fn muscle_transplant_run15() {
         let id = bone_id(nm);
         assert_eq!(chan(src_push, id, AnimPath::Rotation), chan(out_push, id, AnimPath::Rotation), "{nm} rotation keys must be verbatim");
     }
-    // root translation: (x,y,z) -> (-x, y, -z) * scale.
+    // root translation: (x,y,z) -> (x, y, -z) * scale (Z-mirror: only the
+    // facing axis flips; X keeps left/right, Y keeps up).
     let root_id = bone_id("root");
     let (rs, ro) = (chan(src_push, root_id, AnimPath::Translation), chan(out_push, root_id, AnimPath::Translation));
     assert_eq!(rs.len(), ro.len(), "root translation key count");
     for k in 0..rs.len() / 3 {
         let (s, o) = (&rs[k * 3..k * 3 + 3], &ro[k * 3..k * 3 + 3]);
-        assert!((o[0] - (-s[0] * t.scale as f32)).abs() < 1e-4, "root t x key {k}: {} vs {}", o[0], -s[0] * t.scale as f32);
+        assert!((o[0] - (s[0] * t.scale as f32)).abs() < 1e-4, "root t x key {k}: {} vs {}", o[0], s[0] * t.scale as f32);
         assert!((o[1] - (s[1] * t.scale as f32)).abs() < 1e-4, "root t y key {k}");
         assert!((o[2] - (-s[2] * t.scale as f32)).abs() < 1e-4, "root t z key {k}");
     }
@@ -202,9 +203,10 @@ fn muscle_transplant_run15() {
     // IBM) and rest_local = node TRS. With rest == bind in the transplant, the
     // re-imported skeleton must have rest_world == bind_world for every bone,
     // i.e. the rest-pose skin deform Bonewrite/Studio applies is the identity.
-    // (Blender's importer instead strips the root's pure-Y flip as bone roll,
-    // which is a pre-existing Bonewrite->Blender artifact: the un-transplanted
-    // run-14 rig shows the same chest sag.)
+    // (Blender's importer instead strips the root's rest flip (Ry180 + negative
+    // X scale from the Z-mirror decomposition) as bone roll, which is a
+    // pre-existing Bonewrite->Blender artifact: the un-transplanted run-14 rig
+    // shows the same chest sag.)
     let bsk = &back.skeletons[0];
     let rw = bsk.world_rest_matrices();
     let bw = bsk.world_bind_matrices();
@@ -242,19 +244,20 @@ fn studio_playback_matches_flipped_source() {
     // M_full * rest_world_src for every bone except the snapped feet/toes (and
     // their descendants, which inherit the snap: the muscle rig hangs the
     // hand/finger chains under toes_r and the muscle bones). M_full is
-    // T(ground) * Ry180 * S(scale): the flip lives in root's rest rotation, the
-    // scale is baked into each bone's local translation (root's own local has
-    // no scale), and T comes from root's world position (source root is at the
-    // origin). Derive scale from the pelvis (its y is flip-invariant).
+    // T(ground) * Zmirror * S(scale): the Z-mirror diag(1,1,-1) lives in root's
+    // rest (rotation Ry180 + negative X scale after TRS decomposition), the
+    // scale is baked into each bone's local translation, and T comes from root's
+    // world position (source root is at the origin). Derive scale from the
+    // pelvis (its y is mirror-invariant).
     let rest_ours = bw_rig_engine::ScenePose::rest(&back).skeletons[0].world(&bsk);
     let bp = bsk.bones.iter().position(|b| b.name == "pelvis").unwrap();
     let root_i = bsk.bones.iter().position(|b| b.name == "root").unwrap();
     let root_s = ssk.bones.iter().position(|b| b.name == "root").unwrap();
     let s = bsk.bones[bp].rest_local.t[1] / ssk.bones[bp].rest_local.t[1];
     let t_g = bw_math::mat4_transform_point(&rest_ours[root_i], [0.0; 3]); // root world position == M_full translation
-    // M_full columns (column-major): Ry180*S with translation t_g.
+    // M_full columns (column-major): Zmirror*S = diag(s, s, -s) with translation t_g.
     let m = [
-        -s, 0.0, 0.0, 0.0,
+        s, 0.0, 0.0, 0.0,
         0.0, s, 0.0, 0.0,
         0.0, 0.0, -s, 0.0,
         t_g[0], t_g[1], t_g[2], 1.0,
@@ -289,6 +292,17 @@ fn studio_playback_matches_flipped_source() {
         let oroot = bw_math::mat4_transform_point(&ow[root_i], [0.0; 3]);
         let sroot = bw_math::mat4_transform_point(&sw[root_s], [0.0; 3]);
         let mroot = bw_math::mat4_transform_point(&m, sroot);
+        // L/R proof: the Z-mirror must keep each side's bone on its own side.
+        // Source thigh_l sits at +X, so ours must too (the old Ry180 flip put
+        // it at -X, playing left-leg motion on the right leg).
+        let side_bone = |name: &str| bsk.bones.iter().position(|b| b.name == name).unwrap();
+        let src_side_bone = |name: &str| ssk.bones.iter().position(|b| b.name == name).unwrap();
+        for nm in ["thigh_l", "thigh_r", "upper_arm_l", "upper_arm_r"] {
+            let (oi, si) = (side_bone(nm), src_side_bone(nm));
+            let ox = bw_math::mat4_transform_point(&ow[oi], [0.0; 3])[0];
+            let sx = bw_math::mat4_transform_point(&sw[si], [0.0; 3])[0];
+            assert!(ox * sx > 0.0, "t={t:.2}: {nm} x={ox:.3} crossed sides vs source x={sx:.3}");
+        }
         let mut devs: Vec<(f64, String)> = Vec::new();
         for (b, bone) in bsk.bones.iter().enumerate() {
             let got = bw_math::mat4_transform_point(&ow[b], [0.0; 3]);
