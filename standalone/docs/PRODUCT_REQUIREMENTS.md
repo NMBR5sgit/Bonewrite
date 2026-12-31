@@ -33,6 +33,8 @@ Modeling/sculpting, texture painting, simulation, physics engine (exception, own
 - Every source clip plays in Studio and Blender without tearing (no worse than the source rig on its own body) and without cracks between mesh chunks.
 - Fit scale and every distance used in rebinding are measured from the model the skeleton is placed into, never assumed.
 - VRM export carries the humanoid bone roles VRM requires.
+- The rig faces the way the body faces (measured from the feet, never assumed).
+- Hands and fingers lie in the mesh's hands at rest (palm orientation and thumb side measured from the mesh), so posed hands follow the clip: palms where the animation puts them, not rolled by the source's rest pose.
 - Source attribution (CC BY credits) survives every export.
 
 ## Success metric (headline)

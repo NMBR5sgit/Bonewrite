@@ -151,6 +151,13 @@ fn transplant(scene: &mut IrScene, src: &IrScene, out: &mut dyn Write, err: &mut
             fitted.conform.filled,
             fitted.feet_snapped
         );
+        for t in fitted.hand_twist.iter().filter(|t| t.degrees != 0.0) {
+            let _ = writeln!(
+                out,
+                "hand: {} rolled {:.0}° into the mesh's hand, {} finger bone(s) laid flat (finger joints {:.4} -> {:.4} from the mesh)",
+                t.bone, t.degrees, t.fingers_flattened, t.before, t.after
+            );
+        }
         let _ = writeln!(out, "rebound {} mesh(es), {unweighted} unweighted vertex/vertices", scene.meshes.len());
         if rb.transferred > 0 {
             let _ = writeln!(
@@ -186,6 +193,7 @@ fn transplant(scene: &mut IrScene, src: &IrScene, out: &mut dyn Write, err: &mut
             "scale": fitted.scale,
             "flipped": fitted.flipped,
             "facing": fitted.facing.as_ref().map(|f| json!({ "sign": f.sign, "evidence": f.evidence, "foot_reach_pz_nz": f.foot_reach, "replaced_rig_sign": f.rig_sign })),
+            "hands": fitted.hand_twist.iter().map(|t| json!({ "bone": t.bone, "degrees": t.degrees, "fingers_flattened": t.fingers_flattened, "before": t.before, "after": t.after })).collect::<Vec<_>>(),
             "meshes_rebound": scene.meshes.len(),
             "unweighted_vertices": unweighted,
             "rebind": { "vertices": rb.vertices, "transferred": rb.transferred, "out_of_reach": rb.out_of_reach, "side_reduced": rb.side_reverted, "helper_share": rb.helper_share, "smoothing_iterations": rb.smoothing_iterations, "model_size": rb.model_size },

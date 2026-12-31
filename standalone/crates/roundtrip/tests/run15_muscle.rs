@@ -116,6 +116,63 @@ fn muscle_transplant_run15() {
             assert!(toe_tip[2] > toes - 0.03 && toe_tip[2] < toes + 0.02, "{side}: toe tip {:.3} must reach her toes at {toes:.3}", toe_tip[2]);
             assert!(ankle[2] > heel, "{side}: ankle {:.3} must sit in front of her heel {heel:.3}", ankle[2]);
         }
+        // Hands: she is in a T-pose, palms down, thumbs forward (+Z, her
+        // facing). The source is authored palms forward, thumbs out; the
+        // forearm roll must turn the fingers into her fingers (owner report:
+        // palms out, thumbs down, push-ups on the backs of her hands).
+        println!("HAND_TWIST {:?}", t.hand_twist);
+        assert_eq!(t.hand_twist.len(), 2, "both hands measured: {:?}", t.hand_twist);
+        let size = (0..3).map(|k| hi[k] - lo[k]).fold(0.0f64, f64::max);
+        for (side, tw) in [("l", &t.hand_twist[0]), ("r", &t.hand_twist[1])] {
+            let hand = head(&format!("hand_{side}"));
+            let thumb = head(&format!("thumb_03_{side}"));
+            println!("HAND_{side} hand={hand:?} thumb_03={thumb:?} index_02={:?} little_02={:?}", head(&format!("index_02_{side}")), head(&format!("little_02_{side}")));
+            for f in ["thumb_01", "thumb_02", "thumb_03", "index_01", "index_02", "index_03", "middle_02", "ring_02", "little_01", "little_02"] {
+                if let Some(i) = fsk.bones.iter().position(|b| b.name == format!("{f}_{side}")) {
+                    let p = bw_math::mat4_transform_point(&w[i], [0.0; 3]);
+                    let d = all.iter().map(|m| ((m[0] as f64 - p[0]).powi(2) + (m[1] as f64 - p[1]).powi(2) + (m[2] as f64 - p[2]).powi(2)).sqrt()).fold(f64::MAX, f64::min);
+                    println!("HAND_{side} {f:<10} d_mesh={d:.4}");
+                }
+            }
+            assert!(tw.after < 0.6 * tw.before, "{side}: the roll must bring the fingers into her mesh: {tw:?}");
+            // The thumb curls toward the palm (owner: "I could tell which way
+            // the skeleton palm was facing by the curve of the thumb"). Hers
+            // faces down, so the bend of thumb_01 -> 02 -> 03 points -Y (in
+            // the source, palms forward, it points forward). The thumb is not
+            // flattened, so this is the author's own curve, rolled.
+            let (t1, t2, t3) = (head(&format!("thumb_01_{side}")), head(&format!("thumb_02_{side}")), head(&format!("thumb_03_{side}")));
+            let bend = bw_math::sub(bw_math::sub(t3, t2), bw_math::sub(t2, t1));
+            let bl = bw_math::length(bend);
+            println!("HAND_{side} thumb bend dir=({:+.2},{:+.2},{:+.2})", bend[0] / bl, bend[1] / bl, bend[2] / bl);
+            {
+                let sw = src_sk.world_rest_matrices();
+                let sh = |n: &str| bw_math::mat4_transform_point(&sw[src_sk.bones.iter().position(|b| b.name == n).unwrap()], [0.0; 3]);
+                let (s1, s2, s3) = (sh(&format!("thumb_01_{side}")), sh(&format!("thumb_02_{side}")), sh(&format!("thumb_03_{side}")));
+                let sb = bw_math::sub(bw_math::sub(s3, s2), bw_math::sub(s2, s1));
+                let sl = bw_math::length(sb);
+                let (hh, i1, l1, m3) = (sh(&format!("hand_{side}")), sh(&format!("index_01_{side}")), sh(&format!("little_01_{side}")), sh(&format!("middle_03_{side}")));
+                println!("SRC_HAND_{side} thumb bend dir=({:+.2},{:+.2},{:+.2}) hand={hh:.3?} t1={s1:.3?} t3={s3:.3?} i1={i1:.3?} l1={l1:.3?} m3={m3:.3?}", sb[0] / sl, sb[1] / sl, sb[2] / sl);
+                // The same reading on the source: palm forward = thumb tip in
+                // front of its knuckles (guards the fixture's meaning).
+                assert!(s3[2] > (i1[2] + l1[2]) * 0.5, "{side}: source thumb on the palm (front) side: t3 {s3:?} knuckles {i1:?} {l1:?}");
+                let _ = (hh, m3);
+            }
+            // The curve tells the palm: the thumb sits on the palm side of the
+            // knuckles and bends across toward the fingers. In the source
+            // (palms forward) the tip is in front of the knuckles; on her
+            // (palms down) it must be below them, bending toward her fingers
+            // (-Z, they are behind the thumb).
+            let knuckles_y = (head(&format!("index_01_{side}"))[1] + head(&format!("little_01_{side}"))[1]) * 0.5;
+            assert!(t3[1] < knuckles_y - 0.01 * size, "{side}: thumb tip {t3:?} must be on the palm side (below the knuckles at y {knuckles_y:.3})");
+            assert!(bend[2] < -0.5 * bl, "{side}: the thumb must bend across toward her fingers (-Z): {bend:?}");
+            assert!(thumb[2] - hand[2] > 0.02 * size, "{side}: thumb must point forward (+Z) like hers: hand {hand:?} thumb {thumb:?}");
+            assert!((thumb[1] - hand[1]).abs() < (thumb[2] - hand[2]), "{side}: thumb forward, not up/down: hand {hand:?} thumb {thumb:?}");
+            for f in ["thumb_02", "thumb_03", "index_02", "middle_02", "little_02"] {
+                let p = head(&format!("{f}_{side}"));
+                let d = all.iter().map(|m| ((m[0] as f64 - p[0]).powi(2) + (m[1] as f64 - p[1]).powi(2) + (m[2] as f64 - p[2]).powi(2)).sqrt()).fold(f64::MAX, f64::min);
+                assert!(d < 0.012 * size, "{side}: {f} head {p:?} is {d:.4} from her mesh (> 1.2 % of size)");
+            }
+        }
         let spine = head("spine_05")[2];
         for side in ["l", "r"] {
             let p = head(&format!("pectoral_inner_{side}"))[2];
@@ -137,6 +194,11 @@ fn muscle_transplant_run15() {
         };
         let (mut checked, mut wrong) = (0usize, Vec::new());
         for (i, b) in fsk.bones.iter().enumerate() {
+            // Fingers: the source's palms face forward and hers down (the
+            // hand roll turns them on purpose; HAND_ checks them above).
+            if ["thumb", "index", "middle", "ring", "little"].iter().any(|f| b.name.starts_with(f)) {
+                continue;
+            }
             let si = sidx(&b.name);
             let (Some(ds), Some(d)) = (dir_z(&src_sk, &sw, si), dir_z(fsk, &w, i)) else { continue };
             if ds.abs() > 0.5 {
@@ -147,7 +209,8 @@ fn muscle_transplant_run15() {
             }
         }
         println!("FRONT_BACK checked={checked} wrong={}", wrong.len());
-        assert!(checked >= 10, "enough bones point clearly forward/backward ({checked})");
+        // 15 with the fingers; 3 without (feet / toes / chest helpers).
+        assert!(checked >= 3, "enough bones point clearly forward/backward ({checked})");
         assert!(wrong.is_empty(), "bones pointing the wrong way along her facing: {wrong:?}");
     }
     assert!(

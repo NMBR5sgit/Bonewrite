@@ -328,6 +328,8 @@ fn transplant_replaces_skeleton_rebinds_and_carries_clips() {
     // A box has no feet and the old rig no toes: the facing falls back to
     // -Z, reported as such, and the +Z source is mirrored onto it.
     assert_eq!(tp["facing"]["evidence"], "assumed -Z", "{tp}");
+    // The fixture has no fingers and no hand mesh: nothing to roll.
+    assert!(tp["hands"].as_array().is_some_and(|h| h.iter().all(|t| t["degrees"] == 0.0)), "{tp}");
     assert_eq!(tp["facing"]["sign"], -1.0, "{tp}");
     assert_eq!(tp["flipped"], true, "+Z source must flip onto the -Z target");
     assert_eq!(tp["bones"], 8);

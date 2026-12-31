@@ -137,6 +137,8 @@ pub struct Transplanted {
     /// [`transplant_scene`] only: the target's measured facing (None when
     /// the caller gave [`TransplantOptions::target_facing`]).
     pub facing: Option<Facing>,
+    /// [`transplant_scene`] only: each forearm's roll into the mesh's hand.
+    pub hand_twist: Vec<HandTwist>,
 }
 
 impl Transplanted {
@@ -401,6 +403,7 @@ pub fn fit_skeleton(source: &IrSkeleton, opts: &TransplantOptions) -> Result<Tra
         unmirrored: Vec::new(),
         rig_notes: Vec::new(),
         facing: None,
+        hand_twist: Vec::new(),
     })
 }
 
@@ -1146,6 +1149,274 @@ pub fn conform_to_points(sk: &mut IrSkeleton, joints: &std::collections::BTreeMa
     report
 }
 
+/// What [`orient_hands_to_mesh`] did to one hand.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HandTwist {
+    /// The rolled bone (the hand's parent, e.g. `radius_l`).
+    pub bone: String,
+    /// Roll about that bone's axis, degrees (0 when not applied).
+    pub degrees: f64,
+    /// Mean distance of the finger joints to the mesh before / after, in
+    /// mesh units.
+    pub before: f64,
+    pub after: f64,
+    /// Finger bones (not the thumb) laid into the mesh's palm plane after
+    /// the roll: the muscle rigs' relaxed curl would hang outside a flat
+    /// T-pose hand.
+    pub fingers_flattened: usize,
+}
+
+/// Roll each forearm about its own axis so the fitted fingers lie in the
+/// mesh's fingers. The conform aims the arm bones by the shortest arc, which
+/// leaves the roll about the arm as it was in the source: the muscle rigs
+/// are authored in the anatomical pose (arms hanging, palms forward, thumbs
+/// out), so a T-pose body (palms down, thumbs forward) got hands a quarter
+/// turn off: thumbs up and outside the skin, the skin bound to the wrong
+/// side of every finger, and every pose then showed the palms out and the
+/// thumbs down (owner report: push-ups on the backs of her hands).
+///
+/// The rolled bone is the hand's parent (the radius in the muscle rigs, the
+/// forearm elsewhere): forearm pronation, so the elbow hinge keeps its axis.
+/// The hand and fingers ride along; the hand's head is on the roll axis and
+/// stays put. The angle minimises the mean distance of the finger joint
+/// heads to the mesh vertices near the hand (5° sweep, 0.5° refine); it is
+/// applied only if it clearly helps (< 0.8 of the unrolled distance). All
+/// distances come from the hand's own finger span, so any model size works.
+pub fn orient_hands_to_mesh(sk: &mut IrSkeleton, positions: &[[f32; 3]]) -> Vec<HandTwist> {
+    let mut out = Vec::new();
+    let n = sk.bones.len();
+    let parent = |sk: &IrSkeleton, i: usize| usize::try_from(sk.bones[i].parent_index).ok().filter(|&p| p < n);
+    let hums = unique_humanoids(sk);
+    for name in ["leftHand", "rightHand"] {
+        let Some(&h) = hums.get(name) else { continue };
+        let Some(c) = parent(sk, h) else { continue };
+        let w = sk.world_rest_matrices();
+        let (pivot, hand) = (head_of(&w[c]), head_of(&w[h]));
+        let Some(axis) = bw_math::normalize(bw_math::sub(hand, pivot)) else { continue };
+        // The hand's descendants (fingers), by walking parents.
+        let under = |sk: &IrSkeleton, mut i: usize, top: usize| loop {
+            match parent(sk, i) {
+                Some(p) if p == top => return true,
+                Some(p) => i = p,
+                None => return false,
+            }
+        };
+        let fingers: Vec<Vec3> = (0..n).filter(|&i| under(sk, i, h)).map(|i| head_of(&w[i])).collect();
+        if fingers.len() < 3 {
+            continue;
+        }
+        let span = fingers.iter().map(|p| bw_math::length(bw_math::sub(*p, hand))).fold(0.0f64, f64::max);
+        let near: Vec<Vec3> = positions
+            .iter()
+            .map(|p| [p[0] as f64, p[1] as f64, p[2] as f64])
+            .filter(|p| bw_math::length(bw_math::sub(*p, hand)) < 1.5 * span)
+            .collect();
+        if near.len() < 50 {
+            continue;
+        }
+        let rot = |deg: f64| bw_math::quat_from_axis_angle(axis, deg.to_radians());
+        let about = |q: Quat, p: Vec3| bw_math::add(pivot, bw_math::quat_rotate(q, bw_math::sub(p, pivot)));
+        let score = |deg: f64| {
+            let q = rot(deg);
+            fingers
+                .iter()
+                .map(|p| {
+                    let p = about(q, *p);
+                    near.iter().map(|m| bw_math::length(bw_math::sub(*m, p))).fold(f64::MAX, f64::min)
+                })
+                .sum::<f64>()
+                / fingers.len() as f64
+        };
+        // The palm is flat: in the cross-section about the arm axis its
+        // width is the major direction of the mesh hand's vertices, and the
+        // rig's is across the knuckles (index to little). Rolling the rig's
+        // width onto the mesh's fixes the angle up to a half turn; the finger
+        // distance picks the half (the wrong one puts the thumb outside).
+        let (u, v) = perp_basis(axis);
+        let to2 = |d: Vec3| (bw_math::dot(d, u), bw_math::dot(d, v));
+        let (mut sxx, mut sxy, mut syy, mut cnt) = (0.0, 0.0, 0.0, 0.0);
+        for m in &near {
+            let d = bw_math::sub(*m, hand);
+            let along = bw_math::dot(d, axis);
+            // The finger part only: the thumb hangs off the palm's front and
+            // would tilt the width.
+            if along < 0.6 * span || along > span {
+                continue;
+            }
+            let (x, y) = to2(d);
+            if x.hypot(y) > 0.6 * span {
+                continue;
+            }
+            sxx += x * x;
+            sxy += x * y;
+            syy += y * y;
+            cnt += 1.0;
+        }
+        let knuckles = |a: &str, b: &str| {
+            let find = |stem: &str| (0..n).filter(|&i| under(sk, i, h)).find(|&i| sk.bones[i].name.starts_with(stem)).map(|i| head_of(&w[i]));
+            Some(bw_math::sub(find(a)?, find(b)?))
+        };
+        let width = knuckles("index_01", "little_01").or_else(|| knuckles("index", "pinky")).or_else(|| knuckles("index", "little"));
+        let (Some(width), true) = (width, cnt >= 20.0) else { continue };
+        let (wx, wy) = to2(width);
+        let rig_angle = wy.atan2(wx);
+        // Major axis of the 2x2 covariance.
+        let mesh_angle = 0.5 * (2.0 * sxy).atan2(sxx - syy);
+        let mut d = (mesh_angle - rig_angle).to_degrees();
+        d = (d + 90.0).rem_euclid(180.0) - 90.0; // to (-90, 90]
+        let before = score(0.0);
+        let other = d + if d > 0.0 { -180.0 } else { 180.0 };
+        // The half: in the slab of the hand the thumb spans, the mesh sticks
+        // out further on the thumb's side of the palm (the finger distance
+        // cannot tell: a flipped hand puts the fingers in the fingers too).
+        let thumb: Vec<Vec3> = (0..n).filter(|&i| under(sk, i, h) && sk.bones[i].name.to_ascii_lowercase().contains("thumb")).map(|i| head_of(&w[i])).collect();
+        let half = (|| {
+            let along = |p: Vec3| bw_math::dot(bw_math::sub(p, hand), axis);
+            let tip = *thumb.iter().max_by(|a, b| bw_math::length(bw_math::sub(**a, hand)).total_cmp(&bw_math::length(bw_math::sub(**b, hand))))?;
+            let (a0, a1) = thumb.iter().map(|p| along(*p)).fold((f64::MAX, f64::MIN), |(lo, hi), a| (lo.min(a), hi.max(a)));
+            let wdir = (mesh_angle.cos(), mesh_angle.sin());
+            let mut side: Vec<f64> = near
+                .iter()
+                .map(|m| bw_math::sub(*m, hand))
+                .filter(|q| (a0..=a1).contains(&bw_math::dot(*q, axis)))
+                .map(|q| {
+                    let (x, y) = to2(q);
+                    x * wdir.0 + y * wdir.1
+                })
+                .filter(|s| s.abs() < span)
+                .collect();
+            if side.len() < 20 {
+                return None;
+            }
+            side.sort_by(f64::total_cmp);
+            let (lo, hi) = (side[side.len() / 50], side[side.len() * 49 / 50]);
+            let mesh_side = hi + lo; // > 0: the + width side reaches further
+            if mesh_side.abs() < 0.05 * (hi - lo) {
+                return None;
+            }
+            let rig_side = |deg: f64| {
+                let (x, y) = to2(bw_math::quat_rotate(rot(deg), bw_math::sub(tip, pivot)));
+                x * wdir.0 + y * wdir.1
+            };
+            Some(if (rig_side(d) > 0.0) == (mesh_side > 0.0) { d } else { other })
+        })();
+        let pick = half.unwrap_or(if score(d) <= score(other) { d } else { other });
+        let mut best = (pick, score(pick));
+        // Fine trim around it (the knuckle line is not exactly the palm's).
+        let mid = best.0;
+        for k in -10..=10 {
+            let dd = mid + k as f64 * 1.0;
+            let s = score(dd);
+            if s < best.1 {
+                best = (dd, s);
+            }
+        }
+        // Shape-decided (palm width + thumb side); without a thumb-side
+        // reading only a clearly better finger fit may roll the hand.
+        // Whether to roll is the shape's call (the trim only refines it: a
+        // curled finger pulls the distance score off a hand already right).
+        let apply = pick.abs() > 5.0 && (half.is_some() || best.1 < 0.8 * before);
+        // The palm plane of the mesh hand: through the hand slab's centroid,
+        // spanned by the arm axis and the palm width.
+        let wdir3 = bw_math::add(bw_math::scale(u, mesh_angle.cos()), bw_math::scale(v, mesh_angle.sin()));
+        let palm_normal = bw_math::normalize(bw_math::cross(axis, wdir3));
+        let slab: Vec<Vec3> = near
+            .iter()
+            .copied()
+            .filter(|m| {
+                let d = bw_math::sub(*m, hand);
+                let a = bw_math::dot(d, axis);
+                let (x, y) = to2(d);
+                (0.6 * span..=span).contains(&a) && x.hypot(y) <= 0.6 * span
+            })
+            .collect();
+        let centroid = bw_math::scale(slab.iter().fold([0.0; 3], |s, p| bw_math::add(s, *p)), 1.0 / slab.len().max(1) as f64);
+        // Finger chains (not the thumb), parents first.
+        let is_finger = |s: &IrSkeleton, i: usize| {
+            let l = s.bones[i].name.to_ascii_lowercase();
+            ["index", "middle", "ring", "little", "pinky"].iter().any(|f| l.starts_with(f))
+        };
+        let mut chain: Vec<usize> = (0..n).filter(|&i| under(sk, i, h) && is_finger(sk, i)).collect();
+        let depth = |mut i: usize| {
+            let mut d = 0;
+            while let Some(p) = parent(sk, i) {
+                d += 1;
+                i = p;
+            }
+            d
+        };
+        chain.sort_by_key(|&i| depth(i));
+        let mut tw = HandTwist { bone: sk.bones[c].name.clone(), degrees: if apply { best.0 } else { 0.0 }, before, after: if apply { best.1 } else { before }, fingers_flattened: 0 };
+        if apply {
+            let r = rot(best.0);
+            turn_bone(sk, c, pivot, r);
+        }
+        if let (true, Some(nrm)) = (apply, palm_normal) {
+            for &i in &chain {
+                let w = sk.world_rest_matrices();
+                let hd = head_of(&w[i]);
+                let base = parent(sk, i).is_some_and(|p| !is_finger(sk, p));
+                if base {
+                    // Knuckle onto the palm plane.
+                    let off = bw_math::dot(bw_math::sub(hd, centroid), nrm);
+                    move_bone(sk, i, bw_math::scale(nrm, -off));
+                }
+                let w = sk.world_rest_matrices();
+                let hd = head_of(&w[i]);
+                // Aim: the finger child's head, else the bone's own tail.
+                let tip = (0..n)
+                    .find(|&k| parent(sk, k) == Some(i) && is_finger(sk, k))
+                    .map_or_else(|| mat4_transform_point(&w[i], [0.0, sk.bones[i].length.max(1e-6), 0.0]), |k| head_of(&w[k]));
+                let d = bw_math::sub(tip, hd);
+                let flat = bw_math::sub(d, bw_math::scale(nrm, bw_math::dot(d, nrm)));
+                if bw_math::length(flat) < 1e-9 {
+                    continue;
+                }
+                turn_bone(sk, i, hd, bw_math::quat_from_to(d, flat));
+                tw.fingers_flattened += 1;
+            }
+            let w = sk.world_rest_matrices();
+            let heads: Vec<Vec3> = (0..n).filter(|&i| under(sk, i, h)).map(|i| head_of(&w[i])).collect();
+            tw.after = heads.iter().map(|p| near.iter().map(|m| bw_math::length(bw_math::sub(*m, *p))).fold(f64::MAX, f64::min)).sum::<f64>() / heads.len() as f64;
+        }
+        out.push(tw);
+    }
+    out
+}
+
+/// Turn bone `i` (and so its subtree) by `q` about the world point `pivot`,
+/// in both the rest and the bind pose.
+fn turn_bone(sk: &mut IrSkeleton, i: usize, pivot: Vec3, q: Quat) {
+    let r = Trs { t: [0.0; 3], r: q, s: [1.0; 3] }.to_mat4();
+    let m = mat4_mul(&translation(pivot), &mat4_mul(&r, &translation(bw_math::scale(pivot, -1.0))));
+    reparent_world(sk, i, &m);
+}
+
+/// Move bone `i` (and so its subtree) by the world offset `d`.
+fn move_bone(sk: &mut IrSkeleton, i: usize, d: Vec3) {
+    reparent_world(sk, i, &translation(d));
+}
+
+/// Left-apply the world transform `m` to bone `i`'s rest and bind frames,
+/// rewriting only its own locals (children ride along).
+fn reparent_world(sk: &mut IrSkeleton, i: usize, m: &Mat4) {
+    let (w, b) = (sk.world_rest_matrices(), sk.world_bind_matrices());
+    let p = usize::try_from(sk.bones[i].parent_index).ok().filter(|&p| p < sk.bones.len());
+    let inv = |x: &Mat4| mat4_inverse(x).unwrap_or(bw_math::IDENTITY);
+    let (pw, pb) = (p.map_or(bw_math::IDENTITY, |p| w[p]), p.map_or(bw_math::IDENTITY, |p| b[p]));
+    sk.bones[i].rest_local = Trs::from_mat4(&mat4_mul(&inv(&pw), &mat4_mul(m, &w[i]))).0;
+    sk.bones[i].bind_local = Trs::from_mat4(&mat4_mul(&inv(&pb), &mat4_mul(m, &b[i]))).0;
+}
+
+/// Two unit vectors with `u x v = axis` (right-handed), so a roll of +θ
+/// about `axis` turns `u` toward `v`.
+fn perp_basis(axis: Vec3) -> (Vec3, Vec3) {
+    let pick = if axis[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+    let u = bw_math::normalize(bw_math::sub(pick, bw_math::scale(axis, bw_math::dot(pick, axis)))).unwrap_or([0.0, 0.0, 1.0]);
+    let v = bw_math::cross(axis, u);
+    (u, v)
+}
+
 fn side_of(name: &str) -> Option<f64> {
     let n = name.to_ascii_lowercase();
     if n.contains(".l") || n.contains("_l") || n.contains("left") {
@@ -1507,6 +1778,9 @@ pub fn transplant_scene(
     }
     // Feet on the mesh's actual feet: ankle on the leg axis, toes at the tips.
     fitted.feet_snapped = snap_feet_facing(&mut sk, &all, o.mesh_bounds, o.target_facing);
+    // Hands rolled into the mesh's hands (the conform's shortest arc keeps
+    // the source's palm orientation).
+    fitted.hand_twist = orient_hands_to_mesh(&mut sk, &all);
     // Frames last, from the final joints (the snap moves the ankles).
     if o.align_axes {
         fitted.axis_fix = align_bone_axes(&mut sk);
@@ -1940,6 +2214,120 @@ mod tests {
 
     /// A skeleton from world heads (identity rest rotations): `(name, parent
     /// index, world head, length)`.
+    /// A left arm along +X at height 1 (all ×k), its hand at x = 0.55·k.
+    /// `palm_forward`: the muscle rigs' authored hand after the conform's
+    /// shortest arc (fingers spread along Y, thumb up, curled toward +Z).
+    /// Otherwise the same hand already rolled palm down (spread along Z,
+    /// thumb forward, still curled).
+    fn arm_rig(k: f64, palm_forward: bool) -> IrSkeleton {
+        // (name, parent, x, spread, curl): spread across the palm, curl
+        // toward the palm normal.
+        let j: &[(&str, i32, f64, f64, f64)] = &[
+            ("root", -1, 0.0, 0.0, 0.0),
+            ("radius_l", 0, 0.3, 0.0, 0.0),
+            ("hand_l", 1, 0.55, 0.0, 0.0),
+            ("index_01_l", 2, 0.63, 0.02, 0.0),
+            ("index_02_l", 3, 0.66, 0.02, 0.01),
+            ("index_03_l", 4, 0.69, 0.02, 0.025),
+            ("middle_01_l", 2, 0.635, 0.0, 0.0),
+            ("middle_02_l", 6, 0.665, 0.0, 0.01),
+            ("middle_03_l", 7, 0.695, 0.0, 0.025),
+            ("little_01_l", 2, 0.625, -0.02, 0.0),
+            ("little_02_l", 9, 0.65, -0.02, 0.01),
+            ("little_03_l", 10, 0.675, -0.02, 0.02),
+            ("thumb_01_l", 2, 0.57, 0.03, 0.0),
+            ("thumb_02_l", 12, 0.585, 0.05, 0.0),
+            ("thumb_03_l", 13, 0.6, 0.075, 0.0),
+        ];
+        let spec: Vec<(&str, i32, Vec3, f64)> = j
+            .iter()
+            .map(|&(n, p, x, s, c)| {
+                let h = if palm_forward { [x, 1.0 + s, c] } else { [x, 1.0 - c, s] };
+                (n, p, bw_math::scale(h, k), 0.02 * k)
+            })
+            .collect();
+        rig(0, "arm", &spec)
+    }
+
+    /// The mesh of a T-pose left hand (×k): palm down, flat fingers spread
+    /// along Z at y = 1, the thumb reaching forward (+Z).
+    fn flat_hand(k: f64) -> Vec<[f32; 3]> {
+        let mut p = Vec::new();
+        let mut tube = |a: Vec3, b: Vec3, r: f64| {
+            for i in 0..=20 {
+                let c = bw_math::add(a, bw_math::scale(bw_math::sub(b, a), i as f64 / 20.0));
+                let (u, v) = perp_basis(bw_math::normalize(bw_math::sub(b, a)).unwrap());
+                for s in 0..12 {
+                    let t = s as f64 / 12.0 * std::f64::consts::TAU;
+                    let q = bw_math::add(c, bw_math::add(bw_math::scale(u, r * t.cos()), bw_math::scale(v, r * t.sin())));
+                    p.push([(q[0] * k) as f32, (q[1] * k) as f32, (q[2] * k) as f32]);
+                }
+            }
+        };
+        for z in [0.02, 0.0, -0.02] {
+            tube([0.625, 1.0, z], [0.72, 1.0, z], 0.007);
+        }
+        tube([0.57, 1.0, 0.03], [0.6, 1.0, 0.085], 0.007);
+        for xi in 0..=8 {
+            for zi in 0..=6 {
+                for y in [0.992, 1.008] {
+                    let (x, z) = (0.55 + xi as f64 * 0.01, -0.03 + zi as f64 * 0.01);
+                    p.push([(x * k) as f32, (y * k) as f32, (z * k) as f32]);
+                }
+            }
+        }
+        p
+    }
+
+    #[test]
+    fn hands_roll_palm_down_and_flatten_into_a_t_pose_mesh_at_any_size() {
+        for k in [0.01, 1.0, 100.0] {
+            let mut sk = arm_rig(k, true);
+            let tw = orient_hands_to_mesh(&mut sk, &flat_hand(k));
+            assert_eq!(tw.len(), 1, "one hand (no right hand in the fixture): {tw:?}");
+            let t = &tw[0];
+            assert_eq!(t.bone, "radius_l", "the hand's parent is rolled");
+            // +Y (thumb up) onto +Z (thumb forward) about +X: +90°.
+            assert!((t.degrees - 90.0).abs() < 8.0, "k={k}: roll {t:?}");
+            assert_eq!(t.fingers_flattened, 9, "k={k}: index/middle/little ×3, not the thumb: {t:?}");
+            assert!(t.after < 0.5 * t.before, "k={k}: fingers into the mesh {t:?}");
+            let w = sk.world_rest_matrices();
+            let head = |n: &str| bw_math::scale(head_of(&w[sk.bones.iter().position(|b| b.name == n).unwrap()]), 1.0 / k);
+            let hand = head("hand_l");
+            assert!(bw_math::length(bw_math::sub(hand, [0.55, 1.0, 0.0])) < 1e-9, "k={k}: the hand's head is on the roll axis: {hand:?}");
+            let thumb = head("thumb_03_l");
+            assert!(thumb[2] > 0.06 && (thumb[1] - 1.0).abs() < 0.01, "k={k}: thumb forward, not up: {thumb:?}");
+            for f in ["index", "middle", "little"] {
+                let (base, tip) = (head(&format!("{f}_01_l")), head(&format!("{f}_03_l")));
+                assert!((tip[1] - 1.0).abs() < 0.004 && (base[1] - 1.0).abs() < 0.004, "k={k}: {f} lies flat in the palm plane: {base:?} {tip:?}");
+            }
+            let (ix, li) = (head("index_02_l"), head("little_02_l"));
+            assert!(ix[2] > 0.01 && li[2] < -0.01, "k={k}: index on the thumb side (+Z), little behind: {ix:?} {li:?}");
+            // Rest and bind are turned alike.
+            let b = sk.world_bind_matrices();
+            for i in 0..sk.bones.len() {
+                assert!(bw_math::length(bw_math::sub(head_of(&w[i]), head_of(&b[i]))) < 1e-9 * k.max(1.0), "k={k}: {} rest/bind split", sk.bones[i].name);
+            }
+        }
+    }
+
+    #[test]
+    fn hands_already_in_the_mesh_are_left_alone() {
+        // The palm-down rig (same curl) over the flat palm-down mesh: the
+        // palm width already agrees, so no roll and no finger changes.
+        let mut sk = arm_rig(1.0, false);
+        let before = sk.clone();
+        let tw = orient_hands_to_mesh(&mut sk, &flat_hand(1.0));
+        assert_eq!(tw.len(), 1);
+        assert_eq!(tw[0].degrees, 0.0, "{tw:?}");
+        assert_eq!(tw[0].fingers_flattened, 0, "{tw:?}");
+        assert_eq!(sk, before, "unchanged skeleton");
+        // No mesh near the hand (or no hand): nothing happens.
+        let mut sk2 = arm_rig(1.0, true);
+        assert!(orient_hands_to_mesh(&mut sk2, &[[0.0, 0.0, 0.0]; 10]).is_empty());
+        assert_eq!(sk2, arm_rig(1.0, true));
+    }
+
     fn rig(id: u32, name: &str, spec: &[(&str, i32, Vec3, f64)]) -> IrSkeleton {
         let bones = spec
             .iter()

@@ -89,6 +89,29 @@ retarget scene clips. Source clips go through `carry_clip` = `copy_clip` →
   radius: heat weights hand over within a few edges, which on a coarse patch
   is one long edge (her upper back: spine_05 0.70 → 0 across 2.3 cm,
   stretching ×4.6 in the squat).
+- **Hands are rolled into the mesh's hands** (amendment, v1.11.4; owner
+  report: arms forward showed palms out and thumbs down, push-ups on the
+  backs of her hands, and at rest the hand bones sat a quarter turn off her
+  mesh). The conform aims bones by the shortest arc, so the roll about the
+  arm stayed the source's: the muscle rigs are authored palms forward, her
+  T-pose is palms down. Clips key absolute local rotations, so the posed
+  hand bones follow the author's motion while the skin was bound to a hand
+  frame rolled against her mesh. `orient_hands_to_mesh` (after the foot
+  snap, before the axis alignment) rolls each hand's parent (the radius:
+  forearm pronation, elbow axis kept) about its own axis. The angle is the
+  shape's: the palm width (major axis of the mesh hand's cross-section in
+  the finger part, beyond 60 % of the finger span, clear of the thumb) onto
+  the knuckle line (index_01 → little_01). The half turn comes from the
+  thumb side (where the mesh sticks out further in the thumb's slab); the
+  nearest-vertex distance cannot tell, since a flipped hand also puts the
+  fingers in the fingers, and on her mesh it picked the flip. A ±10° trim
+  uses that distance. After the roll, the non-thumb finger bones are laid
+  into the mesh's palm plane (knuckles onto it, curl removed): the author's
+  relaxed curl hung 2–5 cm below her flat fingers. Clips keep the author's
+  finger keys, so posed fingers still curl. The roll is applied only when
+  the shape calls for > 5° (a hand already right is left alone). Everything
+  is relative to the finger span. `Transplanted::hand_twist` and the CLI
+  (`hands`) report the angle, flattened bones, and finger-joint distance.
 
 ## Verification
 
@@ -115,6 +138,22 @@ retarget scene clips. Source clips go through `carry_clip` = `copy_clip` →
   `transplant_scene` into +Z and -Z bodies; a coarse-patch handover
   (root 1.00 → 0.00 across one edge without core smoothing, 0.55 → 0.45 with
   it). Mutants (assume -Z; no core smoothing) fail.
+- After the hand amendment: radius_l +126°, radius_r -126°, 12 finger bones
+  flattened per hand; mean finger-joint distance to her mesh 0.0154 →
+  0.0062 / 0.0074 m; thumbs forward (+Z) and inside her thumbs; every
+  finger joint within 1.2 % of size of her mesh. The thumb's curve reads
+  the palm (owner's cue): the tip sits on the palm side of the knuckles
+  (in front in the source, below on her) and bends across toward the
+  fingers (-0.86 Z on her); both asserted. In every clip the posed
+  thumb_03 / index_03 directions equal the author's rig to 0.01 and her
+  deformed mesh sits on them (28–250 vertices within 1.5 cm). Playback:
+  Blender match < 1.2e-6 m, seams 0.2 mm. Front/back check now skips the
+  fingers (palms forward in the source by design). Unit tests: a palm-forward
+  curled hand into a flat palm-down mesh at ×0.01/×1/×100 (+90° ±8°, thumb
+  forward, fingers flat, index on the thumb side, rest = bind), and a hand
+  already right left untouched. The no-flatten mutant fails the unit test;
+  the no-thumb-side mutant passes the synthetic fixture but fails the
+  harness (her thumbs went backwards).
 
 ## Consequences
 
