@@ -461,6 +461,13 @@ pub fn align_bone_axes(sk: &mut IrSkeleton) -> Vec<Quat> {
         if !uniform(b.rest_local.s) || !uniform(b.bind_local.s) {
             continue;
         }
+        // Ribs and the sternum come with their own frames along the bone
+        // (crate::ribcage). Re-aimed they pointed up the spine (a rib is a
+        // leaf: "parent -> bone") and the sternum at a girdle, and the heat
+        // weights then read segments that are not where the ribs are.
+        if crate::ribcage::is_ribcage_bone(b) {
+            continue;
+        }
         let hi = head(i);
         let incoming = dir(head(p), hi).or_else(|| want[p].map(|w| w.0));
         let kids: Vec<usize> = children[i].iter().copied().filter(|&c| bw_math::length(bw_math::sub(head(c), hi)) > 1e-4).collect();
@@ -3005,6 +3012,47 @@ mod tests {
         assert_eq!(fix[i], bw_math::QUAT_IDENTITY, "a mirrored bone keeps its frame");
         for (a, b) in before.iter().zip(&world_heads(&sk)) {
             assert!(near(*a, *b, 1e-12));
+        }
+    }
+
+    /// Ribs and the sternum keep the frames `add_ribcage` gave them: a rib
+    /// chain pointing out and forward and a sternum pointing down must not be
+    /// re-aimed up the spine / at a child, nor change length. A plain leaf
+    /// added the same way is still aimed (the rule is by ribcage bone only).
+    #[test]
+    fn align_bone_axes_keeps_ribcage_frames() {
+        let mut sk = hanging_arms_source();
+        let sp = idx(&sk, "spine_03") as i32;
+        let mut id = sk.bones.iter().map(|b| b.id).max().unwrap() + 1;
+        let mut add = |sk: &mut IrSkeleton, parent: i32, name: &str, t: Vec3, axis: Vec3, ang: f64, len: f64| {
+            let r = bw_math::quat_from_axis_angle(axis, ang);
+            sk.bones.push(IrBone::new(id, parent, name, Trs { t, r, s: [1.0; 3] }, len));
+            id += 1;
+            sk.bones.len() - 1
+        };
+        // Sternum: +Y turned to point down and a little forward.
+        let st = add(&mut sk, sp, "sternum", [0.0, 0.05, 0.1], [1.0, 0.0, 0.0], 2.8, 0.15);
+        // A two-segment rib: out to the side, then forward.
+        let r1 = add(&mut sk, sp, "rib_01_l", [0.02, 0.0, -0.02], [0.0, 0.0, 1.0], -1.4, 0.1);
+        let r2 = add(&mut sk, r1 as i32, "rib_01_mid_l", [0.0, 0.1, 0.0], [1.0, 0.0, 0.0], 1.2, 0.08);
+        let plain = add(&mut sk, sp, "ornament_l", [0.03, 0.0, 0.05], [0.0, 0.0, 1.0], -1.4, 0.1);
+        sk.recount_roots();
+        let before = sk.world_rest_matrices();
+        let lens: Vec<f64> = sk.bones.iter().map(|b| b.length).collect();
+        let fix = align_bone_axes(&mut sk);
+        let after = sk.world_rest_matrices();
+        for (i, name) in [(st, "sternum"), (r1, "rib_01_l"), (r2, "rib_01_mid_l")] {
+            assert_eq!(fix[i], bw_math::QUAT_IDENTITY, "{name} keeps its frame");
+            assert!(bw_math::mat4_max_abs_diff(&before[i], &after[i]) < 1e-12, "{name} world frame changed");
+            assert_eq!(sk.bones[i].length, lens[i], "{name} keeps its length");
+        }
+        // The sternum still points down, the rib out to +x.
+        let y = |m: &Mat4| bw_math::normalize([m[4], m[5], m[6]]).unwrap();
+        assert!(y(&after[st])[1] < -0.9, "sternum +Y {:?}", y(&after[st]));
+        assert!(y(&after[r1])[0] > 0.9, "rib +Y {:?}", y(&after[r1]));
+        assert_ne!(fix[plain], bw_math::QUAT_IDENTITY, "a plain leaf is still aimed along its chain");
+        for (i, (a, b)) in before.iter().zip(&after).enumerate() {
+            assert!(near(head_of(a), head_of(b), 1e-12), "{} moved", sk.bones[i].name);
         }
     }
 

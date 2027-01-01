@@ -339,10 +339,73 @@ pub(crate) fn export(rig: &Value, gl_nodes: &mut [Value], lay: &GlLayout, policy
     put("attributes", attrs.to_vec());
     // Bone records (side, semantic_tags, standard_map, limits, ...) ride along
     // so tags survive the round trip; the host re-applies them on import.
-    if let Some(bones) = rig.get("bones").filter(|b| b.is_array()) {
-        out.insert("bones".into(), bones.clone());
+    // The host's records name bones by IR index; the importer numbers bones
+    // its own way, so each record (and its symmetry partner) names its glTF
+    // node instead, like constraint references (v1.11.5 wrote raw indices:
+    // a ribcage file's "ribcage" tags landed on the arm bones on import).
+    if let Some(bones) = rig.get("bones").and_then(Value::as_array) {
+        let mut list = Vec::with_capacity(bones.len());
+        for b in bones {
+            let Some(o) = b.as_object() else { continue };
+            let (Some(s), Some(bi)) = (idx(o, "skeleton"), idx(o, "bone")) else { continue };
+            let Some(g) = lay.bone(s, bi) else { continue };
+            let mut e = o.clone();
+            e.remove("skeleton");
+            e.remove("bone");
+            e.insert("gltf_node".into(), g.into());
+            e.insert("name".into(), node_name(gl_nodes, g).into());
+            if let Some(p) = e.get("symmetry_partner").and_then(Value::as_u64) {
+                let pv = lay.bone(s, p as usize).map_or(Value::Null, |pg| json!({ "gltf_node": pg, "name": node_name(gl_nodes, pg) }));
+                e.insert("symmetry_partner".into(), pv);
+            }
+            list.push(Value::Object(e));
+        }
+        out.insert("bones".into(), Value::Array(list));
     }
     (Some(Value::Object(out)), issues)
+}
+
+/// One bone record of scene extras.bonewrite.rig in ABI form (importer bone
+/// indices), or `None` when its bone was not imported. `legacy` maps a raw
+/// `(skeleton, bone)` pair of a v1.11.5-or-older record (the writer's IR
+/// index) to its glTF node.
+fn decode_bone(b: &Value, lk: &Lookup, legacy: &dyn Fn(usize, usize) -> Option<usize>) -> Option<Value> {
+    let o = b.as_object()?;
+    let mut e = o.clone();
+    let at = |g: Option<usize>, name: Option<&str>| -> Option<(i32, u32)> {
+        match name {
+            Some(n) => {
+                let m = lk.resolve(g, n, false)?;
+                Some((m.get("skeleton")?.as_i64()? as i32, m.get("bone")?.as_u64()? as u32))
+            }
+            None => lk.bone.get(g?).copied().flatten(),
+        }
+    };
+    let (s, bi) = if o.contains_key("gltf_node") {
+        let sb = at(idx(o, "gltf_node"), o.get("name").and_then(Value::as_str))?;
+        e.remove("gltf_node");
+        e.remove("name");
+        match e.get("symmetry_partner").and_then(Value::as_object) {
+            Some(p) => {
+                let pb = at(idx(p, "gltf_node"), p.get("name").and_then(Value::as_str)).filter(|pb| pb.0 == sb.0);
+                e.insert("symmetry_partner".into(), pb.map_or(Value::Null, |pb| pb.1.into()));
+            }
+            None => {
+                e.insert("symmetry_partner".into(), Value::Null);
+            }
+        }
+        sb
+    } else {
+        let sb = at(legacy(idx(o, "skeleton")?, idx(o, "bone")?), None)?;
+        if let Some(p) = e.get("symmetry_partner").and_then(Value::as_u64) {
+            let pb = at(legacy(idx(o, "skeleton")?, p as usize), None).filter(|pb| pb.0 == sb.0);
+            e.insert("symmetry_partner".into(), pb.map_or(Value::Null, |pb| pb.1.into()));
+        }
+        sb
+    };
+    e.insert("skeleton".into(), s.into());
+    e.insert("bone".into(), bi.into());
+    Some(Value::Object(e))
 }
 
 // ------------------------------------------------------------------ import
@@ -505,7 +568,31 @@ pub(crate) fn import_extras(v: &Value, lk: &Lookup) -> Read {
     }
     out.opaque.extend(arr(Some(v), "opaque_constraints").iter().cloned());
     out.attributes = arr(Some(v), "attributes").to_vec();
-    out.bones = arr(Some(v), "bones").to_vec();
+    // Older records name (writer skeleton, writer bone index). The writer laid
+    // each skeleton's bones out contiguously, in skeleton order, after the IR
+    // nodes: the runs of joint nodes (split where the imported skeleton
+    // changes) are the writer's skeletons, and bone b is node run_start + b.
+    let mut runs: Vec<(usize, usize)> = Vec::new(); // (first node, len)
+    let mut last: Option<(usize, i32)> = None;
+    for (g, sb) in lk.bone.iter().enumerate() {
+        let Some((s, _)) = sb else { continue };
+        match (last, runs.last_mut()) {
+            (Some((pg, ps)), Some(r)) if pg + 1 == g && ps == *s => r.1 += 1,
+            _ => runs.push((g, 1)),
+        }
+        last = Some((g, *s));
+    }
+    let legacy = |s: usize, b: usize| runs.get(s).filter(|r| b < r.1).map(|r| r.0 + b);
+    let mut lost = 0usize;
+    for b in arr(Some(v), "bones") {
+        match decode_bone(b, lk, &legacy) {
+            Some(d) => out.bones.push(d),
+            None => lost += 1,
+        }
+    }
+    if lost > 0 {
+        out.notes.push((RIG_CAT_DROPPED, RIG_SEV_LOW, "GLTF_BONE_RECORD_UNRESOLVED", format!("{lost} bone record(s) in scene extras.bonewrite.rig name no imported bone; not applied")));
+    }
     out
 }
 

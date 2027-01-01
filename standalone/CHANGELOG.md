@@ -5,6 +5,13 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.11.6 (2026-12-31)
+
+### Fixed
+- **Ribs look like ribs** (ADR-0081 amendment 1): `--add-ribcage` builds each rib as a chain of three bones along its curve (`rib_NN_l`, `rib_NN_mid_l`, `rib_NN_end_l`) instead of one bone from the spine to the tip, and the transplant no longer re-aims rib and sternum bones. Before, her ribs all pointed up the spine.
+- **glTF bone records land on the right bone**: tags, side, symmetry partner, humanoid map and limits in `extras.bonewrite.rig.bones` were applied by the writer's bone index, and the importer orders bones differently. A rig with inserted bones (the ribcage skeleton) got them on the wrong bones: arm bones tagged `ribcage`. Records now name their glTF node; files from older versions still import correctly.
+- **Her chest no longer lifts with her arms**: on a transplant, the author's muscle-helper weight fades out for skin standing 1-3 % of the size off the author's muscle surfaces, and the ribs' heat weight goes to the spine bone they ride.
+
 ## 1.11.1 (2026-12-30)
 
 ### Fixed

@@ -196,6 +196,121 @@ fn bone_tags_survive_a_rig_without_constraints() {
     assert!(doc_of(&o2)["scenes"][0]["extras"]["bonewrite"].get("rig").is_none(), "nothing to carry, nothing written");
 }
 
+/// A rig whose bone order is not the importer's (bones inserted mid-list and
+/// appended under early parents, as `add_ribcage` does): every bone record
+/// (tags, side, partner, humanoid map, limits) lands on the bone of the same
+/// name. v1.11.5 applied them by the writer's index, and a ribcage file's
+/// "ribcage" tags landed on the arm and shoulder-blade bones.
+#[test]
+fn bone_records_follow_their_bone_when_the_importer_orders_bones_differently() {
+    let t = Tmp::new("consorder");
+    let mut a = import(&fixtures().join("chain_3bone.glb")).scene;
+    let names0: Vec<String> = a.skeletons[0].bones.iter().map(|b| b.name.clone()).collect();
+    {
+        let sk = &mut a.skeletons[0];
+        let mut id = sk.next_bone_id();
+        let mut mk = |parent: i32, name: &str, x: f64| {
+            let b = bw_ir::IrBone::new(id, parent, name, Trs { t: [x, 0.1, 0.0], ..Trs::IDENTITY }, 0.1);
+            id += 1;
+            b
+        };
+        // Appended under the root, one under the other, then a sibling of the
+        // root's child inserted at index 1.
+        let (l, r) = (mk(0, "rib_01_l", 0.1), mk(0, "rib_01_r", -0.1));
+        sk.bones.push(l);
+        sk.bones.push(r);
+        let tip = mk(3, "rib_01_end_l", 0.1);
+        sk.bones.push(tip);
+        let st = mk(0, "sternum", 0.0);
+        sk.bones.insert(1, st);
+        for b in sk.bones.iter_mut().skip(2) {
+            if b.parent_index >= 1 {
+                b.parent_index += 1;
+            }
+        }
+        let find = |sk: &bw_ir::IrSkeleton, n: &str| sk.bones.iter().position(|b| b.name == n).unwrap();
+        let (il, ir, is, it) = (find(sk, "rib_01_l"), find(sk, "rib_01_r"), find(sk, "sternum"), find(sk, "rib_01_end_l"));
+        let (idl, idr) = (sk.bones[il].id, sk.bones[ir].id);
+        for i in [il, ir, is, it] {
+            sk.bones[i].semantic_tags = vec!["ribcage".into()];
+        }
+        sk.bones[il].side = bw_ir::BoneSide::Left;
+        sk.bones[ir].side = bw_ir::BoneSide::Right;
+        sk.bones[il].symmetry_partner = Some(idr);
+        sk.bones[ir].symmetry_partner = Some(idl);
+        sk.bones[is].standard_map.insert("humanoid".into(), "upperChest".into());
+        sk.bones[it].limits = Some(bw_ir::JointLimits { lower: -0.25, upper: 0.5 });
+        sk.recount_roots();
+    }
+    let o = t.0.join("a.glb");
+    reg().export(&a, &o, OpOptions::default()).unwrap();
+    // Records name their glTF node (and partner) by index and name.
+    let root = doc_of(&o);
+    let recs = root["scenes"][0]["extras"]["bonewrite"]["rig"]["bones"].as_array().unwrap().clone();
+    for r in &recs {
+        assert!(r.get("bone").is_none() && r.get("skeleton").is_none(), "{r}");
+        assert_eq!(root["nodes"][r["gltf_node"].as_u64().unwrap() as usize]["name"], r["name"], "{r}");
+    }
+    let b = import(&o);
+    assert!(!codes(&b.report).iter().any(|c| c.contains("UNRESOLVED") || c.starts_with("RIG_JSON")), "{}", b.report.to_text());
+    let (x, y) = (&a.skeletons[0], &b.scene.skeletons[0]);
+    let xo: Vec<&str> = x.bones.iter().map(|b| b.name.as_str()).collect();
+    let yo: Vec<&str> = y.bones.iter().map(|b| b.name.as_str()).collect();
+    assert_ne!(xo, yo, "the importer must order these bones differently, or the test proves nothing");
+    let partner = |sk: &bw_ir::IrSkeleton, bb: &bw_ir::IrBone| bb.symmetry_partner.map(|p| sk.bones[sk.index_of(p).unwrap()].name.clone());
+    for xb in &x.bones {
+        let yb = y.bones.iter().find(|b| b.name == xb.name).unwrap();
+        let n = &xb.name;
+        assert_eq!(yb.semantic_tags, xb.semantic_tags, "{n} tags");
+        assert_eq!(yb.side, xb.side, "{n} side");
+        assert_eq!(yb.standard_map, xb.standard_map, "{n} humanoid map");
+        assert_eq!(yb.limits, xb.limits, "{n} limits");
+        assert_eq!(partner(y, yb), partner(x, xb), "{n} partner");
+    }
+    assert!(names0.iter().all(|n| y.bones.iter().find(|b| &b.name == n).unwrap().semantic_tags.is_empty()), "the original bones stay untagged");
+
+    // A v1.11.5 file: raw (skeleton, writer bone index) records. They map
+    // through the writer's contiguous bone layout to the same bones.
+    let mut old = root.clone();
+    let base = recs.iter().map(|r| r["gltf_node"].as_u64().unwrap()).min().unwrap();
+    for r in old["scenes"][0]["extras"]["bonewrite"]["rig"]["bones"].as_array_mut().unwrap() {
+        let o = r.as_object_mut().unwrap();
+        let g = o.remove("gltf_node").unwrap().as_u64().unwrap();
+        o.remove("name");
+        o.insert("skeleton".into(), json!(0));
+        o.insert("bone".into(), json!(g - base));
+        if let Some(p) = o.get("symmetry_partner").and_then(|p| p.get("gltf_node")).and_then(Value::as_u64) {
+            o.insert("symmetry_partner".into(), json!(p - base));
+        }
+    }
+    let legacy_glb = t.0.join("legacy.glb");
+    {
+        let d = std::fs::read(&o).unwrap();
+        let n = u32::from_le_bytes([d[12], d[13], d[14], d[15]]) as usize;
+        let mut js = serde_json::to_vec(&old).unwrap();
+        while js.len() % 4 != 0 {
+            js.push(b' ');
+        }
+        let bin = &d[20 + n..];
+        let mut out = Vec::new();
+        out.extend_from_slice(&d[0..8]);
+        out.extend_from_slice(&((12 + 8 + js.len() + bin.len()) as u32).to_le_bytes());
+        out.extend_from_slice(&(js.len() as u32).to_le_bytes());
+        out.extend_from_slice(b"JSON");
+        out.extend_from_slice(&js);
+        out.extend_from_slice(bin);
+        std::fs::write(&legacy_glb, out).unwrap();
+    }
+    let c = import(&legacy_glb).scene;
+    let z = &c.skeletons[0];
+    for xb in &x.bones {
+        let zb = z.bones.iter().find(|b| b.name == xb.name).unwrap();
+        assert_eq!(zb.semantic_tags, xb.semantic_tags, "legacy {} tags", xb.name);
+        assert_eq!(zb.side, xb.side, "legacy {} side", xb.name);
+        assert_eq!(partner(z, zb), partner(x, xb), "legacy {} partner", xb.name);
+    }
+}
+
 #[test]
 fn renumbered_nodes_resolve_by_name_and_unresolvable_ones_stay_opaque() {
     let t = Tmp::new("consrn");

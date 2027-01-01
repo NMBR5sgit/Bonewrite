@@ -203,25 +203,61 @@ fn ribcage_is_read_from_the_rib_pieces_at_any_size() {
         assert!(sk.bones.iter().enumerate().all(|(i, b)| b.parent_index < i as i32), "k={k}: bone order is parents first");
         let rest = sk.world_rest_matrices();
         let bind = sk.world_bind_matrices();
+        let chain_of = |i: usize, s: f64| -> Vec<String> {
+            let sfx = if s > 0.0 { "l" } else { "r" };
+            vec![format!("rib_{:02}_{sfx}", i + 1), format!("rib_{:02}_mid_{sfx}", i + 1), format!("rib_{:02}_end_{sfx}", i + 1)]
+        };
+        let pos = |v: usize| scene.meshes[0].positions[v].map(f64::from);
         for (i, s, verts, first, _, spine) in &pieces.ribs {
-            let name = format!("rib_{:02}_{}", i + 1, if *s > 0.0 { "l" } else { "r" });
-            let b = idx(&name);
-            assert_eq!(sk.bones[b].parent_index, *spine as i32, "k={k}: {name} hangs on the spine bone its piece was weighted to");
+            let chain = chain_of(*i, *s);
+            let ids: Vec<usize> = chain.iter().map(|n| idx(n)).collect();
+            let name = &chain[0];
+            // A chain from the spine bone the piece was weighted to.
+            assert_eq!(sk.bones[ids[0]].parent_index, *spine as i32, "k={k}: {name} hangs on the spine bone its piece was weighted to");
+            assert_eq!(sk.bones[ids[1]].parent_index, ids[0] as i32, "k={k}: {} on {name}", chain[1]);
+            assert_eq!(sk.bones[ids[2]].parent_index, ids[1] as i32, "k={k}: {} on {}", chain[2], chain[1]);
             // Head at the piece's vertex nearest the spine (the arc start,
-            // lower row), tail at its vertex farthest from there.
-            let h = head(&rest[b]);
+            // lower row), the end segment's tail at its farthest vertex.
+            let h = head(&rest[ids[0]]);
             assert!(dist(h, *first) < tol, "k={k}: {name} head {h:?} vs {first:?}");
-            let tail = mat4_transform_point(&rest[b], [0.0, sk.bones[b].length, 0.0]);
-            let pos = |v: usize| scene.meshes[0].positions[v].map(f64::from);
+            let tail_of = |b: usize| mat4_transform_point(&rest[b], [0.0, sk.bones[b].length, 0.0]);
             let far = verts.clone().map(pos).max_by(|a, b| dist(*a, *first).total_cmp(&dist(*b, *first))).unwrap();
-            assert!(dist(tail, far) < tol * 10.0, "k={k}: {name} tail {tail:?} vs {far:?}");
+            assert!(dist(tail_of(ids[2]), far) < tol * 10.0, "k={k}: {} tail {:?} vs {far:?}", chain[2], tail_of(ids[2]));
             assert!(far[2] > 0.08 * k && far[0] * s > 0.05 * k, "k={k}: {name} reaches round to the front side");
-            // Bulge axis (+Z) points out of the curve: away from the spine.
-            let z = bw_math::sub(mat4_transform_point(&rest[b], [0.0, 0.0, 1.0]), h);
-            assert!(z[0] * s > 0.3, "k={k}: {name} +Z {z:?} bows outward");
-            let partner = sk.bones[b].symmetry_partner.unwrap();
-            let other = format!("rib_{:02}_{}", i + 1, if *s > 0.0 { "r" } else { "l" });
-            assert_eq!(sk.bones[idx(&other)].id, partner, "k={k}: {name} partner");
+            for (j, &b) in ids.iter().enumerate() {
+                // Each segment ends where the next begins, and every joint
+                // lies on the rib (within its strip width of a vertex).
+                if j + 1 < ids.len() {
+                    assert!(dist(tail_of(b), head(&rest[ids[j + 1]])) < tol * 10.0, "k={k}: {} tail meets {}", chain[j], chain[j + 1]);
+                }
+                let arc = rib_arc(k, *s, RIB_Y[*i]);
+                let on_rib = arc
+                    .windows(2)
+                    .map(|w| {
+                        let (p, a, d) = (head(&rest[b]), w[0], bw_math::sub(w[1], w[0]));
+                        let t = (bw_math::dot(bw_math::sub(p, a), d) / bw_math::dot(d, d)).clamp(0.0, 1.0);
+                        dist(p, bw_math::add(a, bw_math::scale(d, t)))
+                    })
+                    .fold(f64::INFINITY, f64::min);
+                assert!(on_rib < 0.006 * k, "k={k}: {} head {:?} is {on_rib} off the rib", chain[j], head(&rest[b]));
+                // Around the spine from back to front: each joint further
+                // forward and further out than the one before.
+                if j > 0 {
+                    let (a, c) = (head(&rest[ids[j - 1]]), head(&rest[b]));
+                    assert!(c[2] > a[2] && c[0] * s > a[0] * s + 0.01 * k, "k={k}: {} at {c:?} does not follow the curve from {a:?}", chain[j]);
+                }
+                // +Z bows out of the curve: away from the spine axis.
+                let mid = bw_math::scale(bw_math::add(head(&rest[b]), tail_of(b)), 0.5);
+                let radial = bw_math::normalize([mid[0], 0.0, mid[2]]).unwrap();
+                let z = bw_math::sub(mat4_transform_point(&rest[b], [0.0, 0.0, 1.0]), head(&rest[b]));
+                assert!(bw_math::dot(z, radial) > 0.3, "k={k}: {} +Z {z:?} bows outward ({radial:?})", chain[j]);
+                let other = chain_of(*i, -*s)[j].clone();
+                assert_eq!(Some(sk.bones[idx(&other)].id), sk.bones[b].symmetry_partner, "k={k}: {} partner", chain[j]);
+                assert!(crate::ribcage::is_ribcage_bone(&sk.bones[b]));
+            }
+            let rep = r.ribs.iter().find(|x| &x.name == name).unwrap();
+            assert_eq!(rep.segments, chain, "k={k}: report lists the chain");
+            assert!(dist(rep.tail, far) < tol * 10.0);
         }
         let st = idx("sternum");
         assert_eq!(sk.bones[st].parent_index, 3, "k={k}: sternum under spine_03");
@@ -259,8 +295,15 @@ fn ribcage_is_read_from_the_rib_pieces_at_any_size() {
         assert_eq!(skin.inverse_bind_matrices.len(), sk.bones.len());
         let only = |v: usize, b: usize| skin.influences_per_vertex[v] == vec![Influence { bone_index: b as u32, weight: 1.0 }];
         for ((i, s, verts, ..), (_, _, cart)) in pieces.ribs.iter().zip(&pieces.cartilage) {
-            let b = idx(&format!("rib_{:02}_{}", i + 1, if *s > 0.0 { "l" } else { "r" }));
-            assert!(verts.clone().chain(cart.clone()).all(|v| only(v, b)), "k={k}: rib {i} side {s} pieces rigid on their rib");
+            let ids: Vec<usize> = chain_of(*i, *s).iter().map(|n| idx(n)).collect();
+            // Each rib vertex rigid on one segment, in order along the rib
+            // (the arc runs from the spine to the tip), all three used; the
+            // cartilage on the end segment.
+            let seg: Vec<usize> = verts.clone().map(|v| ids.iter().position(|&b| only(v, b)).unwrap_or_else(|| panic!("k={k}: rib {i} side {s} vertex {v} not rigid on its chain: {:?}", skin.influences_per_vertex[v]))).collect();
+            assert!(seg.windows(2).all(|w| w[0] <= w[1] || (w[0] as i32 - w[1] as i32).abs() <= 1), "k={k}: rib {i} segments out of order {seg:?}");
+            assert!((0..3).all(|j| seg.contains(&j)), "k={k}: rib {i} every segment owns part of the rib {seg:?}");
+            assert_eq!((seg[0], *seg.last().unwrap()), (0, 2), "k={k}: rib {i} starts on the first segment, ends on the last");
+            assert!(cart.clone().all(|v| only(v, ids[2])), "k={k}: rib {i} side {s} cartilage rigid on the end segment");
         }
         assert_eq!(r.cartilage_vertices, pieces.cartilage.iter().map(|c| c.2.len()).sum::<usize>());
         assert!(pieces.sternum.clone().all(|v| only(v, st)), "k={k}: sternum rigid");

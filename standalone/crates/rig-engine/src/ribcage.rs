@@ -14,8 +14,10 @@
 //!   spine (the polyline through the spine bones' heads, up to the neck);
 //! * a **rib** is a piece off the midline that starts at the spine (its
 //!   nearest vertex within `RIB_NEAR` of it) and reaches out (`RIB_FAR`):
-//!   one bone per rib, from that vertex to the rib's farthest vertex,
-//!   parented to the spine bone the author weighted the rib to, numbered
+//!   a chain of `RIB_SEGMENTS` bones per rib (`rib_01_l`, `rib_01_mid_l`,
+//!   `rib_01_end_l`) along the rib's curve (split by the angle around the
+//!   spine, joints at the rib's centre there) to its farthest vertex,
+//!   the chain parented to the spine bone the author weighted the rib to, numbered
 //!   top-down per side (`rib_01_l` …);
 //! * the **sternum** is the midline pieces standing in front of the spine:
 //!   one bone from its top to its bottom;
@@ -35,6 +37,8 @@ use bw_math::{Mat4, Trs, Vec3, mat4_inverse, mat4_mul, mat4_transform_point};
 /// the mesh height). Measured on the muscle rig: ribs 0.009–0.020, costal
 /// cartilage 0.035 and more.
 pub const RIB_NEAR: f64 = 0.027;
+/// Bones per rib, spine to tip (split by the angle around the spine).
+pub const RIB_SEGMENTS: usize = 3;
 /// … and its farthest at least this far.
 pub const RIB_FAR: f64 = 0.035;
 /// Off the midline: centroid this far to the side of the spine.
@@ -54,8 +58,11 @@ pub struct Rib {
     /// Skeleton-space rest head and tail.
     pub head: Vec3,
     pub tail: Vec3,
-    /// Vertices now weighted to it (rib + cartilage).
+    /// Vertices now weighted to its segments (rib + cartilage).
     pub vertices: usize,
+    /// The chain from the spine to the tip: `rib_NN_s`, `rib_NN_mid_s`,
+    /// `rib_NN_end_s` (one bone when the rib is too short to split).
+    pub segments: Vec<String>,
 }
 
 /// What [`add_ribcage`] built.
@@ -178,7 +185,6 @@ fn pieces(positions: &[[f32; 3]], indices: &[u32], weld: f64) -> Vec<u32> {
 struct Piece {
     verts: Vec<usize>,
     dominant: usize,
-    centroid: Vec3,
     /// Signed offset from the spine across the body (+ = the `_l` side).
     side: f64,
     near: f64,
@@ -190,14 +196,18 @@ struct Piece {
 /// mesh skinned to `sk_id`; every mesh skinned to it gets the new bones'
 /// inverse bind matrices.
 /// A bone [`add_ribcage`] made: tagged `ribcage` in memory, or (after a
-/// glTF round trip, which drops tags) named `rib_NN_l/_r` or `sternum`.
+/// glTF round trip, which drops tags) named `rib_NN_[mid_|end_]l/r` or
+/// `sternum`.
 pub fn is_ribcage_bone(b: &bw_ir::IrBone) -> bool {
     if b.semantic_tags.iter().any(|t| t == "ribcage") || b.name == "sternum" {
         return true;
     }
-    // rib_NN_l / rib_NN_r
-    let n = b.name.as_bytes();
-    n.len() == 8 && n.starts_with(b"rib_") && n[4].is_ascii_digit() && n[5].is_ascii_digit() && n[6] == b'_' && matches!(n[7], b'l' | b'r')
+    let Some(rest) = b.name.strip_prefix("rib_") else { return false };
+    let d = rest.as_bytes();
+    if d.len() < 4 || !d[0].is_ascii_digit() || !d[1].is_ascii_digit() || d[2] != b'_' {
+        return false;
+    }
+    matches!(&rest[3..], "l" | "r" | "mid_l" | "mid_r" | "end_l" | "end_r")
 }
 
 pub fn add_ribcage(scene: &mut IrScene, sk_id: SkeletonId) -> Result<RibcageReport, RibcageError> {
@@ -300,7 +310,7 @@ pub fn add_ribcage(scene: &mut IrScene, sk_id: SkeletonId) -> Result<RibcageRepo
         let centroid = bw_math::scale(c, 1.0 / verts.len() as f64);
         let (on, centroid_off) = to_polyline(centroid, &line);
         let (near_at, near) = verts.iter().map(|&v| (pos(v), to_polyline(pos(v), &line).1)).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
-        found.push(Piece { side: (centroid[0] - on[0]) * left_sign, verts, dominant, centroid, near, near_at, centroid_off });
+        found.push(Piece { side: (centroid[0] - on[0]) * left_sign, verts, dominant, near, near_at, centroid_off });
     }
 
     // Ribs, per side, top-down.
@@ -328,25 +338,81 @@ pub fn add_ribcage(scene: &mut IrScene, sk_id: SkeletonId) -> Result<RibcageRepo
     // New bones: (name, parent index, mesh-space frame, length, side).
     struct NewBone {
         name: String,
+        /// Parent: a skeleton bone, or (chain segments) an earlier new bone.
         parent: usize,
+        parent_new: Option<usize>,
         frame: Mat4,
         length: f64,
         side: bw_ir::BoneSide,
         verts: Vec<usize>,
         head: Vec3,
         tail: Vec3,
+        /// (rib ordinal in `ribs`, segment 0..RIB_SEGMENTS)
+        rib: usize,
     }
+    // The body's front: where the ribs' tips lie from their heads, across
+    // both sides (the sideways parts cancel).
+    let spine_up = bw_math::normalize(sub(*line.last().unwrap(), line[0])).unwrap_or([0.0, 1.0, 0.0]);
+    let forward = {
+        let s = ribs.iter().fold([0.0; 3], |a, (p, t)| bw_math::add(a, sub(*t, p.near_at)));
+        let f = sub(s, bw_math::scale(spine_up, bw_math::dot(s, spine_up)));
+        bw_math::normalize(f).unwrap_or([0.0, 0.0, 1.0])
+    };
     let mut new_bones: Vec<NewBone> = Vec::new();
     let mut count = [0usize; 2];
-    for (p, tail) in &ribs {
+    for (ri, (p, tail)) in ribs.iter().enumerate() {
         let left = p.side > 0.0;
         let k = &mut count[usize::from(!left)];
         *k += 1;
-        let name = format!("rib_{:02}_{}", *k, if left { "l" } else { "r" });
-        let bulge = sub(p.centroid, p.near_at);
-        let Some(f) = frame(p.near_at, sub(*tail, p.near_at), bulge) else { continue };
+        let sfx = if left { "l" } else { "r" };
         let side = if left { bw_ir::BoneSide::Left } else { bw_ir::BoneSide::Right };
-        new_bones.push(NewBone { name, parent: p.dominant, frame: f, length: len(sub(*tail, p.near_at)), side, verts: p.verts.clone(), head: p.near_at, tail: *tail });
+        // A rib curves from the spine out, back and round to the front: a
+        // chain of segments split by the angle around the spine (0 = straight
+        // back, pi = straight front), so each one lies along its part of the
+        // rib (a single bone from the spine to the tip would cut through the
+        // chest, and draws as a spike).
+        let c = to_polyline(p.near_at, &line).0;
+        let angle = |v: Vec3| {
+            let d = sub(v, c);
+            let a = bw_math::dot(d, forward);
+            let b = sub(sub(d, bw_math::scale(forward, a)), bw_math::scale(spine_up, bw_math::dot(d, spine_up)));
+            len(b).atan2(-a)
+        };
+        let th: Vec<f64> = p.verts.iter().map(|&v| angle(pos(v))).collect();
+        let (t0, t1) = th.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &t| (a.min(t), b.max(t)));
+        let span = t1 - t0;
+        let band = |t: f64| -> usize { (((t - t0) / span.max(1e-12) * RIB_SEGMENTS as f64) as usize).min(RIB_SEGMENTS - 1) };
+        // Joints: the centroid of the vertices at each split angle.
+        let mut pts = vec![p.near_at];
+        for j in 1..RIB_SEGMENTS {
+            let at = t0 + span * j as f64 / RIB_SEGMENTS as f64;
+            let near: Vec<Vec3> = p.verts.iter().zip(&th).filter(|(_, t)| (**t - at).abs() < span / (4.0 * RIB_SEGMENTS as f64)).map(|(&v, _)| pos(v)).collect();
+            let q = if near.is_empty() {
+                pos(p.verts[th.iter().enumerate().min_by(|a, b| (a.1 - at).abs().total_cmp(&(b.1 - at).abs())).unwrap().0])
+            } else {
+                bw_math::scale(near.iter().fold([0.0; 3], |a, v| bw_math::add(a, *v)), 1.0 / near.len() as f64)
+            };
+            pts.push(q);
+        }
+        pts.push(*tail);
+        let chain_ok = span > 1e-6 && pts.windows(2).all(|w| len(sub(w[1], w[0])) > 1e-4 * height);
+        let segs: Vec<(Vec3, Vec3, Vec<usize>)> = if chain_ok {
+            (0..RIB_SEGMENTS).map(|s| (pts[s], pts[s + 1], p.verts.iter().zip(&th).filter(|(_, t)| band(**t) == s).map(|(&v, _)| v).collect())).collect()
+        } else {
+            vec![(p.near_at, *tail, p.verts.clone())]
+        };
+        let first = new_bones.len();
+        for (s, (h, t, verts)) in segs.into_iter().enumerate() {
+            let out = sub(bw_math::scale(bw_math::add(h, t), 0.5), c);
+            let Some(f) = frame(h, sub(t, h), out) else { continue };
+            let name = match s {
+                0 => format!("rib_{:02}_{sfx}", *k),
+                s if s + 1 == RIB_SEGMENTS => format!("rib_{:02}_end_{sfx}", *k),
+                _ => format!("rib_{:02}_mid_{sfx}", *k),
+            };
+            let parent_new = (s > 0).then(|| new_bones.len() - 1).filter(|&i| i >= first);
+            new_bones.push(NewBone { name, parent: p.dominant, parent_new, frame: f, length: len(sub(t, h)), side, verts, head: h, tail: t, rib: ri });
+        }
     }
     // Cartilage onto the rib whose tail is nearest.
     let mut cartilage_vertices = 0;
@@ -378,7 +444,7 @@ pub fn add_ribcage(scene: &mut IrScene, sk_id: SkeletonId) -> Result<RibcageRepo
         let parent = (0..n).max_by(|&a, &b| wsum[a].total_cmp(&wsum[b])).unwrap();
         let forward = sub(h, to_polyline(h, &line).0);
         if let Some(f) = frame(h, sub(t, h), forward) {
-            sternum = Some(NewBone { name: "sternum".into(), parent, frame: f, length: len(sub(t, h)), side: bw_ir::BoneSide::Center, verts, head: h, tail: t });
+            sternum = Some(NewBone { name: "sternum".into(), parent, parent_new: None, frame: f, length: len(sub(t, h)), side: bw_ir::BoneSide::Center, verts, head: h, tail: t, rib: usize::MAX });
         }
     }
 
@@ -517,9 +583,14 @@ pub fn add_ribcage(scene: &mut IrScene, sk_id: SkeletonId) -> Result<RibcageRepo
     let bind_now = skel_now.world_bind_matrices();
     let mut weights: Vec<(Vec<usize>, usize)> = Vec::new();
     let mut id = next_id + u32::from(sternum_index.is_some());
+    // Skeleton index and bind world of each new bone, for chain children.
+    let mut placed: Vec<(usize, Mat4)> = Vec::with_capacity(new_bones.len());
     for nb in &new_bones {
-        let parent = shift(nb.parent);
-        let (world, local) = to_local(&bind_now[parent], &nb.frame);
+        let (parent, parent_world) = match nb.parent_new {
+            Some(j) => placed[j],
+            None => (shift(nb.parent), bind_now[shift(nb.parent)]),
+        };
+        let (world, local) = to_local(&parent_world, &nb.frame);
         let mut b = IrBone::new(id, parent as i32, nb.name.clone(), local, nb.length);
         id += 1;
         b.side = nb.side;
@@ -531,8 +602,25 @@ pub fn add_ribcage(scene: &mut IrScene, sk_id: SkeletonId) -> Result<RibcageRepo
             scene.meshes[mi].skin.as_mut().unwrap().inverse_bind_matrices.push(ibm);
         }
         weights.push((nb.verts.clone(), index));
-        report.ribs.push(Rib { name: nb.name.clone(), parent: sk.bones[nb.parent].name.clone(), head: sk_world_of_mesh(nb.head), tail: sk_world_of_mesh(nb.tail), vertices: nb.verts.len() });
+        placed.push((index, world));
+        // One report entry per rib: from the spine to the tip, all segments.
+        match report.ribs.last_mut() {
+            Some(r) if nb.parent_new.is_some() => {
+                r.tail = sk_world_of_mesh(nb.tail);
+                r.vertices += nb.verts.len();
+                r.segments.push(nb.name.clone());
+            }
+            _ => report.ribs.push(Rib {
+                name: nb.name.clone(),
+                parent: sk.bones[nb.parent].name.clone(),
+                head: sk_world_of_mesh(nb.head),
+                tail: sk_world_of_mesh(nb.tail),
+                vertices: nb.verts.len(),
+                segments: vec![nb.name.clone()],
+            }),
+        }
     }
+    debug_assert!(new_bones.iter().all(|b| b.rib < ribs.len()));
     if let (Some(st), Some((at, _, _))) = (&sternum, sternum_index) {
         weights.push((st.verts.clone(), at));
     }

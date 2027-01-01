@@ -53,6 +53,47 @@ collarbone roots (`girdle_l/_r`, non-deform) hang directly on `spine_05`.
 5. The fit snaps decomposed scales within 1e-6 of ±1 to exactly ±1 (f32 inverse
    bind matrices of rotated bones decompose to 0.99999998).
 
+### Amendment 1 (2026-12-31, 1.11.6): rib chains, frames kept, skin through the carrier
+
+The owner: the ribcage "looks nothing like one, looks like they just point
+upwards". Two causes, plus a glTF bug that surfaced with the fix:
+
+6. **A rib is a chain of `RIB_SEGMENTS` = 3 bones** (`rib_NN_s`,
+   `rib_NN_mid_s`, `rib_NN_end_s`), split by the angle around the spine
+   (0 = straight back, pi = front). Joints sit at the centroid of the rib
+   vertices at each split angle, so every segment lies along its part of the
+   curve. A single spine-to-tip bone cut through the chest. Each rib vertex is
+   rigid on its segment, and the cartilage goes on the end segment. Per rib,
+   the report keeps one entry (head at the spine, tail at the tip) and lists
+   the segments. `is_ribcage_bone` accepts the `_mid_`/`_end_` names.
+7. **The transplant's `align_bone_axes` leaves ribcage bones alone.** A rib
+   segment is a leaf, and "parent -> bone" aimed it up the spine. The sternum
+   was aimed at a girdle. Her ribs' +Y now matches the source exactly
+   (rib_04_l (0.96 -0.25 -0.08) -> mid (0.16 -0.48 0.86) -> end
+   (-0.53 -0.36 0.77); sternum (0 -0.92 0.39)).
+8. **Rebind rule 4 is replaced.** Ribcage bones take part in the heat solve
+   with 16 influences. Their weight then goes to their carrier (the nearest
+   non-ribcage ancestor), and the result is limited to 4 and normalized. The
+   skin over the ribs still belongs to the spine, but the heat solve sees the
+   ribs' geometry. Upper-body ownership of the spine went from 17 % to 46 %
+   (the source has 53 %). The clavicle's went from 27 % to 7.7 %.
+9. **Helper share fades with distance off the author's surface.** The
+   author's muscle-helper weight is kept in full up to 0.01·size and fades to
+   none at 0.03·size (linear; `HELPER_FULL_WITHIN` / `HELPER_NONE_PAST`;
+   distance from `TriBvh::closest` on the source mesh). Her skin, fat and
+   breasts stand 2-6 % of her height off the muscle surfaces, and there they
+   took 40-58 % helper weight against the author's 13 %.
+10. **glTF bone records name their node.** `extras.bonewrite.rig.bones`
+    (tags, side, partner, humanoid map, limits) was written with the host's
+    bone index and applied by index on import. The importer numbers bones in
+    its own order, so any rig with inserted bones had its records on the wrong
+    bones: the ribcage file's `ribcage` tags landed on the arm and
+    shoulder-blade bones, and these were then skipped by rule 7 and
+    skinned as riders by rule 8. Records now carry `gltf_node` + `name` (the
+    symmetry partner too) and resolve like constraint references. Older
+    records still import correctly, through the writer's contiguous bone
+    layout.
+
 ## Result (run 18, her body with the ribcage skeleton)
 
 * The harness, the Studio playback/tear test and the CLI tests pass; motion
@@ -64,6 +105,12 @@ collarbone roots (`girdle_l/_r`, non-deform) hang directly on `spine_05`.
   helper share is 18 % against the author's 7.5 %. The author's mesh is
   muscle surfaces, so her skin's closest source points are helper-heavy.
   Still open (RISK_REGISTER R-19).
+* After amendment 1: with her arms up (jumping_jack t=0.58) the chest no
+  longer lifts to her chin, and the bust and neckline keep their shape. The
+  arms are 100 % forearm-led past the elbow. Studio playback matches Blender
+  to 1.6e-6 m, and seam gaps are <= 0.2 mm (both sources). Still open: her
+  side-torso skin shears at the armpits with the arms raised, and the
+  shoulders stay broad with the arms down (R-19).
 
 ## Male skeleton: additions to carry over
 
@@ -71,7 +118,7 @@ The female file now has 12 ribs per side and a sternum. The male file needs:
 * the same `--add-ribcage` step (it needs rib pieces in a `bone*` material and
   spine-weighted rib meshes; check the male source has them);
 * the sternum-hung girdles (follows from the step);
-* the same naming (`rib_NN_l/_r`, `sternum`) so the rebind rule applies;
+* the same naming (`rib_NN_[mid_|end_]l/_r`, `sternum`) so the rebind rule applies;
 * a check for what the female file has that the male one lacks (breast/jiggle
   helpers are female-only; toes, jaw and eyes to be compared when the male
   file is added).

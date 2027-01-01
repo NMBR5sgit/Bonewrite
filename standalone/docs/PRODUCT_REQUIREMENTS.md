@@ -37,7 +37,9 @@ Modeling/sculpting, texture painting, simulation, physics engine (exception, own
 - Hands and fingers lie in the mesh's hands at rest (palm orientation and thumb side measured from the mesh), so posed hands follow the clip: palms where the animation puts them, not rolled by the source's rest pose.
 - Source attribution (CC BY credits) survives every export.
 - Skeleton files used for autorigging are adapted copies, never the owner's originals; an adaptation records what changed next to the attribution (ADR-0081).
-- `--add-ribcage` adds ribs and a sternum read from the skeleton's own rib pieces, hangs the collarbones on the sternum and leaves every existing bone's pose unchanged; ribs ride their spine bone and take no skin on a transplant target (ADR-0081).
+- `--add-ribcage` adds ribs and a sternum read from the skeleton's own rib pieces, hangs the collarbones on the sternum and leaves every existing bone's pose unchanged; each rib is a chain of bones along its curve whose frames survive the transplant; on a transplant target the skin the ribs take goes to their spine bone (ADR-0081).
+- Bone records (tags, side, symmetry partner, humanoid map, limits) land on the same-named bone after a glTF round trip, whatever order the importer reads the bones in (ADR-0081 amendment 1).
+- A transplant keeps the author's muscle-helper weight only on skin close to the author's muscle surfaces (size-relative fade), so skin, fat and hair further out follow the skeleton (ADR-0081 amendment 1).
 - Arms brought down from the T-pose must not swell the shoulders beyond what the source rig does on its own body (open: R-19).
 
 ## Success metric (headline)

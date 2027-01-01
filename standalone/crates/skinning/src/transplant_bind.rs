@@ -38,6 +38,19 @@ pub const DEFAULT_REACH: f64 = 0.08;
 /// the target's size (2 cm on a 1.9 m body).
 pub const HELPER_SMOOTH_FRACTION: f64 = 0.0105;
 
+/// Distance off the author's surface (fraction of the model size) up to
+/// which a vertex keeps the author's full helper share, and past which it
+/// keeps none (linear between): muscle helpers move the muscle's surface,
+/// not skin, fat or hair standing well off it.
+pub const HELPER_FULL_WITHIN: f64 = 0.01;
+pub const HELPER_NONE_PAST: f64 = 0.03;
+
+/// The share of the author's helper weight a vertex standing `d` (fraction
+/// of the model size) off the author's surface keeps.
+pub fn helper_fade(d: f64) -> f32 {
+    ((HELPER_NONE_PAST - d) / (HELPER_NONE_PAST - HELPER_FULL_WITHIN)).clamp(0.0, 1.0) as f32
+}
+
 /// Largest extent of the bounding box of `positions` (0 when empty).
 pub fn model_size(positions: &[[f32; 3]]) -> f64 {
     if positions.is_empty() {
@@ -134,13 +147,25 @@ pub fn rebind_transplanted(scene: &mut IrScene, sk_id: SkeletonId, source: Optio
     // Only helper influences are taken from the source.
     let helper_map: Option<Vec<Option<u32>>> = surface.as_ref().map(|(s, _)| s.bone_map.iter().map(|m| m.filter(|&j| helper[j as usize])).collect());
     // Ribs and the sternum ride their spine bone rigidly (no keys of their
-    // own): the skin over them is the spine's. Heat-weighted as bones of
-    // their own they split the chest's core weight into slivers that the
-    // 4-influence limit then drops, inflating the helpers' share (run 18:
-    // trapezius_middle_l 13 -> 20 % of her upper body, shoulder bulge p95
-    // 1.18 -> 1.46 with the arms down).
+    // own): the skin over them is the spine's. They take part in the heat
+    // solve - bones just under the chest and back skin, so the thorax goes
+    // to the spine rather than to the shallow collarbones (run 18 without
+    // them: clavicle_l ~90k of her vertices, the upper torso lifted as one
+    // block with the arms) - and their weight is then handed to the spine
+    // bone they ride, before any limit: as bones of their own they split the
+    // chest's core weight into slivers the 4-influence limit dropped,
+    // inflating the helpers (shoulder bulge p95 1.18 -> 1.46).
     let rider: Vec<bool> = sk.bones.iter().map(bw_rig_engine::ribcage::is_ribcage_bone).collect();
-    let core_mask: Vec<bool> = sk.bones.iter().zip(&helper).zip(&rider).map(|((b, &h), &r)| b.deform && !h && !r).collect();
+    let carrier: Vec<u32> = (0..nb)
+        .map(|i| {
+            let mut j = i;
+            while rider[j] && sk.bones[j].parent_index >= 0 {
+                j = sk.bones[j].parent_index as usize;
+            }
+            j as u32
+        })
+        .collect();
+    let core_mask: Vec<bool> = sk.bones.iter().zip(&helper).map(|(b, &h)| b.deform && !h).collect();
     let mut rep = RebindReport { meshes: scene.meshes.len(), ..Default::default() };
     let (mut share_sum, mut share_n) = (0.0f64, 0usize);
     // Every mesh is weighted as one surface: a body exported in 64k-vertex
@@ -159,18 +184,26 @@ pub fn rebind_transplanted(scene: &mut IrScene, sk_id: SkeletonId, source: Optio
     offsets.push(positions.len());
     let size = model_size(&positions);
     rep.model_size = size;
-    let settings = AutoSettings { bone_mask: if surface.is_some() {
-            Some(core_mask.clone())
-        } else if rider.iter().any(|&r| r) {
-            // No author skin: the helpers are heat-weighted too; only the
-            // riders stay out.
-            Some(sk.bones.iter().zip(&rider).map(|(b, &r)| b.deform && !r).collect())
-        } else {
-            None
-        }, ..AutoSettings::default() };
+    let has_riders = rider.iter().any(|&r| r);
+    // With riders the solve keeps every influence (the limit runs after the
+    // hand-over, below).
+    let settings = AutoSettings {
+        bone_mask: surface.is_some().then(|| core_mask.clone()),
+        max_influences: if has_riders { 16 } else { AutoSettings::default().max_influences },
+        ..AutoSettings::default()
+    };
     let mut w = auto_weights(&AutoInput { positions: &positions, indices: &indices, skeleton: &sk, existing: None }, &settings, &mut |_, _| true)
         .map_err(|e| format!("weights failed: {e}"))?
         .weights;
+    if has_riders {
+        for v in w.iter_mut() {
+            let moved: Vec<Influence> = v.iter().map(|x| Influence { bone_index: carrier[x.bone_index as usize], weight: x.weight }).collect();
+            *v = ops::canonical(&moved, nb);
+        }
+        let max = AutoSettings::default().max_influences.max(1);
+        ops::limit_continuous(&mut w, max, None, &[], nb);
+        ops::normalize(&mut w, None, &[], nb);
+    }
     if let (Some((surf, reach)), Some(map)) = (&surface, &helper_map) {
         // Author's weights at the closest source point, all bones, so the
         // helper share is relative to the author's whole weight there.
@@ -178,7 +211,17 @@ pub fn rebind_transplanted(scene: &mut IrScene, sk_id: SkeletonId, source: Optio
         let all: Vec<Option<u32>> = surf.bone_map.iter().map(|m| m.filter(|&j| sk.bones[j as usize].deform)).collect();
         let mut t: ops::Weights = vec![Vec::new(); positions.len()];
         let st = ops::transfer(&src, &all, &positions, &mut t, None, *reach * size, nb);
-        rep.out_of_reach += st.failed.len();
+        // How far each of her vertices stands off the author's surface: the
+        // author's helper weights are for muscle surfaces, and her skin,
+        // fat, breasts and hair 2-6 % of her height further out took 40-58 %
+        // helper weight there against the author's 13 % (run 18), so the
+        // upper back and chest swung with the trapezius and the arms.
+        let off: Vec<f64> = {
+            let sp: Vec<bw_math::Vec3> = surf.positions.iter().map(|p| crate::topology::to_f64(*p)).collect();
+            let tris: Vec<[u32; 3]> = surf.indices.as_chunks::<3>().0.to_vec();
+            let bvh = crate::spatial::TriBvh::new(sp, tris);
+            positions.iter().map(|p| bvh.closest(crate::topology::to_f64(*p)).map_or(f64::INFINITY, |h| h.3) / size).collect()
+        };        rep.out_of_reach += st.failed.len();
         rep.transferred += positions.len() - st.failed.len();
         rep.dropped_influences += st.removed;
         // Helper part + the core remainder on a virtual bone `nb`, so the
@@ -187,7 +230,9 @@ pub fn rebind_transplanted(scene: &mut IrScene, sk_id: SkeletonId, source: Optio
         let mut split: ops::Weights = t
             .iter()
             .zip(&w)
-            .map(|(tv, core)| {
+            .zip(&off)
+            .map(|((tv, core), &d)| {
+                let fade = helper_fade(d);
                 // A closest point on the other body side (inner thighs,
                 // armpits) must not bring that side's helpers: each helper
                 // keeps the share of the vertex's automatic weight that is
@@ -204,7 +249,7 @@ pub fn rebind_transplanted(scene: &mut IrScene, sk_id: SkeletonId, source: Optio
                             -1 => 1.0 - left,
                             _ => 1.0,
                         };
-                        Influence { bone_index: x.bone_index, weight: x.weight * keep.clamp(0.0, 1.0) }
+                        Influence { bone_index: x.bone_index, weight: x.weight * keep.clamp(0.0, 1.0) * fade }
                     })
                     .collect();
                 if h.iter().zip(tv.iter().filter(|x| map[x.bone_index as usize].is_some())).any(|(a, b)| a.weight < b.weight * 0.5) {
@@ -440,12 +485,44 @@ mod tests {
         }
     }
 
-    /// Ribs and a sternum (rigid riders of their spine bone) get no skin of
-    /// their own: with or without the author's skin, the weights are exactly
-    /// those of the same rig without them, at any size, even with a rib
-    /// lying right in the skin (y 0.3, where heat would hand it the ring).
+    /// Skin standing off the author's muscle surface keeps less of the
+    /// muscle helper: on it (radius 0.1 over 0.1) the author's 0.4 at the
+    /// elbow, 2 % of the size off (0.14) about half, 5 % off (0.2) none.
+    /// Sizes 1, 10 and 0.1 alike.
     #[test]
-    fn ribcage_bones_take_no_skin_and_leave_the_weights_unchanged() {
+    fn helper_share_fades_with_the_distance_off_the_authors_surface() {
+        let src = source();
+        for k in [1.0, 10.0, 0.1] {
+            let at = |radius: f64| {
+                let (sk, m) = arm(k, radius);
+                let mut sc = IrScene::default();
+                sc.skeletons.push(sk);
+                sc.meshes.push(m);
+                let ss = SourceSkin { scene: &src, skeleton_index: 0, scale: k, mirror_z: false, reach: 1.0 };
+                let rep = rebind_transplanted(&mut sc, 7, Some(&ss)).unwrap();
+                assert_eq!(rep.out_of_reach, 0, "x{k} r={radius}");
+                helper_at(&sc, 1.0, k)
+            };
+            let (on, mid, far) = (at(0.1), at(0.14), at(0.2));
+            assert!(on > 0.33 && on < 0.45, "x{k}: on the author's surface the helper keeps ~0.4, got {on}");
+            assert!(mid > 0.3 * on && mid < 0.7 * on, "x{k}: 2 % off keeps about half ({mid} of {on})");
+            assert!(far < 0.01, "x{k}: 5 % off keeps no helper, got {far}");
+        }
+        assert_eq!(helper_fade(0.0), 1.0);
+        assert_eq!(helper_fade(HELPER_FULL_WITHIN), 1.0);
+        assert!((helper_fade(0.02) - 0.5).abs() < 1e-6);
+        assert_eq!(helper_fade(HELPER_NONE_PAST), 0.0);
+        assert_eq!(helper_fade(f64::INFINITY), 0.0);
+    }
+
+    /// Ribs and a sternum (rigid riders of their spine bone) keep no skin:
+    /// their heat weight goes to the bone they ride (through a rib hung on
+    /// the sternum too), so a rib just under the skin pulls that skin to its
+    /// spine bone. Here a rib beside the root/upper_l joint (y 0.45..0.65)
+    /// gives the root more of the ring at y 0.6 than the plain rig does, at
+    /// any size, with or without the author's skin.
+    #[test]
+    fn ribcage_bones_hand_their_skin_to_the_spine_bone_they_ride() {
         let src = source();
         for k in [1.0, 10.0, 0.1] {
             for with_source in [false, true] {
@@ -453,20 +530,31 @@ mod tests {
                     let mut sc = target(k);
                     if ribs {
                         let bones = &mut sc.skeletons[0].bones;
-                        bones.push(bone(4, 0, "rib_01_l", [0.1 * k, 0.3 * k, 0.0], 0.2 * k, BoneSide::Left, &[]));
-                        bones.push(bone(5, 0, "sternum", [0.0, 0.35 * k, 0.12 * k], 0.1 * k, BoneSide::Center, &[]));
-                        bones.push(bone(6, 0, "brace", [0.0, 0.2 * k, -0.12 * k], 0.1 * k, BoneSide::Center, &["ribcage"]));
+                        bones.push(bone(4, 0, "rib_01_l", [0.1 * k, 0.45 * k, 0.0], 0.2 * k, BoneSide::Left, &[]));
+                        bones.push(bone(5, 0, "sternum", [0.0, 0.45 * k, 0.11 * k], 0.2 * k, BoneSide::Center, &[]));
+                        bones.push(bone(6, 5, "rib_01_r", [-0.1 * k, 0.0, -0.11 * k], 0.2 * k, BoneSide::Right, &[]));
+                        bones.push(bone(7, 0, "brace", [0.0, 0.45 * k, -0.11 * k], 0.2 * k, BoneSide::Center, &["ribcage"]));
                     }
                     let ss = SourceSkin { scene: &src, skeleton_index: 0, scale: k, mirror_z: false, reach: DEFAULT_REACH };
-                    rebind_transplanted(&mut sc, 7, with_source.then_some(&ss)).unwrap();
-                    sc.meshes[0].skin.take().unwrap()
+                    let rep = rebind_transplanted(&mut sc, 7, with_source.then_some(&ss)).unwrap();
+                    assert_eq!(rep.unweighted, 0);
+                    (sc.meshes[0].positions.clone(), sc.meshes[0].skin.take().unwrap())
                 };
-                let (plain, ribbed) = (run(false), run(true));
-                assert_eq!(ribbed.inverse_bind_matrices.len(), 7, "x{k}");
-                for (vi, (a, b)) in plain.influences_per_vertex.iter().zip(&ribbed.influences_per_vertex).enumerate() {
+                let ((pos, plain), (_, ribbed)) = (run(false), run(true));
+                assert_eq!(ribbed.inverse_bind_matrices.len(), 8, "x{k}");
+                for (vi, b) in ribbed.influences_per_vertex.iter().enumerate() {
                     assert!(b.iter().all(|x| x.bone_index < 4), "x{k} src={with_source}: vertex {vi} weighted to a ribcage bone: {b:?}");
-                    assert_eq!(a, b, "x{k} src={with_source}: vertex {vi} changed");
+                    assert!(b.len() <= 4 && (b.iter().map(|x| x.weight).sum::<f32>() - 1.0).abs() < 1e-4, "x{k}: vertex {vi} {b:?}");
                 }
+                let root_at = |s: &IrSkinBinding, y: f64| {
+                    let ring: Vec<f32> = pos.iter().zip(&s.influences_per_vertex).filter(|(p, _)| ((p[1] as f64) / k - y).abs() < 1e-4).map(|(_, w)| w.iter().filter(|x| x.bone_index == 0).map(|x| x.weight).sum()).collect();
+                    ring.iter().sum::<f32>() / ring.len() as f32
+                };
+                let (a, b) = (root_at(&plain, 0.6), root_at(&ribbed, 0.6));
+                assert!(b > a + 0.1, "x{k} src={with_source}: the ribs must give the root the ring beside them ({a:.3} -> {b:.3})");
+                // Far from the ribs nothing changes much.
+                let (a, b) = (root_at(&plain, 1.8), root_at(&ribbed, 1.8));
+                assert!((a - b).abs() < 0.02, "x{k} src={with_source}: hand ring {a:.3} vs {b:.3}");
             }
         }
         let mut b = bone(0, -1, "rib_12_r", [0.0; 3], 1.0, BoneSide::Right, &[]);
