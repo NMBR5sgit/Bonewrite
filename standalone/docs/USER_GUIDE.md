@@ -356,9 +356,13 @@ the model from the front, click where the spine starts (the hips), then click wh
 - **straight from the front**: one straight line between your clicks. If you click within
   20° of vertical, it is made exactly vertical, so a slightly crooked second click does not
   tilt it;
-- **curved from the side**: each joint sits half-way between the front and the back of the
-  body at its height, so the chain follows the model's curve (the small of the back, the
-  chest);
+- **curved from the side**: it follows the curve of the back. At each joint's height,
+  Bonewrite finds the front and the back of the body and puts the joint a fixed distance in
+  from the back skin (30 % of the body's typical depth), so the chain runs parallel to the
+  back and the chest or belly does not pull it forward. The list next to the bone count says
+  which side is the back: **Along the back (I'm looking at the front)** (the default),
+  **Along the back (I'm looking at the back)**, or **Centre of the body** (half-way between
+  front and back);
 - split into that many equal, connected bones named `spine_01`, `spine_02` and so on.
 
 Click an existing joint first to hang the spine from it (for example the end of a hip bone).

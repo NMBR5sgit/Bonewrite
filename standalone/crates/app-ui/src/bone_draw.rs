@@ -24,6 +24,32 @@ pub const JOINT_PICK_PX: f32 = 9.0;
 const DRAG_PX: f32 = 3.0;
 /// A drawn spine within this angle of vertical is made exactly vertical.
 pub const SPINE_VERTICAL_SNAP_DEG: f32 = 20.0;
+/// A spine along the back sits this fraction of the body's typical depth
+/// (front to back, the median over its joints) in from the back skin.
+pub const SPINE_BACK_FRACTION: f32 = 0.3;
+
+/// Where a drawn spine sits between the front and the back of the body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpineDepth {
+    /// Along the back, the back being the side away from the viewer.
+    BackAway,
+    /// Along the back, the back being the side facing the viewer.
+    BackFacing,
+    /// Half-way between front and back.
+    Centre,
+}
+
+impl SpineDepth {
+    pub const ALL: [SpineDepth; 3] = [SpineDepth::BackAway, SpineDepth::BackFacing, SpineDepth::Centre];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SpineDepth::BackAway => "Along the back (I'm looking at the front)",
+            SpineDepth::BackFacing => "Along the back (I'm looking at the back)",
+            SpineDepth::Centre => "Centre of the body",
+        }
+    }
+}
 
 /// The Skeleton Edit tool in use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,6 +123,8 @@ pub(crate) struct DrawUi {
     depth_grid: Option<DepthGrid>,
     /// Bones a drawn spine is split into.
     pub spine_bones: u32,
+    /// Where a drawn spine sits in depth.
+    pub spine_depth: SpineDepth,
     pub(crate) drag: Option<JointDrag>,
     /// A joint drag was cancelled: ignore the pointer until the button is up.
     cancelled: bool,
@@ -105,7 +133,7 @@ pub(crate) struct DrawUi {
 
 impl Default for DrawUi {
     fn default() -> Self {
-        Self { tool: None, pending: None, hover_point: None, hover_joint: None, spine_preview: Vec::new(), depth_grid: None, spine_bones: 5, drag: None, cancelled: false, last_cursor: None }
+        Self { tool: None, pending: None, hover_point: None, hover_joint: None, spine_preview: Vec::new(), depth_grid: None, spine_bones: 5, spine_depth: SpineDepth::BackAway, drag: None, cancelled: false, last_cursor: None }
     }
 }
 
@@ -345,12 +373,16 @@ impl Studio {
     /// Seen along the view it is one straight line: the line from `a` to
     /// `b`, made exactly vertical when it is within
     /// [`SPINE_VERTICAL_SNAP_DEG`] of vertical (the sideways offset is
-    /// dropped, the height kept). In depth each joint is centred in the body:
-    /// a ray along the view direction through the joint finds the nearest skin
-    /// in front of and behind it, and the joint goes half-way between, so
-    /// from the side the chain follows the body's curve. A joint where the
-    /// ray finds no skin keeps the straight line's depth. `keep_start`
-    /// leaves the first joint exactly at `a` (it is an existing joint).
+    /// dropped, the height kept). In depth, a ray along the view direction
+    /// through each joint finds the nearest skin in front of and behind it.
+    /// With [`SpineDepth::Centre`] the joint goes half-way between. Along the
+    /// back, it goes [`SPINE_BACK_FRACTION`] of the median depth over all
+    /// the joints in from the back skin (at most half-way), so the chain
+    /// runs parallel to the back and a bulge at the front (breasts, belly)
+    /// does not pull it forward. Either way it follows the body's curve
+    /// from the side. A joint where the ray finds no skin keeps the straight
+    /// line's depth. `keep_start` leaves the first joint exactly at `a` (it
+    /// is an existing joint).
     pub(crate) fn spine_points(&mut self, a: Vec3, b: Vec3, n: usize, keep_start: bool) -> Vec<Vec3> {
         let n = n.max(1);
         let up = Vec3::Y;
@@ -372,25 +404,43 @@ impl Studio {
             self.draw.depth_grid = Some(DepthGrid::build(&self.view, &self.doc.scene, depth));
         }
         let grid = self.draw.depth_grid.as_ref().expect("built above");
-        (0..=n)
-            .map(|i| {
-                let q = a + (b - a) * (i as f32 / n as f32);
-                if i == 0 && keep_start {
-                    return q;
-                }
-                let hits = grid.hits(q - depth * far);
+        let line: Vec<Vec3> = (0..=n).map(|i| a + (b - a) * (i as f32 / n as f32)).collect();
+        // Ray parameters of the nearest skin before and after each joint.
+        let spans: Vec<Option<(f32, f32)>> = line
+            .iter()
+            .map(|q| {
+                let hits = grid.hits(*q - depth * far);
                 let (before, after): (Vec<f32>, Vec<f32>) = hits.iter().partition(|t| **t < far);
-                let span = match (before.last(), after.first()) {
+                match (before.last(), after.first()) {
                     (Some(f), Some(k)) => Some((*f, *k)),
                     (None, Some(_)) if after.len() >= 2 => Some((after[0], after[1])),
                     (Some(_), None) if before.len() >= 2 => Some((before[before.len() - 2], before[before.len() - 1])),
                     _ => None,
+                }
+            })
+            .collect();
+        let mut thick: Vec<f32> = spans.iter().flatten().map(|(f, k)| k - f).collect();
+        thick.sort_by(f32::total_cmp);
+        let inset = thick.get(thick.len() / 2).map_or(0.0, |m| m * SPINE_BACK_FRACTION);
+        let mode = self.draw.spine_depth;
+        line.iter()
+            .zip(&spans)
+            .enumerate()
+            .map(|(i, (q, span))| {
+                if i == 0 && keep_start {
+                    return *q;
+                }
+                let Some((f, k)) = *span else { return *q };
+                let half = (k - f) * 0.5;
+                let t = match mode {
+                    SpineDepth::Centre => f + half,
+                    SpineDepth::BackAway => k - inset.min(half),
+                    SpineDepth::BackFacing => f + inset.min(half),
                 };
-                span.map_or(q, |(f, k)| q + depth * ((f + k) * 0.5 - far))
+                *q + depth * (t - far)
             })
             .collect()
     }
-
     /// Make the spine from `pending` to `end` (world); `on` is the joint
     /// clicked at the end, if any (that joint is kept exactly).
     fn draw_finish_spine(&mut self, pending: Pending, end: Vec3, on: Option<JointPick>) {
@@ -639,6 +689,19 @@ impl Studio {
         }
         if tool == Some(DrawTool::Spine) {
             ui.add(egui::DragValue::new(&mut self.draw.spine_bones).range(1..=64).suffix(" bones")).on_hover_text("How many bones the drawn spine is split into");
+            let before_depth = self.draw.spine_depth;
+            egui::ComboBox::from_id_salt("spine_depth")
+                .selected_text(self.draw.spine_depth.label())
+                .show_ui(ui, |ui| {
+                    for d in SpineDepth::ALL {
+                        ui.selectable_value(&mut self.draw.spine_depth, d, d.label());
+                    }
+                })
+                .response
+                .on_hover_text("Where the spine sits between the front and the back of the body. Along the back, it follows the curve of the back and keeps clear of the chest and belly");
+            if self.draw.spine_depth != before_depth {
+                self.draw.last_cursor = None; // refresh the preview
+            }
         }
         if tool != before {
             self.draw_set_tool(tool);

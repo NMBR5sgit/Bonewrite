@@ -5,6 +5,11 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.3 (2027-01-01)
+
+### Changed
+- **Draw spine follows the back** (ADR-0083 amendment 2). The joints sit a steady distance in from the back skin, so the spine runs parallel to the back and the chest or belly no longer pulls it forward. A list next to the bone count picks the back (looking at the front, the default, or looking at the back) or the old centre of the body.
+
 ## 1.12.2 (2027-01-01)
 
 ### Changed

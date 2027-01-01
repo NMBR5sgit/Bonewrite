@@ -156,3 +156,34 @@ runs on a tube bent 15 cm forward, with clicks 6 cm off vertical. It checks:
 `a_slanted_spine_stays_slanted_and_a_spine_can_hang_from_a_joint` covers
 the other cases. A mutation that drops the depth centring fails the first
 test.
+
+## Amendment 2 (2027-01-01, 1.12.3): the spine follows the back
+
+The owner: "make it so when a spine is drawn it follows the contours of the
+back." A real spine is near the back, not in the middle of the torso, and
+half-way between front and back is pulled forward by the breasts and belly.
+
+* **Along the back by default.** `SpineDepth` chooses where each joint goes
+  between the nearest front skin `f` and back skin `k` on its depth ray:
+  `BackAway` (default; the back is away from the viewer), `BackFacing` (the
+  viewer looks at the back), or `Centre` (amendment 1's behaviour).
+* **A constant inset, not a fraction per joint.** Along the back, a joint
+  sits `SPINE_BACK_FRACTION` (0.3) × the median `k − f` over the spine's
+  joints in from the back skin, and at most half-way. A per-joint fraction
+  would still follow a bulge at the front. A constant distance from the
+  back runs parallel to the back.
+* **The user says which side is the back.** Automatic facing
+  (`bw_autorig::facing`) needs the feet, and the owner draws on partial or
+  unconventionally posed models, so the Studio does not guess. The default
+  assumes the usual case: drawing from the front.
+
+Tests: `a_spine_along_the_back_ignores_a_bulge_at_the_front_and_can_sit_in_the_centre`
+puts a 15 cm bulge on the front of the bent tube:
+
+* along the back, every joint is within 2 cm of the back curve minus the
+  inset;
+* the control check: `Centre` moves more than 5 cm toward the bulge;
+* `BackFacing` mirrors the result.
+
+The amendment-1 test now expects the back inset. Swapping `BackAway` for the
+centre fails both tests.

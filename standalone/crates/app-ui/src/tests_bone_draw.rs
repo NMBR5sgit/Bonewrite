@@ -5,7 +5,7 @@
 //! spine that is straight from the front and follows the body from the side,
 //! and the camera still orbits, pans and zooms.
 
-use crate::studio::bone_draw::DrawTool;
+use crate::studio::bone_draw::{DrawTool, SPINE_BACK_FRACTION, SpineDepth};
 use crate::document::{BoneRef, Document};
 use crate::studio::Studio;
 use crate::tests::registry;
@@ -421,11 +421,15 @@ fn two_clicks_draw_a_straight_spine_that_follows_the_body_curve_from_the_side() 
         assert!(dist(h, joints[i]) < 1e-9, "{n} starts where the previous bone ends");
         joints.push(t);
     }
+    // The back is the side away from the camera: the spine runs 30 % of the
+    // body's depth (0.4) in from it, parallel to the back.
+    let away = f64::from(back_sign(&r.s));
+    let inset = f64::from(0.2 - 0.4 * SPINE_BACK_FRACTION);
     let x0 = joints[0][0];
     for (i, j) in joints.iter().enumerate() {
         assert!((j[0] - x0).abs() < 1e-4, "joint {i} is on one vertical line from the front: x {} vs {x0}", j[0]);
-        let want = f64::from(bend(j[1] as f32));
-        assert!((j[2] - want).abs() < 0.02, "joint {i} follows the body's curve: z {} want {want}", j[2]);
+        let want = f64::from(bend(j[1] as f32)) + away * inset;
+        assert!((j[2] - want).abs() < 0.02, "joint {i} follows the curve of the back: z {} want {want}", j[2]);
     }
     // The middle is well in front of the straight line between the ends.
     let straight = (joints[0][2] + joints[4][2]) / 2.0;
@@ -440,6 +444,52 @@ fn two_clicks_draw_a_straight_spine_that_follows_the_body_curve_from_the_side() 
     r.alt(false);
     assert!(dist(r.ends("spine_02").1, r.ends("spine_03").0) < 1e-6);
     assert!(r.screen_error(r.ends("spine_03").0, j + egui::vec2(30.0, 0.0)) < 1.5);
+}
+
+/// +1 when the camera looks along +Z (the back, away from it, is at +Z).
+fn back_sign(s: &Studio) -> f32 {
+    (s.camera.target - s.camera.eye()).z.signum()
+}
+
+#[test]
+fn a_spine_along_the_back_ignores_a_bulge_at_the_front_and_can_sit_in_the_centre() {
+    // The bent tube with a 15 cm bulge on its front (the camera side) at
+    // y 1.0, like a chest or a belly.
+    let away = {
+        let mut r = rig(Document::from_scene(bent_scene(), None), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 2.0, 0.5));
+        r.s.camera.yaw = 0.0;
+        r.s.camera.pitch = 0.0;
+        r.run(Vec::new());
+        back_sign(&r.s)
+    };
+    let mut scene = bent_scene();
+    for p in &mut scene.meshes[0].positions {
+        let off = p[2] - bend(p[1]);
+        if off * away < 0.0 {
+            p[2] -= away * 0.15 * (-((p[1] - 1.0) / 0.15).powi(2)).exp() * (-off * away / 0.2);
+        }
+    }
+    let mut r = rig(Document::from_scene(scene, None), Vec3::new(-0.3, 0.0, -0.45), Vec3::new(0.3, 2.0, 0.65));
+    r.s.camera.yaw = 0.0;
+    r.s.camera.pitch = 0.0;
+    r.run(Vec::new());
+    assert_eq!(back_sign(&r.s), away);
+    let (a, b) = (Vec3::new(0.0, 0.2, bend(0.2)), Vec3::new(0.0, 1.8, bend(1.8)));
+    assert_eq!(r.s.draw.spine_depth, SpineDepth::BackAway, "along the back by default");
+    let back = r.s.spine_points(a, b, 4, false);
+    let inset = 0.2 - 0.4 * SPINE_BACK_FRACTION;
+    for (i, j) in back.iter().enumerate() {
+        let want = bend(j.y) + away * inset;
+        assert!((j.z - want).abs() < 0.02, "joint {i} stays along the back, bulge or not: z {} want {want}", j.z);
+    }
+    r.s.draw.spine_depth = SpineDepth::Centre;
+    let centre = r.s.spine_points(a, b, 4, false);
+    assert!((centre[2].z - bend(1.0)).abs() > 0.05, "control: the centre moves toward the bulge ({} vs {})", centre[2].z, bend(1.0));
+    assert!((centre[0].z - bend(0.2)).abs() < 0.02, "and is centred where there is none");
+    // Looking at the back: the back is the side facing the camera.
+    r.s.draw.spine_depth = SpineDepth::BackFacing;
+    let facing = r.s.spine_points(a, b, 4, false);
+    assert!((facing[0].z - (bend(0.2) - away * inset)).abs() < 0.02, "{facing:?}");
 }
 
 #[test]
