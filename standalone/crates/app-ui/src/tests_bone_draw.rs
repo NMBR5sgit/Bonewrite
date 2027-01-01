@@ -1,8 +1,9 @@
 //! Skeleton Edit in Studio (ADR-0083), headless, driven by pointer events
 //! the way a beginner uses it: two clicks make a bone centred in the model,
 //! clicking a joint connects, Alt+dragging a joint moves every bone end
-//! attached to it (elbow, branching chest, a fitted biped), a stroke becomes
-//! a connected spine, and the camera still orbits, pans and zooms.
+//! attached to it (elbow, branching chest, a fitted biped), two clicks make a
+//! spine that is straight from the front and follows the body from the side,
+//! and the camera still orbits, pans and zooms.
 
 use crate::studio::bone_draw::DrawTool;
 use crate::document::{BoneRef, Document};
@@ -374,34 +375,64 @@ fn esc_cancels_a_joint_drag_exactly_and_plain_drags_still_work_the_camera() {
     assert_ne!(r.s.camera.distance, d0, "the wheel zooms");
 }
 
+/// Depth of the bent tube's centre at height `y`: 0 at the ends, 0.15 in
+/// the middle (a body curving forward, like a back seen from the side).
+fn bend(y: f32) -> f32 {
+    0.15 * (std::f32::consts::PI * y / 2.0).sin()
+}
+
+/// A 2 m tube of radius 0.2 whose centre curves in Z with [`bend`].
+fn bent_scene() -> IrScene {
+    let mut m = tube(2.0, 0.2);
+    for p in &mut m.positions {
+        p[2] += bend(p[1]);
+    }
+    let mut s = IrScene::default();
+    s.meshes.push(m);
+    s.nodes.push(IrNode { id: 2, name: "body".into(), parent: None, local: Trs::IDENTITY, mesh: Some(7), skeleton: None, tags: vec![], visible: true });
+    s
+}
+
 #[test]
-fn a_stroke_becomes_a_connected_spine_of_the_chosen_bone_count() {
-    let mut r = rig(Document::from_scene(tube_scene(), None), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 2.0, 0.3));
+fn two_clicks_draw_a_straight_spine_that_follows_the_body_curve_from_the_side() {
+    let mut r = rig(Document::from_scene(bent_scene(), None), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 2.0, 0.5));
+    // Straight from the front.
+    r.s.camera.yaw = 0.0;
+    r.s.camera.pitch = 0.0;
     r.s.draw_set_tool(Some(DrawTool::Spine));
     r.s.draw.spine_bones = 4;
     r.run(Vec::new());
     let steps = r.steps();
-    let (a, b) = (r.at([0.0, 0.2, 0.0]), r.at([0.0, 1.8, 0.0]));
-    r.drag_start(a, b, 24);
-    assert!(r.s.draw_ui().stroke.as_ref().is_some_and(|s| s.0.len() > 5), "samples are collected");
-    r.release(b);
-    assert_eq!(r.steps(), steps + 1, "one undo step");
+    // A little off vertical (6 cm over 1.6 m): it is made vertical.
+    let (a, b) = (r.at([0.03, 0.2, f64::from(bend(0.2))]), r.at([-0.03, 1.8, f64::from(bend(1.8))]));
+    r.click(a);
+    assert!(r.s.draw_ui().pending.is_some(), "the first click starts the spine");
+    assert!(r.s.doc.scene.skeletons.is_empty());
+    r.move_to(b);
+    r.move_to(b + egui::vec2(0.5, 0.0));
+    assert_eq!(r.s.draw_ui().spine_preview.len(), 5, "the preview shows all 4 bones");
+    r.click(b);
+    assert_eq!(r.steps(), steps + 1, "one undo step, with the new skeleton");
     let names: Vec<String> = r.s.doc.scene.skeletons[0].bones.iter().map(|b| b.name.clone()).collect();
     assert_eq!(names, ["spine_01", "spine_02", "spine_03", "spine_04"]);
-    let mut prev: Option<V3> = None;
-    let mut lens = Vec::new();
-    for n in &names {
+    let mut joints = vec![r.ends("spine_01").0];
+    for (i, n) in names.iter().enumerate() {
         let (h, t) = r.ends(n);
-        assert!(centred(h) && centred(t), "{n} inside the model: {h:?} {t:?}");
-        if let Some(p) = prev {
-            assert!(dist(p, h) < 1e-9, "{n} starts where the previous bone ends");
-        }
-        prev = Some(t);
-        lens.push(dist(h, t));
+        assert!(dist(h, joints[i]) < 1e-9, "{n} starts where the previous bone ends");
+        joints.push(t);
     }
-    assert!((r.ends("spine_01").0[1] - 0.2).abs() < 0.08 && (r.ends("spine_04").1[1] - 1.8).abs() < 0.08);
-    let mean = lens.iter().sum::<f64>() / 4.0;
-    assert!(lens.iter().all(|l| (l - mean).abs() < 0.05 * mean), "equal bones: {lens:?}");
+    let x0 = joints[0][0];
+    for (i, j) in joints.iter().enumerate() {
+        assert!((j[0] - x0).abs() < 1e-4, "joint {i} is on one vertical line from the front: x {} vs {x0}", j[0]);
+        let want = f64::from(bend(j[1] as f32));
+        assert!((j[2] - want).abs() < 0.02, "joint {i} follows the body's curve: z {} want {want}", j[2]);
+    }
+    // The middle is well in front of the straight line between the ends.
+    let straight = (joints[0][2] + joints[4][2]) / 2.0;
+    assert!(joints[2][2] - straight > 0.08, "curved from the side: mid z {} vs straight {straight}", joints[2][2]);
+    assert!((joints[0][1] - 0.2).abs() < 0.03 && (joints[4][1] - 1.8).abs() < 0.03, "from the clicked heights: {joints:?}");
+    let dy: Vec<f64> = joints.windows(2).map(|w| w[1][1] - w[0][1]).collect();
+    assert!(dy.iter().all(|d| (d - 0.4).abs() < 0.01), "equal steps up: {dy:?}");
     // The generated joints are edited like any other: Alt+drag one.
     let j = r.at(r.ends("spine_02").1);
     r.alt(true);
@@ -411,6 +442,32 @@ fn a_stroke_becomes_a_connected_spine_of_the_chosen_bone_count() {
     assert!(r.screen_error(r.ends("spine_03").0, j + egui::vec2(30.0, 0.0)) < 1.5);
 }
 
+#[test]
+fn a_slanted_spine_stays_slanted_and_a_spine_can_hang_from_a_joint() {
+    let mut r = rig(Document::from_scene(bent_scene(), None), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 2.0, 0.5));
+    r.s.camera.yaw = 0.0;
+    r.s.camera.pitch = 0.0;
+    r.run(Vec::new());
+    // 45 degrees is far from vertical: kept as clicked.
+    let pts = r.s.spine_points(Vec3::new(-0.15, 0.5, bend(0.5)), Vec3::new(0.15, 0.8, bend(0.8)), 3, false);
+    assert!((pts[0].x + 0.15).abs() < 0.005 && (pts[3].x - 0.15).abs() < 0.005, "not snapped: {pts:?}");
+    // A root bone "hips" 0.1 -> 0.3; the spine starts on its tail.
+    r.run(vec![key(egui::Key::B)]);
+    let (p1, p2) = (r.at([0.0, 0.1, f64::from(bend(0.1))]), r.at([0.0, 0.3, f64::from(bend(0.3))]));
+    r.click(p1);
+    r.click(p2);
+    r.run(vec![key(egui::Key::Escape)]);
+    r.s.draw_set_tool(Some(DrawTool::Spine));
+    r.s.draw.spine_bones = 3;
+    r.run(Vec::new());
+    let tail = r.ends("bone").1;
+    let t = r.at(tail);
+    r.click(t);
+    let top = r.at([0.0, 1.6, f64::from(bend(1.6))]);
+    r.click(top);
+    assert_eq!(r.parent("spine_01").as_deref(), Some("bone"), "hangs from the joint it starts on");
+    assert!(dist(r.ends("spine_01").0, tail) < 1e-9, "and starts exactly on it");
+}
 #[test]
 fn a_fitted_biped_is_corrected_by_dragging_one_joint() {
     use bw_autorig::testmesh::{humanoid, scene_of};

@@ -1,6 +1,7 @@
 //! Skeleton Edit tools for beginners (ADR-0083): draw bones with two
-//! clicks, draw a spine as one stroke, and Alt+drag any joint so every bone
-//! end attached to it follows.
+//! clicks, draw a spine with two clicks (straight from the front, following
+//! the body's curve from the side, split into equal bones), and Alt+drag any
+//! joint so every bone end attached to it follows.
 //!
 //! Plain left-drag still orbits, right/middle/Shift+left-drag still pans and
 //! the wheel still zooms, in every tool: a click places, a drag looks
@@ -21,15 +22,16 @@ use glam::{Vec2, Vec3};
 pub const JOINT_PICK_PX: f32 = 9.0;
 /// A press that moves less than this is a click, not a drag.
 const DRAG_PX: f32 = 3.0;
-/// Stroke samples are at least this far apart on screen.
-const STROKE_STEP_PX: f32 = 4.0;
+/// A drawn spine within this angle of vertical is made exactly vertical.
+pub const SPINE_VERTICAL_SNAP_DEG: f32 = 20.0;
 
 /// The Skeleton Edit tool in use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DrawTool {
     /// Click to place a joint, click again to finish the bone.
     Bones,
-    /// Drag along the model; the stroke becomes a chain of bones.
+    /// Click the bottom, click the top: a straight chain of equal bones
+    /// that follows the body's curve in depth.
     Spine,
 }
 
@@ -43,10 +45,10 @@ impl DrawTool {
                 "Alt+drag a joint: move it with every bone attached. Drag: orbit. Right-drag: pan. Wheel: zoom.",
             ],
             DrawTool::Spine => &[
-                "Draw spine: press on the model and drag along it; on release the stroke becomes a chain of bones.",
-                "Start the stroke on a joint to connect the chain to it. Set the number of bones in the toolbar.",
-                "Esc: cancel the stroke, or leave the tool. Alt+drag a joint: move it with every bone attached.",
-                "Drag off the model: orbit. Right-drag: pan. Wheel: zoom.",
+                "Draw spine: click where the spine starts (hips), then click where it ends (neck).",
+                "From the front it is one straight line (vertical when you click near vertical); from the side it follows the body's curve. Set the number of bones in the toolbar.",
+                "Click a joint first to hang the spine from it. Esc or right-click: stop. Esc again: leave the tool.",
+                "Alt+drag a joint: move it with every bone attached. Drag: orbit. Right-drag: pan. Wheel: zoom.",
             ],
         }
     }
@@ -89,9 +91,10 @@ pub(crate) struct DrawUi {
     /// Snapped point under the cursor (preview end).
     pub hover_point: Option<Vec3>,
     pub hover_joint: Option<JointPick>,
-    /// Spine stroke in progress (world points) and the joint it began on.
-    pub stroke: Option<(Vec<Vec3>, Option<JointPick>)>,
-    last_sample: Option<Vec2>,
+    /// Joints of the spine that the next click would make (preview).
+    pub spine_preview: Vec<Vec3>,
+    /// Triangles binned across the spine's depth axis (built per spine).
+    depth_grid: Option<DepthGrid>,
     /// Bones a drawn spine is split into.
     pub spine_bones: u32,
     pub(crate) drag: Option<JointDrag>,
@@ -102,7 +105,76 @@ pub(crate) struct DrawUi {
 
 impl Default for DrawUi {
     fn default() -> Self {
-        Self { tool: None, pending: None, hover_point: None, hover_joint: None, stroke: None, last_sample: None, spine_bones: 5, drag: None, cancelled: false, last_cursor: None }
+        Self { tool: None, pending: None, hover_point: None, hover_joint: None, spine_preview: Vec::new(), depth_grid: None, spine_bones: 5, drag: None, cancelled: false, last_cursor: None }
+    }
+}
+
+/// The visible deformed triangles in world space, binned on a square grid in
+/// the plane across one ray direction (`axis`), so the many parallel depth
+/// rays of a spine preview test only the triangles in their own cell
+/// instead of the whole mesh (1.3 M triangles on a scanned body).
+pub(crate) struct DepthGrid {
+    axis: Vec3,
+    u: Vec3,
+    v: Vec3,
+    lo: Vec2,
+    cell: f32,
+    n: usize,
+    tris: Vec<[Vec3; 3]>,
+    cells: Vec<Vec<u32>>,
+}
+
+impl DepthGrid {
+    const N: usize = 256;
+
+    fn build(view: &crate::scene_view::SceneView, scene: &bw_ir::IrScene, axis: Vec3) -> Self {
+        let (u, v) = axis.any_orthonormal_pair();
+        let mut tris = Vec::new();
+        for it in &view.items {
+            let (Some(d), Some(m)) = (view.deformed.get(it.mesh_index), scene.meshes.get(it.mesh_index)) else { continue };
+            for t in m.indices.as_chunks::<3>().0 {
+                let (Some(a), Some(b), Some(c)) = (d.positions.get(t[0] as usize), d.positions.get(t[1] as usize), d.positions.get(t[2] as usize)) else { continue };
+                tris.push([a, b, c].map(|p| it.model.transform_point3(Vec3::from_array(*p))));
+            }
+        }
+        let uv = |p: Vec3| Vec2::new(p.dot(u), p.dot(v));
+        let (mut lo, mut hi) = (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY));
+        for t in &tris {
+            for p in t {
+                lo = lo.min(uv(*p));
+                hi = hi.max(uv(*p));
+            }
+        }
+        let n = Self::N;
+        let cell = ((hi - lo).max_element() / n as f32).max(1e-6);
+        let mut cells = vec![Vec::new(); n * n];
+        if lo.is_finite() {
+            let at = |x: f32| ((x / cell) as usize).min(n - 1);
+            for (i, t) in tris.iter().enumerate() {
+                let (a, b, c) = (uv(t[0]) - lo, uv(t[1]) - lo, uv(t[2]) - lo);
+                let (mn, mx) = (a.min(b).min(c), a.max(b).max(c));
+                for y in at(mn.y)..=at(mx.y) {
+                    for x in at(mn.x)..=at(mx.x) {
+                        cells[y * n + x].push(i as u32);
+                    }
+                }
+            }
+        }
+        Self { axis, u, v, lo, cell, n, tris, cells }
+    }
+
+    /// Sorted, merged ray parameters of `o + t·axis` crossing a triangle.
+    fn hits(&self, o: Vec3) -> Vec<f32> {
+        let q = (Vec2::new(o.dot(self.u), o.dot(self.v)) - self.lo) / self.cell;
+        if !(q.x >= 0.0 && q.y >= 0.0 && q.x < self.n as f32 && q.y < self.n as f32) {
+            return Vec::new();
+        }
+        let cell = &self.cells[q.y as usize * self.n + q.x as usize];
+        let ts: Vec<f32> = cell.iter().filter_map(|&i| {
+            let [a, b, c] = self.tris[i as usize];
+            crate::scene_view::ray_triangle(o, self.axis, a, b, c)
+        }).collect();
+        crate::scene_view::merge_hits(ts, 1.0)
     }
 }
 
@@ -158,7 +230,7 @@ impl Studio {
         if let Some(p) = self.view.volume_snap(&self.doc.scene, &self.camera, cursor, size) {
             return Some((p, None));
         }
-        let through = self.draw.pending.map(|p| p.world).or_else(|| self.draw.stroke.as_ref().and_then(|s| s.0.last().copied()))?;
+        let through = self.draw.pending.map(|p| p.world)?;
         self.view_plane_point(cursor, size, through).map(|p| (p, None))
     }
 
@@ -175,7 +247,8 @@ impl Studio {
 
     pub(crate) fn draw_set_tool(&mut self, tool: Option<DrawTool>) {
         self.draw.pending = None;
-        self.draw.stroke = None;
+        self.draw.spine_preview.clear();
+        self.draw.depth_grid = None;
         self.draw.tool = tool;
         if tool.is_some() {
             self.gizmo_cancel();
@@ -267,19 +340,77 @@ impl Studio {
         }
     }
 
-    /// Turn the finished stroke into a chain.
-    fn draw_finish_stroke(&mut self, points: Vec<Vec3>, from: Option<JointPick>) {
-        let n = self.draw.spine_bones.clamp(1, 256) as usize;
-        let mut path: Vec<V3> = points.iter().map(|p| d3(*p)).collect();
-        if let Some(j) = &from {
-            path[0] = d3(j.world);
+    /// The joints of a spine from `a` to `b` (world), `n` bones.
+    ///
+    /// Seen along the view it is one straight line: the line from `a` to
+    /// `b`, made exactly vertical when it is within
+    /// [`SPINE_VERTICAL_SNAP_DEG`] of vertical (the sideways offset is
+    /// dropped, the height kept). In depth each joint is centred in the body:
+    /// a ray along the view direction through the joint finds the nearest skin
+    /// in front of and behind it, and the joint goes half-way between, so
+    /// from the side the chain follows the body's curve. A joint where the
+    /// ray finds no skin keeps the straight line's depth. `keep_start`
+    /// leaves the first joint exactly at `a` (it is an existing joint).
+    pub(crate) fn spine_points(&mut self, a: Vec3, b: Vec3, n: usize, keep_start: bool) -> Vec<Vec3> {
+        let n = n.max(1);
+        let up = Vec3::Y;
+        let view = (self.camera.target - self.camera.eye()).normalize_or(Vec3::NEG_Z);
+        // The sideways axis on screen, level.
+        let side = view.cross(up).normalize_or(Vec3::X);
+        let mut b = b;
+        let d = b - a;
+        let rise = d.dot(up).abs();
+        let sideways = d.dot(side);
+        if rise > 1e-9 && sideways.abs() <= rise * SPINE_VERTICAL_SNAP_DEG.to_radians().tan() {
+            b -= side * sideways;
         }
+        let line = (b - a).normalize_or(up);
+        // Depth: the view direction without its part along the spine.
+        let depth = (view - line * view.dot(line)).normalize_or(view);
+        let far = self.view.bounds().map_or(10.0, |(lo, hi)| (hi - lo).length().max(1e-3) * 2.0);
+        if self.draw.depth_grid.as_ref().is_none_or(|g| g.axis.dot(depth) < 1.0 - 1e-6) {
+            self.draw.depth_grid = Some(DepthGrid::build(&self.view, &self.doc.scene, depth));
+        }
+        let grid = self.draw.depth_grid.as_ref().expect("built above");
+        (0..=n)
+            .map(|i| {
+                let q = a + (b - a) * (i as f32 / n as f32);
+                if i == 0 && keep_start {
+                    return q;
+                }
+                let hits = grid.hits(q - depth * far);
+                let (before, after): (Vec<f32>, Vec<f32>) = hits.iter().partition(|t| **t < far);
+                let span = match (before.last(), after.first()) {
+                    (Some(f), Some(k)) => Some((*f, *k)),
+                    (None, Some(_)) if after.len() >= 2 => Some((after[0], after[1])),
+                    (Some(_), None) if before.len() >= 2 => Some((before[before.len() - 2], before[before.len() - 1])),
+                    _ => None,
+                };
+                span.map_or(q, |(f, k)| q + depth * ((f + k) * 0.5 - far))
+            })
+            .collect()
+    }
+
+    /// Make the spine from `pending` to `end` (world); `on` is the joint
+    /// clicked at the end, if any (that joint is kept exactly).
+    fn draw_finish_spine(&mut self, pending: Pending, end: Vec3, on: Option<JointPick>) {
+        let n = self.draw.spine_bones.clamp(1, 256) as usize;
+        if (end - pending.world).length() < 1e-6 {
+            self.status = "The spine needs two different points: click somewhere else".into();
+            self.draw.pending = Some(pending);
+            return;
+        }
+        let mut world = self.spine_points(pending.world, end, n, pending.from.is_some());
+        if let (Some(j), Some(last)) = (on, world.last_mut()) {
+            *last = j.world;
+        }
+        let from = pending.from;
         let target = self.draw_target_skeleton(from.as_ref());
+        let parent = target.and_then(|index| from.as_ref().filter(|j| j.bone.skeleton == index).and_then(|j| self.draw_parent(j)));
         self.doc.end_edit();
         self.buffers.tx_widget = None;
-        let label = "draw spine";
         let mut made = 0;
-        let r = self.doc.group(label, |d| {
+        let r = self.doc.group("draw spine", |d| {
             let index = match target {
                 Some(i) => i,
                 None => {
@@ -290,16 +421,7 @@ impl Studio {
             };
             let sk_id = d.scene.skeletons[index].id;
             let to_skel = mat4_inverse(&bw_core::ops::skeleton_world(&d.scene, sk_id)).unwrap_or(bw_math::IDENTITY);
-            let local: Vec<V3> = path.iter().map(|p| mat4_transform_point(&to_skel, *p)).collect();
-            let pts = rig_tools::resample_path(&local, n).map_err(|e| e.message)?;
-            let parent = from.as_ref().filter(|j| j.bone.skeleton == index).and_then(|j| {
-                let key = d.bone_key(j.bone)?;
-                let b = d.bone(j.bone)?;
-                match (j.end, usize::try_from(b.parent_index).ok()) {
-                    (End::Tail, _) | (End::Head, None) => Some(key.bone),
-                    (End::Head, Some(p)) => d.scene.skeletons[index].bones.get(p).map(|p| p.id),
-                }
-            });
+            let pts: Vec<V3> = world.iter().map(|p| mat4_transform_point(&to_skel, d3(*p))).collect();
             let mut base = "spine".to_string();
             while d.scene.skeletons[index].bones.iter().any(|b| b.name == format!("{base}_01")) {
                 base = rig_tools::next_in_sequence(&base);
@@ -308,12 +430,13 @@ impl Studio {
             made = out.as_ref().map(|o| o.created.len()).unwrap_or(0);
             d.apply_tool(out, &[])
         });
+        self.draw.spine_preview.clear();
+        self.draw.depth_grid = None;
         self.status = match r {
             Ok(()) => format!("Drew a spine of {made} connected bones. Alt+drag a joint to correct it"),
             Err(e) => format!("Could not draw the spine: {e}"),
         };
     }
-
     // ------------------------------------------------------------ input
 
     /// Viewport pointer input of the Skeleton Edit tools and of Alt+drag
@@ -343,6 +466,10 @@ impl Studio {
             self.draw.last_cursor = Some(c);
             self.draw.hover_joint = (rest_mode && (self.draw.tool.is_some() || alt)).then(|| self.joint_at(c, size)).flatten();
             self.draw.hover_point = if self.draw.pending.is_some() { self.place_point(c, size).map(|(p, _)| p) } else { None };
+            self.draw.spine_preview = match (self.draw.tool, self.draw.pending, self.draw.hover_point) {
+                (Some(DrawTool::Spine), Some(p), Some(h)) => self.spine_points(p.world, h, self.draw.spine_bones.clamp(1, 256) as usize, p.from.is_some()),
+                _ => Vec::new(),
+            };
         }
         // Alt+press on a joint: move it.
         if rest_mode && alt && pressed && hovered {
@@ -355,7 +482,8 @@ impl Studio {
         }
         let Some(tool) = self.draw.tool else { return false };
         if esc {
-            if self.draw.pending.take().is_some() || self.draw.stroke.take().is_some() {
+            if self.draw.pending.take().is_some() {
+                self.draw.spine_preview.clear();
                 self.status = "Stopped: click the model or a joint to start a new bone".into();
             } else {
                 self.draw_set_tool(None);
@@ -365,75 +493,41 @@ impl Studio {
         if !rest_mode {
             return false;
         }
-        if resp.clicked_by(egui::PointerButton::Secondary) && (self.draw.pending.is_some() || self.draw.stroke.is_some()) {
+        if resp.clicked_by(egui::PointerButton::Secondary) && self.draw.pending.is_some() {
             self.draw.pending = None;
-            self.draw.stroke = None;
+            self.draw.spine_preview.clear();
             self.status = "Stopped: click the model or a joint to start a new bone".into();
             return true;
         }
-        match tool {
-            DrawTool::Bones => {
-                if resp.clicked() && !alt {
-                    let Some(c) = resp.interact_pointer_pos().map(|p| p - resp.rect.min).map(|p| Vec2::new(p.x, p.y)) else { return true };
-                    match (self.draw.pending, self.place_point(c, size)) {
-                        (_, None) => self.status = "Click on the model (or on a joint) to place a joint".into(),
-                        (None, Some((p, on))) => {
-                            self.draw.pending = Some(Pending { world: p, from: on });
-                            self.status = "Now click where the bone should end".into();
-                        }
-                        (Some(pend), Some((p, on))) => {
-                            self.draw.pending = None;
+        if resp.clicked() && !alt {
+            let Some(c) = resp.interact_pointer_pos().map(|p| p - resp.rect.min).map(|p| Vec2::new(p.x, p.y)) else { return true };
+            match (self.draw.pending, self.place_point(c, size)) {
+                (_, None) => self.status = "Click on the model (or on a joint) to place a joint".into(),
+                (None, Some((p, on))) => {
+                    self.draw.pending = Some(Pending { world: p, from: on });
+                    self.draw.depth_grid = None; // the mesh may have changed since the last spine
+                    self.status = match tool {
+                        DrawTool::Bones => "Now click where the bone should end".into(),
+                        DrawTool::Spine => "Now click where the spine should end (the neck)".into(),
+                    };
+                }
+                (Some(pend), Some((p, on))) => {
+                    self.draw.pending = None;
+                    match tool {
+                        DrawTool::Bones => {
                             self.draw_finish_bone(pend, p, on);
                         }
+                        DrawTool::Spine => self.draw_finish_spine(pend, p, on),
                     }
-                    self.draw.hover_point = None;
-                    self.draw.last_cursor = None;
-                    return true;
                 }
-                false
             }
-            DrawTool::Spine => {
-                if let Some((_, _)) = &self.draw.stroke {
-                    if let Some(c) = cursor
-                        && self.draw.last_sample.is_none_or(|l| l.distance(c) >= STROKE_STEP_PX)
-                        && let Some((p, _)) = self.view.volume_snap(&self.doc.scene, &self.camera, c, size).map(|p| (p, ())).or_else(|| {
-                            let last = self.draw.stroke.as_ref().and_then(|s| s.0.last().copied())?;
-                            self.view_plane_point(c, size, last).map(|p| (p, ()))
-                        })
-                    {
-                        self.draw.last_sample = Some(c);
-                        if let Some((pts, _)) = &mut self.draw.stroke {
-                            pts.push(p);
-                        }
-                    }
-                    if !down {
-                        let (pts, from) = self.draw.stroke.take().unwrap_or_default();
-                        self.draw.last_sample = None;
-                        if pts.len() >= 2 {
-                            self.draw_finish_stroke(pts, from);
-                        } else {
-                            self.status = "Drag along the model to draw the spine".into();
-                        }
-                    }
-                    return true;
-                }
-                if pressed && !alt && hovered {
-                    let at = ui.input(|i| i.pointer.press_origin()).map(|p| p - resp.rect.min).map(|p| Vec2::new(p.x, p.y)).or(cursor);
-                    let Some(c) = at else { return false };
-                    let from = self.joint_at(c, size);
-                    let start = from.map(|j| j.world).or_else(|| self.view.volume_snap(&self.doc.scene, &self.camera, c, size));
-                    if let Some(p) = start {
-                        self.draw.stroke = Some((vec![p], from));
-                        self.draw.last_sample = Some(c);
-                        self.status = "Drawing the spine: release to make the bones".into();
-                        return true;
-                    }
-                }
-                false
-            }
+            self.draw.hover_point = None;
+            self.draw.spine_preview.clear();
+            self.draw.last_cursor = None;
+            return true;
         }
+        false
     }
-
     fn joint_drag_begin(&mut self, j: JointPick, press: Vec2) -> bool {
         let Some((sk, at)) = self.end_id(&j) else { return false };
         let ends = match rig_tools::joint_members(&self.doc.scene, sk, at) {
@@ -539,7 +633,7 @@ impl Studio {
         if bones.clicked() {
             tool = if tool == Some(DrawTool::Bones) { None } else { Some(DrawTool::Bones) };
         }
-        let spine = ui.selectable_label(tool == Some(DrawTool::Spine), "Draw spine").on_hover_text("Drag along the model; the stroke becomes a chain of bones");
+        let spine = ui.selectable_label(tool == Some(DrawTool::Spine), "Draw spine").on_hover_text("Click the hips, then the neck: a straight spine that follows the body's curve, split into equal bones");
         if spine.clicked() {
             tool = if tool == Some(DrawTool::Spine) { None } else { Some(DrawTool::Spine) };
         }
@@ -565,7 +659,7 @@ impl Studio {
 
     // ------------------------------------------------------------ drawing
 
-    /// Overlay lines: joint markers, the bone being drawn, the stroke and
+    /// Overlay lines: joint markers, the bone or spine being drawn and
     /// the bones of a joint being moved.
     pub(crate) fn draw_lines(&self, extent: f32) -> Vec<LineVertex> {
         let mut v = Vec::new();
@@ -593,14 +687,16 @@ impl Studio {
         }
         if let Some(p) = &self.draw.pending {
             cross(&mut seg, p.world, r * 1.3, PREVIEW);
-            if let Some(h) = self.draw.hover_point {
+            if self.draw.spine_preview.len() >= 2 {
+                for w in self.draw.spine_preview.windows(2) {
+                    seg(w[0], w[1], PREVIEW);
+                }
+                for q in &self.draw.spine_preview[1..] {
+                    cross(&mut seg, *q, r, PREVIEW);
+                }
+            } else if let Some(h) = self.draw.hover_point {
                 seg(p.world, h, PREVIEW);
                 cross(&mut seg, h, r, PREVIEW);
-            }
-        }
-        if let Some((pts, _)) = &self.draw.stroke {
-            for w in pts.windows(2) {
-                seg(w[0], w[1], PREVIEW);
             }
         }
         if let Some(a) = &self.draw.drag {

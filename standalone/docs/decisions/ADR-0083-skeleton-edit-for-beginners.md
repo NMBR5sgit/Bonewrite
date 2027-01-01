@@ -116,3 +116,43 @@ The owner's checklist:
   reach the one behind.
 * Not yet: snapping a moved joint back to the mesh centre (the drag stays in
   the view plane), and symmetric drawing.
+
+## Amendment 1 (2027-01-01, 1.12.2): Draw spine is two clicks, straight from the front
+
+The owner: "give me a straight vertical line: click, then click again like
+bone placement, but split that bone into segments. It should curve if
+viewed from the side because it stays in line with the model's curves, but
+the spine should be straight vertically." The stroke is replaced:
+
+* **Two clicks**, placed like Draw bones: the volume-snapped point or a
+  joint under the pointer. A joint clicked first is the spine's parent, and
+  the chain starts exactly on it.
+* **Straight in view.** The joints are spaced evenly along the line from the
+  first click to the second. If that line is within 20° of vertical
+  (`SPINE_VERTICAL_SNAP_DEG`), the sideways offset on screen is dropped, so
+  the spine is exactly vertical from the front.
+* **Curved in depth.** The depth axis is the view direction without its part
+  along the spine. At each joint, a ray along that axis finds the nearest
+  skin in front of and behind the joint, and the joint goes half-way between.
+  A joint where the ray finds no skin keeps the straight line's depth.
+  Nearest-on-each-side ignores hair or clothing further out.
+* **Preview.** A green polyline with a cross at every joint follows the
+  pointer after the first click.
+* **Fast enough for a scan.** Casting against all 1.3 M triangles took
+  100 ms per preview. The rays are parallel, so the triangles are binned
+  once per spine on a 256 × 256 grid across the depth axis (42 ms). A
+  preview then takes 1.6 ms, with the same points.
+
+Tests: `two_clicks_draw_a_straight_spine_that_follows_the_body_curve_from_the_side`
+runs on a tube bent 15 cm forward, with clicks 6 cm off vertical. It checks:
+
+* the joints lie on one vertical line (within 0.1 mm);
+* each joint's depth is within 2 cm of the curve;
+* the middle joint is more than 8 cm in front of the straight line between
+  the ends;
+* there are 4 equal steps, the preview has 5 joints, and the spine is one
+  undo step.
+
+`a_slanted_spine_stays_slanted_and_a_spine_can_hang_from_a_joint` covers
+the other cases. A mutation that drops the depth centring fails the first
+test.

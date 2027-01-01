@@ -349,10 +349,20 @@ top-left corner.
 If the scene has no skeleton yet, the first bone makes one. Each bone is one undo step
 (`Ctrl+Z`), also the first one with its new skeleton.
 
-**Draw spine**: set the number of bones in the box next to the button (5 by default). Press
-on the model, drag along it and release. The stroke becomes a chain of that many equal,
-connected bones, centred inside the model and named `spine_01`, `spine_02` and so on. Start
-the stroke on a joint to hang the chain from it. One stroke is one undo step.
+**Draw spine**: set the number of bones in the box next to the button (5 by default). Look at
+the model from the front, click where the spine starts (the hips), then click where it ends
+(the neck). A green preview shows the bones before the second click. The spine is:
+
+- **straight from the front**: one straight line between your clicks. If you click within
+  20° of vertical, it is made exactly vertical, so a slightly crooked second click does not
+  tilt it;
+- **curved from the side**: each joint sits half-way between the front and the back of the
+  body at its height, so the chain follows the model's curve (the small of the back, the
+  chest);
+- split into that many equal, connected bones named `spine_01`, `spine_02` and so on.
+
+Click an existing joint first to hang the spine from it (for example the end of a hip bone).
+The spine is one undo step.
 
 **Move a joint** (`Alt`+drag, in any tool): hold `Alt`, press on a joint and drag. Every
 bone that ends or starts at that joint follows, so an elbow bends the upper arm and the
@@ -1731,7 +1741,7 @@ These are all the shortcuts in the Studio. `Ctrl` is the Control key.
 | `R` | Gizmo: scale the selected bones |
 | `B` | Draw bones: click the model to place joints; each second click finishes a bone (press again: off) |
 | Click (Draw bones) | Place a joint on the model, centred inside it; a second click finishes the bone, a click on a joint connects to it |
-| Drag on the model (Draw spine) | Draw a stroke that becomes a chain of bones |
+| Click, click (Draw spine) | Click the hips, then the neck: a straight spine that follows the body's curve from the side, split into equal bones |
 | `Esc` or right-click (drawing bones) | Stop the bone being drawn; `Esc` again leaves the tool |
 | `Alt+drag` (on a joint) | Move the joint: every bone end attached to it follows; one drag is one undo step |
 | `Alt+Left`, `Alt+Right` | Nudge the selected bones along -X, +X by one snap step (add `Shift`: a tenth) |

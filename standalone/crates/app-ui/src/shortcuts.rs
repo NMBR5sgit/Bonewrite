@@ -142,7 +142,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     text("Alt+drag", "Orbit instead of paint", "Weight paint"),
     text("Alt+drag (on a joint)", "Move the joint: every bone end attached to it follows; one drag is one undo step", "Mouse"),
     text("Click (Draw bones)", "Place a joint on the model, centred inside it; a second click finishes the bone, a click on a joint connects to it", "Mouse"),
-    text("Drag on the model (Draw spine)", "Draw a stroke that becomes a chain of bones", "Mouse"),
+    text("Click, click (Draw spine)", "Click the hips, then the neck: a straight spine that follows the body's curve from the side, split into equal bones", "Mouse"),
     text("Esc or right-click (drawing bones)", "Stop the bone being drawn; Esc again leaves the tool", "Viewport"),
     text("Esc or right-click (while dragging a gizmo handle)", "Cancel the transform; the bones return to where they were", "Viewport"),
     text("Ctrl+drag (a gizmo handle)", "Snap to the steps in Settings (distance, degrees, scale)", "Mouse"),

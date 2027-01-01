@@ -5,6 +5,11 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.2 (2027-01-01)
+
+### Changed
+- **Draw spine is two clicks** (ADR-0083 amendment 1): click the hips, then the neck, the same way you place a bone. The spine is one straight line from the front, made exactly vertical when you click near vertical. From the side it follows the body's curve, because each joint sits half-way between the front and back of the body. It is split into the number of bones you set. A green preview shows it before the second click.
+
 ## 1.12.1 (2027-01-01)
 
 ### Added
