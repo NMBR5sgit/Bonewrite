@@ -31,6 +31,7 @@ pub mod pose_mode;
 pub mod recovery;
 pub mod scene_materials;
 pub mod scene_view;
+pub mod motion_library;
 pub mod settings;
 pub mod shortcuts;
 pub mod studio;

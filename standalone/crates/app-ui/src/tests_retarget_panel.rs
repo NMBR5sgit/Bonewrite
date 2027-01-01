@@ -268,3 +268,45 @@ fn a_bad_motion_path_shows_an_error_in_the_panel() {
     let l = labels(&settle(&mut s, &ctx));
     assert!(l.iter().any(|x| x == "Cannot load the motion"), "{l:?}");
 }
+
+#[test]
+fn a_loaded_motion_is_kept_in_the_motion_library_and_browse_opens_there() {
+    let root = std::env::temp_dir().join(format!("bw_motion_panel_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let lib = root.join("motions");
+    let (mut s, ctx) = panel_studio();
+    s.enable_motion_library(&lib);
+    assert!(!lib.exists(), "nothing is created before it is needed");
+    assert_eq!(s.retarget.browse_dir(), Some(lib.clone()), "Browse… opens in the library");
+    assert!(lib.is_dir(), "which is created for it");
+    let reg = registry();
+    s.retarget.load(&reg, &bvh()).unwrap();
+    let kept = lib.join("walk_cycle.bvh");
+    assert_eq!(std::fs::read(&kept).unwrap(), std::fs::read(bvh()).unwrap(), "a byte-for-byte copy");
+    assert_eq!(s.retarget.motion.as_ref().unwrap().path, kept, "the motion points at the copy");
+    assert_eq!(s.retarget.path_text, kept.display().to_string());
+    assert!(s.retarget.library_note.as_deref().unwrap().starts_with("Kept in the motion library"), "{:?}", s.retarget.library_note);
+    let (_, map) = s.retarget.preview(&s.doc.scene).unwrap();
+    assert!(map.mapped() > 10, "the copy retargets like the original: {} mapped", map.mapped());
+    // Loading it again from the library: no second copy.
+    s.retarget.load(&reg, &kept).unwrap();
+    assert_eq!(s.retarget.library_note.as_deref(), Some("Loaded from the motion library."));
+    // A file that does not import is not kept.
+    let bad = root.join("broken.bvh");
+    std::fs::write(&bad, "not a bvh").unwrap();
+    assert!(s.retarget.load(&reg, &bad).is_err());
+    let names: Vec<String> = std::fs::read_dir(&lib).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, ["walk_cycle.bvh"], "only the good motion, once");
+    // The panel shows where it went and offers the folder.
+    let l = labels(&settle(&mut s, &ctx));
+    assert!(l.iter().any(|x| x == "Open motion library"), "{l:?}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn without_a_library_a_motion_loads_in_place() {
+    let (mut s, _) = panel_studio();
+    s.retarget.load(&registry(), &bvh()).unwrap();
+    assert_eq!(s.retarget.motion.as_ref().unwrap().path, bvh());
+    assert_eq!((s.retarget.library_note.as_ref(), s.retarget.browse_dir()), (None, None));
+}

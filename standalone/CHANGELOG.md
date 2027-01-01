@@ -5,6 +5,11 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.4 (2027-01-01)
+
+### Added
+- **Motion library** (ADR-0084). Every motion the Retarget tab loads is copied into the `motions` folder of the user data folder and used from there; the original file is not changed. **Browse…** opens in that folder, and **Open motion library** shows it. The same file loaded again reuses its copy, a different file with a taken name gets a number, a `.gltf` keeps its side files, and a file that fails to load is not copied.
+
 ## 1.12.3 (2027-01-01)
 
 ### Changed

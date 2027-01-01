@@ -49,6 +49,11 @@ pub struct RetargetUi {
     /// The last "Check retarget" result (roadmap feature 18).
     pub quality: Option<QualityReport>,
     pub error: Option<String>,
+    /// The motion library (ADR-0084): loaded motions are copied here and
+    /// Browse… opens here. `None`: motions load in place.
+    pub library: Option<PathBuf>,
+    /// What happened to the last loaded file in the library.
+    pub library_note: Option<String>,
 }
 
 impl Default for RetargetUi {
@@ -74,6 +79,8 @@ impl Default for RetargetUi {
             resample_fps: 30.0,
             quality: None,
             error: None,
+            library: None,
+            library_note: None,
         }
     }
 }
@@ -90,15 +97,37 @@ pub fn read_motion(reg: &Registry, path: &Path) -> Result<LoadedMotion, String> 
 
 impl RetargetUi {
     /// Load `path` as the motion; the clip choice and the overrides reset.
+    /// With a library, a file that reads cleanly is then kept there
+    /// ([`crate::motion_library::keep`]) and the motion points at the copy;
+    /// a file that fails to read is not copied. If the copy fails, the
+    /// motion stays loaded from `path` and `library_note` says why.
     pub fn load(&mut self, reg: &Registry, path: &Path) -> Result<(), String> {
-        let m = read_motion(reg, path)?;
-        self.path_text = path.display().to_string();
+        let mut m = read_motion(reg, path)?;
+        self.library_note = None;
+        if let Some(lib) = &self.library {
+            match crate::motion_library::keep(lib, path) {
+                Ok(kept) => {
+                    self.library_note = Some(if kept == path { "Loaded from the motion library.".into() } else { format!("Kept in the motion library as {}", kept.display()) });
+                    m.path = kept;
+                }
+                Err(e) => self.library_note = Some(format!("Not kept in the motion library: {e}")),
+            }
+        }
+        self.path_text = m.path.display().to_string();
         self.motion = Some(m);
         self.clip = None;
         self.overrides.clear();
         self.quality = None;
         self.error = None;
         Ok(())
+    }
+
+    /// Where Browse… opens: the library (created if missing), else the
+    /// dialog's own default.
+    pub fn browse_dir(&self) -> Option<PathBuf> {
+        let lib = self.library.as_ref()?;
+        std::fs::create_dir_all(lib).ok()?;
+        Some(lib.clone())
     }
 
     /// The request the Retarget button sends.
@@ -158,20 +187,35 @@ impl Studio {
             if ui.button("Load motion").clicked() && !self.retarget.path_text.trim().is_empty() {
                 load = Some(PathBuf::from(self.retarget.path_text.trim()));
             }
-            if ui.button("Browse…").clicked()
-                && let Some(p) = rfd::FileDialog::new().add_filter("Motion files", &self.import_filter()).pick_file()
+            if ui.button("Browse…").on_hover_text("Opens in the motion library").clicked() {
+                let mut dlg = rfd::FileDialog::new().add_filter("Motion files", &self.import_filter());
+                if let Some(d) = self.retarget.browse_dir() {
+                    dlg = dlg.set_directory(d);
+                }
+                if let Some(p) = dlg.pick_file() {
+                    load = Some(p);
+                }
+            }
+            if let Some(lib) = self.retarget.library.clone()
+                && ui.button("Open motion library").on_hover_text(lib.display().to_string()).clicked()
             {
-                load = Some(p);
+                let r = std::fs::create_dir_all(&lib).and_then(|()| bw_platform::open_folder(&lib));
+                if let Err(e) = r {
+                    self.status = format!("Cannot open {}: {e}", lib.display());
+                }
             }
         });
         if let Some(p) = load {
             match self.retarget.load(&self.registry, &p) {
-                Ok(()) => self.status = format!("Motion loaded: {}", p.display()),
+                Ok(()) => self.status = format!("Motion loaded: {}", self.retarget.path_text),
                 Err(e) => self.retarget.error = Some(format!("Cannot load {}: {e}", p.display())),
             }
         }
         if let Some(e) = &self.retarget.error {
             ui.colored_label(ui.visuals().error_fg_color, e);
+        }
+        if let Some(n) = &self.retarget.library_note {
+            ui.small(n);
         }
 
         let Some(m) = &self.retarget.motion else {

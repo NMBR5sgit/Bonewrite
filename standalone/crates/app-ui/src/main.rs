@@ -27,6 +27,8 @@ fn main() -> std::process::ExitCode {
         studio.enable_settings_file(&d.join(bw_app_ui::settings::SETTINGS_FILE));
         // User templates: Save as template, Workflows > Templates (ADR-0073).
         studio.enable_user_templates(&d.join(bw_templates::USER_TEMPLATE_DIR));
+        // Motion library: the Retarget panel keeps loaded motions here (ADR-0084).
+        studio.enable_motion_library(&d.join(bw_app_ui::motion_library::MOTION_LIBRARY_DIR));
     }
     match data {
         Some(d) => studio.enable_recovery(&d.join("recovery")),

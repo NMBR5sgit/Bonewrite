@@ -881,6 +881,15 @@ it is not shown) with your rigged character in the scene.
 1. **Load a motion.** Type the path of the motion file and press **Load motion**, or press
    **Browse…**. Any format Bonewrite imports works (BVH, glTF/GLB, FBX, a `.bonewrite`
    project). Loading changes nothing in the scene.
+
+   **The motion library.** A motion that loads is copied into the `motions` folder of your
+   user data folder (see [Where Bonewrite keeps files](#where-bonewrite-keeps-files)) and
+   used from there. Your original file is not changed or moved. **Browse…** opens in that
+   folder, so the motions you have used before are all in one place, and **Open motion
+   library** shows it in your file manager. Loading the same file again reuses its copy. A
+   different file with a name that is already taken is kept as `Walk (2).fbx` and so on. A
+   `.gltf` motion gets its own folder with its `.bin` and image files. A file that does not
+   load is not copied. To keep the library on another drive, set `BONEWRITE_DATA_DIR`.
 2. **Pick the clip** in **Source clip**. By default it is the first clip that moves bones.
 3. **Check the bone map.** Each row is one bone of your character, with the source bone it
    follows and why it was chosen:
@@ -1817,6 +1826,7 @@ Inside it:
 | `recovery/` | Autosaves and undo journals of running or crashed sessions |
 | `crashes/` | Crash reports (`acknowledged/` for the ones you dismissed) |
 | `plugins/` | The plugin store |
+| `motions/` | The motion library: every motion file the Retarget tab has loaded |
 
 To start from a clean state, close the Studio and delete `layout.json` and `settings.json`.
 Do not delete `recovery` if you still need to recover work.

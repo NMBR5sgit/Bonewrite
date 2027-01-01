@@ -52,5 +52,8 @@ Modeling/sculpting, texture painting, simulation, physics engine (exception, own
 - Draw spine takes two clicks and a bone count. The result is a connected chain of equal bones that is straight from the front (exactly vertical when the clicks are near vertical) and follows the body's curve from the side (ADR-0083 amendment 1). By default it runs along the back at a constant distance from the back skin; it can also sit in the centre of the body (amendment 2).
 - Works on drawn, imported and fitted skeletons. Each edit is one undo step and Esc cancels. Orbit, pan and zoom are unchanged. Instructions are on screen, and connections survive save and reload.
 
+## Motion files (owner requirement, 2027-01; ADR-0084)
+- Motion files have one standard home: every motion the Retarget tab loads is kept in the `motions` folder of the user data folder, and the original file is not changed. Browse… opens there. Loading the same file again keeps no second copy.
+
 ## Success metric (headline)
 A non-expert rigs a never-seen model (humanoid, vehicle or creature) in < 10 minutes and exports a file that loads correctly in at least 3 target applications (§5.5).

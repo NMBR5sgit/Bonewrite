@@ -337,6 +337,12 @@ impl Studio {
         self.workflow.load_library(&self.registry);
     }
 
+    /// Keep loaded motion files in `dir` (normally `<user data>/motions`,
+    /// ADR-0084); the Retarget panel's Browse… opens there.
+    pub fn enable_motion_library(&mut self, dir: &Path) {
+        self.retarget.library = Some(dir.to_path_buf());
+    }
+
     pub fn enable_crash(&mut self, dir: &Path) {
         self.crash_dir = Some(dir.to_path_buf());
         match bw_crash::Session::start(dir) {
