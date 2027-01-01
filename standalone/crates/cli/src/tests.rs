@@ -241,6 +241,113 @@ fn transplant_flag_parses_and_needs_an_import() {
     assert!(usage().contains("--transplant"));
 }
 
+/// `--add-ribcage` through the CLI: a torso whose skeleton material has one
+/// rib per side and a sternum gets `rib_01_l/_r` and `sternum` bones, the
+/// collarbone roots hang on the sternum, the export carries them and the
+/// asset's extras say what changed (CC BY adaptations must).
+#[test]
+fn add_ribcage_builds_ribs_from_the_bone_pieces_and_exports_them() {
+    use bw_ir::{Influence, IrBone, IrMaterial, IrMesh, IrNode, IrSkeleton, IrSkinBinding, Submesh};
+    use bw_math::Trs;
+    let dir = std::env::temp_dir().join(format!("bw_cli_rib_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let t = |x: f64, y: f64, z: f64| Trs { t: [x, y, z], ..Trs::IDENTITY };
+    let bones = vec![
+        IrBone::new(0, -1, "pelvis", t(0.0, 0.9, 0.0), 0.1),
+        IrBone::new(1, 0, "spine_01", t(0.0, 0.2, 0.0), 0.2),
+        IrBone::new(2, 1, "spine_02", t(0.0, 0.25, 0.0), 0.2),
+        IrBone::new(3, 2, "neck_01", t(0.0, 0.2, 0.0), 0.1),
+        IrBone::new(4, 2, "girdle_l", t(0.02, 0.15, 0.13), 0.05),
+        IrBone::new(5, 4, "clavicle_l", t(0.0, 0.0, 0.0), 0.12),
+        IrBone::new(6, 2, "girdle_r", t(-0.02, 0.15, 0.13), 0.05),
+        IrBone::new(7, 6, "clavicle_r", t(0.0, 0.0, 0.0), 0.12),
+    ];
+    let mut sk = IrSkeleton { id: 0, name: "rig".into(), bones, root_count: 0 };
+    sk.recount_roots();
+    let ibms: Vec<_> = sk.world_bind_matrices().iter().map(|m| bw_math::mat4_inverse(m).unwrap()).collect();
+    type Buf = (Vec<[f32; 3]>, Vec<u32>, Vec<Vec<Influence>>);
+    let mut buf: Buf = (Vec::new(), Vec::new(), Vec::new());
+    fn strip_into((pos, idx, infl): &mut Buf, pts: &[[f64; 3]], w: f64, bone: u32) {
+        let base = pos.len() as u32;
+        for p in pts {
+            pos.push([p[0] as f32, p[1] as f32, p[2] as f32]);
+            pos.push([p[0] as f32, (p[1] + w) as f32, p[2] as f32]);
+            infl.extend([vec![Influence { bone_index: bone, weight: 1.0 }], vec![Influence { bone_index: bone, weight: 1.0 }]]);
+        }
+        for i in 0..pts.len() as u32 - 1 {
+            let (a, b, c, d) = (base + 2 * i, base + 2 * i + 1, base + 2 * i + 2, base + 2 * i + 3);
+            idx.extend([a, b, c, b, d, c]);
+        }
+    }
+    for s in [1.0, -1.0] {
+        let arc: Vec<[f64; 3]> = (0..=8).map(|i| { let a = 2.5 * i as f64 / 8.0; [s * (0.01 + 0.11 * a.sin()), 1.3 - 0.003 * i as f64, -0.02 + 0.07 * (1.0 - a.cos())] }).collect();
+        strip_into(&mut buf, &arc, 0.006, 2);
+    }
+    strip_into(&mut buf, &[[0.0, 1.42, 0.145], [0.0, 1.36, 0.148], [0.0, 1.3, 0.15], [0.0, 1.24, 0.146], [0.0, 1.18, 0.14]], 0.004, 2);
+    let bone_tris = buf.1.len() as u32;
+    strip_into(&mut buf, &[[0.0, 0.0, 0.0], [0.05, 0.0, 0.0]], 1.6, 0);
+    let (pos, idx, infl) = buf;
+    let all = idx.len() as u32;
+    let n = pos.len();
+    let mesh = IrMesh {
+        id: 0,
+        name: "body".into(),
+        positions: pos,
+        indices: idx,
+        submeshes: vec![Submesh { start: 0, count: bone_tris, material: Some(0) }, Submesh { start: bone_tris, count: all - bone_tris, material: Some(1) }],
+        skin: Some(IrSkinBinding { skeleton: 0, influences_per_vertex: infl, inverse_bind_matrices: ibms }),
+        ..Default::default()
+    };
+    assert_eq!(mesh.skin.as_ref().unwrap().influences_per_vertex.len(), n);
+    let nodes = vec![
+        IrNode { id: 0, name: "rig_node".into(), parent: None, local: Trs::IDENTITY, mesh: None, skeleton: Some(0), tags: vec![], visible: true },
+        IrNode { id: 1, name: "body_node".into(), parent: None, local: Trs::IDENTITY, mesh: Some(0), skeleton: None, tags: vec![], visible: true },
+    ];
+    let materials = vec![IrMaterial { name: "bones".into(), ..IrMaterial::default() }, IrMaterial { name: "skin".into(), ..IrMaterial::default() }];
+    let scene = IrScene { skeletons: vec![sk], meshes: vec![mesh], nodes, materials, ..Default::default() };
+    bw_project::save(&scene, &dir.join("torso.bonewrite")).unwrap();
+
+    let out_file = dir.join("ribs.glb");
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+    let args: Vec<String> = vec!["--import".into(), s(&dir.join("torso.bonewrite")), "--add-ribcage".into(), "--export".into(), s(&out_file), "--report".into(), "json".into()];
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(args, &mut out, &mut err);
+    assert_eq!(code, EXIT_OK, "{}", String::from_utf8_lossy(&err));
+    let doc: Value = serde_json::from_slice(&out).unwrap();
+    let r = &doc["add_ribcage"];
+    assert_eq!(r["ok"], true, "{r}");
+    let names: Vec<&str> = r["ribs"].as_array().unwrap().iter().map(|b| b["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["rib_01_l", "rib_01_r"], "{r}");
+    for b in r["ribs"].as_array().unwrap() {
+        assert_eq!(b["parent"], "spine_02", "{r}");
+        assert_eq!(b["vertices"], 18, "{r}");
+        // Head beside the spine, on its own side.
+        let sign = if b["name"].as_str().unwrap().ends_with("_l") { 1.0 } else { -1.0 };
+        assert!((b["head"][0].as_f64().unwrap() - 0.01 * sign).abs() < 1e-4 && (b["head"][2].as_f64().unwrap() + 0.02).abs() < 1e-4, "{b}");
+    }
+    assert_eq!(r["sternum"]["parent"], "spine_02", "{r}");
+    assert_eq!(r["reparented"], json!(["girdle_l", "girdle_r"]), "{r}");
+
+    // The export has the bones and the change notice next to the credit.
+    let (reg, _) = registry(&Args::default());
+    let back = reg.import(&out_file, bw_plugin_host::OpOptions::default()).unwrap().scene;
+    let sk = &back.skeletons[0];
+    let at = |n: &str| sk.bones.iter().position(|b| b.name == n).unwrap_or_else(|| panic!("export lacks {n}"));
+    assert_eq!(sk.bones[at("girdle_l")].parent_index, at("sternum") as i32);
+    assert_eq!(sk.bones[at("rib_01_r")].parent_index, at("spine_02") as i32);
+    let notes = &back.extensions.data["gltf:asset"]["extras"]["modifications"];
+    assert!(notes[0].as_str().is_some_and(|n| n.contains("added a ribcage") && n.contains("2 rib bones")), "{notes}");
+
+    // The same file again: it already has ribs.
+    let args: Vec<String> = vec!["--import".into(), s(&out_file), "--add-ribcage".into(), "--report".into(), "json".into()];
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(run(args, &mut out, &mut err), EXIT_AUTOMATION);
+    assert!(String::from_utf8_lossy(&err).contains("already has rib bones"));
+    assert!(usage().contains("--add-ribcage"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Run-15 through the CLI: a muscle-rig-style source (+Z toes, muscle and
 /// ease bones, one clip) replaces the scene's skeleton, every mesh is
 /// rebound, the clip is carried over and the export names the new bones.

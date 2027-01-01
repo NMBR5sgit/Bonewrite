@@ -37,6 +37,54 @@ pub fn run_transplant(
     (v, ok)
 }
 
+/// `--add-ribcage`: rib and sternum bones from the body's rib pieces, on the
+/// first skeleton. Returns the JSON record and success.
+pub fn run_add_ribcage(scene: &mut IrScene, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+    let Some(sk_id) = scene.skeletons.first().map(|s| s.id) else {
+        let _ = writeln!(err, "error: --add-ribcage: the scene has no skeleton");
+        return (json!({ "ok": false, "error": "no skeleton" }), false);
+    };
+    match bw_rig_engine::ribcage::add_ribcage(scene, sk_id) {
+        Ok(r) => {
+            let r3 = |v: [f64; 3]| v.map(|x| (x * 1e4).round() / 1e4);
+            if text {
+                let (l, rr) = (r.ribs.iter().filter(|b| b.name.ends_with("_l")).count(), r.ribs.iter().filter(|b| b.name.ends_with("_r")).count());
+                let _ = writeln!(out, "ribcage: {l} left + {rr} right ribs, sternum {}, {} cartilage vertices on the ribs", if r.sternum.is_some() { "yes" } else { "no" }, r.cartilage_vertices);
+                for b in &r.ribs {
+                    let _ = writeln!(out, "    {} under {}: {} vertices, length {:.4}", b.name, b.parent, b.vertices, (0..3).map(|k| (b.tail[k] - b.head[k]).powi(2)).sum::<f64>().sqrt());
+                }
+                if let Some((p, _, _, v)) = &r.sternum {
+                    let _ = writeln!(out, "    sternum under {p}: {v} vertices");
+                }
+                if !r.reparented.is_empty() {
+                    let _ = writeln!(out, "    hung on the sternum: {} ({} clip channels converted)", r.reparented.join(", "), r.channels_converted);
+                }
+            }
+            // CC BY asks adaptations to say what changed.
+            let note = format!("Bonewrite {}: added a ribcage (sternum + {} rib bones from the body's rib geometry), collarbone roots parented to the sternum", env!("CARGO_PKG_VERSION"), r.ribs.len());
+            // Next to the author's attribution in the glTF asset's extras, so
+            // it ships in the file.
+            let asset = scene.extensions.data.entry("gltf:asset".to_string()).or_insert_with(|| json!({}));
+            if let Some(a) = asset.as_object_mut() {
+                let extras = a.entry("extras").or_insert_with(|| json!({}));
+                if let Some(e) = extras.as_object_mut() {
+                    let mods = e.entry("modifications").or_insert_with(|| json!([]));
+                    if let Some(list) = mods.as_array_mut() {
+                        list.push(json!(note));
+                    }
+                }
+            }
+            let ribs: Vec<Value> = r.ribs.iter().map(|b| json!({ "name": b.name, "parent": b.parent, "head": r3(b.head), "tail": r3(b.tail), "vertices": b.vertices })).collect();
+            let sternum = r.sternum.as_ref().map(|(p, h, t, v)| json!({ "parent": p, "head": r3(*h), "tail": r3(*t), "vertices": v }));
+            (json!({ "ok": true, "ribs": ribs, "sternum": sternum, "reparented": r.reparented, "channels_converted": r.channels_converted, "cartilage_vertices": r.cartilage_vertices, "height": r.height }), true)
+        }
+        Err(e) => {
+            let _ = writeln!(err, "error: --add-ribcage: {e}");
+            (json!({ "ok": false, "error": e.to_string() }), false)
+        }
+    }
+}
+
 /// The transplant itself, on already-imported scenes.
 fn transplant(scene: &mut IrScene, src: &IrScene, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
     if src.skeletons.is_empty() {

@@ -133,7 +133,14 @@ pub fn rebind_transplanted(scene: &mut IrScene, sk_id: SkeletonId, source: Optio
     };
     // Only helper influences are taken from the source.
     let helper_map: Option<Vec<Option<u32>>> = surface.as_ref().map(|(s, _)| s.bone_map.iter().map(|m| m.filter(|&j| helper[j as usize])).collect());
-    let core_mask: Vec<bool> = sk.bones.iter().zip(&helper).map(|(b, &h)| b.deform && !h).collect();
+    // Ribs and the sternum ride their spine bone rigidly (no keys of their
+    // own): the skin over them is the spine's. Heat-weighted as bones of
+    // their own they split the chest's core weight into slivers that the
+    // 4-influence limit then drops, inflating the helpers' share (run 18:
+    // trapezius_middle_l 13 -> 20 % of her upper body, shoulder bulge p95
+    // 1.18 -> 1.46 with the arms down).
+    let rider: Vec<bool> = sk.bones.iter().map(bw_rig_engine::ribcage::is_ribcage_bone).collect();
+    let core_mask: Vec<bool> = sk.bones.iter().zip(&helper).zip(&rider).map(|((b, &h), &r)| b.deform && !h && !r).collect();
     let mut rep = RebindReport { meshes: scene.meshes.len(), ..Default::default() };
     let (mut share_sum, mut share_n) = (0.0f64, 0usize);
     // Every mesh is weighted as one surface: a body exported in 64k-vertex
@@ -152,7 +159,15 @@ pub fn rebind_transplanted(scene: &mut IrScene, sk_id: SkeletonId, source: Optio
     offsets.push(positions.len());
     let size = model_size(&positions);
     rep.model_size = size;
-    let settings = AutoSettings { bone_mask: surface.is_some().then(|| core_mask.clone()), ..AutoSettings::default() };
+    let settings = AutoSettings { bone_mask: if surface.is_some() {
+            Some(core_mask.clone())
+        } else if rider.iter().any(|&r| r) {
+            // No author skin: the helpers are heat-weighted too; only the
+            // riders stay out.
+            Some(sk.bones.iter().zip(&rider).map(|(b, &r)| b.deform && !r).collect())
+        } else {
+            None
+        }, ..AutoSettings::default() };
     let mut w = auto_weights(&AutoInput { positions: &positions, indices: &indices, skeleton: &sk, existing: None }, &settings, &mut |_, _| true)
         .map_err(|e| format!("weights failed: {e}"))?
         .weights;
@@ -422,6 +437,43 @@ mod tests {
                     assert!((x.weight - y.weight).abs() < 2e-3, "x{k}: {} vs {}", x.weight, y.weight);
                 }
             }
+        }
+    }
+
+    /// Ribs and a sternum (rigid riders of their spine bone) get no skin of
+    /// their own: with or without the author's skin, the weights are exactly
+    /// those of the same rig without them, at any size, even with a rib
+    /// lying right in the skin (y 0.3, where heat would hand it the ring).
+    #[test]
+    fn ribcage_bones_take_no_skin_and_leave_the_weights_unchanged() {
+        let src = source();
+        for k in [1.0, 10.0, 0.1] {
+            for with_source in [false, true] {
+                let run = |ribs: bool| {
+                    let mut sc = target(k);
+                    if ribs {
+                        let bones = &mut sc.skeletons[0].bones;
+                        bones.push(bone(4, 0, "rib_01_l", [0.1 * k, 0.3 * k, 0.0], 0.2 * k, BoneSide::Left, &[]));
+                        bones.push(bone(5, 0, "sternum", [0.0, 0.35 * k, 0.12 * k], 0.1 * k, BoneSide::Center, &[]));
+                        bones.push(bone(6, 0, "brace", [0.0, 0.2 * k, -0.12 * k], 0.1 * k, BoneSide::Center, &["ribcage"]));
+                    }
+                    let ss = SourceSkin { scene: &src, skeleton_index: 0, scale: k, mirror_z: false, reach: DEFAULT_REACH };
+                    rebind_transplanted(&mut sc, 7, with_source.then_some(&ss)).unwrap();
+                    sc.meshes[0].skin.take().unwrap()
+                };
+                let (plain, ribbed) = (run(false), run(true));
+                assert_eq!(ribbed.inverse_bind_matrices.len(), 7, "x{k}");
+                for (vi, (a, b)) in plain.influences_per_vertex.iter().zip(&ribbed.influences_per_vertex).enumerate() {
+                    assert!(b.iter().all(|x| x.bone_index < 4), "x{k} src={with_source}: vertex {vi} weighted to a ribcage bone: {b:?}");
+                    assert_eq!(a, b, "x{k} src={with_source}: vertex {vi} changed");
+                }
+            }
+        }
+        let mut b = bone(0, -1, "rib_12_r", [0.0; 3], 1.0, BoneSide::Right, &[]);
+        assert!(bw_rig_engine::ribcage::is_ribcage_bone(&b));
+        for n in ["rib_1_l", "rib_01_x", "rib_01_l_end", "ribbon_01_l", "upper_rib"] {
+            b.name = n.into();
+            assert!(!bw_rig_engine::ribcage::is_ribcage_bone(&b), "{n}");
         }
     }
 

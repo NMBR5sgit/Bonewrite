@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "bw_plugin_abi"
-version = "1.11.3"
+version = "1.11.4"
 
 [[package]]
 name = "rust_format_plugin"

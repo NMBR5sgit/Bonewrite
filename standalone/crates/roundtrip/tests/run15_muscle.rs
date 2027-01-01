@@ -11,6 +11,11 @@ use bw_plugin_host::{OpOptions, Registry};
 
 const TARGET: &str = r"H:\Temp\bw_rar\full_rig_out\run14\female_full_rig_dance.glb";
 const MUSCLE: &str = r"H:\Temp\bw_rar\human_muscle_rig\female\human-muscle-rig-female-head-muscles-1.2.0\human-muscle-rig.female.complete.glb";
+/// The source rig: `BW_MUSCLE_SRC` overrides [`MUSCLE`] (e.g. the copy
+/// with a ribcage added by `--add-ribcage`).
+fn muscle_src() -> std::path::PathBuf {
+    std::env::var_os("BW_MUSCLE_SRC").map_or_else(|| MUSCLE.into(), Into::into)
+}
 const OUT: &str = r"H:\Temp\bw_rar\full_rig_out\run18\female_muscle_transplant.glb";
 
 /// Names of `root` and every bone below it.
@@ -36,7 +41,7 @@ fn muscle_transplant_run15() {
     let mut r = Registry::default();
     r.register_builtin(fmt_gltf::ENTRY).unwrap();
     let mut scene: IrScene = r.import(std::path::Path::new(TARGET), OpOptions::default()).unwrap().scene;
-    let src: IrScene = r.import(std::path::Path::new(MUSCLE), OpOptions::default()).unwrap().scene;
+    let src: IrScene = r.import(&muscle_src(), OpOptions::default()).unwrap().scene;
     assert!(!src.skeletons.is_empty(), "muscle rig has no skeleton");
     // The author's skin decides what deforms: root (ground -> pelvis), the
     // girdles and acromions carry no weight in the muscle rig's own skin.
@@ -893,9 +898,11 @@ fn studio_playback_matches_flipped_source() {
     let mut r = Registry::default();
     r.register_builtin(fmt_gltf::ENTRY).unwrap();
     let back: IrScene = r.import(std::path::Path::new(OUT), OpOptions::default()).unwrap().scene;
-    let src: IrScene = r.import(std::path::Path::new(MUSCLE), OpOptions::default()).unwrap().scene;
+    let src: IrScene = r.import(&muscle_src(), OpOptions::default()).unwrap().scene;
     let (bsk, ssk) = (back.skeletons[0].clone(), src.skeletons[0].clone());
-    let at = |sk: &bw_ir::IrSkeleton, n: &str| sk.bones.iter().position(|b| b.name == n).unwrap_or_else(|| panic!("bone {n}"));
+    let at = |sk: &bw_ir::IrSkeleton, n: &str| {
+        sk.bones.iter().position(|b| b.name == n).unwrap_or_else(|| panic!("bone {n} is missing: {OUT} was built from another source than {:?} (set BW_MUSCLE_SRC to the one it was built from, or re-run muscle_transplant_run15 and probe_redump.py)", muscle_src()))
+    };
 
     // (1) Studio plays every clip without dropping a channel.
     for clip in &back.animations {

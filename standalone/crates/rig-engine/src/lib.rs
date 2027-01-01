@@ -31,6 +31,7 @@ mod par;
 mod pose;
 pub mod retarget;
 pub mod retarget_quality;
+pub mod ribcage;
 mod skin;
 pub mod transplant;
 
@@ -125,5 +126,7 @@ mod nla_tests;
 mod retarget_quality_tests;
 #[cfg(test)]
 mod retarget_tests;
+#[cfg(test)]
+mod ribcage_tests;
 #[cfg(test)]
 mod tests;

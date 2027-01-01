@@ -357,8 +357,16 @@ pub fn fit_skeleton(source: &IrSkeleton, opts: &TransplantOptions) -> Result<Tra
         let pb = if b.parent_index >= 0 { new_bind[b.parent_index as usize] } else { bw_math::IDENTITY };
         let ir = mat4_inverse(&pr).unwrap_or(bw_math::IDENTITY);
         let ib = mat4_inverse(&pb).unwrap_or(bw_math::IDENTITY);
-        let (lr, _) = Trs::from_mat4(&mat4_mul(&ir, &wr));
-        let (lb, _) = Trs::from_mat4(&mat4_mul(&ib, &wb));
+        let (mut lr, _) = Trs::from_mat4(&mat4_mul(&ir, &wr));
+        let (mut lb, _) = Trs::from_mat4(&mat4_mul(&ib, &wb));
+        // The bind worlds come from f32 inverse bind matrices: a rotated
+        // bone decomposes to a scale of 1 ± 1e-8. The fit is rigid, so that
+        // is noise (a real bone scale is far larger).
+        for s in lr.s.iter_mut().chain(lb.s.iter_mut()) {
+            if (s.abs() - 1.0).abs() < 1e-6 {
+                *s = s.signum();
+            }
+        }
         let mut nb = b.clone();
         nb.rest_local = lr;
         nb.bind_local = lb;
@@ -1046,6 +1054,28 @@ pub fn conform_to_points(sk: &mut IrSkeleton, joints: &std::collections::BTreeMa
     let parents: Vec<Option<usize>> = sk.bones.iter().map(|b| usize::try_from(b.parent_index).ok().filter(|&p| p < n)).collect();
     let parent = |i: usize| -> Option<usize> { parents[i] };
 
+    // A bone both arms (or both legs) hang from, with no centre joint below
+    // it (a sternum carrying the collarbones), is not on either limb's line:
+    // filling it from one side would swing it, and the other side with it,
+    // toward that side. It rides its parent rigidly instead.
+    let mut below = vec![(false, false, false); n]; // (left, right, centre) pinned below
+    for &b in &pinned_order {
+        let name = CONFORM_JOINTS.iter().find(|&&j| src_h.get(j) == Some(&b)).copied().unwrap_or("");
+        let mut up = parent(b);
+        while let Some(p) = up {
+            let e = &mut below[p];
+            if name.starts_with("left") {
+                e.0 = true;
+            } else if name.starts_with("right") {
+                e.1 = true;
+            } else {
+                e.2 = true;
+            }
+            up = parent(p);
+        }
+    }
+    let fork = |p: usize| below[p].0 && below[p].1 && !below[p].2;
+
     // Fill the chains between pinned joints, in priority order, so the spine
     // (hips -> head) is placed before the girdles hang off it.
     for &b in &pinned_order {
@@ -1057,7 +1087,9 @@ pub fn conform_to_points(sk: &mut IrSkeleton, joints: &std::collections::BTreeMa
                 anchor = Some(p);
                 break;
             }
-            path.push(p);
+            if !fork(p) {
+                path.push(p);
+            }
             up = parent(p);
         }
         let Some(a) = anchor else { continue };

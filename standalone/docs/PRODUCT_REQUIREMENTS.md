@@ -36,6 +36,9 @@ Modeling/sculpting, texture painting, simulation, physics engine (exception, own
 - The rig faces the way the body faces (measured from the feet, never assumed).
 - Hands and fingers lie in the mesh's hands at rest (palm orientation and thumb side measured from the mesh), so posed hands follow the clip: palms where the animation puts them, not rolled by the source's rest pose.
 - Source attribution (CC BY credits) survives every export.
+- Skeleton files used for autorigging are adapted copies, never the owner's originals; an adaptation records what changed next to the attribution (ADR-0081).
+- `--add-ribcage` adds ribs and a sternum read from the skeleton's own rib pieces, hangs the collarbones on the sternum and leaves every existing bone's pose unchanged; ribs ride their spine bone and take no skin on a transplant target (ADR-0081).
+- Arms brought down from the T-pose must not swell the shoulders beyond what the source rig does on its own body (open: R-19).
 
 ## Success metric (headline)
 A non-expert rigs a never-seen model (humanoid, vehicle or creature) in < 10 minutes and exports a file that loads correctly in at least 3 target applications (§5.5).

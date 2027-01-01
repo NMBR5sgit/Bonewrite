@@ -146,6 +146,9 @@ pub struct Args {
     /// `--transplant <file>`: replace the scene's skeleton with this file's
     /// first skeleton, fitted onto the meshes (run-15).
     pub transplant: Option<PathBuf>,
+    /// `--add-ribcage`: build rib and sternum bones from the body's own rib
+    /// geometry (`bw_rig_engine::ribcage`).
+    pub add_ribcage: bool,
     /// `--save-template <id|file.toml>`: save the rig as a user template.
     pub save_template: Option<String>,
     /// `--save-skeleton <file.bwskel>`: save a skeleton with its rig data.
@@ -223,6 +226,10 @@ BATCH EXPORT (every input to every target; each input in a fresh scene):
                                  (+Z-facing sources flip to -Z, scaled to mesh height, grounded), every mesh
                                  rebound with auto weights, the source's clips retargeted 1:1 and its glTF
                                  attribution carried over. Works per input in a batch
+    --add-ribcage                After --merge-skeletons/--place-on-grid, before --transplant: add a sternum
+                                 and rib_01_l.. bones read from the skinned body's own rib pieces (each rib
+                                 under the spine bone it was weighted to), weight those pieces to them and
+                                 hang the collarbone roots on the sternum (clip keys converted)
     --save-template <id|file>    After every other step, save the rig as a template (format
                                  bonewrite.template/1): a .toml path, or an id written to
                                  <user data>/templates/<id>.toml, which Studio lists in Workflows > Templates.
@@ -303,6 +310,7 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
             "--list-profiles" => a.list_profiles = true,
             "--place-on-grid" => a.place_on_grid = true,
             "--merge-skeletons" => a.merge_skeletons = true,
+            "--add-ribcage" => a.add_ribcage = true,
             "--fit-skeleton" => {
                 if a.fit_skeleton.is_some() {
                     return Err("--fit-skeleton given more than once (one skeleton per run)".into());
@@ -533,6 +541,9 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     }
     if a.import.is_none() && a.transplant.is_some() {
         return Err("--transplant needs an --import".into());
+    }
+    if a.import.is_none() && a.add_ribcage {
+        return Err("--add-ribcage needs an --import".into());
     }
     if a.fit_skeleton.is_none() && a.fit_options.is_some() {
         return Err("--fit-options needs --fit-skeleton".into());
@@ -943,6 +954,11 @@ fn run_steps(reg: &Registry, a: &Args, scene: &mut IrScene, doc: &mut Value, out
         doc["place_on_grid"] = v;
         all_ok &= ok;
     }
+    if a.add_ribcage {
+        let (v, ok) = transplant_cmd::run_add_ribcage(scene, out, err, text);
+        doc["add_ribcage"] = v;
+        all_ok &= ok;
+    }
     let mut fitted = None;
     if let Some(file) = &a.fit_skeleton {
         let (v, ok, f) = fit_cmd::run_fit_skeleton(scene, file, a.fit_options.as_deref(), out, err, text);
@@ -1079,7 +1095,7 @@ fn run_batch(reg: &Registry, a: &Args, plan: BatchPlan, run: &mut Run, out: &mut
     let n = plan.inputs.len();
     let opts = BatchOptions { overwrite: a.overwrite, force: a.force, importer: a.importer.clone(), import_options: a.import_options.clone() };
     let mut br = BatchRun::new(plan.inputs.into_iter().map(Source::File).collect(), plan.targets, &plan.out_dir, &plan.pattern, opts);
-    let has_steps = a.place_on_grid || a.merge_skeletons || a.fit_skeleton.is_some() || a.propose.is_some() || a.animate.is_some() || a.retarget.is_some() || a.resample.is_some();
+    let has_steps = a.place_on_grid || a.merge_skeletons || a.add_ribcage || a.fit_skeleton.is_some() || a.propose.is_some() || a.animate.is_some() || a.retarget.is_some() || a.resample.is_some();
     loop {
         match br.step(reg) {
             Event::Imported(i) => {
