@@ -236,7 +236,7 @@ fn ctrl_snaps_the_drag_to_the_settings_step() {
     assert!((dx / 0.1 - (dx / 0.1).round()).abs() < 1e-6, "a multiple of the 0.1 step, got {dx}");
 
     // The step comes from the settings.
-    let mut s = r.s.settings;
+    let mut s = r.s.settings.clone();
     s.gizmo_snap_distance = 0.25;
     r.s.set_settings(s);
     let before = r.rest(ROOT);

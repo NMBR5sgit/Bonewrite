@@ -204,7 +204,21 @@ impl Studio {
                     self.status = format!("Cannot open {}: {e}", lib.display());
                 }
             }
+            if ui.button("Choose library folder…").on_hover_text("Where your motion files are kept. Browse… opens there, and motions you load from elsewhere are copied there").clicked() {
+                let mut dlg = rfd::FileDialog::new();
+                if let Some(d) = self.retarget.library.as_ref().filter(|d| d.is_dir()) {
+                    dlg = dlg.set_directory(d);
+                }
+                if let Some(d) = dlg.pick_folder()
+                    && let Err(e) = self.set_motion_library(&d)
+                {
+                    self.status = format!("Motion library not changed: {e}");
+                }
+            }
         });
+        if let Some(lib) = &self.retarget.library {
+            ui.small(format!("Motion library: {}", lib.display()));
+        }
         if let Some(p) = load {
             match self.retarget.load(&self.registry, &p) {
                 Ok(()) => self.status = format!("Motion loaded: {}", self.retarget.path_text),

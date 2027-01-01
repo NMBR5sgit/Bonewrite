@@ -912,7 +912,12 @@ it is not shown) with your rigged character in the scene.
    library** shows it in your file manager. Loading the same file again reuses its copy. A
    different file with a name that is already taken is kept as `Walk (2).fbx` and so on. A
    `.gltf` motion gets its own folder with its `.bin` and image files. A file that does not
-   load is not copied. To keep the library on another drive, set `BONEWRITE_DATA_DIR`.
+   load is not copied. The panel shows which folder is the library.
+
+   **Choose library folder…** makes any folder the library, for example the folder your
+   motions are already in. A motion in that folder (or a folder inside it) is loaded where
+   it is and nothing is copied; a motion you load from somewhere else is copied into it.
+   Bonewrite remembers the folder for the next start.
 2. **Pick the clip** in **Source clip**. By default it is the first clip that moves bones.
 3. **Check the bone map.** Each row is one bone of your character, with the source bone it
    follows and why it was chosen:

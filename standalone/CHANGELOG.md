@@ -5,6 +5,11 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.6 (2027-01-01)
+
+### Added
+- **Choose where the motion library is** (ADR-0084 amendment 1). **Choose library folder…** in the Retarget tab picks any folder, for example the one your motions are already in. Browse… opens there from then on, and the choice is kept for the next start. The panel shows which folder is in use. Until you choose, the library is the `motions` folder of the user data folder, as before.
+
 ## 1.12.5 (2027-01-01)
 
 ### Added

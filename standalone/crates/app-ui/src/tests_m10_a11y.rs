@@ -35,7 +35,7 @@ fn key(k: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
 
 #[test]
 fn settings_round_trip_and_defaults() {
-    let s = Settings { theme: Theme::HighContrast, palette: HeatPalette::ColorblindSafe, ui_scale: 1.5, reduce_motion: true, show_textures: false, show_getting_started: false, offer_place_on_grid: false, gizmo_snap_distance: 0.25, gizmo_snap_degrees: 5.0, gizmo_snap_scale: 0.05 };
+    let s = Settings { theme: Theme::HighContrast, palette: HeatPalette::ColorblindSafe, ui_scale: 1.5, reduce_motion: true, show_textures: false, show_getting_started: false, offer_place_on_grid: false, gizmo_snap_distance: 0.25, gizmo_snap_degrees: 5.0, gizmo_snap_scale: 0.05, motion_library: Some(std::path::PathBuf::from(r"D:\My motions\Mixamo")) };
     let back = Settings::parse(&s.to_json());
     assert!(back.notes.is_empty(), "{:?}", back.notes);
     assert_eq!(back.settings, s);
@@ -80,7 +80,7 @@ fn missing_file_is_silent_and_corrupt_file_is_kept_and_reported() {
     assert!(!path.exists());
 
     // Changing a setting writes the file; the next start reads it back.
-    let mut changed = s.settings;
+    let mut changed = s.settings.clone();
     changed.palette = HeatPalette::ColorblindSafe;
     s.set_settings(changed);
     let mut s2 = Studio::new(registry());
@@ -120,7 +120,7 @@ fn the_heatmap_follows_the_palette() {
     s.update_heatmap();
     let i = s.doc.mesh_index(mesh).unwrap();
     let classic = s.view.colors[i].clone().unwrap();
-    let mut cb = s.settings;
+    let mut cb = s.settings.clone();
     cb.palette = HeatPalette::ColorblindSafe;
     s.set_settings(cb);
     s.update_heatmap();

@@ -318,12 +318,12 @@ impl Studio {
 
     /// Change the settings: they apply from the next frame and are saved.
     pub fn set_settings(&mut self, s: crate::settings::Settings) {
-        self.settings = s;
         if let Some(p) = &self.settings_path
             && let Err(e) = s.save(p)
         {
             self.status = e;
         }
+        self.settings = s;
     }
 
     /// Enable crash reports under `dir` (normally `<user data>/crashes`,
@@ -337,10 +337,26 @@ impl Studio {
         self.workflow.load_library(&self.registry);
     }
 
-    /// Keep loaded motion files in `dir` (normally `<user data>/motions`,
-    /// ADR-0084); the Retarget panel's Browse… opens there.
-    pub fn enable_motion_library(&mut self, dir: &Path) {
+    /// Keep loaded motion files in the folder the user chose in the
+    /// settings, else in `default` (normally `<user data>/motions`, ADR-0084
+    /// and its amendment 1); the Retarget panel's Browse… opens there. Call
+    /// after [`Studio::enable_settings_file`].
+    pub fn enable_motion_library(&mut self, default: &Path) {
+        let dir = self.settings.motion_library.clone().unwrap_or_else(|| default.to_path_buf());
+        self.retarget.library = Some(dir);
+    }
+
+    /// The user chose `dir` as the motion library: it is used from now on
+    /// and kept in the settings. The folder must exist.
+    pub fn set_motion_library(&mut self, dir: &Path) -> Result<(), String> {
+        if !dir.is_dir() {
+            return Err(format!("{} is not a folder", dir.display()));
+        }
         self.retarget.library = Some(dir.to_path_buf());
+        let s = crate::settings::Settings { motion_library: Some(dir.to_path_buf()), ..self.settings.clone() };
+        self.set_settings(s);
+        self.status = format!("Motion library: {}", dir.display());
+        Ok(())
     }
 
     pub fn enable_crash(&mut self, dir: &Path) {
@@ -630,9 +646,9 @@ impl Studio {
 
     pub fn show(&mut self, ui: &mut egui::Ui, render: Option<&RenderState>) {
         // Theme, zoom and reduced motion: applied only when they changed.
-        if self.applied_look != Some(self.settings) {
+        if self.applied_look.as_ref() != Some(&self.settings) {
             crate::theme::apply(ui.ctx(), &self.settings);
-            self.applied_look = Some(self.settings);
+            self.applied_look = Some(self.settings.clone());
         }
         self.poll_auto_weights(false);
         self.poll_analysis(false);
@@ -971,7 +987,7 @@ impl Studio {
                 }
                 let mut textures = self.settings.show_textures;
                 if ui.checkbox(&mut textures, "Textures").on_hover_text("Show material textures in the viewport (off: material colours only)").changed() {
-                    self.set_settings(crate::settings::Settings { show_textures: textures, ..self.settings });
+                    self.set_settings(crate::settings::Settings { show_textures: textures, ..self.settings.clone() });
                 }
                 self.panels_menu(ui);
                 ui.separator();

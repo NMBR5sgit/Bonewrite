@@ -64,7 +64,7 @@ impl HeatPalette {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Settings {
     pub theme: Theme,
     pub palette: HeatPalette,
@@ -86,6 +86,10 @@ pub struct Settings {
     pub gizmo_snap_distance: f32,
     pub gizmo_snap_degrees: f32,
     pub gizmo_snap_scale: f32,
+    /// The motion library folder the user chose (ADR-0084 amendment 1);
+    /// `None`: `<user data>/motions`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion_library: Option<PathBuf>,
 }
 
 impl Default for Settings {
@@ -101,6 +105,7 @@ impl Default for Settings {
             gizmo_snap_distance: 0.1,
             gizmo_snap_degrees: 15.0,
             gizmo_snap_scale: 0.1,
+            motion_library: None,
         }
     }
 }
@@ -121,7 +126,7 @@ pub fn clamp_scale(s: f32) -> f32 {
     if s.is_finite() { s.clamp(MIN_UI_SCALE, MAX_UI_SCALE) } else { 1.0 }
 }
 
-const KNOWN: [&str; 11] = [
+const KNOWN: [&str; 12] = [
     "version",
     "theme",
     "palette",
@@ -133,6 +138,7 @@ const KNOWN: [&str; 11] = [
     "gizmo_snap_distance",
     "gizmo_snap_degrees",
     "gizmo_snap_scale",
+    "motion_library",
 ];
 
 impl Settings {
@@ -208,6 +214,11 @@ impl Settings {
                     None => notes.push(format!("settings: invalid {key} {v}; using {slot}")),
                 }
             }
+        }
+        match obj.get("motion_library") {
+            None | Some(Value::Null) => {}
+            Some(Value::String(p)) if !p.trim().is_empty() => s.motion_library = Some(PathBuf::from(p)),
+            Some(v) => notes.push(format!("settings: invalid motion_library {v}; using the default folder")),
         }
         let unknown: Vec<&str> = obj.keys().map(String::as_str).filter(|k| !KNOWN.contains(k)).collect();
         if !unknown.is_empty() {

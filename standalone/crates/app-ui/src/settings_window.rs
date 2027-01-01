@@ -13,7 +13,7 @@ impl Studio {
         if !self.show_settings {
             return;
         }
-        let mut s = self.settings;
+        let mut s = self.settings.clone();
         let mut close = false;
         egui::Window::new("Settings").collapsible(false).resizable(false).show(ctx, |ui| {
             egui::Grid::new("settings-grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {

@@ -337,3 +337,34 @@ fn humanoid_names_set_by_hand_let_a_rig_with_plain_bone_names_retarget() {
     assert_eq!(fixed.mapped(), named.mapped(), "the humanoid names alone bring the whole map back; lost {lost:?}");
     assert!(fixed.entries.iter().filter(|e| e.source_bone.is_some()).all(|e| e.rule == Some(bw_rig_engine::retarget::MapRule::Humanoid) || e.rule == Some(bw_rig_engine::retarget::MapRule::HumanoidAlias) || e.rule == Some(bw_rig_engine::retarget::MapRule::Structure)), "{:?}", fixed.entries.iter().map(|e| (&e.target_name, e.rule)).collect::<Vec<_>>());
 }
+#[test]
+fn the_library_is_the_folder_the_user_chose_and_it_survives_a_restart() {
+    let root = std::env::temp_dir().join(format!("bw_motion_choose_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (settings, default, mine) = (root.join("data").join("settings.json"), root.join("data").join("motions"), root.join("My motions"));
+    std::fs::create_dir_all(&mine).unwrap();
+    std::fs::copy(bvh(), mine.join("walk_cycle.bvh")).unwrap();
+    let (mut s, ctx) = panel_studio();
+    s.enable_settings_file(&settings);
+    s.enable_motion_library(&default);
+    assert_eq!(s.retarget.library.as_ref(), Some(&default), "without a choice: the user data folder");
+    assert!(s.set_motion_library(&root.join("nowhere")).unwrap_err().contains("not a folder"));
+    assert_eq!(s.retarget.library.as_ref(), Some(&default), "a missing folder changes nothing");
+    s.set_motion_library(&mine).unwrap();
+    assert_eq!(s.retarget.browse_dir(), Some(mine.clone()), "Browse… opens in the chosen folder");
+    let l = labels(&settle(&mut s, &ctx));
+    assert!(l.iter().any(|x| *x == format!("Motion library: {}", mine.display())), "the panel shows it: {l:?}");
+    assert!(l.iter().any(|x| x == "Choose library folder…"), "{l:?}");
+    // A motion already there is used where it is: nothing is copied.
+    let reg = registry();
+    s.retarget.load(&reg, &mine.join("walk_cycle.bvh")).unwrap();
+    assert_eq!(s.retarget.motion.as_ref().unwrap().path, mine.join("walk_cycle.bvh"));
+    assert_eq!(std::fs::read_dir(&mine).unwrap().count(), 1, "no copy in the chosen folder");
+    assert!(!default.exists(), "and nothing in the default one");
+    // The next start uses the chosen folder, not the default.
+    let (mut s2, _) = panel_studio();
+    s2.enable_settings_file(&settings);
+    s2.enable_motion_library(&default);
+    assert_eq!(s2.retarget.library.as_ref(), Some(&mine), "the choice is kept in {}", settings.display());
+    let _ = std::fs::remove_dir_all(&root);
+}

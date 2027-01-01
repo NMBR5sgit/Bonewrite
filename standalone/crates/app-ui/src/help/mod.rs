@@ -539,7 +539,7 @@ impl Studio {
             self.help.show_about = true;
         }
         if startup != self.settings.show_getting_started {
-            self.set_settings(Settings { show_getting_started: startup, ..self.settings });
+            self.set_settings(Settings { show_getting_started: startup, ..self.settings.clone() });
         }
     }
 

@@ -72,3 +72,24 @@ library.
   pointing the motion at the copy.
 * A manual check on the owner's Mixamo `Catwalk Walking.fbx` (2 MB, 65
   bones): it was copied and loaded from the library.
+
+## Amendment 1 (2027-01-01, 1.12.6): the user chooses the folder
+
+The owner: "point the library at the folder they are in; in a real install
+on another computer it would be wherever they choose to save files."
+
+* **Choose library folder…** in the Retarget panel picks any existing
+  folder. It is used at once and saved in `settings.json` as
+  `motion_library` (`Settings::motion_library`, omitted while unset), so
+  the next start uses it. `Studio::set_motion_library` refuses a path that
+  is not a folder and changes nothing then.
+* Unset, the library is `<user data>/motions` as before.
+  `Studio::enable_motion_library(default)` takes the saved folder over the
+  default, so the binary calls it after `enable_settings_file`.
+* The panel always shows `Motion library: <folder>`.
+* Nothing else changes: a motion inside the folder (or below it) is used
+  where it is and nothing is copied; a motion from elsewhere is copied in.
+  So a folder of motions the user already has works as the library as it
+  is. Motions loaded from other places are then copied into that folder.
+* RISK R-23 (the library filling the system drive) is mitigated by the
+  user's choice of folder as well.

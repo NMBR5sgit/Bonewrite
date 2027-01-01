@@ -132,7 +132,7 @@ fn the_colour_blind_palette_and_high_contrast_change_the_gizmo() {
     let p = s.gizmo_screen(f.origin + f.axes[0] * 0.8 * len).unwrap();
     let c0 = best(&classic, p, red);
 
-    let mut set = s.settings;
+    let mut set = s.settings.clone();
     set.palette = HeatPalette::ColorblindSafe;
     s.set_settings(set);
     let safe = render(&mut s, &rs);
@@ -140,7 +140,7 @@ fn the_colour_blind_palette_and_high_contrast_change_the_gizmo() {
     assert_ne!(c0, c1, "the X arrow has a different colour in the colour-blind palette: {c0:?} vs {c1:?}");
     assert!(red(c1) > 40, "vermillion stays distinguishable from the background: {c1:?}");
 
-    let mut set = s.settings;
+    let mut set = s.settings.clone();
     set.theme = Theme::HighContrast;
     s.set_settings(set);
     let bold = render(&mut s, &rs);
