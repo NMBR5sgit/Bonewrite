@@ -21,11 +21,41 @@ use crate::spatial::{TriBvh, closest_on_segment};
 use crate::topology::{Rows, cotan_laplacian_with};
 use bw_core::Category;
 
+/// How far `p` lies behind the head of `s` (on its parent's side of the
+/// joint, against the bone's direction); 0 in front of the head plane.
+pub(crate) fn behind_head(p: bw_math::Vec3, s: &crate::bones::BoneSeg) -> f64 {
+    let Some(u) = bw_math::normalize(bw_math::sub(s.tail, s.head)) else { return 0.0 };
+    (-bw_math::dot(bw_math::sub(p, s.head), u)).max(0.0)
+}
+
+/// Per candidate segment: whether its parent bone is a candidate too (skin
+/// behind its head can be handed up the chain).
+pub(crate) fn handoff(ctx: &Ctx<'_>) -> Vec<bool> {
+    let cand: std::collections::HashSet<u32> = ctx.segs.iter().map(|s| s.index).collect();
+    ctx.segs
+        .iter()
+        .map(|s| u32::try_from(ctx.skeleton.bones[s.index as usize].parent_index).is_ok_and(|p| cand.contains(&p)))
+        .collect()
+}
+
 /// Nearest bone(s) of a vertex: `(bone, distance)`; two bones when they are
 /// equally near (within 1e-6 relative), each then gets half the source.
-fn sources(ctx: &Ctx<'_>, bvh: &TriBvh, w: usize, visible_only: bool) -> Vec<(u32, f64)> {
+///
+/// Skin behind a bone's head belongs to its parent's side of the joint: for
+/// choosing, the distance to such a bone grows by how far behind its head
+/// the vertex lies (when the parent can take it). Plain nearest-bone gave
+/// the thighs her lower belly, their heads sitting forward of the short,
+/// deep pelvis (run 18: thigh_l 0.60 / thigh_r 0.28 on the belly front
+/// against the author's pelvis 0.9; the legs spreading in a jumping jack
+/// tore it). The returned distance (the heat strength) stays the true one.
+fn sources(ctx: &Ctx<'_>, bvh: &TriBvh, w: usize, visible_only: bool, hand: &[bool]) -> Vec<(u32, f64)> {
     let p = ctx.topo.positions[w];
-    let mut cand: Vec<(f64, u32, usize)> = ctx.segs.iter().enumerate().map(|(k, s)| (seg_distance(p, s), s.index, k)).collect();
+    let mut cand: Vec<(f64, u32, usize)> = ctx
+        .segs
+        .iter()
+        .enumerate()
+        .map(|(k, s)| (seg_distance(p, s) + if hand.get(k).copied().unwrap_or(false) { behind_head(p, s) } else { 0.0 }, s.index, k))
+        .collect();
     let order = |a: &(f64, u32, usize), b: &(f64, u32, usize)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
     // Only the nearest `take` candidates are ever read: select them first so
     // 500 bones cost O(bones) per vertex instead of a full sort. Bone indices
@@ -37,26 +67,27 @@ fn sources(ctx: &Ctx<'_>, bvh: &TriBvh, w: usize, visible_only: bool) -> Vec<(u3
     }
     cand.sort_by(order);
     let skip = [w as u32];
-    let mut out: Vec<(u32, f64)> = Vec::new();
+    // (bone, choosing distance, true distance)
+    let mut out: Vec<(u32, f64, f64)> = Vec::new();
     for &(d, b, k) in &cand {
         if let Some(first) = out.first()
             && d > first.1 * (1.0 + 1e-6) + 1e-12
         {
             break;
         }
+        let s = &ctx.segs[k];
         if visible_only {
-            let s = &ctx.segs[k];
             let (q, _) = closest_on_segment(p, s.head, s.tail);
             if bvh.segment_blocked(p, q, &skip, 1e-6) {
                 continue;
             }
         }
-        out.push((b, d));
+        out.push((b, d, seg_distance(p, s)));
         if out.len() == 2 {
             break;
         }
     }
-    out
+    out.into_iter().map(|(b, _, d)| (b, d)).collect()
 }
 
 /// Vertices per bone-visibility slab (progress and cancellation granularity).
@@ -106,6 +137,7 @@ pub(crate) fn solve(ctx: &Ctx<'_>, out: &mut Raw, notes: &mut Vec<Note>, pr: &mu
     pr.tick(0.0, "heat: Laplacian")?;
     let (lap, mass) = cotan_laplacian_with(topo, threads);
     let bvh = TriBvh::new(topo.positions.clone(), topo.triangles.clone());
+    let hand = handoff(ctx);
     // Solve over active vertices that belong to at least one triangle.
     let mut index = vec![u32::MAX; wn];
     let mut verts: Vec<usize> = Vec::new();
@@ -136,7 +168,7 @@ pub(crate) fn solve(ctx: &Ctx<'_>, out: &mut Raw, notes: &mut Vec<Note>, pr: &mu
     let mut src: Vec<Vec<(u32, f64)>> = Vec::with_capacity(n);
     for lo in (0..n).step_by(VISIBILITY_SLAB) {
         let hi = (lo + VISIBILITY_SLAB).min(n);
-        src.extend(crate::parallel::map_ranges(hi - lo, threads, 256, |r| r.map(|k| sources(ctx, &bvh, verts[lo + k], true)).collect()));
+        src.extend(crate::parallel::map_ranges(hi - lo, threads, 256, |r| r.map(|k| sources(ctx, &bvh, verts[lo + k], true, &hand)).collect()));
         pr.tick(0.1 + 0.3 * hi as f32 / n as f32, "heat: bone visibility")?;
     }
     // Islands where nothing is visible: ignore visibility there.
@@ -149,7 +181,7 @@ pub(crate) fn solve(ctx: &Ctx<'_>, out: &mut Raw, notes: &mut Vec<Note>, pr: &mu
     let mut blind = 0usize;
     for (k, &w) in verts.iter().enumerate() {
         if !island_has[topo.island[w] as usize] {
-            src[k] = sources(ctx, &bvh, w, false);
+            src[k] = sources(ctx, &bvh, w, false, &hand);
             blind += 1;
         }
     }

@@ -111,6 +111,89 @@ fn side_of(b: &bw_ir::IrBone) -> i8 {
     }
 }
 
+/// Per bone: `Some(0)` in a leg (the humanoid upper leg and everything below
+/// it), `Some(1)` in an arm (the upper arm down), `None` for the trunk (the
+/// pelvis, spine, neck, head and the shoulder girdles).
+pub fn limb_pairs(sk: &bw_ir::IrSkeleton) -> Vec<Option<u8>> {
+    let root: Vec<Option<u8>> = sk
+        .bones
+        .iter()
+        .map(|b| match bw_rig_engine::humanoid_of(b).as_deref() {
+            Some("leftUpperLeg" | "rightUpperLeg") => Some(0),
+            Some("leftUpperArm" | "rightUpperArm") => Some(1),
+            _ => None,
+        })
+        .collect();
+    (0..sk.bones.len())
+        .map(|i| {
+            let mut j = i;
+            loop {
+                if let Some(k) = root[j] {
+                    return Some(k);
+                }
+                match usize::try_from(sk.bones[j].parent_index) {
+                    Ok(p) if p < sk.bones.len() => j = p,
+                    _ => return None,
+                }
+            }
+        })
+        .collect()
+}
+
+/// Where a limb's skin ends is the author's call: with `fade` of trust
+/// ([`helper_fade`] of the vertex's distance off the author's surface), the
+/// weight `core` gives a pair of limbs (both legs, both arms; `limb` from
+/// [`limb_pairs`]) is cut down to the author's share there, and the excess
+/// goes to the trunk bones the author weights there (else to `core`'s own
+/// trunk bones). Never adds limb weight, and the split inside the trunk and
+/// inside the limbs stays the automatic one. The pair, not each limb: at the
+/// inner thighs the author's closest point may lie on the other leg.
+///
+/// Heat diffusion gave her thighs her lower belly (run 18: the thigh heads
+/// sit forward of the short, deep pelvis; thigh 0.2-0.5 up to 0.6 of her
+/// height against the author's none above 0.48), and the legs spreading in
+/// a jumping jack rippled it. Blending every core weight toward the author
+/// instead fixed the belly but swung her lower back with the author's
+/// scapula weight.
+pub fn trim_limbs_to_author(core: &mut Vec<bw_ir::Influence>, author: &[bw_ir::Influence], limb: &[Option<u8>], fade: f32, nb: usize) {
+    use bw_ir::Influence;
+    let of = |b: u32| limb.get(b as usize).copied().flatten();
+    let sa: f32 = author.iter().map(|x| x.weight).sum();
+    if fade <= 0.0 || sa <= 1e-6 {
+        return;
+    }
+    let mut changed = false;
+    for pair in 0..2u8 {
+        let h: f32 = core.iter().filter(|x| of(x.bone_index) == Some(pair)).map(|x| x.weight).sum();
+        if h <= 1e-6 {
+            continue;
+        }
+        let a = author.iter().filter(|x| of(x.bone_index) == Some(pair)).map(|x| x.weight).sum::<f32>() / sa;
+        let target = h * (1.0 - fade) + h.min(a) * fade;
+        let excess = h - target;
+        if excess <= 1e-6 {
+            continue;
+        }
+        let trunk_a: f32 = author.iter().filter(|x| of(x.bone_index).is_none()).map(|x| x.weight).sum();
+        let trunk_h: f32 = core.iter().filter(|x| of(x.bone_index).is_none()).map(|x| x.weight).sum();
+        let gain: Vec<Influence> = if trunk_a > 1e-6 {
+            author.iter().filter(|x| of(x.bone_index).is_none()).map(|x| Influence { bone_index: x.bone_index, weight: excess * x.weight / trunk_a }).collect()
+        } else if trunk_h > 1e-6 {
+            core.iter().filter(|x| of(x.bone_index).is_none()).map(|x| Influence { bone_index: x.bone_index, weight: excess * x.weight / trunk_h }).collect()
+        } else {
+            continue;
+        };
+        for x in core.iter_mut().filter(|x| of(x.bone_index) == Some(pair)) {
+            x.weight *= target / h;
+        }
+        core.extend(gain);
+        changed = true;
+    }
+    if changed {
+        *core = ops::canonical(core, nb);
+    }
+}
+
 /// Muscle / ease helper bones (tagged by the transplant fit).
 pub fn is_helper(b: &bw_ir::IrBone) -> bool {
     b.semantic_tags.iter().any(|t| t == "muscle" || t == "ease")
@@ -227,6 +310,15 @@ pub fn rebind_transplanted(scene: &mut IrScene, sk_id: SkeletonId, source: Optio
         // Helper part + the core remainder on a virtual bone `nb`, so the
         // smoothing (which renormalises) keeps the split.
         let sides: Vec<i8> = sk.bones.iter().map(side_of).collect();
+        // Where a limb's skin ends is the author's call too (same fade as
+        // the helpers): see [`trim_limbs_to_author`].
+        let limb = limb_pairs(&sk);
+        if limb.iter().any(Option::is_some) {
+            for ((core, tv), &d) in w.iter_mut().zip(&t).zip(&off) {
+                let author: Vec<Influence> = tv.iter().filter(|x| core_mask[x.bone_index as usize]).map(|x| Influence { bone_index: carrier[x.bone_index as usize], weight: x.weight }).collect();
+                trim_limbs_to_author(core, &author, &limb, helper_fade(d), nb);
+            }
+        }
         let mut split: ops::Weights = t
             .iter()
             .zip(&w)
@@ -667,5 +759,93 @@ mod tests {
         assert_eq!(side_of(&bone(0, -1, "thigh_r", [0.0; 3], 1.0, BoneSide::None, &[])), -1);
         assert_eq!(side_of(&bone(0, -1, "spine", [0.0; 3], 1.0, BoneSide::None, &[])), 0);
         assert_eq!(side_of(&bone(0, -1, "spine", [0.0; 3], 1.0, BoneSide::Right, &[])), -1);
+    }
+
+    /// pelvis 0, spine 1, thigh_l 2, shin_l 3, thigh_r 4, girdle_l 5,
+    /// upper_arm_l 6, forearm_l 7.
+    fn limbs_rig() -> IrSkeleton {
+        let n = BoneSide::None;
+        IrSkeleton {
+            id: 1,
+            name: "limbs".into(),
+            bones: vec![
+                bone(0, -1, "pelvis", [0.0, 1.0, 0.0], 0.1, n, &[]),
+                bone(1, 0, "spine_01", [0.0, 0.1, 0.0], 0.3, n, &[]),
+                bone(2, 0, "thigh_l", [0.1, -0.05, 0.0], 0.45, BoneSide::Left, &[]),
+                bone(3, 2, "shin_l", [0.0, 0.45, 0.0], 0.4, BoneSide::Left, &[]),
+                bone(4, 0, "thigh_r", [-0.1, -0.05, 0.0], 0.45, BoneSide::Right, &[]),
+                bone(5, 1, "girdle_l", [0.03, 0.3, 0.0], 0.15, BoneSide::Left, &[]),
+                bone(6, 5, "upper_arm_l", [0.15, 0.0, 0.0], 0.3, BoneSide::Left, &[]),
+                bone(7, 6, "forearm_l", [0.0, 0.3, 0.0], 0.25, BoneSide::Left, &[]),
+            ],
+            root_count: 1,
+        }
+    }
+
+    fn w_of(v: &[Influence], b: u32) -> f32 {
+        v.iter().find(|x| x.bone_index == b).map_or(0.0, |x| x.weight)
+    }
+
+    #[test]
+    fn limb_pairs_split_legs_arms_and_trunk() {
+        let l = limb_pairs(&limbs_rig());
+        assert_eq!(l, vec![None, None, Some(0), Some(0), Some(0), None, Some(1), Some(1)], "the girdle is trunk, the upper arm down is the arm");
+    }
+
+    #[test]
+    fn trim_limbs_hands_the_belly_from_the_thighs_to_the_authors_trunk() {
+        let l = limb_pairs(&limbs_rig());
+        let inf = |b: u32, w: f32| Influence { bone_index: b, weight: w };
+        let sum = |v: &[Influence]| v.iter().map(|x| x.weight).sum::<f32>();
+        // Her belly: heat gave the thighs 0.7; the author gives the pelvis.
+        let heat = vec![inf(1, 0.3), inf(2, 0.5), inf(4, 0.2)];
+        let author = [inf(0, 0.9), inf(1, 0.1)];
+        let mut c = heat.clone();
+        trim_limbs_to_author(&mut c, &author, &l, 1.0, 8);
+        assert!(w_of(&c, 2) == 0.0 && w_of(&c, 4) == 0.0, "full trust: no thigh left {c:?}");
+        assert!((w_of(&c, 0) - 0.63).abs() < 1e-6 && (w_of(&c, 1) - 0.37).abs() < 1e-6, "the excess goes to the author's trunk split {c:?}");
+        assert!((sum(&c) - 1.0).abs() < 1e-6);
+        // Half trust: half the cut, the thighs keep their own ratio.
+        let mut c = heat.clone();
+        trim_limbs_to_author(&mut c, &author, &l, 0.5, 8);
+        assert!((w_of(&c, 2) - 0.25).abs() < 1e-6 && (w_of(&c, 4) - 0.1).abs() < 1e-6, "{c:?}");
+        assert!((w_of(&c, 0) - 0.315).abs() < 1e-6 && (w_of(&c, 1) - 0.335).abs() < 1e-6, "{c:?}");
+        assert!((sum(&c) - 1.0).abs() < 1e-6);
+        // No trust (skin standing off), or no author weight: untouched.
+        for (f, a) in [(0.0, &author[..]), (1.0, &[][..])] {
+            let mut c = heat.clone();
+            trim_limbs_to_author(&mut c, a, &l, f, 8);
+            assert_eq!(c, heat);
+        }
+    }
+
+    #[test]
+    fn trim_limbs_never_adds_limb_weight_and_judges_the_pair() {
+        let l = limb_pairs(&limbs_rig());
+        let inf = |b: u32, w: f32| Influence { bone_index: b, weight: w };
+        // Inner left thigh whose closest author point is on the right leg:
+        // the pair's share is the author's 1.0, so nothing moves.
+        let heat = vec![inf(1, 0.1), inf(2, 0.9)];
+        let mut c = heat.clone();
+        trim_limbs_to_author(&mut c, &[inf(4, 1.0)], &l, 1.0, 8);
+        assert_eq!(c, heat);
+        // The author gives a limb more than heat does: heat stays.
+        let heat = vec![inf(1, 1.0)];
+        let mut c = heat.clone();
+        trim_limbs_to_author(&mut c, &[inf(2, 1.0)], &l, 1.0, 8);
+        assert_eq!(c, heat);
+        // No author trunk weight there: the excess goes to heat's own trunk.
+        let mut c = vec![inf(1, 0.5), inf(2, 0.5)];
+        trim_limbs_to_author(&mut c, &[inf(6, 1.0)], &l, 1.0, 8);
+        assert_eq!(c, vec![inf(1, 1.0)]);
+        // The arms too: the author keeps the skin on the girdle.
+        let mut c = vec![inf(5, 0.4), inf(6, 0.6)];
+        trim_limbs_to_author(&mut c, &[inf(5, 1.0)], &l, 1.0, 8);
+        assert_eq!(c, vec![inf(5, 1.0)]);
+        // Nowhere to put it (heat has no trunk, author none): untouched.
+        let heat = vec![inf(2, 1.0)];
+        let mut c = heat.clone();
+        trim_limbs_to_author(&mut c, &[inf(6, 1.0)], &l, 1.0, 8);
+        assert_eq!(c, heat);
     }
 }

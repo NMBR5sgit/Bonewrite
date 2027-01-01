@@ -48,7 +48,7 @@ pub use retarget::{
 pub use retarget_quality::{QualityCode, QualityIssue, QualityReport, check_retarget_quality};
 pub use skin::{Palette, SkinCache, SkinMethod, SkinStats, apply_morphs, palette};
 pub use transplant::{
-    CONFORM_JOINTS, ConformReport, align_bone_axes, cap_helper_lengths, centre_limb_joints, conform_to_points, guide_joints, reframe_clip, MuscleKind, SceneClipFate, TransplantError, TransplantOptions, Transplanted, classify_bone, conform_to_rig, copy_clip, fit_skeleton, prune_rig_refs, source_deform_skeleton, source_skin_surface, SkinSurface, unmirror_clip, unmirror_frames,
+    CONFORM_JOINTS, ConformReport, align_bone_axes, humanoid_of, mirror_limb_roots, cap_helper_lengths, centre_limb_joints, conform_to_points, guide_joints, reframe_clip, MuscleKind, SceneClipFate, TransplantError, TransplantOptions, Transplanted, classify_bone, conform_to_rig, copy_clip, fit_skeleton, prune_rig_refs, source_deform_skeleton, source_skin_surface, SkinSurface, unmirror_clip, unmirror_frames,
     rebind_ibms, scene_mesh_bounds, snap_feet_to_mesh, snap_feet_facing, target_facing, Facing, orient_hands_to_mesh, HandTwist, transplant_scene,
 };
 

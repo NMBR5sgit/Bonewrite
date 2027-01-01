@@ -814,7 +814,7 @@ pub struct ConformReport {
 /// The humanoid name of a bone: explicit, else the naming-convention alias,
 /// else the alias of the name without trailing numbering (`head_01` ->
 /// `head`, `neck_01` -> `neck`).
-pub(crate) fn humanoid_of(b: &IrBone) -> Option<String> {
+pub fn humanoid_of(b: &IrBone) -> Option<String> {
     if let Some(h) = crate::retarget::humanoid_explicit(b).map(str::to_string).or_else(|| crate::retarget::humanoid_alias(b)) {
         return Some(h);
     }
@@ -1009,11 +1009,55 @@ pub fn centre_limb_joints(joints: &mut std::collections::BTreeMap<String, (Vec3,
             }
         }
     }
+    mirror_limb_roots(joints);
     joints
         .iter()
         .filter_map(|(k, v)| before.get(k).map(|b| (k.clone(), bw_math::length(bw_math::sub(v.0, *b)))))
         .filter(|(_, d)| *d > 0.0)
         .collect()
+}
+
+/// Largest difference (fraction of the upper limb's length) between the
+/// mirrored middle joints (knees, elbows) for [`mirror_limb_roots`] to treat
+/// a pair of limbs as resting in a mirrored pose.
+pub const MIRROR_POSE_TOLERANCE: f64 = 0.15;
+
+/// Make the limb roots (hips, shoulders) mirror images across the pair's
+/// midline when the limbs rest in a mirrored pose (their middle joints
+/// mirror within [`MIRROR_POSE_TOLERANCE`] of the limb length): same height,
+/// same depth, same distance out. The root is the one joint
+/// [`centre_limb_joints`] places indirectly (from the tube's offset down the
+/// limb), and that offset is noisy where the thighs touch: run 18 moved her
+/// left hip 4.7 cm and her right 1.0 cm, her left hip joint ended up 3.8 cm
+/// forward of her right, and the left thigh took her lower belly. Returns
+/// the pairs mirrored.
+pub fn mirror_limb_roots(joints: &mut std::collections::BTreeMap<String, (Vec3, String)>) -> usize {
+    let mut done = 0;
+    for (root, mid) in [("UpperLeg", "LowerLeg"), ("UpperArm", "LowerArm")] {
+        let get = |j: &std::collections::BTreeMap<String, (Vec3, String)>, n: String| j.get(&n).map(|x| x.0);
+        let (Some(rl), Some(rr), Some(ml), Some(mr)) = (
+            get(joints, format!("left{root}")),
+            get(joints, format!("right{root}")),
+            get(joints, format!("left{mid}")),
+            get(joints, format!("right{mid}")),
+        ) else {
+            continue;
+        };
+        let cx = (rl[0] + rr[0]) * 0.5;
+        let len = (bw_math::length(bw_math::sub(ml, rl)) + bw_math::length(bw_math::sub(mr, rr))) * 0.5;
+        // The middle joints, the right one mirrored across x = cx.
+        let mr_m = [2.0 * cx - mr[0], mr[1], mr[2]];
+        if !(len > 1e-9) || bw_math::length(bw_math::sub(ml, mr_m)) > MIRROR_POSE_TOLERANCE * len {
+            continue;
+        }
+        let out = ((rl[0] - cx).abs() + (rr[0] - cx).abs()) * 0.5;
+        let sl = if rl[0] >= cx { 1.0 } else { -1.0 };
+        let (y, z) = ((rl[1] + rr[1]) * 0.5, (rl[2] + rr[2]) * 0.5);
+        joints.get_mut(&format!("left{root}")).unwrap().0 = [cx + sl * out, y, z];
+        joints.get_mut(&format!("right{root}")).unwrap().0 = [cx - sl * out, y, z];
+        done += 1;
+    }
+    done
 }
 
 /// [`conform_to_rig`] onto explicit joint targets (humanoid name -> world
@@ -2631,6 +2675,54 @@ mod tests {
         }
         // Size-relative: the same shape at half, one and twice her size.
         assert!(rel.windows(2).all(|w| (w[0] - w[1]).abs() < 1e-6), "girdle offset / size must not depend on size: {rel:?}");
+    }
+
+    fn joints_of(list: &[(&str, Vec3)]) -> std::collections::BTreeMap<String, (Vec3, String)> {
+        list.iter().map(|(n, p)| (n.to_string(), (*p, n.to_string()))).collect()
+    }
+
+    #[test]
+    fn mirror_limb_roots_evens_out_the_hips_at_any_size() {
+        for k in [0.5, 1.0, 2.0] {
+            let s = |v: Vec3| bw_math::scale(v, k);
+            // Her run-18 hips: the left 3.8 cm forward and 1.3 cm lower,
+            // off-centre; the knees mirror each other.
+            let mut j = joints_of(&[
+                ("leftUpperLeg", s([0.084, 0.965, 0.042])),
+                ("rightUpperLeg", s([-0.110, 0.978, 0.004])),
+                ("leftLowerLeg", s([0.10, 0.53, 0.01])),
+                ("rightLowerLeg", s([-0.126, 0.53, 0.01])),
+                ("leftUpperArm", s([0.2, 1.45, 0.0])),
+                ("rightUpperArm", s([-0.2, 1.45, 0.0])),
+                ("leftLowerArm", s([0.45, 1.45, 0.0])),
+                ("rightLowerArm", s([-0.45, 1.45, 0.0])),
+            ]);
+            let knees = (j["leftLowerLeg"].0, j["rightLowerLeg"].0);
+            assert_eq!(mirror_limb_roots(&mut j), 2, "size {k}");
+            let (l, r) = (j["leftUpperLeg"].0, j["rightUpperLeg"].0);
+            let cx = (0.084 - 0.110) * 0.5 * k;
+            assert!((l[0] - cx - 0.097 * k).abs() < 1e-12 && (cx - r[0] - 0.097 * k).abs() < 1e-12, "size {k}: same distance out {l:?} {r:?}");
+            assert!((l[1] - 0.9715 * k).abs() < 1e-12 && (l[1] - r[1]).abs() < 1e-12, "size {k}: same height {l:?} {r:?}");
+            assert!((l[2] - 0.023 * k).abs() < 1e-12 && (l[2] - r[2]).abs() < 1e-12, "size {k}: same depth {l:?} {r:?}");
+            assert_eq!((j["leftLowerLeg"].0, j["rightLowerLeg"].0), knees, "size {k}: the knees are left alone");
+            // Already mirrored shoulders stay exactly where they were.
+            assert_eq!(j["leftUpperArm"].0, s([0.2, 1.45, 0.0]));
+            assert_eq!(j["rightUpperArm"].0, s([-0.2, 1.45, 0.0]));
+        }
+    }
+
+    #[test]
+    fn mirror_limb_roots_leaves_an_unmirrored_pose_alone() {
+        // One knee raised (a stride): the hips differ for a reason.
+        let hips = [("leftUpperLeg", [0.09, 0.96, 0.04]), ("rightUpperLeg", [-0.1, 0.98, 0.0])];
+        let mut j = joints_of(&[hips[0], hips[1], ("leftLowerLeg", [0.1, 0.75, 0.35]), ("rightLowerLeg", [-0.1, 0.53, 0.0])]);
+        let before = j.clone();
+        assert_eq!(mirror_limb_roots(&mut j), 0);
+        assert_eq!(j, before);
+        // A missing knee: nothing to judge the pose by.
+        let mut j = joints_of(&hips);
+        assert_eq!(mirror_limb_roots(&mut j), 0);
+        assert_eq!(j, joints_of(&hips));
     }
 
     #[test]

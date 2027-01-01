@@ -5,6 +5,11 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.11.8 (2026-12-31)
+
+### Fixed
+- **Her belly no longer ripples in jumping jacks** (ADR-0081 amendment 3): the transplanted thighs no longer own her lower belly. Her hip joints are mirrored (the left had been placed 3.8 cm forward of the right), the muscle-rig author's weights decide where each limb's skin ends, and automatic heat weights give skin behind a bone's head to the bone above it. Before, the legs spreading pulled the belly skin unevenly into ridges that showed from the side.
+
 ## 1.11.7 (2026-12-31)
 
 ### Fixed

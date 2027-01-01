@@ -147,6 +147,62 @@ armpit shear is much smaller. Still open (R-19): a small skin crease at the
 armpit with the arms raised, and the belly creasing in jumping_jack, which
 predates this change.
 
+## Amendment 3 (1.11.8): the belly stays with the trunk
+
+Problem: seen from the side during jumping jacks (t=0.58), her belly front
+rippled. The original rig keeps a smooth belly in the same pose. Weight
+profile down her front midline (Blender, fractions of her height): from 0.50
+to 0.58 her belly was weighted to `thigh_l` (up to 0.60) and `thigh_r` (up to
+0.28), with no `pelvis`. The author gives it to the pelvis (0.86-0.97),
+blending into spine_03/04/05, and puts no thigh weight above 0.48. On her
+dense mesh (about 2 mm edges), the legs spreading turned vertex-to-vertex
+differences in thigh weight into visible ridges.
+
+Causes and decisions:
+* **Hips not mirrored.** `centre_limb_joints` moved her left hip 4.7 cm and
+  her right 1.0 cm (the hip is placed indirectly, from the thigh tube's
+  offset). Her left hip joint ended up 3.8 cm forward of her right and 1.3 cm
+  lower, so the left thigh took more of her belly. New `mirror_limb_roots`:
+  when the middle joints (knees, elbows) mirror each other within
+  `MIRROR_POSE_TOLERANCE` = 0.15 of the limb length, the roots (hips,
+  shoulders) get the same height, the same depth and the same distance from
+  the pair's midline. Tests: `mirror_limb_roots_evens_out_the_hips_at_any_size`
+  (sizes 0.5, 1, 2) and `mirror_limb_roots_leaves_an_unmirrored_pose_alone`.
+* **Heat diffusion's nearest bone.** When choosing a vertex's heat source,
+  the distance to a bone grows by how far the vertex lies behind that bone's
+  head, if the bone's parent is also a candidate. The true distance still sets
+  the heat strength. This is general: skin above a joint goes to the bone
+  above it. Tests: `heat_gives_skin_behind_a_bones_head_to_its_parent_at_any_size`
+  (it fails with the rule removed: pelvis 0.40 against 0.56) and
+  `behind_head_is_the_distance_past_the_head_plane`. On her mesh this alone
+  did not move the groin line: the author gives the pelvis skin slightly
+  below the hip joint, along the groin crease.
+* **The author decides where each limb's skin ends** (`trim_limbs_to_author`,
+  `limb_pairs`). The trust is the same as the helpers' fade (`helper_fade`):
+  full within 0.01 of her size off the author's surface, none past 0.03. If
+  heat gives a limb pair (both legs, or both arms from the upper arm down)
+  more weight than the author does, the excess goes to the trunk bones the
+  author weights there (otherwise to heat's own trunk bones). It never adds
+  limb weight, and the split inside the trunk and inside each limb stays the
+  heat's. It works on the pair, not on each limb, because at her inner thighs
+  the author's closest point can lie on the other leg. Tests:
+  `trim_limbs_hands_the_belly_from_the_thighs_to_the_authors_trunk`,
+  `trim_limbs_never_adds_limb_weight_and_judges_the_pair` and
+  `limb_pairs_split_legs_arms_and_trunk`.
+
+Rejected: blending all the main-bone weights toward the author. It fixed the
+belly, but the author's scapula weight then swung her lower side-back when
+the arms went up (crease mean at the worst 2000 vertices, 0.62-0.70 of her
+height: 0.00036 to 0.00074), and 21 vertices past the elbow stopped being
+forearm-led.
+
+Result (crease p95 as a fraction of her height, jumping_jack t=0.58):
+belly 0.56-0.62 went from 0.00065 to 0.00022, and 0.50-0.56 from 0.00053
+to 0.00039. The side-back stays at 1.11.7's value (0.00034). Arms past the
+elbow are 100 % forearm-led. The arms-down shoulders are unchanged (joint
+0.112 / 0.121 of her height). In renders her belly is smooth from the front,
+the side and the back.
+
 ## Male skeleton: additions to carry over
 
 The female file now has 12 ribs per side and a sternum. The male file needs:

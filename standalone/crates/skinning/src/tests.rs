@@ -80,6 +80,62 @@ fn assert_bottom_top(out: &crate::AutoOutput, p: &[[f32; 3]]) {
     assert_eq!(out.weights[mid].len(), 2, "{:?} joint {:?}", out.method, out.weights[mid]);
 }
 
+/// A torso tube with a long "pelvis" at its back and a "thigh" whose head
+/// sits forward and low, pointing down (her hips: the thigh heads forward of
+/// the spine). Scaled by `k`.
+fn hip_rig(k: f64) -> IrSkeleton {
+    let pelvis = IrBone::new(1, -1, "pelvis", Trs { t: [0.0, 0.8 * k, -0.2 * k], ..Trs::IDENTITY }, 0.6 * k);
+    let thigh = IrBone::new(2, 0, "thigh", Trs { t: [0.0, 0.0, 0.4 * k], r: quat_from_axis_angle([0.0, 0.0, 1.0], std::f64::consts::PI), s: [1.0; 3] }, 0.75 * k);
+    let mut sk = IrSkeleton { id: 1, name: "hips".into(), bones: vec![pelvis, thigh], root_count: 0 };
+    sk.recount_roots();
+    sk
+}
+
+#[test]
+fn heat_gives_skin_behind_a_bones_head_to_its_parent_at_any_size() {
+    for k in [0.3f32, 1.0, 3.0] {
+        let (p0, i) = tube(0.0, 2.0, 0.3, 41, 16);
+        let p: Vec<[f32; 3]> = p0.iter().map(|q| [q[0] * k, q[1] * k, q[2] * k]).collect();
+        let sk = hip_rig(k as f64);
+        let segs = crate::bones::bind_segments(&sk);
+        let out = auto_weights(&AutoInput { positions: &p, indices: &i, skeleton: &sk, existing: None }, &AutoSettings { method: Method::Heat, ..Default::default() }, &mut |_, _| true).expect("weights");
+        assert_eq!(out.method, Method::Heat);
+        let kk = k as f64;
+        let (mut belly, mut leg) = (0, 0);
+        for (v, q) in p.iter().enumerate() {
+            let (y, z) = (q[1] as f64 / kk, q[2] as f64 / kk);
+            let x = q[0] as f64 / kk;
+            let front = z > 0.25 && x.abs() < 0.15;
+            if front && (1.1..=1.25).contains(&y) {
+                // The setup matters: plain nearest-bone picks the thigh here.
+                let qd = to_f64(*q);
+                assert!(crate::bones::seg_distance(qd, &segs[1]) < crate::bones::seg_distance(qd, &segs[0]), "size {k}: thigh must be nearer at y {y}");
+                let w = weight_of(&out.weights[v], 0);
+                assert!(w > 0.5, "size {k}: belly vertex y {y:.2} must be led by the pelvis, got {:?}", out.weights[v]);
+                belly += 1;
+            }
+            if front && y < 0.55 {
+                let w = weight_of(&out.weights[v], 1);
+                assert!(w > 0.6, "size {k}: vertex y {y:.2} below the hip must follow the thigh, got {:?}", out.weights[v]);
+                leg += 1;
+            }
+        }
+        assert!(belly >= 6 && leg >= 6, "size {k}: sampled {belly} belly / {leg} leg vertices");
+    }
+}
+
+#[test]
+fn behind_head_is_the_distance_past_the_head_plane() {
+    let s = crate::bones::BoneSeg { index: 0, head: [0.0, 1.0, 0.0], tail: [0.0, 0.0, 0.0], deform: true };
+    // The bone points down: above its head is behind it.
+    assert!((crate::heat::behind_head([0.3, 1.25, 0.0], &s) - 0.25).abs() < 1e-12);
+    assert_eq!(crate::heat::behind_head([0.3, 0.5, 0.0], &s), 0.0);
+    assert_eq!(crate::heat::behind_head([0.3, 1.0, 0.0], &s), 0.0);
+    // A zero-length bone has no direction: never behind.
+    let z = crate::bones::BoneSeg { tail: [0.0, 1.0, 0.0], ..s };
+    assert_eq!(crate::heat::behind_head([0.0, 2.0, 0.0], &z), 0.0);
+}
+
 #[test]
 fn canonical_sums_sorts_and_drops() {
     let c = canonical(&[inf(2, 0.25), inf(0, 0.5), inf(2, 0.25), inf(9, 1.0), inf(1, -0.1), inf(3, f32::NAN)], 4);
