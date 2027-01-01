@@ -16,17 +16,30 @@ pub fn animated_pose(scene: &IrScene, clip: &IrAnimationClip, t: f64) -> ScenePo
     p
 }
 
-/// A clip loops when its last pose equals its first (within 1e-5).
+/// A clip loops when its last pose equals its first: translations within
+/// 0.1 % of the skeleton's size (at least 1e-5), rotations within ~0.16°,
+/// scales within 1e-5. Relative, because a mocap loop rarely closes
+/// exactly: her jumping_jack ends 0.9 mm off (of 1.9 m) and its springs
+/// snapped back each cycle.
 pub fn is_loop(scene: &IrScene, clip: &IrAnimationClip) -> bool {
     let end = f64::from(clip.end_time());
     if end.is_nan() || end <= 0.0 {
         return false;
     }
     let (a, b) = (animated_pose(scene, clip, 0.0), animated_pose(scene, clip, end));
-    a.skeletons.iter().zip(&b.skeletons).all(|(pa, pb)| {
+    a.skeletons.iter().zip(&b.skeletons).zip(&scene.skeletons).all(|((pa, pb), sk)| {
+        let heads: Vec<[f64; 3]> = pa.world(sk).iter().map(|m| [m[12], m[13], m[14]]).collect();
+        let size = (0..3)
+            .map(|i| {
+                let (lo, hi) = heads.iter().fold((f64::MAX, f64::MIN), |(lo, hi), h| (lo.min(h[i]), hi.max(h[i])));
+                if hi >= lo { (hi - lo).powi(2) } else { 0.0 }
+            })
+            .sum::<f64>()
+            .sqrt();
+        let tol = (1e-3 * size).max(1e-5);
         pa.locals.iter().zip(&pb.locals).all(|(x, y)| {
             let dq = x.r.iter().zip(&y.r).map(|(p, q)| p * q).sum::<f64>().abs();
-            x.t.iter().zip(&y.t).all(|(p, q)| (p - q).abs() <= 1e-5) && x.s.iter().zip(&y.s).all(|(p, q)| (p - q).abs() <= 1e-5) && dq >= 1.0 - 1e-9
+            x.t.iter().zip(&y.t).all(|(p, q)| (p - q).abs() <= tol) && x.s.iter().zip(&y.s).all(|(p, q)| (p - q).abs() <= 1e-5) && dq >= 1.0 - 1e-6
         })
     })
 }

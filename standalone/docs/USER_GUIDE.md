@@ -325,6 +325,50 @@ import, unless the import option `merge_skeletons` is `false`. On the command li
 `merge_skeletons` section with the skeletons before and after, the bones unified and the
 skipped merges.
 
+### Draw and fix a skeleton with the mouse
+
+This is the easiest way to make or correct a skeleton. You do not need to know another 3D
+program. The tools are in the row above the viewport, next to **Select**, **Move**,
+**Rotate** and **Scale**. While a tool is on, the viewport shows short instructions in its
+top-left corner.
+
+**Draw bones** (`B`):
+
+1. Click on the model where the bone should start. Bonewrite places the joint in the middle
+   of the body under the pointer, not on the skin. (It uses the same centring as the
+   landmarks.)
+2. Move the pointer. A green line shows the bone you are about to make.
+3. Click where the bone should end. The bone is made and selected.
+4. Keep clicking: each click adds a bone that starts at the end of the last one, so you
+   draw a whole arm or leg as a chain.
+5. To start from an existing joint, click it. Joints are drawn as small crosses and the
+   one under the pointer turns yellow. To finish a bone on an existing joint, click that
+   joint; the new bone connects to it and the chain stops there.
+6. `Esc` or right-click stops the bone you are drawing. `Esc` again leaves the tool.
+
+If the scene has no skeleton yet, the first bone makes one. Each bone is one undo step
+(`Ctrl+Z`), also the first one with its new skeleton.
+
+**Draw spine**: set the number of bones in the box next to the button (5 by default). Press
+on the model, drag along it and release. The stroke becomes a chain of that many equal,
+connected bones, centred inside the model and named `spine_01`, `spine_02` and so on. Start
+the stroke on a joint to hang the chain from it. One stroke is one undo step.
+
+**Move a joint** (`Alt`+drag, in any tool): hold `Alt`, press on a joint and drag. Every
+bone that ends or starts at that joint follows, so an elbow bends the upper arm and the
+forearm together, and a chest joint moves the spine's end, the neck and both collarbones.
+Each bone keeps its other end and its parent. A bone that only happens to lie near the
+joint but is not connected to it through the hierarchy does not move. The joint and its
+bones are drawn yellow while you drag. `Esc` or right-click cancels the drag exactly. One
+drag is one undo step. `Alt`+drag away from any joint still orbits.
+
+The camera works as always while a tool is on: drag to orbit, right-drag or middle-drag
+to pan, the wheel to zoom. A drag never places a joint; only a click does.
+
+This works on any skeleton: one you drew, an imported one, or one made by
+**Fit skeleton to model** or the automatic rigger. If the skeleton is already bound to the
+mesh, the mesh keeps its old bind while you move joints. Bind again (Skin panel) when the
+skeleton fits.
 ### Rig by hand
 
 Everything here is in the **Rig** panel, with names and values in the **Inspector**.
@@ -370,7 +414,8 @@ Every edit is one undo step (`Ctrl+Z`).
    size or shape, use **File → Load skeleton and fit to model…** (see
    [Reuse a rig on another model](#reuse-a-rig-on-another-model)).
 
-You can also drag bones in the viewport with the gizmo (see
+To draw bones by clicking on the model and to move joints, see
+[Draw and fix a skeleton with the mouse](#draw-and-fix-a-skeleton-with-the-mouse). You can also drag bones in the viewport with the gizmo (see
 [Move bones with the gizmo](#move-bones-with-the-gizmo)). For landmarks you click on the
 model (see Templates).
 
@@ -1684,6 +1729,11 @@ These are all the shortcuts in the Studio. `Ctrl` is the Control key.
 | `W` | Gizmo: move the selected bones |
 | `E` | Gizmo: rotate the selected bones |
 | `R` | Gizmo: scale the selected bones |
+| `B` | Draw bones: click the model to place joints; each second click finishes a bone (press again: off) |
+| Click (Draw bones) | Place a joint on the model, centred inside it; a second click finishes the bone, a click on a joint connects to it |
+| Drag on the model (Draw spine) | Draw a stroke that becomes a chain of bones |
+| `Esc` or right-click (drawing bones) | Stop the bone being drawn; `Esc` again leaves the tool |
+| `Alt+drag` (on a joint) | Move the joint: every bone end attached to it follows; one drag is one undo step |
 | `Alt+Left`, `Alt+Right` | Nudge the selected bones along -X, +X by one snap step (add `Shift`: a tenth) |
 | `Alt+Down`, `Alt+Up` | Nudge along -Y, +Y |
 | `Alt+PageDown`, `Alt+PageUp` | Nudge along -Z, +Z |

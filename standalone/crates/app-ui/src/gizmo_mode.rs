@@ -101,6 +101,8 @@ impl Studio {
         self.doc.selected_bone().is_some()
             && self.paint.is_none()
             && self.workflow.placing.is_none()
+            && self.draw.tool.is_none()
+            && self.draw.drag.is_none()
             && self.fit.as_ref().is_none_or(|d| d.placing.is_none())
             && self.pose.as_ref().is_none_or(|p| p.motion.is_none() && p.clip.is_none())
     }
@@ -432,6 +434,9 @@ impl Studio {
             ui.selectable_value(&mut mode, Some(Mode::Scale), "Scale (R)").on_hover_text("Scale the selected bones: drag an axis or the centre cube");
             if mode != before {
                 self.gizmo_set_mode(mode);
+                if mode.is_some() {
+                    self.draw_set_tool(None);
+                }
             }
             egui::ComboBox::from_id_salt("gizmo_space").width(70.0).selected_text(self.gizmo.space.label()).show_ui(ui, |ui| {
                 for s in Space::ALL {
@@ -443,6 +448,7 @@ impl Studio {
                     ui.selectable_value(&mut self.gizmo.pivot, p, p.label());
                 }
             });
+            self.draw_toolbar(ui);
         });
     }
 

@@ -1,0 +1,448 @@
+//! Skeleton Edit in Studio (ADR-0083), headless, driven by pointer events
+//! the way a beginner uses it: two clicks make a bone centred in the model,
+//! clicking a joint connects, Alt+dragging a joint moves every bone end
+//! attached to it (elbow, branching chest, a fitted biped), a stroke becomes
+//! a connected spine, and the camera still orbits, pans and zooms.
+
+use crate::studio::bone_draw::DrawTool;
+use crate::document::{BoneRef, Document};
+use crate::studio::Studio;
+use crate::tests::registry;
+use bw_core::rig_tools::{self, BoneEnd, End, joint_members};
+use bw_ir::{IrMesh, IrNode, IrScene};
+use bw_math::{Trs, Vec3 as V3, length, sub};
+use eframe::egui;
+use glam::{DVec3, Vec3};
+
+/// Closed capped tube along +Y, radius `r`, from y 0 to `h`.
+fn tube(h: f32, r: f32) -> IrMesh {
+    let (rings, segs) = (21usize, 16usize);
+    let mut p = Vec::new();
+    let mut idx = Vec::new();
+    for i in 0..rings {
+        let y = h * i as f32 / (rings - 1) as f32;
+        for j in 0..segs {
+            let a = std::f32::consts::TAU * j as f32 / segs as f32;
+            p.push([r * a.cos(), y, r * a.sin()]);
+        }
+    }
+    for i in 0..rings - 1 {
+        for j in 0..segs {
+            let a = (i * segs + j) as u32;
+            let b = (i * segs + (j + 1) % segs) as u32;
+            idx.extend_from_slice(&[a, a + segs as u32, b, b, a + segs as u32, b + segs as u32]);
+        }
+    }
+    let (bottom, top) = (p.len() as u32, p.len() as u32 + 1);
+    p.push([0.0, 0.0, 0.0]);
+    p.push([0.0, h, 0.0]);
+    let last = ((rings - 1) * segs) as u32;
+    for j in 0..segs as u32 {
+        let k = (j + 1) % segs as u32;
+        idx.extend_from_slice(&[bottom, j, k, top, last + k, last + j]);
+    }
+    IrMesh { id: 7, name: "tube".into(), normals: p.iter().map(|_| [1.0, 0.0, 0.0]).collect(), positions: p, indices: idx, ..Default::default() }
+}
+
+/// A 2 m tube of radius 0.3 and no skeleton.
+fn tube_scene() -> IrScene {
+    let mut s = IrScene::default();
+    s.meshes.push(tube(2.0, 0.3));
+    s.nodes.push(IrNode { id: 2, name: "body".into(), parent: None, local: Trs::IDENTITY, mesh: Some(7), skeleton: None, tags: vec![], visible: true });
+    s
+}
+
+struct Rig {
+    s: Studio,
+    ctx: egui::Context,
+    vp: egui::Rect,
+    mods: egui::Modifiers,
+}
+
+/// One frame; returns the viewport rectangle (it moves when the toolbar
+/// changes height, e.g. when the Draw spine bone count appears).
+fn frame(s: &mut Studio, ctx: &egui::Context, events: Vec<egui::Event>, mods: egui::Modifiers) -> Option<egui::Rect> {
+    let mut all = vec![egui::Event::ModifiersChanged(mods)];
+    all.extend(events);
+    let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))), events: all, ..Default::default() };
+    let mut out = ctx.run_ui(input, |ui| s.show(ui, None));
+    out.textures_delta.clear();
+    out.platform_output
+        .accesskit_update?
+        .nodes
+        .iter()
+        .find(|(_, n)| n.label().is_some_and(|l| l.starts_with("3D viewport:")))
+        .and_then(|(_, n)| n.bounds())
+        .map(|b| egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32)))
+}
+
+fn rig(doc: Document, lo: Vec3, hi: Vec3) -> Rig {
+    let mut s = Studio::new(registry());
+    s.doc = doc;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    frame(&mut s, &ctx, Vec::new(), egui::Modifiers::NONE);
+    s.camera = bw_render::OrbitCamera { target: (lo + hi) * 0.5, distance: 4.0, yaw: 0.3, pitch: 0.15, ..Default::default() };
+    s.camera.frame(lo, hi);
+    let vp = frame(&mut s, &ctx, Vec::new(), egui::Modifiers::NONE).expect("viewport node");
+    Rig { s, ctx, vp, mods: egui::Modifiers::NONE }
+}
+
+fn button(pos: egui::Pos2, b: egui::PointerButton, pressed: bool, mods: egui::Modifiers) -> egui::Event {
+    egui::Event::PointerButton { pos, button: b, pressed, modifiers: mods }
+}
+fn key(k: egui::Key) -> egui::Event {
+    egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }
+}
+
+impl Rig {
+    fn run(&mut self, events: Vec<egui::Event>) {
+        if let Some(vp) = frame(&mut self.s, &self.ctx, events, self.mods) {
+            self.vp = vp;
+        }
+    }
+    fn at(&self, p: V3) -> egui::Pos2 {
+        let l = self.s.gizmo_screen(DVec3::from_array(p)).expect("in front of the camera");
+        self.vp.min + egui::vec2(l.x, l.y)
+    }
+    fn move_to(&mut self, p: egui::Pos2) {
+        self.run(vec![egui::Event::PointerMoved(p)]);
+    }
+    fn click(&mut self, p: egui::Pos2) {
+        self.move_to(p);
+        self.move_to(p);
+        self.run(vec![button(p, egui::PointerButton::Primary, true, self.mods)]);
+        self.run(vec![button(p, egui::PointerButton::Primary, false, self.mods)]);
+        self.run(Vec::new());
+    }
+    fn drag_start(&mut self, from: egui::Pos2, to: egui::Pos2, n: usize) {
+        self.move_to(from);
+        self.move_to(from);
+        self.run(vec![button(from, egui::PointerButton::Primary, true, self.mods)]);
+        for k in 1..=n {
+            self.move_to(from + (to - from) * (k as f32 / n as f32));
+        }
+    }
+    fn release(&mut self, p: egui::Pos2) {
+        self.run(vec![button(p, egui::PointerButton::Primary, false, self.mods)]);
+        self.run(Vec::new());
+    }
+    fn drag(&mut self, from: egui::Pos2, to: egui::Pos2) {
+        self.drag_start(from, to, 8);
+        self.release(to);
+    }
+    fn alt(&mut self, on: bool) {
+        self.mods = if on { egui::Modifiers::ALT } else { egui::Modifiers::NONE };
+        self.run(Vec::new());
+    }
+    fn steps(&self) -> usize {
+        self.s.doc.history.undo_labels().len()
+    }
+    fn bone(&self, name: &str) -> BoneRef {
+        let sk = &self.s.doc.scene.skeletons[0];
+        BoneRef { skeleton: 0, bone: sk.bones.iter().position(|b| b.name == name).unwrap_or_else(|| panic!("no bone {name}")) }
+    }
+    /// World head and tail (the test skeletons sit at the origin).
+    fn ends(&self, name: &str) -> (V3, V3) {
+        crate::studio::bone_ends(&self.s.doc.scene, self.bone(name)).unwrap()
+    }
+    fn parent(&self, name: &str) -> Option<String> {
+        let sk = &self.s.doc.scene.skeletons[0];
+        let b = &sk.bones[self.bone(name).bone];
+        usize::try_from(b.parent_index).ok().map(|p| sk.bones[p].name.clone())
+    }
+    fn screen_error(&self, p: V3, want: egui::Pos2) -> f32 {
+        self.at(p).distance(want)
+    }
+}
+
+fn dist(a: V3, b: V3) -> f64 {
+    length(sub(a, b))
+}
+
+/// Inside the tube (radius 0.3 about the Y axis), well off its surface.
+fn centred(p: V3) -> bool {
+    (p[0] * p[0] + p[2] * p[2]).sqrt() < 0.1
+}
+
+#[test]
+fn two_clicks_make_a_bone_centred_in_the_model_and_drawing_continues() {
+    let mut r = rig(Document::from_scene(tube_scene(), None), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 2.0, 0.3));
+    r.run(vec![key(egui::Key::B)]);
+    assert_eq!(r.s.draw_ui().tool, Some(DrawTool::Bones), "B turns the tool on");
+    assert!(r.s.status.starts_with("Draw bones: click the model"), "{}", r.s.status);
+    let steps = r.steps();
+    let (a, b, c) = (r.at([0.0, 0.4, 0.0]), r.at([0.0, 1.2, 0.0]), r.at([0.0, 1.8, 0.0]));
+    r.click(a);
+    assert!(r.s.doc.scene.skeletons.is_empty(), "one click only places the first joint");
+    assert!(r.s.draw_ui().pending.is_some());
+    // The preview follows the pointer.
+    r.move_to(b);
+    r.move_to(b + egui::vec2(1.0, 0.0));
+    assert!(r.s.draw_ui().hover_point.is_some(), "preview end under the cursor");
+    r.click(b);
+    assert_eq!(r.s.doc.scene.skeletons.len(), 1, "the first bone creates the skeleton");
+    assert_eq!(r.steps(), steps + 1, "skeleton and bone are one undo step");
+    let (h, t) = r.ends("bone");
+    assert!(centred(h) && centred(t), "centred in the tube: {h:?} {t:?}");
+    assert!((h[1] - 0.4).abs() < 0.05 && (t[1] - 1.2).abs() < 0.05, "at the clicked heights: {h:?} {t:?}");
+    assert_eq!(r.s.doc.selected_bone(), Some(r.bone("bone")), "the new bone is selected");
+    // The next click continues from its tail, as a connected child.
+    r.click(c);
+    assert_eq!(r.parent("bone_01").as_deref(), Some("bone"));
+    let (h2, t2) = r.ends("bone_01");
+    assert!(dist(h2, t) < 1e-9 && centred(t2), "child starts at the parent's tail");
+    let sk = r.s.doc.scene.skeletons[0].id;
+    let elbow = joint_members(&r.s.doc.scene, sk, BoneEnd::tail(r.s.doc.scene.skeletons[0].bones[0].id)).unwrap();
+    assert_eq!(elbow.len(), 2, "tail and child head are one joint");
+    // Esc stops the bone in progress; Esc again leaves the tool.
+    r.run(vec![key(egui::Key::Escape)]);
+    assert!(r.s.draw_ui().pending.is_none() && r.s.draw_ui().tool.is_some());
+    r.run(vec![key(egui::Key::Escape)]);
+    assert!(r.s.draw_ui().tool.is_none());
+    // Undo removes the bones one at a time, then the skeleton.
+    r.s.doc.undo().unwrap();
+    assert_eq!(r.s.doc.scene.skeletons[0].bones.len(), 1);
+    r.s.doc.undo().unwrap();
+    assert!(r.s.doc.scene.skeletons.is_empty());
+}
+
+#[test]
+fn clicking_joints_connects_new_bones_to_them() {
+    let mut r = rig(Document::from_scene(tube_scene(), None), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 2.0, 0.3));
+    r.run(vec![key(egui::Key::B)]);
+    // "upper" 1.0 -> 1.6, then stop.
+    let (p1, p2) = (r.at([0.0, 1.0, 0.0]), r.at([0.0, 1.6, 0.0]));
+    r.click(p1);
+    r.click(p2);
+    r.run(vec![key(egui::Key::Escape)]);
+    let (h, t) = r.ends("bone");
+    // From the model (0.3) to the first bone's head: that root is adopted.
+    let low = r.at([0.0, 0.3, 0.0]);
+    r.click(low);
+    let head = r.at(h);
+    r.click(head);
+    assert_eq!(r.parent("bone").as_deref(), Some("bone_01"), "the root now hangs from the new bone");
+    assert!(dist(r.ends("bone").0, h) < 1e-9 && dist(r.ends("bone").1, t) < 1e-9, "and did not move");
+    assert!(dist(r.ends("bone_01").1, h) < 1e-9, "the new bone ends exactly on the joint");
+    assert!(r.s.draw_ui().pending.is_none(), "connecting finishes the chain");
+    // Start from the tail joint of "bone": a connected child.
+    let tail = r.at(t);
+    r.click(tail);
+    let side = r.at([0.0, 1.9, 0.0]);
+    r.click(side);
+    assert_eq!(r.parent("bone_02").as_deref(), Some("bone"));
+    assert!(dist(r.ends("bone_02").0, t) < 1e-9);
+    // Clicking empty space (no model, no joint) places nothing.
+    r.run(vec![key(egui::Key::Escape)]);
+    let n = r.s.doc.scene.skeletons[0].bones.len();
+    r.click(r.vp.min + egui::vec2(5.0, 5.0));
+    assert!(r.s.draw_ui().pending.is_none() && r.s.doc.scene.skeletons[0].bones.len() == n);
+    assert!(r.s.status.contains("Click on the model"), "{}", r.s.status);
+}
+
+/// Shoulder root, upper arm, forearm, hand; a spine with a neck and two
+/// clavicles starting at its tail; a root "prop" whose head is on the elbow.
+fn arm_doc() -> Document {
+    let mut d = Document::from_scene(tube_scene(), None);
+    let sk = d.new_skeleton("rig", 1.0).unwrap(); // root 0 -> (0,1,0)
+    let add = |d: &mut Document, parent: Option<&str>, name: &str, h: V3, t: V3| {
+        let p = parent.map(|p| d.scene.skeletons[0].bones.iter().find(|b| b.name == p).unwrap().id);
+        let out = rig_tools::add_bone(&d.scene, sk, p, name, h, t);
+        d.apply_tool(out, &[]).unwrap();
+    };
+    add(&mut d, Some("root"), "neck", [0.0, 1.0, 0.0], [0.0, 1.3, 0.0]);
+    add(&mut d, Some("root"), "clav_l", [0.0, 1.0, 0.0], [0.25, 1.05, 0.0]);
+    add(&mut d, Some("root"), "clav_r", [0.0, 1.0, 0.0], [-0.25, 1.05, 0.0]);
+    add(&mut d, Some("clav_l"), "upper", [0.25, 1.05, 0.0], [0.6, 1.05, 0.0]);
+    add(&mut d, Some("upper"), "fore", [0.6, 1.05, 0.0], [0.95, 1.05, 0.0]);
+    add(&mut d, Some("fore"), "hand", [0.95, 1.05, 0.0], [1.05, 1.05, 0.0]);
+    add(&mut d, None, "prop", [0.6, 1.05, 0.0], [0.6, 0.8, 0.0]);
+    d.multi.clear();
+    d.selection = None;
+    d
+}
+
+const ARM: [&str; 8] = ["root", "neck", "clav_l", "clav_r", "upper", "fore", "hand", "prop"];
+
+#[test]
+fn alt_dragging_an_elbow_bends_both_bones_and_nothing_else() {
+    let mut r = rig(arm_doc(), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(1.1, 1.4, 0.3));
+    let before: Vec<(V3, V3)> = ARM.iter().map(|n| r.ends(n)).collect();
+    let scene0 = r.s.doc.scene.clone();
+    let steps = r.steps();
+    let elbow = r.at(r.ends("fore").0);
+    let to = elbow + egui::vec2(0.0, -60.0);
+    r.alt(true);
+    r.drag_start(elbow, to, 8);
+    assert!(r.s.joint_dragging(), "Alt+press on a joint grabs it");
+    assert_eq!(r.steps(), steps, "live preview, nothing committed yet");
+    r.release(to);
+    r.alt(false);
+    assert!(!r.s.joint_dragging());
+    assert_eq!(r.steps(), steps + 1, "one drag, one undo step");
+    let (up, fore) = (r.ends("upper"), r.ends("fore"));
+    assert!(dist(up.1, fore.0) < 1e-6, "still one joint: {:?} {:?}", up.1, fore.0);
+    assert!(r.screen_error(fore.0, to) < 1.5, "the elbow is under the pointer ({} px off)", r.screen_error(fore.0, to));
+    assert!(dist(fore.0, before[5].0) > 0.05, "it moved");
+    for (i, n) in ARM.iter().enumerate() {
+        let (h, t) = r.ends(n);
+        if *n != "fore" {
+            assert!(dist(h, before[i].0) < 1e-6, "{n} head stays");
+        }
+        if *n != "upper" {
+            assert!(dist(t, before[i].1) < 1e-6, "{n} tail stays");
+        }
+    }
+    assert_eq!(r.parent("prop"), None, "the unrelated bone on the elbow did not join");
+    r.s.doc.undo().unwrap();
+    assert_eq!(r.s.doc.scene, scene0, "undo restores exactly");
+}
+
+#[test]
+fn alt_dragging_a_branching_joint_moves_all_its_bones() {
+    let mut r = rig(arm_doc(), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(1.1, 1.4, 0.3));
+    let before: Vec<(V3, V3)> = ARM.iter().map(|n| r.ends(n)).collect();
+    let chest = r.at(r.ends("root").1);
+    let to = chest + egui::vec2(25.0, -30.0);
+    r.alt(true);
+    r.drag(chest, to);
+    r.alt(false);
+    let p = r.ends("root").1;
+    assert!(r.screen_error(p, to) < 1.5);
+    for n in ["neck", "clav_l", "clav_r"] {
+        assert!(dist(r.ends(n).0, p) < 1e-6, "{n} starts at the moved chest");
+    }
+    for (i, n) in ARM.iter().enumerate() {
+        if ["root", "neck", "clav_l", "clav_r"].contains(n) {
+            assert!(dist(r.ends(n).1, before[i].1) < 1e-6 || *n == "root", "{n} tail stays");
+            continue;
+        }
+        assert!(dist(r.ends(n).0, before[i].0) < 1e-6 && dist(r.ends(n).1, before[i].1) < 1e-6, "{n} untouched");
+    }
+    assert!(dist(r.ends("root").0, before[0].0) < 1e-6, "the spine turns about its own head");
+}
+
+#[test]
+fn esc_cancels_a_joint_drag_exactly_and_plain_drags_still_work_the_camera() {
+    let mut r = rig(arm_doc(), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(1.1, 1.4, 0.3));
+    let scene0 = r.s.doc.scene.clone();
+    let steps = r.steps();
+    let elbow = r.at(r.ends("fore").0);
+    r.alt(true);
+    r.drag_start(elbow, elbow + egui::vec2(40.0, 40.0), 6);
+    assert_ne!(r.s.doc.scene, scene0, "control: the drag moved the joint");
+    r.run(vec![key(egui::Key::Escape)]);
+    assert_eq!(r.s.doc.scene, scene0, "restored exactly");
+    assert_eq!(r.steps(), steps);
+    assert!(!r.s.doc.history.transaction_open());
+    r.release(elbow + egui::vec2(40.0, 40.0));
+    r.alt(false);
+    // Alt+drag off any joint orbits, as before.
+    let cam = (r.s.camera.yaw, r.s.camera.pitch);
+    let empty = r.vp.min + egui::vec2(60.0, r.vp.height() - 60.0);
+    r.alt(true);
+    r.drag(empty, empty + egui::vec2(80.0, 0.0));
+    r.alt(false);
+    assert_ne!((r.s.camera.yaw, r.s.camera.pitch), cam, "orbited");
+    assert_eq!(r.s.doc.scene, scene0);
+    // In the Draw bones tool a drag orbits too and adds nothing; right-drag
+    // pans; the wheel zooms.
+    r.run(vec![key(egui::Key::B)]);
+    let n = r.s.doc.scene.skeletons[0].bones.len();
+    let cam = (r.s.camera.yaw, r.s.camera.pitch);
+    let mid = r.at([0.0, 0.5, 0.0]);
+    r.drag(mid, mid + egui::vec2(90.0, 30.0));
+    assert_ne!((r.s.camera.yaw, r.s.camera.pitch), cam, "drag orbits in the tool");
+    assert_eq!(r.s.doc.scene.skeletons[0].bones.len(), n, "a drag is not a click");
+    assert!(r.s.draw_ui().pending.is_none());
+    let target = r.s.camera.target;
+    let p = r.vp.center();
+    r.move_to(p);
+    r.run(vec![button(p, egui::PointerButton::Secondary, true, egui::Modifiers::NONE)]);
+    for k in 1..=6 {
+        r.move_to(p + egui::vec2(10.0 * k as f32, 0.0));
+    }
+    r.run(vec![button(p + egui::vec2(60.0, 0.0), egui::PointerButton::Secondary, false, egui::Modifiers::NONE)]);
+    assert_ne!(r.s.camera.target, target, "right-drag pans");
+    let d0 = r.s.camera.distance;
+    r.move_to(p);
+    r.run(vec![egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, 120.0), modifiers: egui::Modifiers::NONE, phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel }]);
+    for _ in 0..30 {
+        r.run(Vec::new());
+    }
+    assert_ne!(r.s.camera.distance, d0, "the wheel zooms");
+}
+
+#[test]
+fn a_stroke_becomes_a_connected_spine_of_the_chosen_bone_count() {
+    let mut r = rig(Document::from_scene(tube_scene(), None), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 2.0, 0.3));
+    r.s.draw_set_tool(Some(DrawTool::Spine));
+    r.s.draw.spine_bones = 4;
+    r.run(Vec::new());
+    let steps = r.steps();
+    let (a, b) = (r.at([0.0, 0.2, 0.0]), r.at([0.0, 1.8, 0.0]));
+    r.drag_start(a, b, 24);
+    assert!(r.s.draw_ui().stroke.as_ref().is_some_and(|s| s.0.len() > 5), "samples are collected");
+    r.release(b);
+    assert_eq!(r.steps(), steps + 1, "one undo step");
+    let names: Vec<String> = r.s.doc.scene.skeletons[0].bones.iter().map(|b| b.name.clone()).collect();
+    assert_eq!(names, ["spine_01", "spine_02", "spine_03", "spine_04"]);
+    let mut prev: Option<V3> = None;
+    let mut lens = Vec::new();
+    for n in &names {
+        let (h, t) = r.ends(n);
+        assert!(centred(h) && centred(t), "{n} inside the model: {h:?} {t:?}");
+        if let Some(p) = prev {
+            assert!(dist(p, h) < 1e-9, "{n} starts where the previous bone ends");
+        }
+        prev = Some(t);
+        lens.push(dist(h, t));
+    }
+    assert!((r.ends("spine_01").0[1] - 0.2).abs() < 0.08 && (r.ends("spine_04").1[1] - 1.8).abs() < 0.08);
+    let mean = lens.iter().sum::<f64>() / 4.0;
+    assert!(lens.iter().all(|l| (l - mean).abs() < 0.05 * mean), "equal bones: {lens:?}");
+    // The generated joints are edited like any other: Alt+drag one.
+    let j = r.at(r.ends("spine_02").1);
+    r.alt(true);
+    r.drag(j, j + egui::vec2(30.0, 0.0));
+    r.alt(false);
+    assert!(dist(r.ends("spine_02").1, r.ends("spine_03").0) < 1e-6);
+    assert!(r.screen_error(r.ends("spine_03").0, j + egui::vec2(30.0, 0.0)) < 1.5);
+}
+
+#[test]
+fn a_fitted_biped_is_corrected_by_dragging_one_joint() {
+    use bw_autorig::testmesh::{humanoid, scene_of};
+    use bw_templates::{ParamValues, Target, builtin, generate};
+    let mut scene = scene_of(vec![humanoid(3)]);
+    let biped = builtin().find("biped").unwrap().clone();
+    let g = generate(&scene, &biped, &ParamValues::default(), &Default::default(), Target::NewSkeleton { name: "biped".into() }).unwrap();
+    g.cmd.apply(&mut scene).unwrap();
+    let mut r = rig(Document::from_scene(scene, None), Vec3::new(-0.9, 0.0, -0.3), Vec3::new(0.9, 1.9, 0.3));
+    let sk = &r.s.doc.scene.skeletons[0];
+    let id = sk.id;
+    // The left elbow: a bone whose tail is another bone's head.
+    let (bi, _) = sk
+        .bones
+        .iter()
+        .enumerate()
+        .find(|(_, b)| b.name.to_lowercase().contains("fore") || b.name.to_lowercase().contains("lower_arm") || b.name.to_lowercase().contains("lowerarm"))
+        .unwrap_or_else(|| panic!("no forearm in {:?}", sk.bones.iter().map(|b| &b.name).collect::<Vec<_>>()));
+    let fore = sk.bones[bi].name.clone();
+    let members = joint_members(&r.s.doc.scene, id, BoneEnd::head(sk.bones[bi].id)).unwrap();
+    assert!(members.len() >= 2 && members.iter().any(|m| m.end == End::Tail), "the fitted elbow is a joint: {members:?}");
+    let parent = r.parent(&fore).unwrap();
+    let elbow = r.at(r.ends(&fore).0);
+    let to = elbow + egui::vec2(0.0, 25.0);
+    r.alt(true);
+    r.drag(elbow, to);
+    r.alt(false);
+    assert!(dist(r.ends(&parent).1, r.ends(&fore).0) < 1e-6, "upper arm and forearm stay joined");
+    assert!(r.screen_error(r.ends(&fore).0, to) < 1.5);
+    // Save and reload keep the joint.
+    let bytes = bw_project::save_to_bytes(&r.s.doc.scene).unwrap();
+    let (back, _) = bw_project::load_from_bytes(&bytes).unwrap();
+    let m2 = joint_members(&back, id, BoneEnd::head(back.skeletons[0].bones[bi].id)).unwrap();
+    assert_eq!(m2, joint_members(&r.s.doc.scene, id, BoneEnd::head(r.s.doc.scene.skeletons[0].bones[bi].id)).unwrap(), "reloaded: same joint");
+}

@@ -28,6 +28,13 @@ pub struct SoftPart {
     pub damping: f64,
     /// Radians the bone may swing from where the animation puts it.
     pub rotation_limit: f64,
+    /// The falloff radius across the body (sideways), over the mass's
+    /// measured outline. Wider spreads the same motion over more skin: how
+    /// sharply it fades, not how far it moves, creases her scanned skin at
+    /// the rim. Only the sideways radius is scaled: widening the vertical one
+    /// too moved the fold of her bikini band and creased the top of the
+    /// cleft even at 9 degrees (run 18).
+    pub reach: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -41,11 +48,16 @@ pub struct SoftTissueOptions {
 /// jumping jack drives at: at 2.6 Hz (k 260, ζ 0.2) her breasts resonated
 /// and sat on the rotation limit most of the clip (run 18), which moves
 /// them as stiffly as no spring. The limit is only a backstop.
-pub const BREAST: SoftPart = SoftPart { strength: 0.85, stiffness: 800.0, damping: 0.3, rotation_limit: 0.5 };
-/// Firmer: about 5.5 a second, ζ 0.35.
-pub const GLUTE: SoftPart = SoftPart { strength: 0.7, stiffness: 1200.0, damping: 0.35, rotation_limit: 0.4 };
-/// About 5 a second, ζ 0.4, smaller share: a belly moves "a bit".
-pub const BELLY: SoftPart = SoftPart { strength: 0.5, stiffness: 1000.0, damping: 0.4, rotation_limit: 0.35 };
+pub const BREAST: SoftPart = SoftPart { strength: 0.85, stiffness: 800.0, damping: 0.3, rotation_limit: 0.5, reach: 1.0 };
+/// About 4.2 a second, ζ 0.3, all of the trunk's share in its core. At
+/// 5.5 Hz and 0.7 her buttocks moved 1 cm, too little to see (run 18). The
+/// thighs' share of that skin stays on the thighs, so it follows the leg.
+pub const GLUTE: SoftPart = SoftPart { strength: 1.0, stiffness: 1300.0, damping: 0.3, rotation_limit: 0.5, reach: 1.5 };
+/// About 4.2 a second, ζ 0.35. At half strength (5 Hz) the belly moved
+/// under 1 cm and too few vertices to see. A wider reach (1.4) or a
+/// stiffer spring (k 2000, 10.6 degrees) did not remove the faint lighter
+/// patches her upper belly shows mid-swing, so the reach stays 1.0.
+pub const BELLY: SoftPart = SoftPart { strength: 0.8, stiffness: 1400.0, damping: 0.35, rotation_limit: 0.4, reach: 1.0 };
 
 impl Default for SoftTissueOptions {
     fn default() -> Self {
@@ -115,7 +127,9 @@ struct Region {
     /// Lateral and vertical radius of the falloff.
     ru: f64,
     rh: f64,
-    /// +1 / -1: a left / right mass, fading out at her midline; 0 central.
+    /// +1 / -1: a left / right mass, fading out at her midline (the cleft's
+    /// inner walls are a deep fold: moved, they broke through each other
+    /// along her bikini line; run 18); 0 central.
     side: f64,
 }
 
@@ -124,13 +138,17 @@ impl Region {
     fn falloff(&self, (u, h, f): (f64, f64, f64)) -> f64 {
         let q = (((u - self.apex.0) / self.ru).powi(2) + ((h - self.apex.1) / self.rh).powi(2)).sqrt();
         let depth = (self.apex.2 - self.head_f) * self.dir;
-        let g = if depth > 1e-9 { smoothstep(0.0, 1.0, (f - self.head_f) * self.dir / depth) } else { 0.0 };
+        // Full from halfway out: the outer skin and the clothing on it (a few
+        // mm further out) take the same share. A gate rising all the way to
+        // the apex gave a bikini 0.08-0.1 more than the skin under it, and
+        // the skin came through when the mass swung (run 18).
+        let g = if depth > 1e-9 { smoothstep(0.0, 0.5, (f - self.head_f) * self.dir / depth) } else { 0.0 };
         // A pair never meets: at the cleft and the cleavage both sides'
         // bones together with the trunk and both thighs overflowed the
         // 4-influence limit, which then dropped the pelvis at one vertex and
         // not its neighbour (run 18: an 11x stretch in the squat).
         let mid = if self.side != 0.0 { smoothstep(0.0, 0.35 * self.ru, u * self.side) } else { 1.0 };
-        (1.0 - smoothstep(0.35, 1.0, q)) * g * mid
+        (1.0 - smoothstep(0.15, 1.0, q)) * g * mid
     }
 }
 
@@ -196,10 +214,10 @@ pub fn add_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &SoftTissue
     let mut fwd = cross(left, up);
     // Face the way her feet point (toes ahead of the ankles), whatever the
     // side labels say.
-    if let (Some(f), Some(t)) = (find("leftFoot"), find("leftToes")) {
-        if dot(sub(hd(t), hd(f)), fwd) < 0.0 {
-            fwd = scale(fwd, -1.0);
-        }
+    if let (Some(f), Some(t)) = (find("leftFoot"), find("leftToes"))
+        && dot(sub(hd(t), hd(f)), fwd) < 0.0
+    {
+        fwd = scale(fwd, -1.0);
     }
     let fr = Frame { o, up, left, fwd };
     let trunk_h = dot(sub(hd(neck), o), up);
@@ -269,7 +287,7 @@ pub fn add_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &SoftTissue
         region: Region,
     }
     let mut plans: Vec<Plan> = Vec::new();
-    let mut region = |name: &str, s: BoneSide, part: SoftPart, mut cands: Vec<(f64, f64, f64)>, dir: f64, out: f64, fallback: (f64, f64)| {
+    let region = |plans: &mut Vec<Plan>, name: &str, s: BoneSide, part: SoftPart, mut cands: Vec<(f64, f64, f64)>, dir: f64, out: f64, fallback: (f64, f64)| {
         let Some(a) = apex(&mut cands, dir, n_top) else { return };
         let (_, core_f) = spine_f(a.1);
         // Halfway between the skin's apex and the trunk's bone: inside the
@@ -280,6 +298,7 @@ pub fn add_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &SoftTissue
         }
         let mut reg = Region { apex: a, dir, head_f, ru: fallback.0, rh: fallback.1, side: out };
         (reg.ru, reg.rh) = extent(&fc, &body, &reg, out, fallback);
+        reg.ru *= part.reach;
         if name == "belly" {
             // The belly ends at the groin: its fold goes no lower than the
             // hip joints.
@@ -290,18 +309,18 @@ pub fn add_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &SoftTissue
     if let Some(p) = opts.breasts {
         for (s, sg, n) in [(BoneSide::Left, 1.0, "breast_l"), (BoneSide::Right, -1.0, "breast_r")] {
             let c = pick(&|(u, h, _)| (0.4 * trunk_h..=0.9 * trunk_h).contains(&h) && (0.2 * sh_w..=0.9 * sh_w).contains(&(u * sg)));
-            region(n, s, p, c, 1.0, sg, (0.42 * sh_w, 0.42 * sh_w));
+            region(&mut plans, n, s, p, c, 1.0, sg, (0.42 * sh_w, 0.42 * sh_w));
         }
     }
     if let Some(p) = opts.glutes {
         for (s, sg, n) in [(BoneSide::Left, 1.0, "glute_l"), (BoneSide::Right, -1.0, "glute_r")] {
             let c = pick(&|(u, h, _)| (thigh_h - 0.35 * leg..=thigh_h + 0.1 * trunk_h).contains(&h) && (0.1 * hip_w..=2.0 * hip_w).contains(&(u * sg)));
-            region(n, s, p, c, -1.0, sg, (1.15 * hip_w, 1.3 * hip_w));
+            region(&mut plans, n, s, p, c, -1.0, sg, (1.15 * hip_w, 1.3 * hip_w));
         }
     }
     if let Some(p) = opts.belly {
         let c = pick(&|(u, h, _)| (0.0..=0.35 * trunk_h).contains(&h) && u.abs() <= 0.5 * hip_w);
-        region("belly", BoneSide::None, p, c, 1.0, 0.0, (1.3 * hip_w, 1.6 * hip_w));
+        region(&mut plans, "belly", BoneSide::None, p, c, 1.0, 0.0, (1.3 * hip_w, 1.6 * hip_w));
     }
     if plans.is_empty() {
         return Ok(SoftTissueReport::default());
@@ -309,10 +328,10 @@ pub fn add_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &SoftTissue
 
     // Bones: head inside the mass, pointing out of it, 80 % of the way to
     // the skin; child of the trunk bone carrying the skin at the apex.
-    let mut next_id = sk.bones.iter().map(|b| b.id).max().map_or(0, |m| m + 1);
+    let first_id = sk.bones.iter().map(|b| b.id).max().map_or(0, |m| m + 1);
     let mut new_bones: Vec<(IrBone, Mat4)> = Vec::new();
     let mut report = SoftTissueReport::default();
-    for p in &plans {
+    for (next_id, p) in (first_id..).zip(&plans) {
         let r = &p.region;
         let (parent, _) = spine_f(r.apex.1);
         let head = fr.point(r.apex.0, r.apex.1, r.head_f);
@@ -324,7 +343,6 @@ pub fn add_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &SoftTissue
         let local = mat4_mul(&mat4_inverse(&world[parent]).ok_or("singular parent bone")?, &wm);
         let (trs, _) = Trs::from_mat4(&local);
         let mut b = IrBone::new(next_id, parent as i32, p.name.clone(), trs, len);
-        next_id += 1;
         b.side = p.side;
         b.semantic_tags = vec![SOFT_TISSUE_TAG.to_string(), "jiggle".to_string()];
         report.bones.push(SoftBone { name: p.name.clone(), parent: sk.bones[parent].name.clone(), head, tail: add(head, scale(y, len)), radius: (r.ru, r.rh), vertices: 0 });
@@ -342,35 +360,116 @@ pub fn add_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &SoftTissue
     }
 
     // Weights: each part takes `strength · falloff` of the vertex's trunk
-    // core weight (all parts together at most the strongest strength).
+    // core weight; all parts together take at most the strongest strength.
     let total = nb + plans.len();
     let cap = plans.iter().map(|p| p.part.strength).fold(0.0f32, f32::max);
-    for (v, c) in w.iter_mut().zip(&fc) {
-        let pool_w = share(v, &|b| pool.get(b).copied().unwrap_or(false));
-        if pool_w <= 1e-6 {
-            continue;
-        }
-        let mut s: Vec<f32> = plans.iter().map(|p| p.part.strength * p.region.falloff(*c) as f32).collect();
-        let sum: f32 = s.iter().sum();
-        if sum <= 1e-4 {
-            continue;
-        }
-        if sum > cap {
-            s.iter_mut().for_each(|x| *x *= cap / sum);
-        }
-        // Slivers are never handed out (pruning them afterwards would
-        // renormalise into the limbs).
-        s.iter_mut().filter(|x| pool_w * **x < 1e-3).for_each(|x| *x = 0.0);
-        if s.iter().all(|x| *x == 0.0) {
-            continue;
-        }
-        let taken: f32 = s.iter().sum();
-        let mut out: Vec<Influence> = v.iter().map(|x| Influence { bone_index: x.bone_index, weight: if pool[x.bone_index as usize] { x.weight * (1.0 - taken) } else { x.weight } }).collect();
-        for (k, sk_) in s.iter().enumerate() {
-            if *sk_ > 0.0 {
-                out.push(Influence { bone_index: (nb + k) as u32, weight: pool_w * sk_ });
-                report.bones[k].vertices += 1;
+    let core_of = |v: &[Influence]| share(v, &|b| pool.get(b).copied().unwrap_or(false));
+    let raw: Vec<Option<Vec<f32>>> = w
+        .iter()
+        .zip(&fc)
+        .map(|(v, c)| {
+            let mut s: Vec<f32> = plans.iter().map(|p| p.part.strength * p.region.falloff(*c) as f32).collect();
+            let sum: f32 = s.iter().sum();
+            if sum <= 0.0 {
+                return None;
             }
+            if sum > cap {
+                s.iter_mut().for_each(|x| *x *= cap / sum);
+            }
+            let cw = core_of(v);
+            Some(s.iter().map(|x| x * cw).collect())
+        })
+        .collect();
+    // Smoothed over the skin of every mesh within 2 % of her trunk height
+    // (about a centimetre): layers lying on each other (a bikini on her
+    // skin, 1-5 mm apart) differed by up to 0.09 in their base weights'
+    // trunk share and pulled apart when the mass swung (run 18: skin through
+    // the bikini at her cleft). Smoothed, a point and the layer on it move
+    // as one, and no neighbour jumps.
+    let rho = 0.02 * trunk_h;
+    let tree = crate::spatial::KdTree::new(pos.clone());
+    let smooth: Vec<Option<Vec<f32>>> = (0..pos.len())
+        .map(|i| {
+            raw[i].as_ref()?;
+            let near = tree.within(pos[i], rho);
+            let mut acc = vec![0.0f32; plans.len()];
+            for &j in &near {
+                if let Some(r) = &raw[j as usize] {
+                    acc.iter_mut().zip(r).for_each(|(a, x)| *a += x);
+                }
+            }
+            let n = near.len().max(1) as f32;
+            Some(acc.into_iter().map(|a| a / n).collect())
+        })
+        .collect();
+    for (v, a) in w.iter_mut().zip(smooth) {
+        let Some(mut a) = a else { continue };
+        // Never more than her own trunk share (a limb's skin stays the
+        // limb's), and no slivers (pruning them afterwards would
+        // renormalise into the limbs).
+        let cw = core_of(v);
+        let t: f32 = a.iter().sum();
+        if t > cap * cw {
+            a.iter_mut().for_each(|x| *x *= cap * cw / t);
+        }
+        a.iter_mut().filter(|x| **x < 1e-3).for_each(|x| *x = 0.0);
+        let t: f32 = a.iter().sum();
+        if t <= 0.0 {
+            continue;
+        }
+        // The core gives its share from its smallest bones first: every core
+        // bone is lowered by the same `level`, none below zero. Continuous
+        // over the skin, and in a mass's core it empties the small bones'
+        // slots, so the jiggle bones fit in four influences (her buttocks
+        // carry pelvis, spine_03 and both thighs everywhere).
+        let want = t;
+        let core: Vec<f32> = v.iter().filter(|x| pool[x.bone_index as usize]).map(|x| x.weight).collect();
+        let (mut lo, mut hi) = (0.0f32, core.iter().copied().fold(0.0, f32::max));
+        for _ in 0..40 {
+            let mid = 0.5 * (lo + hi);
+            if core.iter().map(|w| w.min(mid)).sum::<f32>() < want { lo = mid } else { hi = mid }
+        }
+        let mut out: Vec<Influence> = v.iter().map(|x| Influence { bone_index: x.bone_index, weight: if pool[x.bone_index as usize] { (x.weight - hi).max(0.0) } else { x.weight } }).collect();
+        for (k, sk_) in a.iter().enumerate() {
+            if *sk_ > 0.0 {
+                out.push(Influence { bone_index: (nb + k) as u32, weight: *sk_ });
+            }
+        }
+        // A core bone lowered to (next to) nothing leaves no influence behind:
+        // the level search stops within ~1e-7, under what exporters keep.
+        out.retain(|x| x.weight > 1e-5);
+        // Still over four: the smallest core bone merges into the largest
+        // one (neighbouring trunk bones, moving nearly together), else the
+        // smallest jiggle share goes back to the core. Never a limb bone:
+        // letting the limiter drop one cost a cleft vertex its thigh and not
+        // the next one (run 18: a 10x stretch in the squat), and handing a
+        // big jiggle share back tore the skin under her bikini when it swung.
+        while out.len() > 4 {
+            let mut cores: Vec<usize> = (0..out.len()).filter(|&j| (out[j].bone_index as usize) < nb && pool[out[j].bone_index as usize]).collect();
+            cores.sort_by(|&a, &b| out[a].weight.total_cmp(&out[b].weight));
+            // Whichever is lighter goes, so the step to a neighbour that kept
+            // it is never more than that weight: merging a 0.25 spine_03 into
+            // the pelvis to make room for a 0.002 glute share showed as a
+            // seam at her cleft once the spine bent.
+            let soft_min = (0..out.len()).filter(|&j| out[j].bone_index as usize >= nb).min_by(|&a, &b| out[a].weight.total_cmp(&out[b].weight));
+            let Some(&big) = cores.last() else { break };
+            match soft_min {
+                Some(j) if cores.len() < 2 || out[j].weight <= out[cores[0]].weight => {
+                    // Back to the core bones, in proportion.
+                    let back = out[j].weight;
+                    let base: f32 = cores.iter().map(|&c| out[c].weight).sum();
+                    cores.iter().for_each(|&c| out[c].weight *= (base + back) / base);
+                    out.remove(j);
+                }
+                _ if cores.len() >= 2 => {
+                    out[big].weight += out[cores[0]].weight;
+                    out.remove(cores[0]);
+                }
+                _ => break,
+            }
+        }
+        for x in out.iter().filter(|x| x.bone_index as usize >= nb && x.weight > 0.0) {
+            report.bones[x.bone_index as usize - nb].vertices += 1;
         }
         *v = ops::canonical(&out, total);
     }

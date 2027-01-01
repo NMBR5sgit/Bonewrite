@@ -94,7 +94,7 @@ fn soft_tissue_bones_sit_inside_each_mass_at_any_size() {
         // carries both bones of a pair.
         let midline: Vec<usize> = (0..sc.meshes[0].positions.len()).filter(|&v| (sc.meshes[0].positions[v][0] as f64).abs() < 1e-6 * k).collect();
         assert!(midline.len() > 100);
-        for v in midline {
+        for &v in &midline {
             for n in ["glute_l", "glute_r", "breast_l", "breast_r"] {
                 assert_eq!(weight_on(&sc, v, n), 0.0, "midline vertex {v} takes {n}");
             }
@@ -103,7 +103,8 @@ fn soft_tissue_bones_sit_inside_each_mass_at_any_size() {
             for pair in [["glute_l", "glute_r"], ["breast_l", "breast_r"]] {
                 assert!(pair.iter().any(|n| weight_on(&sc, v, n) == 0.0), "vertex {v} takes both {pair:?}");
             }
-        }        let cheek = vertex_near(&sc, [GLUTE_AT.0, GLUTE_AT.1, -0.3], k, 1.0);
+        }
+        let cheek = vertex_near(&sc, [GLUTE_AT.0, GLUTE_AT.1, -0.3], k, 1.0);
         assert!(weight_on(&sc, cheek, "glute_l") > 0.5, "glute apex {}", weight_on(&sc, cheek, "glute_l"));
         for (v, (now, was)) in skin.influences_per_vertex.iter().zip(&before.influences_per_vertex).enumerate() {
             assert!(now.len() <= 4 && (now.iter().map(|x| x.weight).sum::<f32>() - 1.0).abs() < 1e-4, "vertex {v}: {now:?}");

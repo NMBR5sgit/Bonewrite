@@ -44,6 +44,13 @@ Modeling/sculpting, texture painting, simulation, physics engine (exception, own
 - A transplant puts mirrored hip and shoulder joints on a body resting in a mirrored pose. Skin a limb's author does not give the limb (her lower belly above the groin crease) stays with the trunk, so the legs spreading do not ripple the belly. Automatic heat weights give skin behind a bone's head to the bone above it (ADR-0081 amendment 3).
 - A skinned humanoid can get soft-tissue jiggle bones (breasts, glutes, belly; CLI `--add-soft-tissue`) placed inside each soft mass found on her mesh, facing her way, sized to her, with springs baked into every exported clip. Her limbs and muscle helpers keep their weights, and a left/right pair never shares a vertex at her midline (ADR-0082).
 - Arms brought down from the T-pose must not swell the shoulders beyond what the source rig does on its own body (open: R-19).
+- Soft tissue visibly moves in a jumping jack (glutes and belly about 1 cm, breasts about 3 cm). It uses at most four influences per vertex, and a looping clip does not snap the springs back each cycle (ADR-0082 amendment 1).
+
+## Skeleton editing for beginners (owner requirements, 2027-01; ADR-0083)
+- Someone with no Blender knowledge can build and fix a skeleton with the mouse alone. A left-click places a joint centred in the model and a second click finishes the bone, with a preview line. Clicking an existing joint connects to it, and drawing can continue from any joint.
+- A modifier+drag (Alt, which does not clash with the camera) moves every bone end at a joint, branching joints included. It keeps the hierarchy, never joins unrelated joints that are merely close, and highlights the joint and its bones.
+- Draw spine turns one stroke and a bone count into a connected chain.
+- Works on drawn, imported and fitted skeletons. Each edit is one undo step and Esc cancels. Orbit, pan and zoom are unchanged. Instructions are on screen, and connections survive save and reload.
 
 ## Success metric (headline)
 A non-expert rigs a never-seen model (humanoid, vehicle or creature) in < 10 minutes and exports a file that loads correctly in at least 3 target applications (§5.5).

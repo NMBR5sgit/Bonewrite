@@ -136,6 +136,8 @@ mod tests_gizmo_math;
 #[cfg(test)]
 mod tests_gizmo;
 #[cfg(test)]
+mod tests_bone_draw;
+#[cfg(test)]
 mod tests_gizmo_gpu;
 #[cfg(test)]
 mod tests_fit_markers_gpu;

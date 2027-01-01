@@ -1297,6 +1297,14 @@ pub fn batch_rename(scene: &IrScene, skeleton: SkeletonId, bones: &[u32], rule: 
     Ok(st.finish("batch_rename"))
 }
 
+#[path = "rig_tools_joints.rs"]
+mod joints;
+pub use joints::{BoneEnd, End, JOINT_TOLERANCE, draw_bone, end_position, joint_members, move_ends, move_joint, resample_path};
+
 #[cfg(test)]
 #[path = "rig_tools_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rig_tools_joints_tests.rs"]
+mod joints_tests;

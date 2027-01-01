@@ -130,3 +130,46 @@ five bones to an already-skinned humanoid: `breast_l`, `breast_r`, `glute_l`,
   jiggle does not run yet. Next slice: map each spring to a VRM spring joint
   (stiffness, drag and gravity power from ω and ζ, with a virtual tail).
 * Studio has no button for it yet (CLI and API only).
+
+## Amendment 1 (2027-01-01, 1.12.1): visible glutes and belly, no skin patches
+
+The owner: the glutes and belly hardly moved, and in places the skin showed
+patches. Measured on her (run 18, jumping_jack):
+
+* **Stronger and wider where needed.** Strengths are now breasts 0.85,
+  glutes 1.0 and belly 0.8. A new `SoftPart::reach` scales the measured
+  *sideways* falloff radius only: glutes 1.5, breasts and belly 1.0.
+  Scaling the vertical radius as well moved the fold of her bikini band and
+  creased the top of her cleft even at 9°, so it was dropped. A belly reach
+  of 1.4 gave no benefit and was reverted to 1.0.
+
+  | Part | Stiffness | Damping ζ | Rotation limit | Reach |
+  |---|---|---|---|---|
+  | Breasts | 800 | 0.3 | 0.5 rad | 1.0 |
+  | Glutes | 1300 | 0.3 | 0.5 rad | 1.5 |
+  | Belly | 1400 | 0.35 | 0.4 rad | 1.0 |
+
+* **Smoother weights, still at most four influences.** The falloff is now
+  `1 − smoothstep(0.15, 1, q)` and the depth gate is `smoothstep(0, 0.5)`.
+  The soft share is smoothed over neighbouring vertices within 0.02 of her
+  trunk height, so overlapping chunks of the scan get the same share. The
+  trunk bones give their share back by water-filling. While a vertex has
+  more than four influences, the lightest is dropped; then the standard
+  4-influence limit runs. More than four influences is not an option.
+* **Midline kept.** Letting both glutes share the cleft sheared and creased
+  it, so the midline fade stays. The test asserts that midline vertices take
+  no glute or breast weight and that no vertex takes both sides of a pair.
+* **Loops close within a thousandth of the skeleton.** `bake::is_loop`
+  compared a clip's first and last poses with an absolute 1e-5. Her
+  jumping_jack ends 0.9 mm off, so it was not treated as a loop, and the
+  springs restarted from rest every cycle (a visible snap). The translation
+  tolerance is now 1e-3 of the skeleton's size (at least 1e-5); rotations
+  must agree to dq ≥ 1 − 1e-6. Test
+  `a_loop_may_close_within_a_thousandth_of_the_skeleton`.
+
+Results: peak swing breasts 19.8°, glutes 13.6° (about 1.1 cm over ~400
+vertices), belly 16.9°. Squat edge growth: 1100 edges above 0.5 % (71 ppm;
+the source scan alone has 4862 ppm). Remaining: her upper belly shows faint
+lighter patches mid-swing. A stiffer belly (k 2000, 10.6°) and a narrower
+reach did not remove them, and the overlapping-chunk probe found no chunk
+separating there, so they are a known limitation (R-21).

@@ -215,6 +215,8 @@ pub struct Studio {
     pub save_template: Option<crate::fit_skeleton::SaveTemplateDialog>,
     /// The viewport transform gizmo (ADR-0074).
     pub(crate) gizmo: gizmo_mode::GizmoUi,
+    /// Skeleton Edit tools: draw bones, draw spine, Alt+drag joints (ADR-0083).
+    pub(crate) draw: bone_draw::DrawUi,
     /// UI scale draft while the slider is being dragged.
     scale_draft: Option<f32>,
     /// The look last applied to the egui context.
@@ -290,6 +292,7 @@ impl Studio {
             fit: None,
             save_template: None,
             gizmo: gizmo_mode::GizmoUi::default(),
+            draw: bone_draw::DrawUi::default(),
             scale_draft: None,
             applied_look: None,
         }
@@ -605,8 +608,8 @@ impl Studio {
 
     /// Commit the inspector's open transaction once its widget is released.
     fn settle_edit(&mut self, ctx: &egui::Context) {
-        if self.gizmo.drag.is_some() {
-            return; // a gizmo drag owns its transaction until the release
+        if self.gizmo.drag.is_some() || self.draw.drag.is_some() {
+            return; // a gizmo or joint drag owns its transaction until the release
         }
         let Some(id) = self.buffers.tx_widget else {
             self.doc.end_edit();
@@ -713,6 +716,10 @@ impl Studio {
                 Action::GizmoMove => self.gizmo_set_mode(Some(crate::gizmo_math::Mode::Translate)),
                 Action::GizmoRotate => self.gizmo_set_mode(Some(crate::gizmo_math::Mode::Rotate)),
                 Action::GizmoScale => self.gizmo_set_mode(Some(crate::gizmo_math::Mode::Scale)),
+                Action::DrawBones => {
+                    let on = self.draw.tool != Some(bone_draw::DrawTool::Bones);
+                    self.draw_set_tool(on.then_some(bone_draw::DrawTool::Bones));
+                }
                 Action::NudgeXNeg | Action::NudgeXPos | Action::NudgeYNeg | Action::NudgeYPos | Action::NudgeZNeg | Action::NudgeZPos => {
                     let (axis, sign) = match action {
                         Action::NudgeXNeg => (0, -1.0),
@@ -1638,6 +1645,7 @@ impl Studio {
         let summary = self.viewport_summary(tex.is_some());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Canvas, true, &summary));
         self.viewport_input(ui, &resp, Vec2::new(size.x, size.y));
+        self.draw_instructions(ui, resp.rect);
     }
 
     /// Accessible description of the viewport contents and selection.
@@ -1664,6 +1672,8 @@ impl Studio {
         let mut painted = self.paint_input(ui, resp, size) || self.sculpt_input(ui, resp, size);
         // The gizmo comes before camera and picking; a click on a handle
         // must not select what is behind it.
+        // Skeleton Edit (click to place, Alt+drag a joint) before the gizmo.
+        painted = painted || self.draw_input(ui, resp, size);
         let gizmo = !painted && self.gizmo_input(ui, resp, size);
         painted |= gizmo;
         if painted {
@@ -1738,6 +1748,7 @@ impl Studio {
         self.update_heatmap();
         let gizmo_lines = self.gizmo_lines(px);
         let fit_markers = self.fit_marker_lines();
+        let draw_lines = self.draw_lines(self.view.bounds().map_or(1.0, |(lo, hi)| (hi - lo).max_element().max(1e-3)));
         let (device, queue) = (&rs.device, &rs.queue);
         let gpu = self.gpu.get_or_insert_with(|| Gpu {
             viewport: Viewport::new(device),
@@ -1838,6 +1849,7 @@ impl Studio {
         overlay.extend(fit_markers);
         overlay.extend(self.assist.preview_lines(extent));
         overlay.extend(gizmo_lines);
+        overlay.extend(draw_lines);
         let aspect = px[0] as f32 / px[1] as f32;
         let frame = Frame {
             view_proj: self.camera.view_proj(aspect),
@@ -1910,6 +1922,8 @@ pub mod drop_files;
 mod settings_window;
 #[path = "gizmo_mode.rs"]
 mod gizmo_mode;
+#[path = "bone_draw.rs"]
+pub(crate) mod bone_draw;
 pub use assist_panel::AssistUi;
 pub use plugin_manager::PendingInstall;
 pub use skin_panel::{TABLE_PAGE, TableFilter};

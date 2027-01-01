@@ -36,6 +36,8 @@ pub enum Action {
     GizmoMove,
     GizmoRotate,
     GizmoScale,
+    /// Skeleton Edit: toggle the Draw bones tool (ADR-0083).
+    DrawBones,
     /// Keyboard nudge of the selected bones along a gizmo axis (-/+).
     NudgeXNeg,
     NudgeXPos,
@@ -117,6 +119,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     key(Action::GizmoMove, NONE, Key::W, "Gizmo: move the selected bones", "Viewport", When::NotTyping),
     key(Action::GizmoRotate, NONE, Key::E, "Gizmo: rotate the selected bones", "Viewport", When::NotTyping),
     key(Action::GizmoScale, NONE, Key::R, "Gizmo: scale the selected bones", "Viewport", When::NotTyping),
+    key(Action::DrawBones, NONE, Key::B, "Draw bones: click the model to place joints, each second click finishes a bone (again: off)", "Viewport", When::NotTyping),
     key(Action::NudgeXNeg, ALT, Key::ArrowLeft, "Nudge the selected bones along -X by one snap step (add Shift: a tenth); moves, rotates or scales like the gizmo mode", "Viewport", When::NothingFocused),
     key(Action::NudgeXPos, ALT, Key::ArrowRight, "Nudge the selected bones along +X by one snap step (add Shift: a tenth)", "Viewport", When::NothingFocused),
     key(Action::NudgeYNeg, ALT, Key::ArrowDown, "Nudge the selected bones along -Y by one snap step (add Shift: a tenth)", "Viewport", When::NothingFocused),
@@ -137,6 +140,10 @@ pub const SHORTCUTS: &[Shortcut] = &[
     key(Action::PlayPause, NONE, Key::Space, "Play or pause the selected clip (Timeline panel open, scene has clips)", "Timeline", When::TimelineClips),
     text("Esc (while dragging a stroke)", "Cancel the stroke; nothing is changed", "Weight paint"),
     text("Alt+drag", "Orbit instead of paint", "Weight paint"),
+    text("Alt+drag (on a joint)", "Move the joint: every bone end attached to it follows; one drag is one undo step", "Mouse"),
+    text("Click (Draw bones)", "Place a joint on the model, centred inside it; a second click finishes the bone, a click on a joint connects to it", "Mouse"),
+    text("Drag on the model (Draw spine)", "Draw a stroke that becomes a chain of bones", "Mouse"),
+    text("Esc or right-click (drawing bones)", "Stop the bone being drawn; Esc again leaves the tool", "Viewport"),
     text("Esc or right-click (while dragging a gizmo handle)", "Cancel the transform; the bones return to where they were", "Viewport"),
     text("Ctrl+drag (a gizmo handle)", "Snap to the steps in Settings (distance, degrees, scale)", "Mouse"),
     text("Drag a gizmo handle", "Move, rotate or scale the selected bones; one drag is one undo step", "Mouse"),

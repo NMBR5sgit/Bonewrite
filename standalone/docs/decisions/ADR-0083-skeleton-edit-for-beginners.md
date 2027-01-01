@@ -1,0 +1,118 @@
+# ADR-0083: Skeleton Edit for beginners: draw bones, draw a spine, move joints
+
+Status: accepted (2027-01-01). Builds on ADR-0074 (viewport gizmo) and the
+`bw_core::rig_tools` edits. It does not change any file format.
+
+## Context
+
+The owner: "the way to edit a skeleton is too hard right now." A bone could
+only be added from the Rig panel, at a fixed offset from the selected bone,
+and then moved with number fields or the gizmo. The gizmo's tail handle
+moves one tail and leaves the children behind. Its centre moves a head with
+the whole subtree and leaves the parent's tail behind. Root causes:
+
+* there was no way to place a bone by clicking on the model;
+* a bone's tail is implicit (its `length` along local +Y), and no *joint*
+  object tied a parent's tail to its children's heads, so no edit could move
+  "the elbow".
+
+The owner's checklist:
+
+* beginner first, with no Blender knowledge needed;
+* a plain left-click places and connects bones, with a preview line;
+* clicking an existing joint connects to it;
+* placement is centred in the mesh;
+* Esc cancels, and instructions show on screen;
+* a modifier+drag that does not clash with the camera moves every bone end
+  at a joint, branching joints included. It keeps the hierarchy, never joins
+  unrelated joints that happen to be close, and highlights the joint and its
+  bones;
+* it works on imported and fitted skeletons;
+* Draw spine turns a stroke and a bone count into a chain.
+
+## Decision
+
+* **Joints in the core** (`rig_tools_joints.rs`). A joint is the set of
+  bone ends (`BoneEnd { bone, end: Head | Tail }`) that meet two conditions:
+  they coincide within `JOINT_TOLERANCE` (1e-3 of the longer bone), **and**
+  they are related through the hierarchy. Related means a parent's tail with
+  its children's heads, or siblings sharing a head. An unrelated bone whose
+  head lies on the elbow is not a member. The API:
+  * `joint_members`;
+  * `move_joint` and `move_ends`: tails first, then heads. Each bone keeps
+    its other end, children stay attached, and the result is one
+    `ToolOutput`;
+  * `draw_bone`: a parent, plus optional adoption of a root that starts
+    where the new bone ends;
+  * `resample_path`: equal-length resampling of a stroke.
+* **Studio tools** (`bone_draw.rs`), in the row above the viewport next to
+  Select/Move/Rotate/Scale:
+  * **Draw bones** (`B`):
+    * A click puts a joint centred in the model, using the landmark volume
+      snap. A second click finishes the bone, and drawing continues from
+      each new tail. A green line previews the bone.
+    * Clicking a joint starts from it: from its bone, or from that bone's
+      parent for a head. Clicking a joint to end on it connects there
+      (adopting a root there) and stops the chain.
+    * `Esc` or right-click stops the bone; `Esc` again leaves the tool.
+    * With no skeleton, the first bone creates one, in the same undo step.
+  * **Draw spine**: press, drag along the model, release. The stroke is
+    resampled into N equal connected bones (`spine_01`, `spine_02`, …),
+    hung from the joint the stroke starts on. N is set in the toolbar
+    (default 5). One undo step.
+  * **Alt+drag on a joint**, in any tool: every member end follows the
+    pointer in the view plane through the joint. The members are fixed at
+    the press, so passing over another joint does not pick it up. The joint
+    and its bones are drawn yellow. One drag is one transaction and one undo
+    step; `Esc` or right-click rolls it back exactly.
+* **The camera is untouched.** A click places and a drag orbits. Right,
+  middle or Shift+left drag pans, and the wheel zooms. Alt+drag off a joint
+  still orbits. Skeleton Edit comes before the gizmo in the viewport input
+  order and turns the gizmo off while a tool is on.
+* Instructions show in the viewport's top-left corner while a tool is on.
+  The shortcut table and user guide section 8 list the new keys.
+
+## Alternatives rejected
+
+* **Plain drag to move joints.** It would take left-drag away from the orbit
+  every user already knows. Alt is free in the viewport: Alt+arrows nudge and
+  Alt+drag orbits in weight paint.
+* **Joining every end within a distance.** The test skeleton has a root
+  "prop" whose head lies exactly on the elbow. A distance-only rule moved it
+  with the arm; the hierarchy condition keeps it out.
+* **Moving the tail only (the gizmo's tail handle).** It leaves the child
+  behind and breaks the joint.
+
+## Tests
+
+* Core (`rig_tools_joints_tests.rs`, 6 tests):
+  * membership at an elbow, at a branch and with an unrelated bone on the
+    joint;
+  * a move keeps parents and the other ends;
+  * drawing adopts a root;
+  * resampling.
+* Studio (`tests_bone_draw.rs`, 7 tests, driven by pointer events):
+  * two clicks make a centred bone and drawing continues (one undo step,
+    also with the new skeleton);
+  * clicking joints connects;
+  * Alt+drag on an elbow bends both bones and moves nothing else. The
+    unrelated bone stays unparented, and undo restores exactly;
+  * a branching chest joint;
+  * Esc cancels exactly, and the camera still orbits, pans and zooms, also
+    inside the tool;
+  * a stroke makes N equal, connected, centred bones;
+  * a fitted biped's elbow is corrected and stays joined through a project
+    save and reload.
+* A mutation that moves only one end of the joint fails 4 of the 7 Studio
+  tests.
+
+## Consequences / not yet
+
+* Moving the joints of a skeleton that is already bound changes the rest
+  pose but not the inverse bind matrices. The mesh follows its old bind
+  until you bind again, and the status bar says so (R-22).
+* Joints are picked by projected distance (9 points). Where two joints
+  overlap on screen, the one nearer the camera wins; rotate the view to
+  reach the one behind.
+* Not yet: snapping a moved joint back to the mesh centre (the drag stays in
+  the view plane), and symmetric drawing.

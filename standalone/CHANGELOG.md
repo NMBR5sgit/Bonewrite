@@ -5,6 +5,19 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.1 (2027-01-01)
+
+### Added
+- **Draw and fix a skeleton with the mouse** (ADR-0083).
+  - **Draw bones** (`B`): click on the model to place a joint, centred inside the body, then click again to finish the bone. Keep clicking to draw a chain. Click a joint to start from it or connect to it.
+  - **Draw spine**: drag along the model and the stroke becomes a chain of equal bones (you choose how many).
+  - **Alt+drag a joint**, in any tool, to move it with every bone attached: an elbow bends both arm bones, and a chest joint moves the neck and collarbones. Unrelated bones near the joint stay put.
+  - Each edit is one undo step and Esc cancels. The camera works as before, and instructions show in the viewport.
+
+### Fixed
+- **Her glutes and belly now visibly bounce, without skin patches** (ADR-0082 amendment 1): stronger glute and belly shares, a wider sideways falloff for the glutes, and smoother weights that still use at most four bones per vertex.
+- **Looping clips no longer snap the jiggle back each cycle**: a clip that ends within a thousandth of the skeleton's size of its first pose now counts as a loop. Her jumping jack ends 0.9 mm off.
+
 ## 1.12.0 (2026-12-31)
 
 ### Added

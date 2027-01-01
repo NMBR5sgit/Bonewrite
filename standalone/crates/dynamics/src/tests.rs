@@ -292,6 +292,24 @@ fn a_looping_clip_is_baked_on_its_second_pass() {
     assert!(d > 1.0 - 1e-3, "loop seam {first:?} vs {last:?}");
 }
 
+/// A mocap loop that ends a hair off its start still loops (her
+/// jumping_jack: 0.9 mm of 1.9 m), relative to the skeleton's size; one
+/// that ends visibly elsewhere does not.
+#[test]
+fn a_loop_may_close_within_a_thousandth_of_the_skeleton() {
+    for size in [0.5f32, 5.0] {
+        let near_end = |off: f32| {
+            let mut s = scene(spring(100.0, 0.2, [0.0; 3]));
+            s.skeletons[0].bones[1].rest_local.t = [0.0, f64::from(size), 0.0];
+            moving(&mut s, &[0.0, 0.5, 1.0], &[[0.0; 3], [0.0, 0.0, size], [off * size, 0.0, 0.0]]);
+            is_loop(&s, &s.animations[0])
+        };
+        assert!(near_end(0.0), "size {size}: exact");
+        assert!(near_end(0.0004), "size {size}: 0.04 % off still loops");
+        assert!(!near_end(0.01), "size {size}: 1 % off is not a loop");
+    }
+}
+
 #[test]
 fn bake_springs_replaces_clips_and_removes_the_springs() {
     let mut s = lunge(100.0, 0.2);
