@@ -5,6 +5,14 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.7 (2027-01-01)
+
+### Added
+- **Motions in the library** list in the Retarget tab (ADR-0084 amendment 2). It shows every motion file in the library folder and the folders inside it. Click one to load it; you no longer need Browse… or the file manager. **Refresh** picks up files you added.
+
+### Fixed
+- The buttons under **Motion file** wrap in a narrow Retarget panel. **Choose library folder…** and the buttons next to it could be cut off.
+
 ## 1.12.6 (2027-01-01)
 
 ### Added

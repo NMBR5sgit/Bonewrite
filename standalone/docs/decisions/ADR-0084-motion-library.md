@@ -93,3 +93,26 @@ on another computer it would be wherever they choose to save files."
   is. Motions loaded from other places are then copied into that folder.
 * RISK R-23 (the library filling the system drive) is mitigated by the
   user's choice of folder as well.
+
+## Amendment 2 (2027-01-01, 1.12.7): load motions from a list in the panel
+
+The owner double-clicked a motion in the folder **Open motion library**
+showed, and Windows had no program for `.fbx`. Loading went only through
+Browse… or a typed path.
+
+* The Retarget panel lists the library's motions under **Motions in the
+  library (N)**: every file in the folder and up to `LIST_DEPTH` (4) folders
+  below it whose extension an importer reads, except images and plain mesh
+  formats (`NOT_MOTIONS`). Entries show their path inside the library
+  (`Dance/Salsa.bvh`) and are sorted by it. One click loads the motion,
+  from where it is; the loaded one is highlighted.
+* The list is read once and kept (`RetargetUi::library_files`). It is read
+  again after a load (a copy may have joined), when the library folder
+  changes, and on **Refresh**; not every frame.
+* The row of buttons wraps: in a narrow panel the last buttons were cut
+  off and could not be clicked.
+* **Open motion library** says it is for adding and removing files, and that
+  motions load from the list.
+* Bonewrite does not register itself for `.fbx`, `.bvh` or other motion
+  files in Windows: other programs own them, and a motion is loaded onto
+  the open scene, not opened on its own.

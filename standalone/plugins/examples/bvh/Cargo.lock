@@ -11,4 +11,4 @@ dependencies = [
 
 [[package]]
 name = "bw_plugin_abi"
-version = "1.12.6"
+version = "1.12.7"

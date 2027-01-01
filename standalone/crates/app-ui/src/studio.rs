@@ -344,6 +344,7 @@ impl Studio {
     pub fn enable_motion_library(&mut self, default: &Path) {
         let dir = self.settings.motion_library.clone().unwrap_or_else(|| default.to_path_buf());
         self.retarget.library = Some(dir);
+        self.retarget.library_files = None;
     }
 
     /// The user chose `dir` as the motion library: it is used from now on
@@ -353,6 +354,7 @@ impl Studio {
             return Err(format!("{} is not a folder", dir.display()));
         }
         self.retarget.library = Some(dir.to_path_buf());
+        self.retarget.library_files = None;
         let s = crate::settings::Settings { motion_library: Some(dir.to_path_buf()), ..self.settings.clone() };
         self.set_settings(s);
         self.status = format!("Motion library: {}", dir.display());

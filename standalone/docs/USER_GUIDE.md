@@ -918,6 +918,12 @@ it is not shown) with your rigged character in the scene.
    motions are already in. A motion in that folder (or a folder inside it) is loaded where
    it is and nothing is copied; a motion you load from somewhere else is copied into it.
    Bonewrite remembers the folder for the next start.
+
+   **Motions in the library** lists every motion file in the library folder and in the
+   folders inside it (`Dance/Salsa.fbx`). Click one to load it. This is the easiest way to
+   load a motion. Double-clicking a motion file in your file manager does not open it in
+   Bonewrite, because a motion is put onto the scene you have open. Use **Open motion
+   library** to add or remove files, then **Refresh** to see them in the list.
 2. **Pick the clip** in **Source clip**. By default it is the first clip that moves bones.
 3. **Check the bone map.** Each row is one bone of your character, with the source bone it
    follows and why it was chosen:

@@ -54,6 +54,9 @@ pub struct RetargetUi {
     pub library: Option<PathBuf>,
     /// What happened to the last loaded file in the library.
     pub library_note: Option<String>,
+    /// The motions found in the library (ADR-0084 amendment 2); `None`:
+    /// look again on the next frame.
+    pub library_files: Option<Vec<PathBuf>>,
 }
 
 impl Default for RetargetUi {
@@ -81,6 +84,7 @@ impl Default for RetargetUi {
             error: None,
             library: None,
             library_note: None,
+            library_files: None,
         }
     }
 }
@@ -115,6 +119,8 @@ impl RetargetUi {
         }
         self.path_text = m.path.display().to_string();
         self.motion = Some(m);
+        // A copy may have joined the library.
+        self.library_files = None;
         self.clip = None;
         self.overrides.clear();
         self.quality = None;
@@ -183,7 +189,8 @@ impl Studio {
         let r = ui.add(egui::TextEdit::singleline(&mut self.retarget.path_text).desired_width(f32::INFINITY));
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Motion file"));
         let mut load: Option<PathBuf> = None;
-        ui.horizontal(|ui| {
+        // Wrapped: a narrow panel must still show (and click) every button.
+        ui.horizontal_wrapped(|ui| {
             if ui.button("Load motion").clicked() && !self.retarget.path_text.trim().is_empty() {
                 load = Some(PathBuf::from(self.retarget.path_text.trim()));
             }
@@ -197,12 +204,15 @@ impl Studio {
                 }
             }
             if let Some(lib) = self.retarget.library.clone()
-                && ui.button("Open motion library").on_hover_text(lib.display().to_string()).clicked()
+                && ui.button("Open motion library").on_hover_text(format!("Shows {} in your file manager, to add or remove files. To load a motion, click it in the list below", lib.display())).clicked()
             {
                 let r = std::fs::create_dir_all(&lib).and_then(|()| bw_platform::open_folder(&lib));
                 if let Err(e) = r {
                     self.status = format!("Cannot open {}: {e}", lib.display());
                 }
+            }
+            if self.retarget.library.is_some() && ui.button("Refresh").on_hover_text("Look for motions added to the library folder").clicked() {
+                self.retarget.library_files = None;
             }
             if ui.button("Choose library folder…").on_hover_text("Where your motion files are kept. Browse… opens there, and motions you load from elsewhere are copied there").clicked() {
                 let mut dlg = rfd::FileDialog::new();
@@ -216,8 +226,26 @@ impl Studio {
                 }
             }
         });
-        if let Some(lib) = &self.retarget.library {
+        if let Some(lib) = self.retarget.library.clone() {
             ui.small(format!("Motion library: {}", lib.display()));
+            if self.retarget.library_files.is_none() {
+                self.retarget.library_files = Some(crate::motion_library::list(&lib, &self.import_filter()));
+            }
+            let files = self.retarget.library_files.clone().unwrap_or_default();
+            let current = self.retarget.motion.as_ref().map(|m| m.path.clone());
+            egui::CollapsingHeader::new(format!("Motions in the library ({})", files.len())).id_salt("motion_library_list").default_open(true).show(ui, |ui| {
+                if files.is_empty() {
+                    ui.small("No motion files here yet. Load one with Browse…, or choose the folder your motions are in.");
+                }
+                egui::ScrollArea::vertical().id_salt("motion_library_scroll").max_height(240.0).show(ui, |ui| {
+                    for f in &files {
+                        let name = crate::motion_library::display_name(&lib, f);
+                        if ui.selectable_label(current.as_deref() == Some(f.as_path()), &name).on_hover_text("Click to load this motion").clicked() {
+                            load = Some(f.to_path_buf());
+                        }
+                    }
+                });
+            });
         }
         if let Some(p) = load {
             match self.retarget.load(&self.registry, &p) {

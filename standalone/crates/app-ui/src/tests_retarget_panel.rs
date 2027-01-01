@@ -368,3 +368,47 @@ fn the_library_is_the_folder_the_user_chose_and_it_survives_a_restart() {
     assert_eq!(s2.retarget.library.as_ref(), Some(&mine), "the choice is kept in {}", settings.display());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn the_library_lists_its_motions_and_one_click_loads_one() {
+    let root = std::env::temp_dir().join(format!("bw_motion_list_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let lib = root.join("Motions");
+    std::fs::create_dir_all(lib.join("Dance").join("textures")).unwrap();
+    std::fs::copy(bvh(), lib.join("walk_cycle.bvh")).unwrap();
+    std::fs::copy(bvh(), lib.join("Dance").join("Salsa.bvh")).unwrap();
+    // Not motions: an image, a text file, a plain mesh.
+    std::fs::write(lib.join("Dance").join("textures").join("skin.png"), [0u8]).unwrap();
+    std::fs::write(lib.join("readme.txt"), "hi").unwrap();
+    std::fs::write(lib.join("prop.obj"), "v 0 0 0").unwrap();
+    let (mut s, ctx) = panel_studio();
+    s.enable_motion_library(&lib);
+    let out = settle(&mut s, &ctx);
+    let l = labels(&out);
+    assert!(l.iter().any(|x| x == "Motions in the library (2)"), "{l:?}");
+    for want in ["Dance/Salsa.bvh", "walk_cycle.bvh"] {
+        assert!(l.iter().any(|x| x == want), "{want} listed: {l:?}");
+    }
+    for not in ["skin.png", "Dance/textures/skin.png", "readme.txt", "prop.obj"] {
+        assert!(!l.iter().any(|x| x == not), "{not} is not a motion: {l:?}");
+    }
+    assert_eq!(crate::motion_library::list(&lib, &s.import_filter()), [lib.join("Dance").join("Salsa.bvh"), lib.join("walk_cycle.bvh")], "sorted by the name shown");
+    // One click loads it, from where it is.
+    let steps = s.doc.history.undo_labels().len();
+    click_tall(&mut s, &ctx, centre_of(&out, "Dance/Salsa.bvh"));
+    let m = s.retarget.motion.as_ref().expect("the clicked motion is loaded");
+    assert_eq!(m.path, lib.join("Dance").join("Salsa.bvh"));
+    assert!(s.status.starts_with("Motion loaded"), "{}", s.status);
+    assert_eq!(s.doc.history.undo_labels().len(), steps, "loading changes nothing in the scene");
+    let (_, map) = s.retarget.preview(&s.doc.scene).unwrap();
+    assert!(map.mapped() > 10, "and it is ready to retarget: {} mapped", map.mapped());
+    assert_eq!(std::fs::read_dir(&lib).unwrap().count(), 4, "nothing copied");
+    // A motion added to the folder shows after Refresh.
+    std::fs::copy(bvh(), lib.join("Jog.bvh")).unwrap();
+    let out = settle(&mut s, &ctx);
+    assert!(labels(&out).iter().any(|x| x == "Motions in the library (2)"), "the list is not read every frame");
+    click_tall(&mut s, &ctx, centre_of(&out, "Refresh"));
+    let l = labels(&settle(&mut s, &ctx));
+    assert!(l.iter().any(|x| x == "Motions in the library (3)") && l.iter().any(|x| x == "Jog.bvh"), "{l:?}");
+    let _ = std::fs::remove_dir_all(&root);
+}

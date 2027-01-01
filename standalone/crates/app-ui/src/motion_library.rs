@@ -10,11 +10,53 @@
 //! * A `.gltf` refers to side files (`.bin` buffers, images) by relative
 //!   URI, so it is kept in its own folder `motions/<stem>/` with those files
 //!   at the same relative paths. Every other format is one file.
+//! * [`list`] finds the motions in the library for the Retarget panel's
+//!   list, where a click loads one (amendment 2).
 
 use std::path::{Component, Path, PathBuf};
 
 /// Folder name inside the user data directory.
 pub const MOTION_LIBRARY_DIR: &str = "motions";
+
+/// Extensions an importer reads that never carry a motion: images and
+/// plain mesh formats. [`list`] leaves them out.
+pub const NOT_MOTIONS: [&str; 12] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tga", "obj", "stl", "ply", "off", "mtl"];
+
+/// Folder levels below the library that [`list`] looks into.
+pub const LIST_DEPTH: usize = 4;
+
+/// The motion files in `lib` and up to [`LIST_DEPTH`] folders below it:
+/// files with one of `exts` (lower case, no dot) that are not in
+/// [`NOT_MOTIONS`], sorted by their path inside the library (case
+/// insensitive). A missing library lists nothing.
+pub fn list(lib: &Path, exts: &[String]) -> Vec<PathBuf> {
+    fn walk(dir: &Path, depth: usize, exts: &[String], out: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                if depth < LIST_DEPTH {
+                    walk(&p, depth + 1, exts, out);
+                }
+                continue;
+            }
+            let ext = p.extension().map(|x| x.to_string_lossy().to_ascii_lowercase());
+            if ext.as_deref().is_some_and(|x| exts.iter().any(|e| e == x) && !NOT_MOTIONS.contains(&x)) {
+                out.push(p);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(lib, 0, exts, &mut out);
+    out.sort_by_key(|p| display_name(lib, p).to_lowercase());
+    out
+}
+
+/// `p` as shown in the list: its path inside `lib`, folders joined by `/`.
+pub fn display_name(lib: &Path, p: &Path) -> String {
+    let rel = p.strip_prefix(lib).unwrap_or(p);
+    rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
+}
 
 /// Copy `src` into `lib` (see the module docs) and return the path to load
 /// from. `lib` is created when missing.
