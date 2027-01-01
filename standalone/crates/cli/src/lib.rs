@@ -149,6 +149,9 @@ pub struct Args {
     /// `--add-ribcage`: build rib and sternum bones from the body's own rib
     /// geometry (`bw_rig_engine::ribcage`).
     pub add_ribcage: bool,
+    /// `--add-soft-tissue`: breast, glute and belly jiggle bones with springs
+    /// on a skinned humanoid (`bw_skinning::soft_tissue`).
+    pub add_soft_tissue: bool,
     /// `--save-template <id|file.toml>`: save the rig as a user template.
     pub save_template: Option<String>,
     /// `--save-skeleton <file.bwskel>`: save a skeleton with its rig data.
@@ -230,6 +233,10 @@ BATCH EXPORT (every input to every target; each input in a fresh scene):
                                  and rib_01_l.. bones read from the skinned body's own rib pieces (each rib
                                  under the spine bone it was weighted to), weight those pieces to them and
                                  hang the collarbone roots on the sternum (clip keys converted)
+    --add-soft-tissue            After --transplant, on the first skinned skeleton: add breast_l/_r, glute_l/_r
+                                 and belly jiggle bones inside each soft mass (found on the mesh, sized to the
+                                 body), each with a spring and a smooth share of the trunk weight there (limbs
+                                 keep theirs). Exports bake the springs into every clip
     --save-template <id|file>    After every other step, save the rig as a template (format
                                  bonewrite.template/1): a .toml path, or an id written to
                                  <user data>/templates/<id>.toml, which Studio lists in Workflows > Templates.
@@ -311,6 +318,7 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
             "--place-on-grid" => a.place_on_grid = true,
             "--merge-skeletons" => a.merge_skeletons = true,
             "--add-ribcage" => a.add_ribcage = true,
+            "--add-soft-tissue" => a.add_soft_tissue = true,
             "--fit-skeleton" => {
                 if a.fit_skeleton.is_some() {
                     return Err("--fit-skeleton given more than once (one skeleton per run)".into());
@@ -544,6 +552,9 @@ pub fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Args, Strin
     }
     if a.import.is_none() && a.add_ribcage {
         return Err("--add-ribcage needs an --import".into());
+    }
+    if a.import.is_none() && a.add_soft_tissue {
+        return Err("--add-soft-tissue needs an --import".into());
     }
     if a.fit_skeleton.is_none() && a.fit_options.is_some() {
         return Err("--fit-options needs --fit-skeleton".into());
@@ -971,6 +982,11 @@ fn run_steps(reg: &Registry, a: &Args, scene: &mut IrScene, doc: &mut Value, out
         doc["transplant"] = v;
         all_ok &= ok;
     }
+    if a.add_soft_tissue {
+        let (v, ok) = transplant_cmd::run_add_soft_tissue(scene, out, err, text);
+        doc["add_soft_tissue"] = v;
+        all_ok &= ok;
+    }
     if let Some(kinds) = &a.propose {
         let input = match &a.suggester {
             Some(id) => {
@@ -1095,7 +1111,7 @@ fn run_batch(reg: &Registry, a: &Args, plan: BatchPlan, run: &mut Run, out: &mut
     let n = plan.inputs.len();
     let opts = BatchOptions { overwrite: a.overwrite, force: a.force, importer: a.importer.clone(), import_options: a.import_options.clone() };
     let mut br = BatchRun::new(plan.inputs.into_iter().map(Source::File).collect(), plan.targets, &plan.out_dir, &plan.pattern, opts);
-    let has_steps = a.place_on_grid || a.merge_skeletons || a.add_ribcage || a.fit_skeleton.is_some() || a.propose.is_some() || a.animate.is_some() || a.retarget.is_some() || a.resample.is_some();
+    let has_steps = a.place_on_grid || a.merge_skeletons || a.add_ribcage || a.add_soft_tissue || a.fit_skeleton.is_some() || a.propose.is_some() || a.animate.is_some() || a.retarget.is_some() || a.resample.is_some();
     loop {
         match br.step(reg) {
             Event::Imported(i) => {

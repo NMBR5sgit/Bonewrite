@@ -638,7 +638,22 @@ fn muscle_transplant_run15() {
             }
         }
     }
-    let out_path = std::path::Path::new(OUT);
+    // Soft tissue (ADR-0082): breast, glute and belly jiggle bones with
+    // springs, baked into every clip (BW_NO_SOFT=1 leaves them out).
+    if std::env::var_os("BW_NO_SOFT").is_none() {
+        let soft = bw_skinning::soft_tissue::add_soft_tissue(&mut scene, sk_id, &Default::default()).unwrap();
+        for b in &soft.bones {
+            println!("SOFT {} <- {} head {:.4?} tail {:.4?} radius {:.4?} verts {}", b.name, b.parent, b.head, b.tail, b.radius, b.vertices);
+        }
+        assert_eq!(soft.bones.len(), 5, "two breasts, two glutes, a belly");
+        for m in &scene.meshes {
+            let skin = m.skin.as_ref().unwrap();
+            assert_eq!(skin.inverse_bind_matrices.len(), scene.skeletons[0].bones.len());
+            assert!(skin.influences_per_vertex.iter().all(|v| v.len() <= 4 && (v.iter().map(|x| x.weight).sum::<f32>() - 1.0).abs() < 1e-3));
+        }
+        let bakes = bw_dynamics::bake_springs(&mut scene, 30.0).unwrap();
+        println!("SOFT baked {:?}", bakes.iter().map(|b| (b.bones, b.keys)).collect::<Vec<_>>());
+    }    let out_path = std::path::Path::new(OUT);
     std::fs::create_dir_all(out_path.parent().unwrap()).unwrap();
     let rep = r.export(&scene, out_path, OpOptions::default()).unwrap();
     println!("EXPORT {}", rep.report.to_text());
@@ -920,7 +935,14 @@ fn studio_playback_matches_flipped_source() {
     // offsets (conform, feet snap) cancel; only a wrong key would not.
     let squat = back.animations.iter().find(|a| a.name == "squat").expect("squat clip");
     let src_squat = src.animations.iter().find(|a| a.name == "squat").expect("source squat");
-    assert_eq!(squat.channels.len(), src_squat.channels.len(), "squat channels must survive the round trip");
+    // Soft-tissue jiggle bones (ADR-0082) are hers alone: baked spring keys
+    // the source has no counterpart for.
+    let soft: Vec<bool> = bsk.bones.iter().map(|b| b.semantic_tags.iter().any(|t| t == bw_skinning::soft_tissue::SOFT_TISSUE_TAG)).collect();
+    let soft_channels = squat.channels.iter().filter(|c| matches!(c.target, bw_ir::AnimTarget::Bone { bone_id, .. } if bsk.index_of(bone_id).is_some_and(|i| soft[i]))).count();
+    if std::env::var_os("BW_NO_SOFT").is_none() {
+        assert_eq!(soft.iter().filter(|s| **s).count(), 5, "the soft-tissue bones and their tags survive the GLB");
+    }
+    assert_eq!(squat.channels.len() - soft_channels, src_squat.channels.len(), "squat channels must survive the round trip");
     let dur = squat.duration() as f32;
     let world = |sc: &IrScene, clip, sk, t| sample_clip(sc, clip, t).pose.skeletons[0].world(sk);
     let (o0, s0) = (world(&back, squat, &bsk, 0.0), world(&src, src_squat, &ssk, 0.0));
@@ -940,7 +962,7 @@ fn studio_playback_matches_flipped_source() {
     for t in [dur * 0.25, dur * 0.5, dur] {
         let (ot, st) = (world(&back, squat, &bsk, t), world(&src, src_squat, &ssk, t));
         let mut worst = (0.0f64, String::new());
-        for (i, b) in bsk.bones.iter().enumerate() {
+        for (i, b) in bsk.bones.iter().enumerate().filter(|(i, _)| !soft[*i]) {
             let j = at(&ssk, &b.name);
             let (dov, ds) = (delta3(&ot[i], &o0[i]), delta3(&st[j], &s0[j]));
             for c in 0..3 {

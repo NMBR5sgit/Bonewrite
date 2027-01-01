@@ -21,6 +21,7 @@ fmt_gltf = { path = "../../formats/gltf" }
 fmt_fbx = { path = "../../formats/fbx" }
 bw_rig_engine = { path = "../rig-engine" }
 bw_skinning = { path = "../skinning" }
+bw_dynamics = { path = "../dynamics" }
 
 [lints]
 workspace = true

@@ -348,6 +348,67 @@ fn add_ribcage_builds_ribs_from_the_bone_pieces_and_exports_them() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `--add-soft-tissue` through the CLI (ADR-0082): a skinned trunk with
+/// breasts, glutes and a belly, bouncing; the export carries the five jiggle
+/// bones under the trunk bones and their springs baked into the clip.
+#[test]
+fn add_soft_tissue_adds_jiggle_bones_and_exports_their_motion_baked() {
+    use bw_ir::{AnimPath, AnimTarget, Interpolation, IrAnimChannel, IrAnimationClip, IrNode};
+    use bw_math::Trs;
+    let dir = std::env::temp_dir().join(format!("bw_cli_soft_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut scene = bw_skinning::testbody::body(1.0, 1.0);
+    scene.nodes = vec![
+        IrNode { id: 0, name: "rig_node".into(), parent: None, local: Trs::IDENTITY, mesh: None, skeleton: Some(3), tags: vec![], visible: true },
+        IrNode { id: 1, name: "body_node".into(), parent: None, local: Trs::IDENTITY, mesh: Some(0), skeleton: None, tags: vec![], visible: true },
+    ];
+    // The pelvis bounces 5 cm four times a second.
+    let times: Vec<f32> = (0..=40).map(|i| i as f32 * 0.025).collect();
+    let values = times.iter().flat_map(|t| [0.0, 1.0 + 0.05 * (t * 4.0 * std::f32::consts::TAU).sin().abs(), 0.0]).collect();
+    let ch = IrAnimChannel { target: AnimTarget::Bone { skeleton: 3, bone_id: 10 }, path: AnimPath::Translation, interpolation: Interpolation::Linear, times, values };
+    scene.animations.push(IrAnimationClip { name: "bounce".into(), channels: vec![ch] });
+    bw_project::save(&scene, &dir.join("trunk.bonewrite")).unwrap();
+
+    let out_file = dir.join("soft.glb");
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+    let args: Vec<String> = vec!["--import".into(), s(&dir.join("trunk.bonewrite")), "--add-soft-tissue".into(), "--export".into(), s(&out_file), "--report".into(), "json".into()];
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = run(args, &mut out, &mut err);
+    assert_eq!(code, EXIT_OK, "{}", String::from_utf8_lossy(&err));
+    let doc: Value = serde_json::from_slice(&out).unwrap();
+    let r = &doc["add_soft_tissue"];
+    assert_eq!(r["ok"], true, "{r}");
+    let got: Vec<(&str, &str)> = r["bones"].as_array().unwrap().iter().map(|b| (b["name"].as_str().unwrap(), b["parent"].as_str().unwrap())).collect();
+    assert_eq!(got, [("breast_l", "spine_04"), ("breast_r", "spine_04"), ("glute_l", "pelvis"), ("glute_r", "pelvis"), ("belly", "spine_01")], "{r}");
+
+    // The export: the bones under their trunk bones, and the clip keys them
+    // (the bake), swinging as the pelvis bounces.
+    let (reg, _) = registry(&Args::default());
+    let back = reg.import(&out_file, bw_plugin_host::OpOptions::default()).unwrap().scene;
+    let sk = &back.skeletons[0];
+    let at = |n: &str| sk.bones.iter().position(|b| b.name == n).unwrap_or_else(|| panic!("export lacks {n}"));
+    assert_eq!(sk.bones[at("breast_l")].parent_index, at("spine_04") as i32);
+    assert_eq!(sk.bones[at("glute_r")].parent_index, at("pelvis") as i32);
+    let clip = back.animations.iter().find(|a| a.name == "bounce").expect("clip");
+    let id = sk.bones[at("breast_l")].id;
+    let rot = clip
+        .channels
+        .iter()
+        .find(|c| matches!(c.target, AnimTarget::Bone { bone_id, .. } if bone_id == id) && c.path == AnimPath::Rotation)
+        .expect("the spring is baked into the clip");
+    let rest = sk.bones[at("breast_l")].rest_local.r;
+    let swing = rot.values.chunks(4).map(|q| 2.0 * (q.iter().zip(rest).map(|(a, b)| *a as f64 * b).sum::<f64>().abs().min(1.0)).acos()).fold(0.0, f64::max);
+    assert!(swing > 1f64.to_radians() && swing < 0.5, "the breast swings with the bounce, within its limit: {swing} rad");
+    // The tags survive the GLB: the same file again already has them.
+    let args: Vec<String> = vec!["--import".into(), s(&out_file), "--add-soft-tissue".into(), "--report".into(), "json".into()];
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    assert_eq!(run(args, &mut out, &mut err), EXIT_AUTOMATION);
+    assert!(String::from_utf8_lossy(&err).contains("already has soft-tissue bones"));
+    assert!(usage().contains("--add-soft-tissue"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Run-15 through the CLI: a muscle-rig-style source (+Z toes, muscle and
 /// ease bones, one clip) replaces the scene's skeleton, every mesh is
 /// rebound, the clip is carried over and the export names the new bones.

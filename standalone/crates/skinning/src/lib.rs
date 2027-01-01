@@ -24,8 +24,11 @@ pub mod parallel;
 pub mod rigid;
 pub mod rigcheck;
 pub mod sculpt;
+pub mod soft_tissue;
 pub mod solve;
 pub mod spatial;
+#[doc(hidden)]
+pub mod testbody;
 pub mod topology;
 pub mod transplant_bind;
 pub mod validate;
@@ -73,3 +76,5 @@ mod rigcheck_tests;
 mod sculpt_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod soft_tissue_tests;

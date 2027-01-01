@@ -5,6 +5,11 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.0 (2026-12-31)
+
+### Added
+- **Soft-tissue jiggle** (ADR-0082): `--add-soft-tissue` (and `bw_skinning::soft_tissue`) gives a skinned humanoid `breast_l`/`_r`, `glute_l`/`_r` and `belly` bones. Each sits inside its soft mass, is found and sized on her own mesh, faces the way her feet point and has a spring; exports bake the bounce into every clip. In jumping jacks her breasts swing up to about 3 cm and her glutes and belly about 1 cm; slow moves like the squat barely move them. Only trunk skin is shared, so her legs and arms deform as before.
+
 ## 1.11.8 (2026-12-31)
 
 ### Fixed

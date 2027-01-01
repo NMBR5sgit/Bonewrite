@@ -85,6 +85,43 @@ pub fn run_add_ribcage(scene: &mut IrScene, out: &mut dyn Write, err: &mut dyn W
     }
 }
 
+/// `--add-soft-tissue`: breast, glute and belly jiggle bones with springs on
+/// the skeleton of the first skinned mesh. Returns the JSON record and
+/// success.
+pub fn run_add_soft_tissue(scene: &mut IrScene, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
+    let Some(sk_id) = scene.meshes.iter().find_map(|m| m.skin.as_ref().map(|s| s.skeleton)) else {
+        let _ = writeln!(err, "error: --add-soft-tissue: the scene has no skinned mesh");
+        return (json!({ "ok": false, "error": "no skinned mesh" }), false);
+    };
+    match bw_skinning::soft_tissue::add_soft_tissue(scene, sk_id, &Default::default()) {
+        Ok(r) => {
+            let r3 = |v: [f64; 3]| v.map(|x| (x * 1e4).round() / 1e4);
+            if text {
+                let _ = writeln!(out, "soft tissue: {} jiggle bone(s) with springs", r.bones.len());
+                for b in &r.bones {
+                    let _ = writeln!(out, "    {} under {}: {} vertices, radius {:.4} x {:.4}", b.name, b.parent, b.vertices, b.radius.0, b.radius.1);
+                }
+            }
+            if !r.bones.is_empty()
+                && let Some(a) = scene.extensions.data.get_mut("gltf:asset").and_then(Value::as_object_mut)
+            {
+                // CC BY asks adaptations to say what changed.
+                let note = format!("Bonewrite {}: added soft-tissue jiggle bones ({}) with springs", env!("CARGO_PKG_VERSION"), r.bones.iter().map(|b| b.name.as_str()).collect::<Vec<_>>().join(", "));
+                let extras = a.entry("extras").or_insert_with(|| json!({}));
+                if let Some(list) = extras.as_object_mut().map(|e| e.entry("modifications").or_insert_with(|| json!([]))).and_then(Value::as_array_mut) {
+                    list.push(json!(note));
+                }
+            }
+            let bones: Vec<Value> = r.bones.iter().map(|b| json!({ "name": b.name, "parent": b.parent, "head": r3(b.head), "tail": r3(b.tail), "radius": [b.radius.0, b.radius.1], "vertices": b.vertices })).collect();
+            (json!({ "ok": true, "bones": bones }), true)
+        }
+        Err(e) => {
+            let _ = writeln!(err, "error: --add-soft-tissue: {e}");
+            (json!({ "ok": false, "error": e }), false)
+        }
+    }
+}
+
 /// The transplant itself, on already-imported scenes.
 fn transplant(scene: &mut IrScene, src: &IrScene, out: &mut dyn Write, err: &mut dyn Write, text: bool) -> (Value, bool) {
     if src.skeletons.is_empty() {

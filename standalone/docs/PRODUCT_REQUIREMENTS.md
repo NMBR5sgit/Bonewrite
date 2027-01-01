@@ -42,6 +42,7 @@ Modeling/sculpting, texture painting, simulation, physics engine (exception, own
 - A transplant keeps the author's muscle-helper weight only on skin close to the author's muscle surfaces (size-relative fade), so skin, fat and hair further out follow the skeleton (ADR-0081 amendment 1).
 - A transplanted shoulder (or hip) girdle keeps the source's frame and hangs from its fork (the sternum) at the source's offset, scaled to her size, so the source's clips put her shoulder joints where her rest put them: no wider with the arms down (ADR-0081 amendment 2).
 - A transplant puts mirrored hip and shoulder joints on a body resting in a mirrored pose. Skin a limb's author does not give the limb (her lower belly above the groin crease) stays with the trunk, so the legs spreading do not ripple the belly. Automatic heat weights give skin behind a bone's head to the bone above it (ADR-0081 amendment 3).
+- A skinned humanoid can get soft-tissue jiggle bones (breasts, glutes, belly; CLI `--add-soft-tissue`) placed inside each soft mass found on her mesh, facing her way, sized to her, with springs baked into every exported clip. Her limbs and muscle helpers keep their weights, and a left/right pair never shares a vertex at her midline (ADR-0082).
 - Arms brought down from the T-pose must not swell the shoulders beyond what the source rig does on its own body (open: R-19).
 
 ## Success metric (headline)
