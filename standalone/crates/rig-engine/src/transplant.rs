@@ -1084,7 +1084,12 @@ pub fn conform_to_points(sk: &mut IrSkeleton, joints: &std::collections::BTreeMa
     let fork = |p: usize| below[p].0 && below[p].1 && !below[p].2;
 
     // Fill the chains between pinned joints, in priority order, so the spine
-    // (hips -> head) is placed before the girdles hang off it.
+    // (hips -> head) is placed before the girdles hang off it. `fill_map[p]`:
+    // the similarity map (source anchor, guide anchor, turn, scale) that
+    // placed a filled bone.
+    let mut fill_map: Vec<Option<(Vec3, Vec3, bw_math::Quat, f64)>> = vec![None; n];
+    // Bones placed without a turn (a limb root's chain): they keep the source's frame.
+    let mut keep_turn = vec![false; n];
     for &b in &pinned_order {
         let mut path = Vec::new();
         let mut up = parent(b);
@@ -1094,7 +1099,26 @@ pub fn conform_to_points(sk: &mut IrSkeleton, joints: &std::collections::BTreeMa
                 anchor = Some(p);
                 break;
             }
-            if !fork(p) {
+            if fork(p) {
+                // The limb chain hangs from the fork (the collarbones from the
+                // sternum): the fork is placed where its parent's map carries
+                // it and anchors the chain. Anchored further up the spine,
+                // the chain's map swung and stretched the collarbones' inner
+                // end 9 cm off her sternum (run 18): the girdle came out 20 %
+                // long, and a clip straightening it pushed her shoulders out
+                // and up (shoulders wider with the arms down).
+                let hp = head_of(&w0[p]);
+                let at = parent(p).and_then(|pp| match (fill_map[pp], target[pp]) {
+                    (Some((sa, ga, q, k)), _) => Some(bw_math::add(ga, bw_math::scale(bw_math::quat_rotate(q, bw_math::sub(hp, sa)), k))),
+                    (None, Some(g)) => Some(bw_math::add(g, bw_math::sub(hp, head_of(&w0[pp])))),
+                    _ => None,
+                });
+                if let Some(g) = at {
+                    target[p] = Some(g);
+                    anchor = Some(p);
+                    break;
+                }
+            } else {
                 path.push(p);
             }
             up = parent(p);
@@ -1112,10 +1136,21 @@ pub fn conform_to_points(sk: &mut IrSkeleton, joints: &std::collections::BTreeMa
             continue;
         }
         let k = bw_math::length(vg) / ls;
-        let q = bw_math::quat_from_to(vs, vg);
+        // A limb root's chain (the shoulder girdle above the upper arm) is
+        // moved, not turned: clips key its rotations absolutely, so a turned
+        // girdle was turned back by every frame in the source's rest pose,
+        // and with her longer girdle that swung her shoulder joints out and
+        // up whenever the arms came down (run 18: 3-7 cm, "the shoulders get
+        // wider when the arms are at her sides"). Unturned, such a frame
+        // leaves the joint where her rest put it; the limb root's offset
+        // takes up the difference.
+        let limb_root = CONFORM_JOINTS.iter().any(|&j| src_h.get(j) == Some(&b) && (j.ends_with("UpperArm") || j.ends_with("UpperLeg")));
+        let q = if limb_root { bw_math::QUAT_IDENTITY } else { bw_math::quat_from_to(vs, vg) };
         for &p in &path {
+            keep_turn[p] |= limb_root;
             let d = bw_math::quat_rotate(q, bw_math::sub(head_of(&w0[p]), sa));
             target[p] = Some(bw_math::add(ga, bw_math::scale(d, k)));
+            fill_map[p] = Some((sa, ga, q, k));
             report.filled += 1;
         }
     }
@@ -1156,7 +1191,9 @@ pub fn conform_to_points(sk: &mut IrSkeleton, joints: &std::collections::BTreeMa
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(c, _)| c);
         let mut r = bw_math::QUAT_IDENTITY;
-        if let Some(c) = child {
+        // A fork keeps its parent's turn: aimed at one limb's chain it would
+        // swing the other with it.
+        if let Some(c) = child.filter(|_| !fork(i) && !keep_turn[i]) {
             let d1 = bw_math::sub(mat4_transform_point(&cp, head_of(&w0[c])), h1);
             let d2 = bw_math::sub(target[c].unwrap(), g);
             let (l1, l2) = (bw_math::length(d1), bw_math::length(d2));
@@ -2512,6 +2549,88 @@ mod tests {
         }
         assert_eq!(sk.bones[0].rest_local, before.bones[0].rest_local, "the root keeps its exact TRS");
         assert!(r.max_move > 0.5, "the hands moved from the hips out to the T: {}", r.max_move);
+    }
+
+    /// Like [`hanging_arms_source`], but the girdles hang from a sternum
+    /// (a fork: both arms below it, no centre joint), as in the muscle rigs.
+    fn sternum_source() -> IrSkeleton {
+        let mut s: Vec<(&str, i32, Vec3, f64)> = vec![
+            ("root", -1, [0.0, 0.0, 0.0], 0.1),        // 0
+            ("pelvis", 0, [0.0, 1.0, 0.0], 0.1),       // 1
+            ("spine_01", 1, [0.0, 1.1, 0.0], 0.15),    // 2
+            ("spine_02", 2, [0.0, 1.25, 0.0], 0.15),   // 3
+            ("spine_03", 3, [0.0, 1.4, 0.0], 0.12),    // 4
+            ("neck_01", 4, [0.0, 1.52, 0.0], 0.13),    // 5
+            ("head", 5, [0.0, 1.65, 0.0], 0.2),        // 6
+            ("sternum", 4, [0.0, 1.38, 0.06], 0.08),   // 7
+        ];
+        for (sx, side) in [(1.0, "l"), (-1.0, "r")] {
+            let leak = |n: &str| -> &'static str { Box::leak(format!("{n}_{side}").into_boxed_str()) };
+            let b = s.len() as i32;
+            s.extend([
+                (leak("thigh"), 1, [0.1 * sx, 0.95, 0.0], 0.45),
+                (leak("shin"), b, [0.1 * sx, 0.5, 0.0], 0.42),
+                (leak("girdle"), 7, [0.02 * sx, 1.4, 0.05], 0.15),
+                (leak("upper_arm"), b + 2, [0.18 * sx, 1.42, 0.0], 0.3),
+                (leak("forearm"), b + 3, [0.2 * sx, 1.12, 0.0], 0.12),
+                (leak("hand"), b + 4, [0.21 * sx, 0.88, 0.0], 0.08),
+            ]);
+        }
+        rig(0, "muscle", &s)
+    }
+
+    fn scaled(sk: &IrSkeleton, k: f64) -> IrSkeleton {
+        let mut g = sk.clone();
+        for b in &mut g.bones {
+            b.rest_local.t = bw_math::scale(b.rest_local.t, k);
+            b.bind_local.t = bw_math::scale(b.bind_local.t, k);
+            b.length *= k;
+        }
+        g
+    }
+
+    #[test]
+    fn conform_hangs_the_girdles_from_the_sternum_unturned_at_any_size() {
+        let rot = |m: &Mat4| -> [f64; 9] { [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]] };
+        let mut rel = Vec::new();
+        for size in [0.5, 1.0, 2.0] {
+            // Both rigs at the size: a smaller or bigger person and rig.
+            let src = scaled(&sternum_source(), size);
+            let mut sk = src.clone();
+            let guide = scaled(&tpose_guide(), size);
+            let r = conform_to_rig(&mut sk, &guide);
+            assert!(r.pinned.iter().any(|p| p.0 == "leftUpperArm"), "size {size}: {r:?}");
+            let (h0, h, g) = (world_heads(&src), world_heads(&sk), world_heads(&guide));
+            let (w0, w) = (src.world_rest_matrices(), sk.world_rest_matrices());
+            let st = idx(&sk, "sternum");
+            // The sternum rides spine_03 rigidly: same local offset and turn.
+            let sp = idx(&sk, "spine_03");
+            assert_eq!(sk.bones[st].rest_local.r, src.bones[st].rest_local.r, "size {size}: the sternum keeps its turn");
+            assert!(rot(&w[st]).iter().zip(rot(&w[sp])).all(|(a, b)| (a - b).abs() < 1e-9), "size {size}: sternum turns with spine_03");
+            assert!(h[st][0].abs() < 1e-9, "size {size}: sternum on the midline, x {}", h[st][0]);
+            assert!(h[st][1] > h[sp][1] - 0.2 * size && h[st][1] < h[idx(&sk, "neck_01")][1], "size {size}: sternum between spine_03 and the neck");
+            let mut widths = Vec::new();
+            for (sx, s) in [(1.0, "l"), (-1.0, "r")] {
+                let (gi, ui) = (idx(&sk, &format!("girdle_{s}")), idx(&sk, &format!("upper_arm_{s}")));
+                let gu = idx(&guide, &format!("upperarm.{}", if s == "l" { "L" } else { "R" }));
+                // The shoulder joint lands on her shoulder.
+                assert!(near(h[ui], g[gu], 1e-9), "size {size}: upper_arm_{s} {:?} vs {:?}", h[ui], g[gu]);
+                // The girdle is moved, not turned: a clip keying the source's
+                // absolute rotations leaves her shoulder where her rest put it.
+                assert!(rot(&w[gi]).iter().zip(rot(&w0[gi])).all(|(a, b)| (a - b).abs() < 1e-9), "size {size}: girdle_{s} must keep the source's frame");
+                // Its inner end hangs off the sternum at the chain's scale
+                // along the source's own offset (not 9 cm off it).
+                let k = bw_math::length(bw_math::sub(h[ui], h[st])) / bw_math::length(bw_math::sub(h0[ui], h0[st]));
+                let want = bw_math::add(h[st], bw_math::scale(bw_math::sub(h0[gi], h0[st]), k));
+                assert!(near(h[gi], want, 1e-9), "size {size}: girdle_{s} {:?} vs {want:?}", h[gi]);
+                assert!(h[gi][0] * sx > 0.0, "size {size}: girdle_{s} on its own side");
+                widths.push(bw_math::length(bw_math::sub(h[gi], h[st])) / size);
+            }
+            assert!((widths[0] - widths[1]).abs() < 1e-9, "size {size}: both girdles alike {widths:?}");
+            rel.push(widths[0]);
+        }
+        // Size-relative: the same shape at half, one and twice her size.
+        assert!(rel.windows(2).all(|w| (w[0] - w[1]).abs() < 1e-6), "girdle offset / size must not depend on size: {rel:?}");
     }
 
     #[test]

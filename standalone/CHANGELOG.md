@@ -5,6 +5,11 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.11.7 (2026-12-31)
+
+### Fixed
+- **Her shoulders no longer widen with her arms at her sides** (ADR-0081 amendment 2): on a transplant, the collarbones now hang from the sternum at the source's offset, and the shoulder girdle is moved to her shoulder without being turned. Before, the girdle came out about 20 % long and turned away from the source's frame. The clips turned it back on every frame, which pushed her shoulder joints 3-7 cm out and up whenever her arms came down. The armpit shear with her arms raised is also much smaller.
+
 ## 1.11.6 (2026-12-31)
 
 ### Fixed

@@ -112,6 +112,41 @@ upwards". Two causes, plus a glTF bug that surfaced with the fix:
   side-torso skin shears at the armpits with the arms raised, and the
   shoulders stay broad with the arms down (R-19).
 
+## Amendment 2 (1.11.7): the girdle hangs from the sternum, unturned
+
+Problem: with her arms at her sides (side_bend t=0) her shoulders came out
+wide and boxy. Measured in Blender: her shoulder joint moved from 0.116 to
+0.142 of her height off the midline (0.117 to 0.154 on the right). On the
+source's own body it stays at 0.090. Skin weights were not the cause. Conform
+caused it in two ways:
+* The collarbone chain (sternum -> girdle -> upper arm) was filled from an
+  anchor further up the spine. Because the sternum is a fork and was skipped,
+  the chain's map swung the collarbones' inner end 9 cm off her sternum, and
+  the girdle came out about 20 % long.
+* The chain was filled with a turn (`quat_from_to`) to reach her T-pose
+  shoulder. The clips key the girdle's rotation absolutely in the source's
+  rest frame, so every frame turned it back. With her longer girdle that
+  swung the shoulder joint out and up whenever the arms came down.
+
+Decision (`conform_to_points`):
+* A fork on a limb chain is placed where its parent's fill map carries it
+  (rigid on its parent) and anchors the chain.
+* A chain that ends at a limb root (upper arm, upper leg) is moved and scaled,
+  never turned. Those bones keep the source's frame and are not re-aimed. The
+  limb root's own offset takes up the difference.
+
+Both rules are size-relative: test
+`conform_hangs_the_girdles_from_the_sternum_unturned_at_any_size` checks
+sizes 0.5, 1 and 2. It checks the girdle frame against the source, the
+girdle's inner end against the sternum offset, and the upper arm on the guide.
+
+Result on her body: arms down, the shoulder joint sits at 0.112 of her height
+against 0.116 at rest (before the fix it moved out to 0.142). The band's p99
+width is 0.102 against 0.118 at rest. Arms up (jumping_jack t=0.58), the
+armpit shear is much smaller. Still open (R-19): a small skin crease at the
+armpit with the arms raised, and the belly creasing in jumping_jack, which
+predates this change.
+
 ## Male skeleton: additions to carry over
 
 The female file now has 12 ribs per side and a sternum. The male file needs:
