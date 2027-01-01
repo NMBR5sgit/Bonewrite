@@ -1,7 +1,8 @@
 //! Skeleton Edit tools for beginners (ADR-0083): draw bones with two
 //! clicks, draw a spine with two clicks (straight from the front, following
 //! the body's curve from the side, split into equal bones), and Alt+drag any
-//! joint so every bone end attached to it follows.
+//! joint so every bone end attached to it follows. Set parent connects
+//! bones with two clicks: the bone, then the bone it hangs from (ADR-0085).
 //!
 //! Plain left-drag still orbits, right/middle/Shift+left-drag still pans and
 //! the wheel still zooms, in every tool: a click places, a drag looks
@@ -20,6 +21,8 @@ use glam::{Vec2, Vec3};
 
 /// Pointer distance (points) within which a joint is under the cursor.
 pub const JOINT_PICK_PX: f32 = 9.0;
+/// Pointer distance (points) within which a bone is under the cursor.
+pub const BONE_PICK_PX: f32 = 8.0;
 /// A press that moves less than this is a click, not a drag.
 const DRAG_PX: f32 = 3.0;
 /// A drawn spine within this angle of vertical is made exactly vertical.
@@ -59,6 +62,8 @@ pub enum DrawTool {
     /// Click the bottom, click the top: a straight chain of equal bones
     /// that follows the body's curve in depth.
     Spine,
+    /// Click a bone, then the bone it should hang from.
+    Parent,
 }
 
 impl DrawTool {
@@ -75,6 +80,12 @@ impl DrawTool {
                 "From the front it is one straight line (vertical when you click near vertical); from the side it follows the body's curve. Set the number of bones in the toolbar.",
                 "Click a joint first to hang the spine from it. Esc or right-click: stop. Esc again: leave the tool.",
                 "Alt+drag a joint: move it with every bone attached. Drag: orbit. Right-drag: pan. Wheel: zoom.",
+            ],
+            DrawTool::Parent => &[
+                "Set parent: click a bone (it turns yellow), then click the bone it should hang from (for example an upper arm, then the chest).",
+                "Nothing moves: the bone only follows its new parent from now on. Each connection is one undo step.",
+                "Click the chosen bone again, Esc or right-click: choose another. Esc again: leave the tool. To make a bone a root, use Parent in the Inspector.",
+                "Drag: orbit. Right-drag: pan. Wheel: zoom.",
             ],
         }
     }
@@ -125,6 +136,11 @@ pub(crate) struct DrawUi {
     pub spine_bones: u32,
     /// Where a drawn spine sits in depth.
     pub spine_depth: SpineDepth,
+    /// Set parent: the bone chosen first (kept by key: connecting reorders
+    /// the bones).
+    pub parent_child: Option<bw_ir::BoneKey>,
+    /// Set parent: the bone under the cursor.
+    pub hover_bone: Option<BoneRef>,
     pub(crate) drag: Option<JointDrag>,
     /// A joint drag was cancelled: ignore the pointer until the button is up.
     cancelled: bool,
@@ -133,7 +149,7 @@ pub(crate) struct DrawUi {
 
 impl Default for DrawUi {
     fn default() -> Self {
-        Self { tool: None, pending: None, hover_point: None, hover_joint: None, spine_preview: Vec::new(), depth_grid: None, spine_bones: 5, spine_depth: SpineDepth::BackAway, drag: None, cancelled: false, last_cursor: None }
+        Self { tool: None, pending: None, hover_point: None, hover_joint: None, spine_preview: Vec::new(), depth_grid: None, spine_bones: 5, spine_depth: SpineDepth::BackAway, parent_child: None, hover_bone: None, drag: None, cancelled: false, last_cursor: None }
     }
 }
 
@@ -277,6 +293,8 @@ impl Studio {
         self.draw.pending = None;
         self.draw.spine_preview.clear();
         self.draw.depth_grid = None;
+        self.draw.parent_child = None;
+        self.draw.hover_bone = None;
         self.draw.tool = tool;
         if tool.is_some() {
             self.gizmo_cancel();
@@ -514,7 +532,9 @@ impl Studio {
             && self.draw.last_cursor != Some(c)
         {
             self.draw.last_cursor = Some(c);
-            self.draw.hover_joint = (rest_mode && (self.draw.tool.is_some() || alt)).then(|| self.joint_at(c, size)).flatten();
+            let parenting = self.draw.tool == Some(DrawTool::Parent);
+            self.draw.hover_joint = (rest_mode && ((self.draw.tool.is_some() && !parenting) || alt)).then(|| self.joint_at(c, size)).flatten();
+            self.draw.hover_bone = (rest_mode && parenting && !alt).then(|| self.view.pick_bone(&self.camera, c, size, BONE_PICK_PX)).flatten();
             self.draw.hover_point = if self.draw.pending.is_some() { self.place_point(c, size).map(|(p, _)| p) } else { None };
             self.draw.spine_preview = match (self.draw.tool, self.draw.pending, self.draw.hover_point) {
                 (Some(DrawTool::Spine), Some(p), Some(h)) => self.spine_points(p.world, h, self.draw.spine_bones.clamp(1, 256) as usize, p.from.is_some()),
@@ -532,7 +552,9 @@ impl Studio {
         }
         let Some(tool) = self.draw.tool else { return false };
         if esc {
-            if self.draw.pending.take().is_some() {
+            if self.draw.parent_child.take().is_some() {
+                self.status = "Nothing chosen: click a bone to connect it".into();
+            } else if self.draw.pending.take().is_some() {
                 self.draw.spine_preview.clear();
                 self.status = "Stopped: click the model or a joint to start a new bone".into();
             } else {
@@ -543,6 +565,10 @@ impl Studio {
         if !rest_mode {
             return false;
         }
+        if resp.clicked_by(egui::PointerButton::Secondary) && self.draw.parent_child.take().is_some() {
+            self.status = "Nothing chosen: click a bone to connect it".into();
+            return true;
+        }
         if resp.clicked_by(egui::PointerButton::Secondary) && self.draw.pending.is_some() {
             self.draw.pending = None;
             self.draw.spine_preview.clear();
@@ -551,6 +577,11 @@ impl Studio {
         }
         if resp.clicked() && !alt {
             let Some(c) = resp.interact_pointer_pos().map(|p| p - resp.rect.min).map(|p| Vec2::new(p.x, p.y)) else { return true };
+            if tool == DrawTool::Parent {
+                self.parent_click(c, size);
+                self.draw.last_cursor = None;
+                return true;
+            }
             match (self.draw.pending, self.place_point(c, size)) {
                 (_, None) => self.status = "Click on the model (or on a joint) to place a joint".into(),
                 (None, Some((p, on))) => {
@@ -559,6 +590,7 @@ impl Studio {
                     self.status = match tool {
                         DrawTool::Bones => "Now click where the bone should end".into(),
                         DrawTool::Spine => "Now click where the spine should end (the neck)".into(),
+                        DrawTool::Parent => unreachable!("handled above"),
                     };
                 }
                 (Some(pend), Some((p, on))) => {
@@ -568,6 +600,7 @@ impl Studio {
                             self.draw_finish_bone(pend, p, on);
                         }
                         DrawTool::Spine => self.draw_finish_spine(pend, p, on),
+                        DrawTool::Parent => unreachable!("handled above"),
                     }
                 }
             }
@@ -578,6 +611,40 @@ impl Studio {
         }
         false
     }
+    /// A click with Set parent: the first bone chosen, or (second click)
+    /// hang the chosen bone from the one clicked.
+    fn parent_click(&mut self, c: Vec2, size: Vec2) {
+        let child = self.draw.parent_child.and_then(|k| self.doc.bone_ref(k));
+        let Some(b) = self.view.pick_bone(&self.camera, c, size, BONE_PICK_PX) else {
+            self.status = if child.is_some() { "Click the bone it should hang from (Esc: choose another bone)" } else { "Click a bone to connect it" }.into();
+            return;
+        };
+        let name = |s: &Self, b: BoneRef| s.doc.bone(b).map_or_else(String::new, |b| b.name.clone());
+        match child {
+            None => {
+                self.draw.parent_child = self.doc.bone_key(b);
+                self.doc.click_bone(b, false);
+                self.status = format!("'{}' chosen. Now click the bone it should hang from", name(self, b));
+            }
+            Some(ch) if ch == b => {
+                self.draw.parent_child = None;
+                self.status = "Nothing chosen: click a bone to connect it".into();
+            }
+            Some(ch) => {
+                let (cn, pn) = (name(self, ch), name(self, b));
+                self.doc.end_edit();
+                self.buffers.tx_widget = None;
+                match self.doc.set_bone_parent(ch, Some(b)) {
+                    Ok(()) => {
+                        self.draw.parent_child = None;
+                        self.status = format!("'{cn}' now hangs from '{pn}'. Ctrl+Z to undo. Click the next bone to connect");
+                    }
+                    Err(e) => self.status = format!("Not connected: {e}"),
+                }
+            }
+        }
+    }
+
     fn joint_drag_begin(&mut self, j: JointPick, press: Vec2) -> bool {
         let Some((sk, at)) = self.end_id(&j) else { return false };
         let ends = match rig_tools::joint_members(&self.doc.scene, sk, at) {
@@ -687,6 +754,10 @@ impl Studio {
         if spine.clicked() {
             tool = if tool == Some(DrawTool::Spine) { None } else { Some(DrawTool::Spine) };
         }
+        let parent = ui.selectable_label(tool == Some(DrawTool::Parent), "Set parent").on_hover_text("Click a bone, then the bone it should hang from. Nothing moves");
+        if parent.clicked() {
+            tool = if tool == Some(DrawTool::Parent) { None } else { Some(DrawTool::Parent) };
+        }
         if tool == Some(DrawTool::Spine) {
             ui.add(egui::DragValue::new(&mut self.draw.spine_bones).range(1..=64).suffix(" bones")).on_hover_text("How many bones the drawn spine is split into");
             let before_depth = self.draw.spine_depth;
@@ -739,7 +810,22 @@ impl Studio {
         const JOINT: [f32; 4] = [0.55, 0.85, 1.0, 0.9];
         const HOT: [f32; 4] = [1.0, 0.85, 0.1, 1.0];
         const PREVIEW: [f32; 4] = [0.4, 1.0, 0.5, 1.0];
-        if self.draw.tool.is_some() && self.pose.is_none() {
+        if self.draw.tool == Some(DrawTool::Parent) {
+            let child = self.draw.parent_child.and_then(|k| self.doc.bone_ref(k)).and_then(|b| self.view.bones.iter().find(|s| s.bone == b));
+            let hover = self.draw.hover_bone.and_then(|b| self.view.bones.iter().find(|s| s.bone == b));
+            if let Some(h) = hover {
+                seg(h.head, h.tail, PREVIEW);
+            }
+            if let Some(c) = child {
+                seg(c.head, c.tail, HOT);
+                cross(&mut seg, c.head, r * 1.3, HOT);
+                // Where the connection would go: the new parent's tail.
+                if let Some(h) = hover.filter(|h| h.bone != c.bone) {
+                    seg(c.head, h.tail, PREVIEW);
+                }
+            }
+        }
+        if matches!(self.draw.tool, Some(DrawTool::Bones | DrawTool::Spine)) && self.pose.is_none() {
             for s in &self.view.bones {
                 cross(&mut seg, s.head, r * 0.6, JOINT);
                 cross(&mut seg, s.tail, r * 0.6, JOINT);

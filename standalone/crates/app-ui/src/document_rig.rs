@@ -387,3 +387,80 @@ impl Document {
         Ok(report)
     }
 }
+
+// Connecting and naming a hand-made rig (ADR-0085).
+impl Document {
+    /// Hang `child` from `parent` (`None`: make it a root) without moving
+    /// it: its world rest and bind stay, the bones are reordered parents
+    /// first and the skins follow. One undo step.
+    pub fn set_bone_parent(&mut self, child: BoneRef, parent: Option<BoneRef>) -> Result<(), String> {
+        let c = self.bone_key(child).ok_or("no such bone")?;
+        let name = |d: &Self, b: BoneRef| d.bone(b).map_or_else(String::new, |b| b.name.clone());
+        let cname = name(self, child);
+        let p = match parent {
+            None => None,
+            Some(p) => {
+                let k = self.bone_key(p).ok_or("no such parent bone")?;
+                if k.skeleton != c.skeleton {
+                    return Err(format!("'{}' is in another skeleton; a bone can only hang from a bone of its own skeleton", name(self, p)));
+                }
+                if k == c {
+                    return Err(format!("'{cname}' cannot hang from itself"));
+                }
+                let sk = self.scene.skeleton(c.skeleton).ok_or("no such skeleton")?;
+                if bw_core::ops::is_descendant(sk, child.bone, p.bone) {
+                    return Err(format!("'{}' hangs below '{cname}', so '{cname}' cannot hang from it. Connect '{}' somewhere else first", name(self, p), name(self, p)));
+                }
+                Some(k.bone)
+            }
+        };
+        let current = self.bone(child).and_then(|b| usize::try_from(b.parent_index).ok());
+        if current.map(|i| BoneRef { skeleton: child.skeleton, bone: i }) == parent {
+            return Ok(());
+        }
+        self.group(&format!("set parent of {cname}"), |d| d.run(Cmd::ReparentBone { skeleton: c.skeleton, bone_id: c.bone, new_parent: p, keep_world: true }))
+    }
+
+    /// The bone of skeleton `skeleton` (index) carrying humanoid name `h`.
+    pub fn humanoid_bone(&self, skeleton: usize, h: &str) -> Option<BoneRef> {
+        let sk = self.scene.skeletons.get(skeleton)?;
+        sk.bones.iter().position(|b| b.standard_map.get("humanoid").is_some_and(|x| x == h)).map(|bone| BoneRef { skeleton, bone })
+    }
+
+    /// Give `b` the humanoid name `h` (`None`: remove it). A name is on at
+    /// most one bone per skeleton: a bone that carried `h` loses it in the
+    /// same undo step. `h` must be a VRM 1.0 humanoid bone name.
+    pub fn set_humanoid(&mut self, b: BoneRef, h: Option<&str>) -> Result<(), String> {
+        if let Some(h) = h
+            && !bw_rig_engine::humanoid_map::VRM_HUMANOID_BONES.contains(&h)
+        {
+            return Err(format!("'{h}' is not a VRM humanoid bone name"));
+        }
+        let k = self.bone_key(b).ok_or("no such bone")?;
+        let bone = self.bone(b).ok_or("no such bone")?;
+        if bone.standard_map.get("humanoid").map(String::as_str) == h {
+            return Ok(());
+        }
+        let mut cmds = Vec::new();
+        if let Some(h) = h
+            && let Some(other) = self.humanoid_bone(b.skeleton, h)
+            && other != b
+        {
+            let o = self.bone(other).ok_or("no such bone")?;
+            let mut p = BoneProps::of(o);
+            p.standard_map.remove("humanoid");
+            cmds.push(Cmd::SetBoneProps { skeleton: k.skeleton, bone_id: o.id, props: p });
+        }
+        let mut p = BoneProps::of(bone);
+        match h {
+            Some(h) => p.standard_map.insert("humanoid".into(), h.into()),
+            None => p.standard_map.remove("humanoid"),
+        };
+        cmds.push(Cmd::SetBoneProps { skeleton: k.skeleton, bone_id: k.bone, props: p });
+        let label = match h {
+            Some(h) => format!("humanoid {h} on {}", bone.name),
+            None => format!("clear humanoid of {}", bone.name),
+        };
+        self.group(&label, |d| cmds.into_iter().try_for_each(|c| d.run(c)))
+    }
+}

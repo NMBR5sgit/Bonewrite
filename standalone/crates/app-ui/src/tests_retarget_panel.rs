@@ -310,3 +310,30 @@ fn without_a_library_a_motion_loads_in_place() {
     assert_eq!(s.retarget.motion.as_ref().unwrap().path, bvh());
     assert_eq!((s.retarget.library_note.as_ref(), s.retarget.browse_dir()), (None, None));
 }
+#[test]
+fn humanoid_names_set_by_hand_let_a_rig_with_plain_bone_names_retarget() {
+    let (mut s, _) = panel_studio();
+    let reg = registry();
+    s.retarget.load(&reg, &bvh()).unwrap();
+    let (_, named) = s.retarget.preview(&s.doc.scene).unwrap();
+    // The owner's kind of rig: bone, bone_01, ... and no humanoid names.
+    // The template's neck carries no humanoid name (it matches by name), so
+    // the owner names it by hand like every other bone.
+    let humanoid: Vec<Option<String>> =
+        s.doc.scene.skeletons[0].bones.iter().map(|b| b.standard_map.get("humanoid").cloned().or_else(|| (b.name == "neck_01").then(|| "neck".to_string()))).collect();
+    for (i, b) in s.doc.scene.skeletons[0].bones.iter_mut().enumerate() {
+        b.name = if i == 0 { "bone".into() } else { format!("bone_{i:02}") };
+        b.standard_map.remove("humanoid");
+    }
+    let (_, plain) = s.retarget.preview(&s.doc.scene).unwrap();
+    assert!(plain.mapped() < 4, "plain names match almost nothing: {} of {}", plain.mapped(), named.mapped());
+    for (i, h) in humanoid.iter().enumerate() {
+        if let Some(h) = h {
+            s.doc.set_humanoid(crate::document::BoneRef { skeleton: 0, bone: i }, Some(h)).unwrap();
+        }
+    }
+    let (_, fixed) = s.retarget.preview(&s.doc.scene).unwrap();
+    let lost: Vec<_> = named.entries.iter().filter(|e| e.source_bone.is_some()).filter(|e| fixed.entries.iter().find(|f| f.target_bone == e.target_bone).is_none_or(|f| f.source_bone.is_none())).map(|e| (e.target_name.clone(), e.source_name.clone(), e.rule)).collect();
+    assert_eq!(fixed.mapped(), named.mapped(), "the humanoid names alone bring the whole map back; lost {lost:?}");
+    assert!(fixed.entries.iter().filter(|e| e.source_bone.is_some()).all(|e| e.rule == Some(bw_rig_engine::retarget::MapRule::Humanoid) || e.rule == Some(bw_rig_engine::retarget::MapRule::HumanoidAlias) || e.rule == Some(bw_rig_engine::retarget::MapRule::Structure)), "{:?}", fixed.entries.iter().map(|e| (&e.target_name, e.rule)).collect::<Vec<_>>());
+}

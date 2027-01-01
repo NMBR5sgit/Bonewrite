@@ -383,8 +383,31 @@ This works on any skeleton: one you drew, an imported one, or one made by
 **Fit skeleton to model** or the automatic rigger. If the skeleton is already bound to the
 mesh, the mesh keeps its old bind while you move joints. Bind again (Skin panel) when the
 skeleton fits.
-### Rig by hand
+**Set parent** connects bones that are separate. A hand-drawn rig often ends up with
+several roots: a spine, two legs and two collarbones that do not hang from anything. Then a
+motion moves the hips but leaves the legs behind. Click **Set parent**, click the bone (it
+turns yellow and is selected), then click the bone it should hang from: for example the
+thigh, then the hips, or a collarbone, then the top of the chest. A green line shows where
+it will connect. Nothing moves: the bone only follows its new parent from now on, and the
+skin stays bound to the same bones. Each connection is one undo step. A bone cannot hang
+from a bone below it (that would make a loop); Bonewrite says so and keeps the bone chosen
+so you can click another parent. Click the chosen bone again, right-click or `Esc` to let
+go of it, and `Esc` again to leave the tool.
 
+**In the Inspector** a selected bone has two lists:
+
+- **Parent**: the bone it hangs from, or `(root)`. Picking one does the same as Set parent,
+  and `(root)` makes the bone a root.
+- **Humanoid**: which body part the bone is, with the VRM names (`hips`, `spine`, `chest`,
+  `upperChest`, `neck`, `head`, `leftUpperLeg`, `leftLowerLeg`, `leftFoot`, `leftToes`,
+  `leftShoulder`, `leftUpperArm`, `leftLowerArm`, `leftHand`, the fingers, and the same on
+  the right). **Left is the character's left**, the side of the model's left hand, not the
+  left of your screen when you look at its face. Retargeting matches motions by these names,
+  and VRM export needs them, so a rig whose bones are called `bone_12` can take a Mixamo
+  walk once its main bones are named. A name belongs to one bone: if it is on another bone,
+  the list shows `(now on ...)`, and picking it moves it.
+
+### Rig by hand
 Everything here is in the **Rig** panel, with names and values in the **Inspector**.
 Every edit is one undo step (`Ctrl+Z`).
 
@@ -894,6 +917,9 @@ it is not shown) with your rigged character in the scene.
 3. **Check the bone map.** Each row is one bone of your character, with the source bone it
    follows and why it was chosen:
    - `humanoid`: both bones carry the same humanoid name, for example from the biped template.
+     If few rows match because your bones have plain names, give the main bones their
+     **Humanoid** name in the Inspector and connect them into one tree with **Set parent**
+     (see [Draw and fix a skeleton with the mouse](#draw-and-fix-a-skeleton-with-the-mouse)).
    - `humanoid_alias`: a known naming convention gives the humanoid name (Mixamo
      `mixamorig:LeftArm`, BVH `LeftUpLeg`, Unreal `upperarm_l`, Blender `upperarm.L`).
    - `name`: the same name and side once a namespace such as `mixamorig:` is removed, or the

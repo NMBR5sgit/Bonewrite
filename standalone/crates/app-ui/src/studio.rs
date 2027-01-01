@@ -1385,6 +1385,14 @@ impl Studio {
             let sk = &self.doc.scene.skeletons[sel.skeleton];
             usize::try_from(bone.parent_index).ok().and_then(|p| sk.bones.get(p)).map_or("(root)".to_string(), |p| p.name.clone())
         };
+        // Bones `sel` may hang from: not itself and nothing below it.
+        let candidates: Vec<(usize, String)> = {
+            let sk = &self.doc.scene.skeletons[sel.skeleton];
+            sk.bones.iter().enumerate().filter(|(i, _)| !bw_core::ops::is_descendant(sk, sel.bone, *i)).map(|(i, b)| (i, b.name.clone())).collect()
+        };
+        let humanoid = bone.standard_map.get("humanoid").cloned();
+        let mut new_parent: Option<Option<BoneRef>> = None;
+        let mut new_humanoid: Option<Option<&'static str>> = None;
         egui::Grid::new("bone").num_columns(2).show(ui, |ui| {
             ui.label("Bone");
             self.name_field(ui, Selection::Bone(sel), &bone.name);
@@ -1393,12 +1401,60 @@ impl Studio {
             ui.label(bone.id.to_string());
             ui.end_row();
             ui.label("Parent");
-            ui.label(parent);
+            egui::ComboBox::from_id_salt("bone_parent")
+                .selected_text(&parent)
+                .height(320.0)
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(bone.parent_index < 0, "(root)").clicked() {
+                        new_parent = Some(None);
+                    }
+                    for (i, n) in &candidates {
+                        if ui.selectable_label(usize::try_from(bone.parent_index).ok() == Some(*i), n).clicked() {
+                            new_parent = Some(Some(BoneRef { skeleton: sel.skeleton, bone: *i }));
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("The bone this one hangs from. Changing it does not move the bone. Or use Set parent in the toolbar: click the bone, then its new parent");
+            ui.end_row();
+            ui.label("Humanoid");
+            egui::ComboBox::from_id_salt("bone_humanoid")
+                .selected_text(humanoid.as_deref().unwrap_or("(none)"))
+                .height(320.0)
+                .show_ui(ui, |ui| {
+                    if ui.selectable_label(humanoid.is_none(), "(none)").clicked() {
+                        new_humanoid = Some(None);
+                    }
+                    for h in bw_rig_engine::humanoid_map::VRM_HUMANOID_BONES {
+                        let text = match self.doc.humanoid_bone(sel.skeleton, h).filter(|o| *o != sel).and_then(|o| self.doc.bone(o)) {
+                            Some(o) => format!("{h} (now on {})", o.name),
+                            None => h.to_string(),
+                        };
+                        if ui.selectable_label(humanoid.as_deref() == Some(h), text).clicked() {
+                            new_humanoid = Some(Some(h));
+                        }
+                    }
+                })
+                .response
+                .on_hover_text("Which body part this bone is (VRM humanoid name). Retarget matches motions by it and VRM export needs it. A name is on one bone only: picking it here takes it off the other bone");
             ui.end_row();
             ui.label("Length");
             ui.label(format!("{:.4}", bone.length));
             ui.end_row();
         });
+        if let Some(p) = new_parent {
+            // Named before the edit: reparenting reorders the bones.
+            let to = p.and_then(|p| self.doc.bone(p)).map_or("nothing (a root)".to_string(), |b| format!("'{}'", b.name));
+            let r = self.doc.set_bone_parent(sel, p);
+            if r.is_ok() {
+                self.status = format!("'{}' now hangs from {to}", bone.name);
+            }
+            self.edit(r);
+        }
+        if let Some(h) = new_humanoid {
+            let r = self.doc.set_humanoid(sel, h);
+            self.edit(r);
+        }
         ui.separator();
         let posed = self.pose.as_ref().and_then(|p| p.local(sel));
         ui.label(if posed.is_some() { "Pose (local, not saved)" } else { "Rest transform (local)" });

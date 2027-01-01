@@ -32,6 +32,67 @@ pub const VRM_REQUIRED_BONES: [&str; 15] = [
     "rightFoot",
 ];
 
+/// Every VRM 1.0 humanoid bone name, body first (torso, head, legs, arms),
+/// then the fingers: the names a bone's `standard_map["humanoid"]` can
+/// carry.
+pub const VRM_HUMANOID_BONES: [&str; 55] = [
+    "hips",
+    "spine",
+    "chest",
+    "upperChest",
+    "neck",
+    "head",
+    "leftEye",
+    "rightEye",
+    "jaw",
+    "leftUpperLeg",
+    "leftLowerLeg",
+    "leftFoot",
+    "leftToes",
+    "rightUpperLeg",
+    "rightLowerLeg",
+    "rightFoot",
+    "rightToes",
+    "leftShoulder",
+    "leftUpperArm",
+    "leftLowerArm",
+    "leftHand",
+    "rightShoulder",
+    "rightUpperArm",
+    "rightLowerArm",
+    "rightHand",
+    "leftThumbMetacarpal",
+    "leftThumbProximal",
+    "leftThumbDistal",
+    "leftIndexProximal",
+    "leftIndexIntermediate",
+    "leftIndexDistal",
+    "leftMiddleProximal",
+    "leftMiddleIntermediate",
+    "leftMiddleDistal",
+    "leftRingProximal",
+    "leftRingIntermediate",
+    "leftRingDistal",
+    "leftLittleProximal",
+    "leftLittleIntermediate",
+    "leftLittleDistal",
+    "rightThumbMetacarpal",
+    "rightThumbProximal",
+    "rightThumbDistal",
+    "rightIndexProximal",
+    "rightIndexIntermediate",
+    "rightIndexDistal",
+    "rightMiddleProximal",
+    "rightMiddleIntermediate",
+    "rightMiddleDistal",
+    "rightRingProximal",
+    "rightRingIntermediate",
+    "rightRingDistal",
+    "rightLittleProximal",
+    "rightLittleIntermediate",
+    "rightLittleDistal",
+];
+
 /// The result of [`assign_vrm_humanoid`].
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct HumanoidAssignment {
@@ -387,6 +448,21 @@ mod tests {
         };
         let unsided = ["hips", "spine", "chest", "upperChest", "neck", "head"];
         Some(if unsided.contains(&p) { p.to_string() } else { format!("{side}{p}") })
+    }
+
+    #[test]
+    fn the_name_list_is_the_vrm_set_each_name_once_with_a_vrm_parent() {
+        let mut seen = std::collections::BTreeSet::new();
+        for h in VRM_HUMANOID_BONES {
+            assert!(seen.insert(h), "{h} twice");
+            // Panics on a name outside VRM 1.0; every parent is in the list.
+            if let Some(p) = vrm_parent(h) {
+                assert!(VRM_HUMANOID_BONES.contains(&p.as_str()), "{h}'s parent {p} is missing");
+            }
+        }
+        for r in VRM_REQUIRED_BONES {
+            assert!(seen.contains(r), "required {r} missing");
+        }
     }
 
     /// The exporter's rules, checked independently: one bone per name, one

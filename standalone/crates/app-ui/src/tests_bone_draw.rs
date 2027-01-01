@@ -553,3 +553,123 @@ fn a_fitted_biped_is_corrected_by_dragging_one_joint() {
     let m2 = joint_members(&back, id, BoneEnd::head(back.skeletons[0].bones[bi].id)).unwrap();
     assert_eq!(m2, joint_members(&r.s.doc.scene, id, BoneEnd::head(r.s.doc.scene.skeletons[0].bones[bi].id)).unwrap(), "reloaded: same joint");
 }
+
+/// Two separate root bones drawn on the tube, low (index 0) and high
+/// (index 1), and the tube skinned to them by height.
+fn two_roots() -> Rig {
+    let mut r = rig(Document::from_scene(tube_scene(), None), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 2.0, 0.3));
+    r.run(vec![key(egui::Key::B)]);
+    for (a, b) in [(0.2, 0.6), (1.2, 1.6)] {
+        let (p, q) = (r.at([0.0, a, 0.0]), r.at([0.0, b, 0.0]));
+        r.click(p);
+        r.click(q);
+        r.run(vec![key(egui::Key::Escape)]);
+    }
+    r.run(vec![key(egui::Key::Escape)]);
+    assert_eq!(r.s.draw_ui().tool, None);
+    let sk = r.s.doc.scene.skeletons[0].id;
+    let m = &mut r.s.doc.scene.meshes[0];
+    let infl = m.positions.iter().map(|p| vec![bw_ir::Influence { bone_index: u32::from(p[1] >= 1.0), weight: 1.0 }]).collect();
+    let ibm = vec![bw_math::IDENTITY, Trs { t: [0.0, -1.2, 0.0], ..Trs::IDENTITY }.to_mat4()];
+    m.skin = Some(bw_ir::IrSkinBinding { skeleton: sk, influences_per_vertex: infl, inverse_bind_matrices: ibm });
+    r.s.evaluate();
+    r.run(Vec::new());
+    r
+}
+
+fn names(r: &Rig) -> Vec<String> {
+    r.s.doc.scene.skeletons[0].bones.iter().map(|b| b.name.clone()).collect()
+}
+
+/// Name of the bone each vertex is weighted to.
+fn weighted_to(r: &Rig) -> Vec<String> {
+    let sk = &r.s.doc.scene.skeletons[0];
+    r.s.doc.scene.meshes[0].skin.as_ref().unwrap().influences_per_vertex.iter().map(|i| sk.bones[i[0].bone_index as usize].name.clone()).collect()
+}
+
+#[test]
+fn set_parent_connects_a_bone_with_two_clicks_without_moving_anything() {
+    let mut r = two_roots();
+    let n = names(&r);
+    let (low, high) = (n[0].clone(), n[1].clone());
+    assert_eq!((r.parent(&low), r.parent(&high)), (None, None), "two roots");
+    let before = (r.ends(&low), r.ends(&high));
+    let weights = weighted_to(&r);
+    let ibm_high = r.s.doc.scene.meshes[0].skin.as_ref().unwrap().inverse_bind_matrices[1];
+    let steps = r.steps();
+
+    r.s.draw_set_tool(Some(DrawTool::Parent));
+    r.run(Vec::new());
+    let mid = |r: &Rig, b: &str| {
+        let (h, t) = r.ends(b);
+        r.at([(h[0] + t[0]) / 2.0, (h[1] + t[1]) / 2.0, (h[2] + t[2]) / 2.0])
+    };
+    // Hang the low bone from the high one: the parent comes later in the
+    // bone order, so the bones are reordered.
+    let (pl, ph) = (mid(&r, &low), mid(&r, &high));
+    r.click(pl);
+    assert!(r.s.draw_ui().parent_child.is_some(), "the first click chooses the bone: {}", r.s.status);
+    assert_eq!(r.s.doc.selected_bone().and_then(|b| r.s.doc.bone(b)).map(|b| b.name.clone()), Some(low.clone()), "and selects it");
+    r.move_to(ph);
+    assert!(r.s.draw_ui().hover_bone.is_some(), "the bone under the pointer is shown");
+    r.click(ph);
+    assert_eq!(r.parent(&low).as_deref(), Some(high.as_str()), "{}", r.s.status);
+    assert!(r.s.draw_ui().parent_child.is_none(), "ready for the next connection");
+    assert_eq!(r.steps(), steps + 1, "one undo step");
+    assert_eq!(names(&r), [high.clone(), low.clone()], "parents first");
+    let after = (r.ends(&low), r.ends(&high));
+    for (a, b) in [(before.0 .0, after.0 .0), (before.0 .1, after.0 .1), (before.1 .0, after.1 .0), (before.1 .1, after.1 .1)] {
+        assert!(dist(a, b) < 1e-9, "nothing moves: {a:?} -> {b:?}");
+    }
+    assert_eq!(weighted_to(&r), weights, "every vertex stays on the same bone");
+    assert_eq!(r.s.doc.scene.meshes[0].skin.as_ref().unwrap().inverse_bind_matrices[0], ibm_high, "the bind matrices follow the order");
+
+    // A loop is refused: the high bone cannot hang from its own child.
+    let (pl, ph) = (mid(&r, &low), mid(&r, &high));
+    r.click(ph);
+    r.click(pl);
+    assert!(r.s.status.contains("hangs below"), "{}", r.s.status);
+    assert_eq!((r.parent(&high), r.steps()), (None, steps + 1), "nothing changed");
+    assert!(r.s.draw_ui().parent_child.is_some(), "the bone stays chosen: click another parent");
+    // Clicking the chosen bone again, or Esc, lets go of it.
+    r.click(ph);
+    assert!(r.s.draw_ui().parent_child.is_none());
+    r.click(pl);
+    r.run(vec![key(egui::Key::Escape)]);
+    assert!(r.s.draw_ui().parent_child.is_none() && r.s.draw_ui().tool == Some(DrawTool::Parent), "the first Esc lets go");
+    r.run(vec![key(egui::Key::Escape)]);
+    assert_eq!(r.s.draw_ui().tool, None, "the second leaves the tool");
+
+    // Undo puts everything back.
+    r.s.doc.undo().unwrap();
+    assert_eq!((r.parent(&low), names(&r)), (None, vec![low.clone(), high.clone()]));
+    assert_eq!(weighted_to(&r), weights);
+}
+
+#[test]
+fn the_inspector_operations_make_roots_and_name_humanoid_bones_once() {
+    let mut r = two_roots();
+    let n = names(&r);
+    let (lo, hi) = (BoneRef { skeleton: 0, bone: 0 }, BoneRef { skeleton: 0, bone: 1 });
+    r.s.doc.set_bone_parent(lo, Some(hi)).unwrap();
+    let low = r.s.doc.bone_ref(bw_ir::BoneKey { skeleton: r.s.doc.scene.skeletons[0].id, bone: r.s.doc.scene.skeletons[0].bones.iter().find(|b| b.name == n[0]).unwrap().id }).unwrap();
+    let steps = r.steps();
+    r.s.doc.set_bone_parent(low, None).unwrap();
+    assert_eq!((r.parent(&n[0]), r.steps()), (None, steps + 1), "made a root again");
+    assert!(r.s.doc.set_bone_parent(low, Some(low)).unwrap_err().contains("itself"));
+    let steps = r.steps();
+    let b0 = r.s.doc.humanoid_bone(0, "hips");
+    assert_eq!(b0, None);
+    let (a, b) = (BoneRef { skeleton: 0, bone: 0 }, BoneRef { skeleton: 0, bone: 1 });
+    r.s.doc.set_humanoid(a, Some("hips")).unwrap();
+    assert_eq!(r.s.doc.humanoid_bone(0, "hips"), Some(a));
+    r.s.doc.set_humanoid(b, Some("hips")).unwrap();
+    assert_eq!(r.s.doc.humanoid_bone(0, "hips"), Some(b), "the name moves");
+    assert!(!r.s.doc.bone(a).unwrap().standard_map.contains_key("humanoid"), "and is on one bone only");
+    assert_eq!(r.steps(), steps + 2, "one undo step each");
+    r.s.doc.undo().unwrap();
+    assert_eq!(r.s.doc.humanoid_bone(0, "hips"), Some(a), "undo gives it back in one step");
+    assert!(r.s.doc.set_humanoid(a, Some("hip")).unwrap_err().contains("not a VRM humanoid"));
+    r.s.doc.set_humanoid(a, None).unwrap();
+    assert_eq!(r.s.doc.humanoid_bone(0, "hips"), None);
+}

@@ -55,5 +55,8 @@ Modeling/sculpting, texture painting, simulation, physics engine (exception, own
 ## Motion files (owner requirement, 2027-01; ADR-0084)
 - Motion files have one standard home: every motion the Retarget tab loads is kept in the `motions` folder of the user data folder, and the original file is not changed. Browse… opens there. Loading the same file again keeps no second copy.
 
+## Connecting and naming a rig (owner requirement, 2027-01; ADR-0085)
+- A beginner can fix a hand-made rig in Studio. They can change a bone's parent without moving it (Inspector list, or click the bone and then its parent), and say which body part a bone is (VRM humanoid name, one bone per name), so motions retarget onto any bone names. Each change is one undo step.
+
 ## Success metric (headline)
 A non-expert rigs a never-seen model (humanoid, vehicle or creature) in < 10 minutes and exports a file that loads correctly in at least 3 target applications (§5.5).

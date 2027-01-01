@@ -5,6 +5,14 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.5 (2027-01-01)
+
+### Added
+- **Connect and name the bones of a hand-made rig** (ADR-0085).
+  - **Parent** in the bone Inspector is now a list: pick the bone it hangs from, or `(root)`. Nothing moves, and the skin stays bound to the same bones.
+  - **Set parent** in the Skeleton Edit toolbar: click a bone, then the bone it should hang from. It is one undo step, and a loop is refused.
+  - **Humanoid** in the bone Inspector: say which body part the bone is (VRM names such as `hips`, `leftUpperArm`). Retarget matches motions by these names, so a rig with bones named `bone_12` can take a Mixamo walk. A name is on one bone only.
+
 ## 1.12.4 (2027-01-01)
 
 ### Added
