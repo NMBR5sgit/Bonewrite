@@ -5,6 +5,11 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.9 (2027-01-01)
+
+### Fixed
+- Retarget: feet rigged for high heels (ankle to heel, then heel to shoe tip) no longer twist at the ankle (ADR-0087). Such a foot keeps its shoe's pitch, points where the motion's foot points and follows its turns. The sole bone rides with the foot instead of folding at the heel (`RETARGET_HEELED_FOOT`). On the owner's model the foot was turned 67-96 degrees against the motion's; it now follows it.
+
 ## 1.12.8 (2027-01-01)
 
 ### Added

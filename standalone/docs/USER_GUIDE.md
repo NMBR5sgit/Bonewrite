@@ -979,6 +979,12 @@ toes it is assumed (`RETARGET_FACING_ASSUMED`); if your character then walks bac
 left and right labels are swapped. Forward is measured to the tip of the toe, so a foot bone
 that runs from the ankle back to the heel still faces the right way.
 
+**High-heeled feet.** If a foot bone runs from the ankle to the heel of a shoe and the toe bone
+from the heel to the shoe tip, the foot is treated as a heeled foot. It keeps your shoe's angle,
+points where the motion's foot points and follows every turn of it. The toe bone is not
+animated, so the sole stays straight; the motion's toe bend is not used. The report lists the
+feet (`RETARGET_HEELED_FOOT`).
+
 **Upright torso.** Some motion files have a misplaced joint in the spine, neck or head (in some
 Mixamo downloads the `Head` joint is 11 cm behind the neck). When such a bone in the motion
 leans more than 45 degrees from upright at rest, but yours does not, your bone is kept upright

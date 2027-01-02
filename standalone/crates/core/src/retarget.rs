@@ -406,6 +406,15 @@ fn describe(source: &IrScene, clip: &IrAnimationClip, target: &IrScene, r: &Reta
             format!("{} target bone(s) turned so their rest direction matches the source's (different rest poses)", r.aligned),
         );
     }
+    if !r.heeled_feet.is_empty() {
+        rep.converted(
+            "RETARGET_HEELED_FOOT",
+            format!(
+                "{}: rigged ankle to heel to shoe tip, so each keeps its shoe's pitch, follows the motion's foot heading and turn, and its sole bone rides with it (the motion's toe bend is not applied)",
+                r.heeled_feet.join(", ")
+            ),
+        );
+    }
     if !r.torso_upright.is_empty() {
         rep.converted(
             "RETARGET_TORSO_UPRIGHT",

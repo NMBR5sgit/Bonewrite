@@ -52,6 +52,8 @@ use std::fmt;
 /// the neck tipped the neck 77 degrees). Degrees.
 pub const TORSO_REST_MAX_DEGREES: f64 = 45.0;
 
+
+
 /// Humanoid names of the torso chain [`TORSO_REST_MAX_DEGREES`] applies to.
 const TORSO: [&str; 5] = ["spine", "chest", "upperChest", "neck", "head"];
 
@@ -647,6 +649,10 @@ pub struct RetargetReport {
     /// Torso bones aligned to the character's up because their source's
     /// rest direction was implausible ([`TORSO_REST_MAX_DEGREES`]).
     pub torso_upright: Vec<String>,
+    /// Feet rigged ankle -> heel -> shoe tip (a high heel): they keep the
+    /// shoe's pitch, take the source foot's heading, and their sole bone is
+    /// not driven.
+    pub heeled_feet: Vec<String>,
     /// Target bones that got a translation channel besides the root.
     pub copied_translations: usize,
     pub keys: usize,
@@ -785,11 +791,7 @@ fn toe_cue(sk: &IrSkeleton, w: &[Mat4], up: Vec3) -> Option<Vec3> {
             continue;
         }
         let Some(toe) = first_child(sk, f) else { continue };
-        let tip = match first_child(sk, toe) {
-            Some(end) => pos_of(&w[end]),
-            None if sk.bones[toe].length > 1e-9 => mat4_transform_point(&w[toe], [0.0, sk.bones[toe].length, 0.0]),
-            None => pos_of(&w[toe]),
-        };
+        let tip = toe_tip(sk, w, toe).unwrap_or_else(|| pos_of(&w[toe]));
         let v = sub(tip, pos_of(&w[f]));
         let h = flat(v, up);
         if length(h) > 0.3 * length(v) {
@@ -797,6 +799,15 @@ fn toe_cue(sk: &IrSkeleton, w: &[Mat4], up: Vec3) -> Option<Vec3> {
         }
     }
     normalize(acc)
+}
+
+/// The tip of toe bone `toe`: its first child, else its tail (local +Y
+/// times its length).
+fn toe_tip(sk: &IrSkeleton, w: &[Mat4], toe: usize) -> Option<Vec3> {
+    if let Some(end) = first_child(sk, toe) {
+        return Some(pos_of(&w[end]));
+    }
+    (sk.bones[toe].length > 1e-9).then(|| mat4_transform_point(&w[toe], [0.0, sk.bones[toe].length, 0.0]))
 }
 
 /// Forward from the root's travel over the clip (first to last sample):
@@ -1124,6 +1135,33 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
     // its parent's turn, so it keeps its rest angle to it.
     let mut aligned = 0usize;
     let mut torso_upright: Vec<String> = Vec::new();
+    // A foot in a high-heeled shoe, rigged ankle -> heel -> shoe tip (owner
+    // report, 1.12.8): its toe joint is the heel, behind the ankle, and the
+    // toe bone is the sole. Aimed at the source's ankle-to-ball, her
+    // ankle-to-heel turned the whole foot 95 degrees. Such a foot keeps the
+    // shoe's pitch (ankle to tip, taken from the foot whose tip is lowest,
+    // the planted one) and takes the source foot's heading; its sole rides
+    // the foot rigidly (a source toe bends at the ball, the sole would fold
+    // at the heel).
+    let fwd_t = toe_cue(tsk, &wt_rest, up_t);
+    let heeled: Vec<(usize, usize, Vec3)> = (0..tsk.bones.len())
+        .filter_map(|f| {
+            let fwd = fwd_t?;
+            src_index[f]?;
+            sided(&tsk.bones[f]).filter(|(_, stem)| stem == "foot")?;
+            let toe = (f + 1..tsk.bones.len()).find(|&c| parent_of(tsk, c) == Some(f) && src_index[c].is_some())?;
+            let tip = sub(toe_tip(tsk, &wt_rest, toe)?, pos_of(&wt_rest[f]));
+            let joint = sub(pos_of(&wt_rest[toe]), pos_of(&wt_rest[f]));
+            (dot(flat(joint, up_t), fwd) < 0.0 && dot(flat(tip, up_t), fwd) > 0.0).then_some((f, toe, tip))
+        })
+        .collect();
+    // Sine of the shoe's angle below the horizontal.
+    let heel_drop = heeled
+        .iter()
+        .min_by(|a, b| dot(add(pos_of(&wt_rest[a.0]), a.2), up_t).total_cmp(&dot(add(pos_of(&wt_rest[b.0]), b.2), up_t)))
+        .and_then(|h| normalize(h.2))
+        .map_or(0.0, |d| -dot(d, up_t).clamp(-1.0, 1.0));
+    let mut heeled_feet: Vec<String> = Vec::new();
     let mut fixes: Vec<Quat> = vec![QUAT_IDENTITY; tsk.bones.len()];
     let source_rest_ground = lowest_joint(ssk, &ws_rest, &opts.source_ends);
     let source_rest_span = ws_rest.iter().map(|m| m[13]).fold(f64::NEG_INFINITY, f64::max) - source_rest_ground;
@@ -1184,7 +1222,13 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
             let f = (length(dt) > 1e-9 && length(ds) > 1e-9).then(|| quat_from_to(dt, ds))?;
             (quat_angle(quat_mul(f, quat_conj(inherited))) <= 60f64.to_radians()).then_some(f)
         };
-        fixes[b] = match measured.or_else(leaf) {
+        let heel = heeled.iter().find(|h| h.0 == b).and_then(|&(_, toe, tip)| {
+            let heading = normalize(flat(fm.apply(sub(pos_of(&ws_rest[src_index[toe]?]), pos_of(&ws_rest[j]))), up_t))?;
+            let want = sub(scale(heading, (1.0 - heel_drop * heel_drop).max(0.0).sqrt()), scale(up_t, heel_drop));
+            heeled_feet.push(tsk.bones[b].name.clone());
+            Some(quat_from_to(tip, want))
+        });
+        fixes[b] = match heel.or(measured).or_else(leaf) {
             Some(f) => {
                 if (1.0 - f[3].abs()) > 1e-12 {
                     aligned += 1;
@@ -1193,6 +1237,12 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
             }
             None => inherited,
         };
+    }
+    let mut src_index = src_index;
+    for &(f, toe, _) in &heeled {
+        if heeled_feet.contains(&tsk.bones[f].name) {
+            src_index[toe] = None;
+        }
     }
     let qt_rest: Vec<Quat> = (0..tsk.bones.len())
         .map(|b| {
@@ -1432,6 +1482,7 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
         target_ground,
         aligned,
         torso_upright,
+        heeled_feet,
         copied_translations: copy.iter().filter(|c| **c).count(),
         keys: times.len(),
         start,

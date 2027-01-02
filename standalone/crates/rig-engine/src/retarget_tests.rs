@@ -779,3 +779,47 @@ fn the_torso_stays_upright_when_the_motion_has_a_misplaced_head_joint() {
     let p = world_pos(&tgt, &out.clip, 0.5);
     assert!(close(dir(&p, nk, hd), [0.0, 30f64.to_radians().cos(), 30f64.to_radians().sin()], 1e-6), "{:?}", dir(&p, nk, hd));
 }
+#[test]
+fn a_high_heeled_foot_keeps_its_shoe_and_follows_the_source_foot() {
+    // The owner's rig: each foot bone runs from the ankle to the heel of a
+    // high-heeled shoe, the toe bone from the heel forward to the shoe tip
+    // (0.2 long, +Y turned to +Z). The source foot (a flat biped) tips 30
+    // degrees at t = 1.
+    let src = biped(0.0, false);
+    let mut tgt = biped(0.0, false);
+    for side in ["L", "R"] {
+        let t = bone(&tgt, &format!("toe.{side}"));
+        let b = &mut tgt.skeletons[0].bones[t];
+        b.rest_local = Trs { t: [0.0, -0.1, -0.05], r: quat_from_axis_angle([1.0, 0.0, 0.0], 90f64.to_radians()), ..Trs::IDENTITY };
+        b.bind_local = b.rest_local;
+        b.length = 0.2;
+    }
+    let (foot_s, toe_s) = (bone(&src, "foot.L"), bone(&src, "toe.L"));
+    let tip_down = quat_from_axis_angle([1.0, 0.0, 0.0], 30f64.to_radians());
+    let clip = IrAnimationClip {
+        name: "point".into(),
+        channels: vec![
+            ch(0, AnimPath::Translation, Interpolation::Linear, &[0.0, 1.0], &[0.0, 1.0, 0.0, 0.0, 1.0, 0.0]),
+            ch(foot_s as u32, AnimPath::Rotation, Interpolation::Linear, &[0.0, 1.0], &rot_keys(&[QUAT_IDENTITY, tip_down])),
+            // A toe bend at the ball: a shoe's sole must not fold with it.
+            ch(toe_s as u32, AnimPath::Rotation, Interpolation::Linear, &[0.0, 1.0], &rot_keys(&[QUAT_IDENTITY, quat_from_axis_angle([1.0, 0.0, 0.0], -40f64.to_radians())])),
+        ],
+    };
+    let out = retarget_clip(&src, &clip, &tgt, &RetargetOptions::default()).unwrap();
+    assert_eq!(out.report.heeled_feet, ["foot.L", "foot.R"]);
+    let rest = world_pos(&tgt, &IrAnimationClip { name: "rest".into(), channels: vec![] }, 0.0);
+    let (ft, tt) = (bone(&tgt, "foot.L"), bone(&tgt, "toe.L"));
+    let p0 = world_pos(&tgt, &out.clip, 0.0);
+    // At the source's rest she stands in her shoes: the heel stays where it was.
+    assert!(close(sub(p0[tt], p0[ft]), sub(rest[tt], rest[ft]), 1e-6), "the shoe keeps its pitch: {:?}", sub(p0[tt], p0[ft]));
+    // The foot turns as the source's does.
+    let p1 = world_pos(&tgt, &out.clip, 1.0);
+    let want = quat_rotate(tip_down, sub(rest[tt], rest[ft]));
+    assert!(close(sub(p1[tt], p1[ft]), want, 1e-6), "the heel follows the source foot: {:?} want {want:?}", sub(p1[tt], p1[ft]));
+    // The sole is not driven by the source toe.
+    let toe_id = tgt.skeletons[0].bones[tt].id;
+    assert!(!out.clip.channels.iter().any(|c| matches!(c.target, AnimTarget::Bone { bone_id, .. } if bone_id == toe_id)), "the sole rides with the foot");
+    // A flat biped has no heeled feet.
+    let flat = retarget_clip(&src, &clip, &biped(0.0, false), &RetargetOptions::default()).unwrap();
+    assert!(flat.report.heeled_feet.is_empty());
+}
