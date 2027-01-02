@@ -241,6 +241,55 @@ impl Document {
         Ok(summary)
     }
 
+    /// The pelvic opening driven by two bones the rigger drew at it
+    /// (ADR-0090): they hang from the hips, widen along her left-right axis
+    /// as the thighs spread, and take weight only from bones moving as the
+    /// hips. Replaces the ADR-0089 shapes and drivers when the body has
+    /// them. One undo step; `Err` (nothing changed) when the bones are
+    /// unusable or no opening is found. Returns the summary.
+    pub fn drive_pelvic_bones(&mut self, skeleton: SkeletonId, bones: [u32; 2]) -> Result<String, String> {
+        let index = self.scene.skeletons.iter().position(|s| s.id == skeleton).ok_or("no such skeleton")?;
+        let mut work = self.scene.clone();
+        let rep = bw_skinning::pelvic_bones::drive_pelvic_bones(&mut work, skeleton, bones, &bw_skinning::pelvic_bones::PelvicBonesOptions::default())?;
+        let mut cmds: Vec<Cmd> = self.scene.rig.pose_drivers.iter().filter(|d| rep.removed_drivers.contains(&d.name)).map(|d| Cmd::SetPoseDriver { id: d.id, driver: None, index: None }).collect();
+        let skins: Vec<(MeshId, Option<bw_ir::IrSkinBinding>)> = work.meshes.iter().filter(|m| m.skin.as_ref().is_some_and(|s| s.skeleton == skeleton)).map(|m| (m.id, m.skin.clone())).collect();
+        cmds.push(Cmd::RestoreSkeleton { id: skeleton, index, skeleton: Some(work.skeletons[index].clone()), skins });
+        for (old, new) in self.scene.meshes.iter().zip(&work.meshes) {
+            if old.blend_shapes != new.blend_shapes {
+                cmds.push(Cmd::ReplaceMesh { mesh: new.clone() });
+            }
+        }
+        cmds.extend(work.animations.iter().filter(|c| rep.narrowed_clips.contains(&c.name)).map(|c| Cmd::SetClip { name: c.name.clone(), clip: Some(c.clone()), index: None }));
+        cmds.extend(work.rig.pose_drivers.iter().filter(|d| bw_skinning::pelvic_bones::DRIVERS.contains(&d.name.as_str())).map(|d| Cmd::SetPoseDriver { id: d.id, driver: Some(d.clone()), index: None }));
+        self.run(Cmd::Batch { label: "Drive pelvic opening with bones".into(), cmds })?;
+        let cm = |m: f64| m * 100.0;
+        let mut summary = format!(
+            "Pelvic bones: {} and {} widen up to {:.1}x sideways, driven by {} and {} (half each); {} + {} vertices take weight from {}",
+            rep.bones[0].name,
+            rep.bones[1].name,
+            rep.scale,
+            rep.thighs[0],
+            rep.thighs[1],
+            rep.bones[0].vertices,
+            rep.bones[1].vertices,
+            std::iter::once("hips".to_string()).chain(rep.donors.iter().cloned()).collect::<Vec<_>>().join(", ")
+        );
+        for b in rep.bones.iter().filter(|b| b.head_moved > 0.0) {
+            summary += &format!("; {} was outside the skin: its head slid {:.1} cm back along it to just inside", b.name, cm(b.head_moved));
+        }
+        for b in rep.bones.iter().filter(|b| b.length_after < b.length_before - 1e-9) {
+            summary += &format!("; {} shortened from {:.1} to {:.1} cm to end inside the body", b.name, cm(b.length_before), cm(b.length_after));
+        }
+        if rep.removed_shapes > 0 || !rep.removed_drivers.is_empty() {
+            summary += &format!("; replaced the pelvic_open shapes on {} mesh(es) and {} driver(s)", rep.removed_shapes, rep.removed_drivers.len());
+        }
+        if rep.limited > 0 {
+            summary += &format!("; {} vertices already on 4 bones left as they were", rep.limited);
+        }
+        self.push_skin_report("drive pelvic opening with bones", &[Note::new(bw_core::Category::Read, "PELVIC_BONES_DRIVEN", summary.clone())]);
+        Ok(summary)
+    }
+
     /// Re-capture inverse bind matrices from the current bind pose.
     pub fn rebind_matrices(&mut self, mesh: MeshId) -> Result<(), String> {
         let cmd = bw_skinning::bind::rebind_matrices(&self.scene, mesh).map_err(|e| format!("{}: {}", e.code, e.message))?;

@@ -158,6 +158,8 @@ pub struct DriverBake {
     pub clip: IrAnimationClip,
     /// Meshes keyed.
     pub meshes: usize,
+    /// Bones whose scale a driver sets, keyed (ADR-0090).
+    pub bones: usize,
     pub keys: usize,
 }
 
@@ -166,15 +168,21 @@ pub struct DriverBake {
 pub fn bake_pose_drivers_clip(scene: &IrScene, index: usize, fps: f64) -> Result<DriverBake, String> {
     let clip = scene.animations.get(index).ok_or_else(|| format!("no clip {index}"))?;
     let meshes = bw_rig_engine::pose_driver::driven_meshes(scene);
-    if meshes.is_empty() {
-        return Ok(DriverBake { clip: clip.clone(), meshes: 0, keys: 0 });
+    let bones = driven_bones(scene);
+    if meshes.is_empty() && bones.is_empty() {
+        return Ok(DriverBake { clip: clip.clone(), meshes: 0, bones: 0, keys: 0 });
     }
     let (_, times) = key_times(clip, fps)?;
     let mut values: Vec<Vec<f32>> = vec![Vec::new(); meshes.len()];
+    let mut scales: Vec<Vec<f32>> = vec![Vec::new(); bones.len()];
     for &t in &times {
         let s = sample_clip(scene, clip, t as f32);
         let mut pose = s.pose;
+        // Also sets the driven bones' scale.
         apply_constraints(scene, &mut pose);
+        for (v, &(sk, b)) in scales.iter_mut().zip(&bones) {
+            v.extend(pose.skeletons[sk].locals[b].s.map(|x| x as f32));
+        }
         let base: Vec<Vec<f32>> = s.morph_weights.into_iter().map(Option::unwrap_or_default).collect();
         let mut w = bw_rig_engine::full_weights(scene, Some(&base));
         bw_rig_engine::apply_pose_drivers(scene, &pose, &mut w);
@@ -189,7 +197,22 @@ pub fn bake_pose_drivers_clip(scene: &IrScene, index: usize, fps: f64) -> Result
         out.channels.retain(|ch| !(ch.target == target && ch.path == AnimPath::Weights));
         out.channels.push(IrAnimChannel { target, path: AnimPath::Weights, interpolation: Interpolation::Linear, times: times_f32.clone(), values });
     }
-    Ok(DriverBake { clip: out, meshes: meshes.len(), keys: times.len() })
+    for (&(sk, b), values) in bones.iter().zip(scales) {
+        let skel = &scene.skeletons[sk];
+        let target = AnimTarget::Bone { skeleton: skel.id, bone_id: skel.bones[b].id };
+        out.channels.retain(|ch| !(ch.target == target && ch.path == AnimPath::Scale));
+        out.channels.push(IrAnimChannel { target, path: AnimPath::Scale, interpolation: Interpolation::Linear, times: times_f32.clone(), values });
+    }
+    Ok(DriverBake { clip: out, meshes: meshes.len(), bones: bones.len(), keys: times.len() })
+}
+
+/// (skeleton index, bone index) of every bone an enabled pose driver
+/// scales, sorted, no duplicates.
+pub fn driven_bones(scene: &IrScene) -> Vec<(usize, usize)> {
+    let mut b: Vec<(usize, usize)> = bw_rig_engine::pose_driver::solve_drivers(scene).iter().flat_map(|d| d.bones.iter().map(|(k, _)| *k)).collect();
+    b.sort_unstable();
+    b.dedup();
+    b
 }
 
 /// Bake the pose drivers into every clip of `scene` at `fps`, then remove

@@ -746,6 +746,29 @@ pub struct DriverPose {
     /// Shape weights at this pose (shapes not listed are 0).
     #[serde(default)]
     pub morphs: Vec<MorphBinding>,
+    /// Bones scaled at this pose (ADR-0090; bones not listed are 0).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bones: Vec<BoneScaleBinding>,
+}
+
+impl DriverPose {
+    /// A pose that sets only blend shape weights.
+    pub fn morphs(rotation: [f64; 4], morphs: Vec<MorphBinding>) -> Self {
+        Self { rotation, morphs, bones: Vec::new() }
+    }
+}
+
+/// A bone a pose driver scales (ADR-0090). The driver interpolates `weight`
+/// like a shape weight; at the result `w` (clamped to 0..1) the bone's posed
+/// local scale is multiplied by `1 + w × (scale − 1)` per axis. Several
+/// drivers on one bone add their `w × (scale − 1)`. Every binding of one
+/// bone in one driver has the same `scale`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BoneScaleBinding {
+    pub bone: BoneKey,
+    /// Local scale factor at weight 1, per axis (finite, > 0).
+    pub scale: [f64; 3],
+    pub weight: f32,
 }
 
 /// A pose-space corrective driver (ADR-0078): reads one bone's local

@@ -727,6 +727,13 @@ Open the **Skin** panel and select a mesh.
    it can run after **Add soft tissue**. Exports bake it to morph keys. It needs a humanoid
    skeleton with bound meshes whose legs close at the midline, and refuses a body where no
    opening is found. It is one undo step.
+   **Drive pelvic opening with 2 selected bones** does the same with two bones you drew at
+   the opening instead of shapes (select both, Ctrl+click the second). They are put under the
+   hips and widen sideways when the thighs spread, half per thigh, taking skin weight only
+   from bones that move with the hips, so every other pose stays as it was. It removes the
+   pelvic soft tissue shapes. A bone drawn outside the skin slides back along itself to just
+   inside, and a tail that leaves the body is shortened. Vertices already on 4 bones are left
+   as they are. Exports bake it to scale keys. It is one undo step.
 4. **Preview** chooses linear blend skinning (LBS) or dual quaternion skinning (DQS) for the
    viewport only. Exports always carry LBS weights. **Envelopes** draws the envelope shapes
    of deform bones.

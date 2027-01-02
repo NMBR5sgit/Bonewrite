@@ -461,6 +461,19 @@ impl Studio {
                     Err(m) => self.status = format!("Edit failed: {m}"),
                 }
             }
+            let two = self.doc.selected_in_active_skeleton().filter(|(k, ids)| *k == sel && ids.len() == 2).map(|(_, ids)| [ids[0], ids[1]]);
+            if ui
+                .add_enabled(two.is_some(), egui::Button::new("Drive pelvic opening with 2 selected bones"))
+                .on_hover_text("Select the two bones you placed at the opening between the legs. They are put under the hips, rolled to widen along her left-right axis and made to scale sideways when the thighs spread (half each thigh), taking skin weight only from bones that move as the hips. Replaces the pelvic soft tissue shapes. Baked to scale keys on export. One undo step")
+                .on_disabled_hover_text("Select exactly two bones of this skeleton (Ctrl+click the second)")
+                .clicked()
+                && let Some(bones) = two
+            {
+                match self.doc.drive_pelvic_bones(sel, bones) {
+                    Ok(s) => self.status = s,
+                    Err(m) => self.status = format!("Edit failed: {m}"),
+                }
+            }
         }
         let others: Vec<(MeshId, String)> = self.doc.scene.meshes.iter().filter(|m| m.id != mesh && m.skin.is_some()).map(|m| (m.id, m.name.clone())).collect();
         if !others.is_empty() {

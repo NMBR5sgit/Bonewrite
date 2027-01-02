@@ -46,7 +46,10 @@ pub struct SolvedDriver {
     pub centres: Vec<Quat>,
     /// (mesh index, shape index) of each output, sorted, no duplicates.
     pub outputs: Vec<(usize, usize)>,
-    /// `coefficients[centre][output]`.
+    /// (skeleton index, bone index) and full scale of each scaled bone
+    /// (ADR-0090), sorted, no duplicates; their columns follow `outputs`.
+    pub bones: Vec<((usize, usize), [f64; 3])>,
+    /// `coefficients[centre][output]`: shape outputs, then bones.
     pub coefficients: Vec<Vec<f64>>,
 }
 
@@ -115,7 +118,21 @@ pub fn solve_driver(scene: &IrScene, d: &IrPoseDriver) -> Option<SolvedDriver> {
     }
     outputs.sort_unstable();
     outputs.dedup();
-    if outputs.is_empty() {
+    let resolve_bone = |b: &bw_ir::BoneScaleBinding| {
+        let s = scene.skeletons.iter().position(|k| k.id == b.bone.skeleton)?;
+        let i = scene.skeletons[s].index_of(b.bone.bone)?;
+        (b.weight.is_finite() && b.scale.iter().all(|v| v.is_finite() && *v > 0.0)).then_some((s, i))
+    };
+    let mut bones: Vec<((usize, usize), [f64; 3])> = Vec::new();
+    for b in d.poses.iter().flat_map(|p| &p.bones) {
+        if let Some(key) = resolve_bone(b)
+            && !bones.iter().any(|(k, _)| *k == key)
+        {
+            bones.push((key, b.scale));
+        }
+    }
+    bones.sort_by_key(|(k, _)| *k);
+    if outputs.is_empty() && bones.is_empty() {
         return None;
     }
     let n = centres.len();
@@ -135,20 +152,25 @@ pub fn solve_driver(scene: &IrScene, d: &IrPoseDriver) -> Option<SolvedDriver> {
         }
     };
     let a: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| kernel(rotation_distance(centres[i], centres[j]), radius) + if i == j { REGULARISATION } else { 0.0 }).collect()).collect();
-    let mut y = vec![vec![0.0; outputs.len()]; n];
+    let mut y = vec![vec![0.0; outputs.len() + bones.len()]; n];
     for (pi, p) in d.poses.iter().enumerate() {
         for m in &p.morphs {
             if let Some(o) = resolve(m).and_then(|key| outputs.binary_search(&key).ok()) {
                 y[pi + 1][o] += f64::from(m.weight);
             }
         }
+        for bb in &p.bones {
+            if let Some(o) = resolve_bone(bb).and_then(|key| bones.iter().position(|(k, _)| *k == key)) {
+                y[pi + 1][outputs.len() + o] += f64::from(bb.weight);
+            }
+        }
     }
     let coefficients = solve_dense(a, y)?;
-    Some(SolvedDriver { bone: (s, b), mode: d.mode, radius, centres, outputs, coefficients })
+    Some(SolvedDriver { bone: (s, b), mode: d.mode, radius, centres, outputs, bones, coefficients })
 }
 
 impl SolvedDriver {
-    /// Output weights (aligned with `outputs`, each clamped to 0..1) for
+    /// Output weights (`outputs`, then `bones`, each clamped to 0..1) for
     /// the bone's current local rotation in `pose`.
     pub fn evaluate(&self, scene: &IrScene, pose: &ScenePose) -> Vec<f32> {
         let (s, b) = self.bone;
@@ -156,7 +178,7 @@ impl SolvedDriver {
         let local = pose.skeletons.get(s).and_then(|p| p.locals.get(b)).map_or(rest, |l| l.r);
         let x = driver_space(self.mode, relative_rotation(rest, local));
         let phi: Vec<f64> = self.centres.iter().map(|c| kernel(rotation_distance(x, *c), self.radius)).collect();
-        (0..self.outputs.len())
+        (0..self.outputs.len() + self.bones.len())
             .map(|o| {
                 let v: f64 = phi.iter().zip(&self.coefficients).map(|(p, c)| p * c[o]).sum();
                 if v.is_finite() { v.clamp(0.0, 1.0) as f32 } else { 0.0 }
@@ -196,6 +218,37 @@ pub fn apply_pose_drivers(scene: &IrScene, pose: &ScenePose, weights: &mut [Vec<
         }
     }
     drivers.len()
+}
+
+/// Set the posed local scale of every bone a pose driver scales (ADR-0090):
+/// its rest scale times `1 + Σ w × (scale − 1)` over the drivers, each `w`
+/// read from `pose` before any bone is changed. Setting (not multiplying)
+/// keeps this idempotent, so evaluating a pose twice does not scale twice.
+/// Returns how many bones were set.
+pub fn apply_driver_bones(scene: &IrScene, pose: &mut ScenePose) -> usize {
+    if !scene.rig.pose_drivers.iter().any(|d| d.enabled && d.poses.iter().any(|p| !p.bones.is_empty())) {
+        return 0;
+    }
+    let mut factor: Vec<((usize, usize), [f64; 3])> = Vec::new();
+    for d in solve_drivers(scene).iter().filter(|d| !d.bones.is_empty()) {
+        let w = d.evaluate(scene, pose);
+        for ((key, scale), v) in d.bones.iter().zip(&w[d.outputs.len()..]) {
+            let add = scale.map(|s| f64::from(*v) * (s - 1.0));
+            match factor.iter_mut().find(|(k, _)| k == key) {
+                Some((_, f)) => (0..3).for_each(|i| f[i] += add[i]),
+                None => factor.push((*key, add.map(|a| 1.0 + a))),
+            }
+        }
+    }
+    let mut n = 0;
+    for ((s, b), f) in factor {
+        let rest = scene.skeletons[s].bones[b].rest_local.s;
+        if let Some(l) = pose.skeletons.get_mut(s).and_then(|p| p.locals.get_mut(b)) {
+            l.s = [0, 1, 2].map(|i| rest[i] * f[i].max(1e-6));
+            n += 1;
+        }
+    }
+    n
 }
 
 /// Meshes (indices) whose weights some enabled driver sets.

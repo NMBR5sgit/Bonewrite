@@ -65,7 +65,7 @@ impl Document {
     pub fn add_driver_pose(&mut self, id: u32, rotation: Quat) -> Result<usize, String> {
         let mut d = self.pose_driver(id).cloned().ok_or("the pose driver does not exist")?;
         check_new_pose(&d, rotation)?;
-        d.poses.push(DriverPose { rotation, morphs: Vec::new() });
+        d.poses.push(DriverPose { rotation, morphs: Vec::new(), bones: Vec::new() });
         let n = d.poses.len() - 1;
         self.set_pose_driver(d)?;
         Ok(n)
@@ -110,7 +110,7 @@ impl Document {
             doc.run(Cmd::ReplaceMesh { mesh: m })?;
             let mut d = d.clone();
             if existing.is_none() {
-                d.poses.push(DriverPose { rotation, morphs: Vec::new() });
+                d.poses.push(DriverPose { rotation, morphs: Vec::new(), bones: Vec::new() });
             }
             set_binding(&mut d.poses[pose_no].morphs, mesh, &shape, 1.0);
             doc.set_pose_driver(d)?;

@@ -5,6 +5,11 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.13 (2027-01-02)
+
+### Added
+- **Drive pelvic opening with 2 selected bones** in the Skin panel (ADR-0090). Select the two bones you drew at the opening between the legs: they hang from the hips, widen sideways when the thighs spread (half per thigh) and take skin weight only from bones that move as the hips, so no other pose changes. It replaces the pelvic soft tissue shapes. A bone drawn outside the skin moves just inside along its own line, and a tail that leaves the body is shortened. Exports bake it to scale keys. It is one undo step. On the owner's model the gap widens by 1.8 mm in Overhead Squat and 1.2 mm in Jumping Jacks, about 60 % of the shapes, with less stretching.
+- Pose drivers can scale bones as well as set blend shapes (saved in the project; older versions ignore it).
 ## 1.12.12 (2027-01-02)
 
 ### Fixed

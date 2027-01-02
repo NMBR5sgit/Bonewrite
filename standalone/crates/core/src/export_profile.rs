@@ -1275,9 +1275,11 @@ fn bake_pose_drivers(s: &mut IrScene, bake: bool, fps: f64, rep: &mut FidelityRe
         Ok(bakes) => {
             note_baked_clips(s, ch);
             let meshes = bakes.iter().map(|b| b.meshes).max().unwrap_or(0);
+            let bones = bakes.iter().map(|b| b.bones).max().unwrap_or(0);
+            let scaled = if bones > 0 { format!(" and as scale keys on {bones} bone(s)") } else { String::new() };
             rep.converted(
                 "PROFILE_POSE_DRIVERS_BAKED",
-                format!("{n} pose driver(s) evaluated and baked into {} clip(s) as morph weight keys on {meshes} mesh(es) at {fps} fps; the drivers are not written, the corrective shapes are", bakes.len()),
+                format!("{n} pose driver(s) evaluated and baked into {} clip(s) as morph weight keys on {meshes} mesh(es){scaled} at {fps} fps; the drivers are not written, the corrective shapes are", bakes.len()),
             );
         }
         Err(e) => {

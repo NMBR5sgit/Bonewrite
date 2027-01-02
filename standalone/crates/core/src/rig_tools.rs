@@ -400,6 +400,15 @@ impl<'a> Scratch<'a> {
             self.push(Cmd::SetPoseDriver { id, driver: None, index: None })?;
             self.note(format!("removed pose driver '{name}' read from a deleted bone"));
         }
+        // A driver that scales it (ADR-0090) keeps its other outputs.
+        let scaling: Vec<bw_ir::IrPoseDriver> = self.scene.rig.pose_drivers.iter().filter(|d| d.bone != key && d.poses.iter().any(|p| p.bones.iter().any(|b| b.bone == key))).cloned().collect();
+        for mut d in scaling {
+            for p in &mut d.poses {
+                p.bones.retain(|b| b.bone != key);
+            }
+            self.note(format!("pose driver '{}' no longer scales a deleted bone", d.name));
+            self.push(Cmd::SetPoseDriver { id: d.id, driver: Some(d), index: None })?;
+        }
         let partners: Vec<u32> = self.sk().bones.iter().filter(|b| b.symmetry_partner == Some(bone)).map(|b| b.id).collect();
         for p in partners {
             self.set_props(p, |pr| pr.symmetry_partner = None)?;

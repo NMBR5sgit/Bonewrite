@@ -954,6 +954,22 @@ fn check_pose_driver(scene: &IrScene, d: &bw_ir::IrPoseDriver) -> Result<(), Cmd
                 return Err(e("POSE_DRIVER_SHAPE_MISSING", format!("pose driver '{}': mesh {} has no blend shape '{}'", d.name, m.mesh, m.shape)));
             }
         }
+        for b in &p.bones {
+            if !b.weight.is_finite() || !b.scale.iter().all(|s| s.is_finite() && *s > 0.0) {
+                return Err(bad(format!("pose {i} bone {}/{} needs a finite weight and positive scales", b.bone.skeleton, b.bone.bone)));
+            }
+            if !scene.skeleton(b.bone.skeleton).is_some_and(|s| s.index_of(b.bone.bone).is_some()) {
+                return Err(e("POSE_DRIVER_BONE_MISSING", format!("pose driver '{}' scales bone {}/{}, which does not exist", d.name, b.bone.skeleton, b.bone.bone)));
+            }
+        }
+    }
+    let mut scales: Vec<(bw_ir::BoneKey, [f64; 3])> = Vec::new();
+    for b in d.poses.iter().flat_map(|p| &p.bones) {
+        match scales.iter().find(|(k, _)| *k == b.bone) {
+            Some((_, s)) if *s != b.scale => return Err(bad(format!("bone {}/{} is given two different scales", b.bone.skeleton, b.bone.bone))),
+            Some(_) => {}
+            None => scales.push((b.bone, b.scale)),
+        }
     }
     Ok(())
 }
@@ -1285,7 +1301,7 @@ mod tests {
     fn set_pose_driver_upserts_checks_and_undoes_exactly() {
         let mut s = face_scene();
         let s0 = s.clone();
-        let pose = bw_ir::DriverPose { rotation: bw_math::quat_from_axis_angle([1.0, 0.0, 0.0], 1.0), morphs: vec![bw_ir::MorphBinding { mesh: 1, shape: "smile".into(), weight: 1.0 }] };
+        let pose = bw_ir::DriverPose { rotation: bw_math::quat_from_axis_angle([1.0, 0.0, 0.0], 1.0), morphs: vec![bw_ir::MorphBinding { mesh: 1, shape: "smile".into(), weight: 1.0 }], bones: Vec::new() };
         let d = bw_ir::IrPoseDriver { id: 3, name: "jaw".into(), bone: bw_ir::BoneKey { skeleton: 7, bone: 12 }, enabled: true, mode: Default::default(), radius: None, poses: vec![pose] };
         let inv = Cmd::SetPoseDriver { id: 3, driver: Some(d.clone()), index: None }.apply(&mut s).unwrap();
         assert_eq!(s.rig.pose_drivers, vec![d.clone()]);
@@ -1306,9 +1322,29 @@ mod tests {
         let mut bad = d.clone();
         bad.poses[0].rotation = [0.0, 0.0, 0.0, 2.0];
         assert_eq!(code(bad, &mut s), "POSE_DRIVER_INVALID");
-        let mut bad = d;
+        let mut bad = d.clone();
         bad.radius = Some(f64::NAN);
         assert_eq!(code(bad, &mut s), "POSE_DRIVER_INVALID");
+        // ADR-0090 bone scale bindings: the bone must exist, scales be
+        // positive, and one bone has one scale.
+        let scale = |bone: u32, sc: [f64; 3]| bw_ir::BoneScaleBinding { bone: bw_ir::BoneKey { skeleton: 7, bone }, scale: sc, weight: 1.0 };
+        let mut good = d.clone();
+        good.poses[0].bones.push(scale(12, [2.0, 1.0, 1.0]));
+        let inv = Cmd::SetPoseDriver { id: 3, driver: Some(good.clone()), index: None }.apply(&mut s).unwrap();
+        assert_eq!(s.rig.pose_drivers, vec![good.clone()]);
+        inv.apply(&mut s).unwrap();
+        let mut bad = good.clone();
+        bad.poses[0].bones[0].bone.bone = 999;
+        assert_eq!(code(bad, &mut s), "POSE_DRIVER_BONE_MISSING");
+        let mut bad = good.clone();
+        bad.poses[0].bones[0].scale[0] = 0.0;
+        assert_eq!(code(bad, &mut s), "POSE_DRIVER_INVALID");
+        let mut bad = good.clone();
+        bad.poses[0].bones[0].weight = f32::INFINITY;
+        assert_eq!(code(bad, &mut s), "POSE_DRIVER_INVALID");
+        let mut bad = good;
+        bad.poses.push(bw_ir::DriverPose { rotation: bw_math::quat_from_axis_angle([0.0, 0.0, 1.0], 1.0), morphs: Vec::new(), bones: vec![scale(12, [3.0, 1.0, 1.0])] });
+        assert_eq!(code(bad, &mut s), "POSE_DRIVER_INVALID", "two scales for one bone");
         assert_eq!(Cmd::SetPoseDriver { id: 42, driver: None, index: None }.apply(&mut s).unwrap_err().code, "POSE_DRIVER_MISSING");
         assert_eq!(s, s0);
     }

@@ -150,7 +150,8 @@ except that references are in ABI terms.
 { "id": 0, "name": "elbow_driver", "bone": { "skeleton": 0, "bone": 3 },
   "enabled": true, "mode": "rotation", "radius": null,
   "poses": [ { "rotation": [0.479, 0, 0, 0.878],
-               "morphs": [ { "mesh": 0, "morph": 7, "weight": 1.0 } ] } ] }
+               "morphs": [ { "mesh": 0, "morph": 7, "weight": 1.0 } ],
+               "bones": [ { "bone": { "skeleton": 0, "bone": 12 }, "scale": [1.8, 1, 1], "weight": 1.0 } ] } ] }
 ```
 
 - A pose driver sets corrective blend shape weights from one bone's rotation. Each pose
@@ -161,6 +162,10 @@ except that references are in ABI terms.
 - At most 64 poses. Exporters never see drivers: the host bakes them into morph weight
   keys before an export (or removes them when `bake_dynamics` is false). The corrective
   shapes stay as ordinary morph targets.
+- `bones` (optional, ADR-0090): bones the driver scales. `weight` is interpolated like a
+  shape weight; at the result `w` the bone's posed local scale is multiplied by
+  `1 + w × (scale − 1)` per axis. One bone has one `scale` per driver; scales are positive.
+  Before an export the host bakes them into scale keys on the bone.
 
 ## 5. Set: merge semantics and validation
 

@@ -411,6 +411,8 @@ fn validate_pose_drivers(scene: &IrScene, out: &mut Vec<Issue>) {
             warn(out, "POSE_DRIVER_STALE", format!("{at}: bone {}/{} does not exist; the driver does nothing", d.bone.skeleton, d.bone.bone));
         }
         let mut stale = 0usize;
+        let mut stale_bones = 0usize;
+        let mut scales: Vec<(crate::BoneKey, [f64; 3])> = Vec::new();
         let mut seen: Vec<[f64; 4]> = vec![[0.0, 0.0, 0.0, 1.0]];
         for (i, p) in d.poses.iter().enumerate() {
             let q = p.rotation;
@@ -432,9 +434,25 @@ fn validate_pose_drivers(scene: &IrScene, out: &mut Vec<Issue>) {
                     stale += 1;
                 }
             }
+            for b in &p.bones {
+                if !b.weight.is_finite() || !b.scale.iter().all(|s| s.is_finite() && *s > 0.0) {
+                    err(out, "POSE_DRIVER_INVALID", format!("{at}: pose {i} bone {}/{} needs a finite weight and positive scales", b.bone.skeleton, b.bone.bone));
+                }
+                if bone_index(scene, b.bone).is_none() {
+                    stale_bones += 1;
+                }
+                match scales.iter().find(|(k, _)| *k == b.bone) {
+                    Some((_, s)) if *s != b.scale => err(out, "POSE_DRIVER_INVALID", format!("{at}: bone {}/{} is given two different scales", b.bone.skeleton, b.bone.bone)),
+                    Some(_) => {}
+                    None => scales.push((b.bone, b.scale)),
+                }
+            }
         }
         if stale > 0 {
             warn(out, "POSE_DRIVER_STALE", format!("{at}: {stale} shape binding(s) refer to a mesh or blend shape that does not exist"));
+        }
+        if stale_bones > 0 {
+            warn(out, "POSE_DRIVER_STALE", format!("{at}: {stale_bones} bone scale binding(s) refer to a bone that does not exist"));
         }
     }
 }
@@ -646,6 +664,32 @@ mod tests {
         // Minimal expression record: every optional field defaults.
         let x: IrExpression = serde_json::from_str(r#"{"id":3,"name":"x"}"#).unwrap();
         assert_eq!(x, IrExpression::new(3, "x"));
+    }
+
+    /// ADR-0090: bone scale bindings of a pose driver.
+    #[test]
+    fn pose_driver_bone_scales_validate_roundtrip_and_stay_out_of_old_files() {
+        let mut s = face_scene();
+        let bind = |scale: [f64; 3]| BoneScaleBinding { bone: BoneKey { skeleton: 0, bone: 1 }, scale, weight: 1.0 };
+        let pose = |angle: f64, bones| DriverPose { rotation: [(angle / 2.0).sin(), 0.0, 0.0, (angle / 2.0).cos()], morphs: Vec::new(), bones };
+        s.rig.pose_drivers.push(IrPoseDriver { id: 0, name: "d".into(), bone: BoneKey { skeleton: 0, bone: 0 }, enabled: true, mode: PoseDriverMode::Swing, radius: None, poses: vec![pose(1.0, vec![bind([2.0, 1.0, 1.0])])] });
+        assert!(validate(&s).is_empty(), "{:?}", validate(&s));
+        let j = serde_json::to_string(&s).unwrap();
+        assert_eq!(serde_json::from_str::<IrScene>(&j).unwrap(), s);
+        // No bindings: no key, so files without them are byte-identical.
+        let mut plain = s.clone();
+        plain.rig.pose_drivers[0].poses[0].bones.clear();
+        assert!(!serde_json::to_string(&plain).unwrap().contains("\"bones\":[]") && !serde_json::to_string(&plain.rig.pose_drivers).unwrap().contains("bones"));
+        let codes = |s: &IrScene| validate(s).into_iter().map(|i| (i.code, i.level)).collect::<Vec<_>>();
+        let mut bad = s.clone();
+        bad.rig.pose_drivers[0].poses[0].bones[0].scale[1] = -1.0;
+        assert!(codes(&bad).contains(&("POSE_DRIVER_INVALID", IssueLevel::Error)));
+        let mut bad = s.clone();
+        bad.rig.pose_drivers[0].poses.push(pose(-1.0, vec![bind([3.0, 1.0, 1.0])]));
+        assert!(codes(&bad).contains(&("POSE_DRIVER_INVALID", IssueLevel::Error)), "two scales for one bone");
+        let mut stale = s;
+        stale.rig.pose_drivers[0].poses[0].bones[0].bone.bone = 99;
+        assert_eq!(codes(&stale), [("POSE_DRIVER_STALE", IssueLevel::Warning)]);
     }
 
     #[test]

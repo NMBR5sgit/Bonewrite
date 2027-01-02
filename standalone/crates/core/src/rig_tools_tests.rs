@@ -339,13 +339,17 @@ fn delete_cleans_references() {
     s.rig.selection_sets.push(SelectionSet { name: "arm".into(), bones: vec![BoneKey { skeleton: SK, bone: up }, BoneKey { skeleton: SK, bone: fore }] });
     let driver = |id: u32, bone: u32| bw_ir::IrPoseDriver { id, name: format!("d{id}"), bone: BoneKey { skeleton: SK, bone }, enabled: true, mode: Default::default(), radius: None, poses: Vec::new() };
     s.rig.pose_drivers.push(driver(60, fore));
-    s.rig.pose_drivers.push(driver(61, up));
+    let mut d61 = driver(61, up);
+    d61.poses.push(bw_ir::DriverPose { rotation: bw_math::quat_from_axis_angle([1.0, 0.0, 0.0], 1.0), morphs: Vec::new(), bones: vec![bw_ir::BoneScaleBinding { bone: BoneKey { skeleton: SK, bone: fore }, scale: [2.0, 1.0, 1.0], weight: 1.0 }] });
+    s.rig.pose_drivers.push(d61);
     let fore_r = by_name(&s, "forearm.R");
     let before = s.clone();
     let o = delete_bones(&s, SK, &[fore]).unwrap();
     let inv = o.cmd.clone().apply(&mut s).unwrap();
     assert_eq!(s.rig.pose_drivers.iter().map(|d| d.id).collect::<Vec<_>>(), [61], "the deleted bone's pose driver goes, the other stays");
     assert!(o.notes.iter().any(|n| n.contains("removed pose driver 'd60'")), "{:?}", o.notes);
+    assert!(s.rig.pose_drivers[0].poses[0].bones.is_empty(), "the other driver stops scaling the deleted bone");
+    assert!(o.notes.iter().any(|n| n.contains("'d61' no longer scales")), "{:?}", o.notes);
     let mut back = s.clone();
     inv.apply(&mut back).unwrap();
     assert_eq!(back.rig.pose_drivers, before.rig.pose_drivers, "undo restores it in place");

@@ -623,6 +623,82 @@ fn soft_tissue_adds_spring_bones_in_one_undo_step() {
     assert_eq!(d.scene.rig.constraints.len(), constraints_before + soft.len());
 }
 
+/// ADR-0090: two drawn bones replace the pelvic shapes, in one undo step.
+#[test]
+fn pelvic_bones_replace_the_shapes_in_one_undo_step_and_bake_to_scale_keys() {
+    use bw_ir::{AnimPath, AnimTarget, IrBone};
+    use bw_skinning::pelvic_bones::DRIVERS;
+    use bw_skinning::testbody::crotch;
+    let mut scene = crotch(1.0, 1.0, false).scene;
+    let sk_id = scene.skeletons[0].id;
+    // Two root bones drawn between the walls (x = ±0.002), pointing forward.
+    let sk = &mut scene.skeletons[0];
+    let mut ids = [0u32; 2];
+    for (n, (head, tail)) in [([0.0, 0.90, 0.02], [0.0, 0.88, 0.04]), ([0.0, 0.86, 0.05], [0.0, 0.87, 0.08])].into_iter().enumerate() {
+        let d = bw_math::sub(tail, head);
+        let id = sk.next_bone_id();
+        sk.bones.push(IrBone::new(id, -1, format!("bone_{n}"), Trs { t: head, r: bw_math::quat_from_to([0.0, 1.0, 0.0], d), s: [1.0; 3] }, bw_math::length(d)));
+        ids[n] = id;
+    }
+    sk.recount_roots();
+    let world = sk.world_bind_matrices();
+    let skin = scene.meshes[0].skin.as_mut().unwrap();
+    for w in &world[skin.inverse_bind_matrices.len()..] {
+        skin.inverse_bind_matrices.push(bw_math::mat4_inverse(w).unwrap());
+    }
+    let mut d = Document::from_scene(scene, None);
+    d.add_pelvic_soft_tissue(sk_id).unwrap();
+    let before = d.scene.clone();
+    let steps = d.history.undo_labels().len();
+    let mut want = before.clone();
+    bw_skinning::pelvic_bones::drive_pelvic_bones(&mut want, sk_id, ids, &Default::default()).unwrap();
+    let summary = d.drive_pelvic_bones(sk_id, ids).unwrap();
+    println!("PELVIC BONES {summary}");
+    assert!(summary.contains("driven by thigh_l and thigh_r (half each)") && summary.contains("replaced the pelvic_open shapes on 1 mesh(es) and 2 driver(s)"), "{summary}");
+    assert_eq!(d.history.undo_labels().len(), steps + 1, "one undo step");
+    assert_eq!(d.history.undo_labels().last().copied(), Some("Drive pelvic opening with bones"));
+    assert_eq!(d.scene, want, "exactly the tool's result");
+    assert!(d.scene.meshes[0].blend_shapes.is_empty());
+    assert_eq!(d.scene.rig.pose_drivers.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), DRIVERS);
+    assert!(d.reports.last().unwrap().entries.iter().any(|e| e.code == "PELVIC_BONES_DRIVEN"));
+    // Saved and reopened: the bones' scale bindings come back.
+    let bytes = bw_project::save_to_bytes(&d.scene).unwrap();
+    let (back, _) = bw_project::load_from_bytes(&bytes).unwrap();
+    assert_eq!(back.rig.pose_drivers, d.scene.rig.pose_drivers);
+    assert_eq!(back.skeletons, d.scene.skeletons);
+    // Export bakes them to scale keys on both bones (a clip spreading the
+    // thighs, as the ADR-0089 test).
+    let mut baked = d.scene.clone();
+    let out = |deg: f64, s: f64| {
+        let h = (s * deg).to_radians() * 0.5;
+        [0.0, 0.0, h.sin() as f32, h.cos() as f32]
+    };
+    let spread: Vec<bw_ir::IrAnimChannel> = [(bw_skinning::testbody::THIGH_L, 1.0), (bw_skinning::testbody::THIGH_R, -1.0)]
+        .iter()
+        .map(|&(b, s)| bw_ir::IrAnimChannel { target: AnimTarget::Bone { skeleton: sk_id, bone_id: baked.skeletons[0].bones[b].id }, path: AnimPath::Rotation, interpolation: Default::default(), times: vec![0.0, 1.0], values: [out(0.0, s), out(45.0, s)].concat() })
+        .collect();
+    baked.animations.push(bw_ir::IrAnimationClip { name: "spread".into(), channels: spread });
+    let bakes = bw_dynamics::bake_pose_drivers(&mut baked, 30.0).unwrap();
+    assert_eq!(bakes[0].bones, 2);
+    let scale = d.scene.rig.pose_drivers[0].poses[0].bones[0].scale[0];
+    for id in ids {
+        let ch = baked.animations[0].channels.iter().find(|c| c.target == AnimTarget::Bone { skeleton: sk_id, bone_id: id } && c.path == AnimPath::Scale).expect("scale keys");
+        let last = &ch.values[ch.values.len() - 3..];
+        assert!((ch.values[0] - 1.0).abs() < 0.02, "shut at the start: {:?}", &ch.values[..3]);
+        assert!((f64::from(last[0]) - scale).abs() < 0.05 * scale && (last[1] - 1.0).abs() < 1e-5, "full when spread: {last:?} of {scale}");
+    }
+    assert!(d.undo().unwrap());
+    assert_eq!(d.scene, before, "undo restores the shapes, drivers, bones and weights");
+    assert!(d.redo().unwrap());
+    assert_eq!(d.scene, want);
+    // Refused: nothing changes, no step.
+    let steps = d.history.undo_labels().len();
+    assert!(d.drive_pelvic_bones(sk_id, ids).unwrap_err().contains("already"));
+    assert!(d.drive_pelvic_bones(sk_id, [ids[0], ids[0]]).is_err());
+    assert_eq!(d.history.undo_labels().len(), steps);
+    assert_eq!(d.scene, want);
+}
+
 #[test]
 fn pelvic_soft_tissue_adds_shapes_and_drivers_in_one_undo_step_and_bakes_on_export() {
     use bw_ir::{AnimPath, AnimTarget, IrAnimChannel, IrAnimationClip};

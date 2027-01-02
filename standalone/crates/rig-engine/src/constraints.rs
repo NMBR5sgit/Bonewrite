@@ -164,6 +164,9 @@ pub fn apply_constraints(scene: &IrScene, pose: &mut ScenePose) -> ConstraintSta
     }
     let mut stats = ConstraintStats::default();
     if scene.rig.constraints.is_empty() {
+        // Pose drivers that scale bones run last (ADR-0090): they read the
+        // final pose (an IK'd thigh) and no constraint reads their bones.
+        crate::pose_driver::apply_driver_bones(scene, pose);
         return stats;
     }
     let mut st = State::new(scene, pose);
@@ -217,6 +220,7 @@ pub fn apply_constraints(scene: &IrScene, pose: &mut ScenePose) -> ConstraintSta
         }
         st.recompute(pose, s);
     }
+    crate::pose_driver::apply_driver_bones(scene, pose);
     stats
 }
 

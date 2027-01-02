@@ -249,6 +249,16 @@ fn build(sc: &IrScene) -> (Value, Vec<String>) {
             let mut pv = Map::new();
             pv.insert("rotation".into(), to_value(&p.rotation));
             pv.insert("morphs".into(), Value::Array(morphs));
+            let mut bones = Vec::new();
+            for b in &p.bones {
+                match d.bone(b.bone.skeleton, b.bone.bone) {
+                    Some((skeleton, bone)) => bones.push(to_value(&bw_ir::BoneScaleBinding { bone: BoneKey { skeleton, bone }, ..b.clone() })),
+                    None => unresolved.push(format!("rig.pose_drivers: driver {} '{}' scales bone {}/{}, which does not exist", x.id, x.name, b.bone.skeleton, b.bone.bone)),
+                }
+            }
+            if !bones.is_empty() {
+                pv.insert("bones".into(), Value::Array(bones));
+            }
             poses.push(Value::Object(pv));
         }
         let mut v = to_value(&IrPoseDriver { bone: BoneKey { skeleton, bone }, poses: Vec::new(), ..x.clone() });
@@ -762,7 +772,20 @@ fn pose_driver(sc: &IrScene, cx: &mut Cx<'_>, at: &str, e: &Value) -> Option<IrP
             };
             let rotation: [f64; 4] = parse(cx, &format!("{pat}.rotation"), po.get("rotation").unwrap_or(&Value::Null))?;
             let morphs = po.get("morphs").map(|mv| morph_refs(sc, cx, &format!("{pat}.morphs"), mv)).unwrap_or_default();
-            Some(DriverPose { rotation, morphs })
+            let bones = match po.get("bones") {
+                Some(bv) => items(cx, &format!("{pat}.bones"), bv, |cx, bat, be| {
+                    let mut b: bw_ir::BoneScaleBinding = parse(cx, bat, be)?;
+                    let Some((skeleton, bone)) = FromAbi(sc).bone(b.bone.skeleton, b.bone.bone) else {
+                        cx.reject(&format!("{bat}.bone"), &format!("skeleton {} bone {} does not exist", b.bone.skeleton, b.bone.bone));
+                        return None;
+                    };
+                    b.bone = BoneKey { skeleton, bone };
+                    Some(b)
+                })
+                .unwrap_or_default(),
+                None => Vec::new(),
+            };
+            Some(DriverPose { rotation, morphs, bones })
         })
         .unwrap_or_default();
     }

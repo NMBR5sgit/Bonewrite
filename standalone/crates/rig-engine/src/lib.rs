@@ -41,7 +41,7 @@ pub use constraints::{ConstraintStats, Problem, apply_constraints, path_point, r
 pub use foot_lock::{Effector, FootLockOptions, FootLockReport, lock_contacts};
 pub use humanoid_map::{HumanoidAssignment, VRM_REQUIRED_BONES, assign_vrm_humanoid, vrm_humanoid_map};
 pub use pose::{Pose, ScenePose, node_world_matrices};
-pub use pose_driver::{apply_pose_drivers, full_weights};
+pub use pose_driver::{apply_driver_bones, apply_pose_drivers, full_weights};
 pub use retarget::{
     BoneMap, IgnoreReason, MapRule, Resampled, RetargetError, RetargetOptions, RetargetReport, Retargeted, SourceRest, animated_skeleton, auto_map, resample_clip, retarget_clip,
 };

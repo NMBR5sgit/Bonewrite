@@ -131,7 +131,7 @@ fn driver_scene(reg: &Registry) -> IrScene {
         enabled: true,
         mode: bw_ir::PoseDriverMode::Rotation,
         radius: None,
-        poses: vec![bw_ir::DriverPose { rotation: bent, morphs: vec![bw_ir::MorphBinding { mesh, shape: "elbow_fix".into(), weight: 1.0 }] }],
+        poses: vec![bw_ir::DriverPose { rotation: bent, morphs: vec![bw_ir::MorphBinding { mesh, shape: "elbow_fix".into(), weight: 1.0 }], bones: Vec::new() }],
     });
     s
 }
@@ -174,4 +174,48 @@ fn exports_bake_pose_drivers_into_morph_weights_and_the_project_keeps_them() {
     let p = xp::prepare(&scene, &off, None);
     assert!(p.scene.rig.pose_drivers.is_empty());
     assert!(p.report.entries.iter().any(|e| e.code == "PROFILE_DYNAMICS_DROPPED" && e.message.contains("pose driver")), "{}", p.report.to_text());
+}
+/// ADR-0090: the elbow driver also widens bone 2 (3x on local X). Exports
+/// carry it as scale keys; the project keeps the driver with its binding.
+#[test]
+fn exports_bake_bone_scaling_drivers_into_scale_keys_and_the_project_keeps_them() {
+    let reg = reg();
+    let mut scene = driver_scene(&reg);
+    let sk = &scene.skeletons[0];
+    let (sid, b2) = (sk.id, sk.bones[2].id);
+    let rest_s = sk.bones[2].rest_local.s;
+    scene.rig.pose_drivers[0].poses[0].bones.push(bw_ir::BoneScaleBinding { bone: BoneKey { skeleton: sid, bone: b2 }, scale: [3.0, 1.0, 1.0], weight: 1.0 });
+    let scale_at = |s: &IrScene, t: f32| -> [f64; 3] {
+        let mut p = bw_rig_engine::sample_clip(s, &s.animations[0], t).pose;
+        bw_rig_engine::apply_constraints(s, &mut p);
+        let i = s.skeletons[0].bones.iter().position(|b| b.name == scene.skeletons[0].bones[2].name).unwrap();
+        p.skeletons[0].locals[i].s
+    };
+    // Live (Studio), before any bake.
+    let live1 = scale_at(&scene, 1.0);
+    assert!((live1[0] - 3.0 * rest_s[0]).abs() < 1e-2 && (live1[1] - rest_s[1]).abs() < 1e-6, "{live1:?}");
+    assert!((scale_at(&scene, 0.0)[0] - rest_s[0]).abs() < 1e-4);
+    let mut expected = scene.clone();
+    let bakes = bw_dynamics::bake_pose_drivers(&mut expected, xp::DYNAMICS_BAKE_FPS).unwrap();
+    assert_eq!(bakes[0].bones, 1);
+    assert!(expected.animations[0].channels.iter().any(|c| c.path == AnimPath::Scale && c.target == AnimTarget::Bone { skeleton: sid, bone_id: b2 }));
+    let tmp = Tmp::new("driver_scale");
+    for ext in ["glb", "fbx"] {
+        let out = tmp.0.join(format!("widen.{ext}"));
+        let ex = export_one(&reg, &scene, ExportRequest { path: &out, exporter: None, options_json: None, profile: None, force: false });
+        assert!(ex.ok, "{ext}: {:?}", ex.error);
+        let report = ex.report.unwrap();
+        assert!(report.entries.iter().any(|e| e.code == "PROFILE_POSE_DRIVERS_BAKED" && e.message.contains("scale keys on 1 bone")), "{ext}: {}", report.to_text());
+        let back = reg.import(&out, OpOptions::default()).unwrap().scene;
+        assert!(back.rig.pose_drivers.is_empty());
+        for t in [0.0f32, 0.3, 0.6, 1.0] {
+            let (got, want) = (scale_at(&back, t), scale_at(&expected, t));
+            assert!(got.iter().zip(&want).all(|(a, b)| (a - b).abs() < 2e-3), "{ext} t {t}: {got:?} vs {want:?}");
+        }
+    }
+    let project = tmp.0.join("widen.bonewrite");
+    let ex = export_one(&reg, &scene, ExportRequest { path: &project, exporter: None, options_json: None, profile: None, force: false });
+    assert!(ex.ok, "{:?}", ex.error);
+    let (loaded, _) = bw_project::load(&project).unwrap();
+    assert_eq!(loaded.rig.pose_drivers, scene.rig.pose_drivers, "the binding survives save and load");
 }

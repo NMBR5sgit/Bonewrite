@@ -317,7 +317,7 @@ pub fn add_pelvic_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &Pel
                 // then (30, 90), apart from sitting (0, 90).
                 let dir = add(scale(left, s * o.sin()), scale(add(scale(up, -f.cos()), scale(fwd, f.sin())), o.cos()));
                 let q = to_local(&world[thigh], from_to(rest_dir, dir));
-                DriverPose { rotation: q, morphs: outputs.iter().map(|&mi| MorphBinding { mesh: scene.meshes[mi].id, shape: SHAPES[k].to_string(), weight: wgt }).collect() }
+                DriverPose { rotation: q, morphs: outputs.iter().map(|&mi| MorphBinding { mesh: scene.meshes[mi].id, shape: SHAPES[k].to_string(), weight: wgt }).collect(), bones: Vec::new() }
             })
             .collect();
         drivers.push(IrPoseDriver { id: next_id, name: SHAPES[k].to_string(), bone: BoneKey { skeleton: sk_id, bone: sk.bones[thigh].id }, enabled: true, mode, radius: None, poses });
@@ -368,7 +368,7 @@ pub fn add_pelvic_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &Pel
 
 /// The linear map from bind-frame offsets to mesh-local offsets, fitted on
 /// the vertices (`bind[i] = A local[i] + b`; returns the rows of `A⁻¹`).
-fn local_of_bind(local: &[[f32; 3]], bind: &[[f32; 3]]) -> Option<[[f64; 3]; 3]> {
+pub(crate) fn local_of_bind(local: &[[f32; 3]], bind: &[[f32; 3]]) -> Option<[[f64; 3]; 3]> {
     let n = local.len().min(bind.len());
     if n < 4 {
         return Some([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
