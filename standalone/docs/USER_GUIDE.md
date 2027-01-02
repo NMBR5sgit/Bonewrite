@@ -708,7 +708,16 @@ Open the **Skin** panel and select a mesh.
    moves; arms and legs keep their weights. The springs play live in the viewport and are
    baked to keys on export. It needs a humanoid skeleton (hips, neck, upper and lower legs,
    upper arms) with bound meshes. Run it once, after **Add ribcage from body shape** if you use
-   both. It is one undo step.4. **Preview** chooses linear blend skinning (LBS) or dual quaternion skinning (DQS) for the
+   both. It is one undo step.
+   **Add pelvic soft tissue (opening)** lets the opening between the legs part a little when
+   the thighs spread: in jumping jacks, squats and wide dance steps, not when walking. It
+   finds the opening's walls from the body's shape and adds a blend shape per side that moves
+   that side's walls out, about 2.5 mm each on a 1.6 m figure (scaled to the hip width), with
+   a pose driver on each thigh that sets it. The weights and the bones do not change, so
+   it can run after **Add soft tissue**. Exports bake it to morph keys. It needs a humanoid
+   skeleton with bound meshes whose legs close at the midline, and refuses a body where no
+   opening is found. It is one undo step.
+4. **Preview** chooses linear blend skinning (LBS) or dual quaternion skinning (DQS) for the
    viewport only. Exports always carry LBS weights. **Envelopes** draws the envelope shapes
    of deform bones.
 

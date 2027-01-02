@@ -198,6 +198,52 @@ pub fn add_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &SoftTissue
     if sk.bones.iter().any(|b| b.semantic_tags.iter().any(|t| t == SOFT_TISSUE_TAG)) {
         return Err("the skeleton already has soft-tissue bones".into());
     }
+    let BodyFrame { frame: fr, world, hips, neck, upper_legs: (ul, ur), lower_legs: (ll, lr), upper_arms: (al, ar), .. } = body_frame(scene, sk_id)?;
+    let hd = |i: usize| head_of(&world[i]);
+    let o = fr.o;
+    let trunk_h = dot(sub(hd(neck), o), fr.up);
+    let hip_w = dot(sub(hd(ul), hd(ur)), fr.left).abs() * 0.5;
+    let sh_w = dot(sub(hd(al), hd(ar)), fr.left).abs() * 0.5;
+    let leg = 0.5 * (length(sub(hd(ll), hd(ul))) + length(sub(hd(lr), hd(ur))));
+    let thigh_h = 0.5 * (fr.at(hd(ul)).1 + fr.at(hd(ur)).1);
+    if trunk_h <= 0.0 || hip_w <= 0.0 || sh_w <= 0.0 || leg <= 0.0 {
+        return Err("degenerate humanoid proportions".into());
+    }
+    add_soft_tissue_in(scene, sk_id, &sk, opts, fr, &world, hips, neck, (trunk_h, hip_w, sh_w, leg, thigh_h))
+}
+
+/// Her body frame and the humanoid bones it was read from.
+#[derive(Debug, Clone)]
+pub struct BodyFrame {
+    frame: Frame,
+    /// Bind-pose world matrix of every bone.
+    pub world: Vec<Mat4>,
+    pub hips: usize,
+    pub neck: usize,
+    pub upper_legs: (usize, usize),
+    pub lower_legs: (usize, usize),
+    pub upper_arms: (usize, usize),
+}
+
+impl BodyFrame {
+    /// Origin (hips joint), up, left and forward, in the bind frame.
+    pub fn axes(&self) -> (Vec3, Vec3, Vec3, Vec3) {
+        (self.frame.o, self.frame.up, self.frame.left, self.frame.fwd)
+    }
+    /// `p` as (left, up, forward) from the hips joint.
+    pub fn at(&self, p: Vec3) -> (f64, f64, f64) {
+        self.frame.at(p)
+    }
+    pub fn point(&self, u: f64, h: f64, f: f64) -> Vec3 {
+        self.frame.point(u, h, f)
+    }
+}
+
+/// Read her body frame from the humanoid bones of skeleton `sk_id`: origin
+/// at the hips joint, `up` toward the neck, `left` toward her left side,
+/// `fwd` the way her planted foot points.
+pub fn body_frame(scene: &IrScene, sk_id: SkeletonId) -> Result<BodyFrame, String> {
+    let sk = scene.skeleton(sk_id).ok_or_else(|| format!("skeleton {sk_id} is missing"))?;
     let nb = sk.bones.len();
     let ibms = bw_rig_engine::rebind_ibms(scene, sk_id);
     let world: Vec<Mat4> = ibms.iter().map(|m| mat4_inverse(m).unwrap_or(bw_math::IDENTITY)).collect();
@@ -244,15 +290,23 @@ pub fn add_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &SoftTissue
     if ahead < 0.0 {
         fwd = scale(fwd, -1.0);
     }
-    let fr = Frame { o, up, left, fwd };
-    let trunk_h = dot(sub(hd(neck), o), up);
-    let hip_w = dot(sub(hd(ul), hd(ur)), left).abs() * 0.5;
-    let sh_w = dot(sub(hd(al), hd(ar)), left).abs() * 0.5;
-    let leg = 0.5 * (length(sub(hd(ll), hd(ul))) + length(sub(hd(lr), hd(ur))));
-    let thigh_h = 0.5 * (fr.at(hd(ul)).1 + fr.at(hd(ur)).1);
-    if trunk_h <= 0.0 || hip_w <= 0.0 || sh_w <= 0.0 || leg <= 0.0 {
-        return Err("degenerate humanoid proportions".into());
-    }
+    Ok(BodyFrame { frame: Frame { o, up, left, fwd }, world, hips, neck, upper_legs: (ul, ur), lower_legs: (ll, lr), upper_arms: (al, ar) })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn add_soft_tissue_in(
+    scene: &mut IrScene,
+    sk_id: SkeletonId,
+    sk: &bw_ir::IrSkeleton,
+    opts: &SoftTissueOptions,
+    fr: Frame,
+    world: &[Mat4],
+    hips: usize,
+    neck: usize,
+    (trunk_h, hip_w, sh_w, leg, thigh_h): (f64, f64, f64, f64, f64),
+) -> Result<SoftTissueReport, String> {
+    let nb = sk.bones.len();
+    let hd = |i: usize| head_of(&world[i]);
 
     // Which bones may hand skin over: trunk core bones below the neck.
     let limb = crate::transplant_bind::limb_pairs(&sk);

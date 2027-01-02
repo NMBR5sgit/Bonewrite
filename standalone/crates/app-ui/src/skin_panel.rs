@@ -450,6 +450,16 @@ impl Studio {
                     Err(m) => self.status = format!("Edit failed: {m}"),
                 }
             }
+            if ui
+                .button("Add pelvic soft tissue (opening)")
+                .on_hover_text("Lets the opening between the legs part a little when the thighs spread (jumping jacks, squats, wide dance steps) and stay shut walking: a blend shape per side set by a pose driver on each thigh. The weights do not change. Baked to morph keys on export. One undo step")
+                .clicked()
+            {
+                match self.doc.add_pelvic_soft_tissue(sel) {
+                    Ok(s) => self.status = s,
+                    Err(m) => self.status = format!("Edit failed: {m}"),
+                }
+            }
         }
         let others: Vec<(MeshId, String)> = self.doc.scene.meshes.iter().filter(|m| m.id != mesh && m.skin.is_some()).map(|m| (m.id, m.name.clone())).collect();
         if !others.is_empty() {

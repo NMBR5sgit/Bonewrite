@@ -622,3 +622,70 @@ fn soft_tissue_adds_spring_bones_in_one_undo_step() {
     assert!(d.redo().unwrap());
     assert_eq!(d.scene.rig.constraints.len(), constraints_before + soft.len());
 }
+
+#[test]
+fn pelvic_soft_tissue_adds_shapes_and_drivers_in_one_undo_step_and_bakes_on_export() {
+    use bw_ir::{AnimPath, AnimTarget, IrAnimChannel, IrAnimationClip};
+    use bw_skinning::pelvic::SHAPES;
+    use bw_skinning::testbody::{THIGH_L, THIGH_R, crotch};
+    let mut scene = crotch(1.0, 1.0, false).scene;
+    let sk_id = scene.skeletons[0].id;
+    let mesh = scene.meshes[0].id;
+    // A clip spreading both thighs 45 degrees out over one second.
+    let out = |deg: f64, s: f64| {
+        let h = (s * deg).to_radians() * 0.5;
+        [0.0, 0.0, h.sin() as f32, h.cos() as f32]
+    };
+    let spread: Vec<IrAnimChannel> = [(THIGH_L, 1.0), (THIGH_R, -1.0)]
+        .iter()
+        .map(|&(b, s)| IrAnimChannel {
+            target: AnimTarget::Bone { skeleton: sk_id, bone_id: scene.skeletons[0].bones[b].id },
+            path: AnimPath::Rotation,
+            interpolation: Default::default(),
+            times: vec![0.0, 1.0],
+            values: [out(0.0, s), out(45.0, s)].concat(),
+        })
+        .collect();
+    scene.animations.push(IrAnimationClip { name: "spread".into(), channels: spread });
+    let mut d = Document::from_scene(scene, None);
+    let before = d.scene.clone();
+    let steps = d.history.undo_labels().len();
+    let summary = d.add_pelvic_soft_tissue(sk_id).unwrap();
+    println!("PELVIC {summary}");
+    assert!(summary.contains("driven by thigh_l and thigh_r") && summary.contains("up to 3.0 mm a side"), "{summary}");
+    assert_eq!(d.history.undo_labels().len(), steps + 1, "one undo step");
+    assert_eq!(d.history.undo_labels().last().copied(), Some("Add pelvic soft tissue"));
+    let names: Vec<&str> = d.scene.meshes[0].blend_shapes.iter().map(|b| b.name.as_str()).collect();
+    assert_eq!(names, SHAPES);
+    assert_eq!(d.scene.meshes[0].skin, before.meshes[0].skin, "the weights do not change");
+    assert_eq!(d.scene.skeletons, before.skeletons, "no bones added");
+    assert_eq!(d.scene.rig.pose_drivers.len(), 2);
+    assert!(d.reports.last().unwrap().entries.iter().any(|e| e.code == "PELVIC_SOFT_TISSUE_ADDED"));
+    assert!(d.add_pelvic_soft_tissue(sk_id).unwrap_err().contains("already"), "twice is refused");
+    assert_eq!(d.history.undo_labels().len(), steps + 1, "a refused run adds no step");
+    // Saved and reopened: the shapes and drivers come back.
+    let bytes = bw_project::save_to_bytes(&d.scene).unwrap();
+    let (back, _) = bw_project::load_from_bytes(&bytes).unwrap();
+    assert_eq!(back.meshes[0].blend_shapes, d.scene.meshes[0].blend_shapes);
+    assert_eq!(back.rig.pose_drivers, d.scene.rig.pose_drivers);
+    // Export bakes the drivers to morph keys: shut at the start, open once
+    // spread.
+    let mut baked = d.scene.clone();
+    bw_dynamics::bake_pose_drivers(&mut baked, 30.0).unwrap();
+    assert!(baked.rig.pose_drivers.is_empty());
+    let ch = baked.animations[0].channels.iter().find(|c| c.target == AnimTarget::Morph { mesh } && c.path == AnimPath::Weights).expect("morph keys");
+    let keys = ch.times.len();
+    assert!(keys >= 2 && ch.values.len() == keys * 2, "{keys} keys, {} values", ch.values.len());
+    assert!(ch.values[..2].iter().all(|w| w.abs() < 0.02), "shut at the start: {:?}", &ch.values[..2]);
+    assert!(ch.values[ch.values.len() - 2..].iter().all(|w| (w - 1.0).abs() < 0.02), "open when spread: {:?}", &ch.values[ch.values.len() - 2..]);
+    assert!(d.undo().unwrap());
+    assert!(d.scene.meshes[0].blend_shapes.is_empty() && d.scene.rig.pose_drivers.is_empty());
+    assert_eq!(d.scene, before);
+    assert!(d.redo().unwrap());
+    assert_eq!(d.scene.meshes[0].blend_shapes.len(), 2);
+    // A body with no opening between the legs: refused, nothing added.
+    let (mut tube, _) = ribless_body();
+    let steps = tube.history.undo_labels().len();
+    assert!(tube.add_pelvic_soft_tissue(SKEL).unwrap_err().contains("no opening"));
+    assert_eq!(tube.history.undo_labels().len(), steps);
+}

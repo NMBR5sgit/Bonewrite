@@ -5,6 +5,11 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.11 (2027-01-02)
+
+### Added
+- **Add pelvic soft tissue (opening)** in the Skin panel (ADR-0089). It lets the opening between the legs part a little when the thighs spread (jumping jacks, squats, wide dance steps) and stay shut when walking. It adds one blend shape per side, set by a pose driver on each thigh; the weights do not change. Exports bake it to morph keys. It is one undo step. On the owner's model the gap widens by 2.0 mm in Jumping Jacks, 3.0 mm in Overhead Squat and 0.1 mm in Jogging.
+
 ## 1.12.10 (2027-01-02)
 
 ### Added

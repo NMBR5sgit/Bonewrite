@@ -207,6 +207,40 @@ impl Document {
         Ok(summary)
     }
 
+    /// The pelvic opening (ADR-0089) on the meshes bound to `skeleton`: a
+    /// blend shape per side that parts the walls between the legs, set by a
+    /// pose driver on each thigh. The weights do not change. One undo step;
+    /// `Err` when the body already has it, lacks the humanoid bones or no
+    /// opening is found. Returns the summary.
+    pub fn add_pelvic_soft_tissue(&mut self, skeleton: SkeletonId) -> Result<String, String> {
+        self.scene.skeletons.iter().position(|s| s.id == skeleton).ok_or("no such skeleton")?;
+        let mut work = self.scene.clone();
+        let rep = bw_skinning::pelvic::add_pelvic_soft_tissue(&mut work, skeleton, &bw_skinning::pelvic::PelvicOptions::default())?;
+        let mut cmds: Vec<Cmd> = work
+            .meshes
+            .iter()
+            .filter(|m| m.blend_shapes.iter().any(|b| bw_skinning::pelvic::SHAPES.contains(&b.name.as_str())))
+            .map(|m| Cmd::ReplaceMesh { mesh: m.clone() })
+            .collect();
+        let old = self.scene.rig.pose_drivers.len();
+        cmds.extend(work.rig.pose_drivers[old..].iter().map(|d| Cmd::SetPoseDriver { id: d.id, driver: Some(d.clone()), index: None }));
+        cmds.extend(work.animations.iter().filter(|c| rep.widened_clips.contains(&c.name)).map(|c| Cmd::SetClip { name: c.name.clone(), clip: Some(c.clone()), index: None }));
+        self.run(Cmd::Batch { label: "Add pelvic soft tissue".into(), cmds })?;
+        let summary = format!(
+            "Pelvic soft tissue: {} wall vertices; shapes {} ({} vertices) and {} ({} vertices), driven by {} and {}, up to {:.1} mm a side",
+            rep.walls,
+            rep.sides[0].shape,
+            rep.sides[0].vertices,
+            rep.sides[1].shape,
+            rep.sides[1].vertices,
+            rep.sides[0].thigh,
+            rep.sides[1].thigh,
+            rep.sides[0].max_delta.max(rep.sides[1].max_delta) * 1000.0
+        );
+        self.push_skin_report("add pelvic soft tissue", &[Note::new(bw_core::Category::Read, "PELVIC_SOFT_TISSUE_ADDED", summary.clone())]);
+        Ok(summary)
+    }
+
     /// Re-capture inverse bind matrices from the current bind pose.
     pub fn rebind_matrices(&mut self, mesh: MeshId) -> Result<(), String> {
         let cmd = bw_skinning::bind::rebind_matrices(&self.scene, mesh).map_err(|e| format!("{}: {}", e.code, e.message))?;

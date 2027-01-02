@@ -20,6 +20,7 @@ mod bbw;
 mod heat;
 pub mod ops;
 pub mod paint;
+pub mod pelvic;
 pub mod parallel;
 pub mod rigid;
 pub mod rigcheck;
@@ -78,3 +79,5 @@ mod sculpt_tests;
 mod tests;
 #[cfg(test)]
 mod soft_tissue_tests;
+#[cfg(test)]
+mod pelvic_tests;

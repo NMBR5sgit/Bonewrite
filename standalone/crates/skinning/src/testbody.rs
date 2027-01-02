@@ -106,3 +106,99 @@ pub fn body(k: f64, zs: f64) -> IrScene {
     sc
 }
 
+/// Bone indices in [`BONES`].
+pub const PELVIS: u32 = 0;
+pub const THIGH_L: usize = 5;
+pub const THIGH_R: usize = 9;
+
+/// What each sheet of [`crotch`] is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CrotchPart {
+    WallL,
+    WallR,
+    Cleft,
+    Thigh,
+    Floor,
+    Outer,
+}
+
+/// Opening walls, unit coordinates: x = ±0.002, y 0.84..0.92 (below the
+/// hip joints at 0.95), z -0.01..0.07.
+pub const CROTCH_WALL_X: f64 = 0.002;
+
+pub struct Crotch {
+    pub scene: IrScene,
+    pub parts: Vec<CrotchPart>,
+}
+
+fn w(list: &[(u32, f32)]) -> Vec<Influence> {
+    list.iter().map(|&(b, x)| Influence { bone_index: b, weight: x }).collect()
+}
+
+/// A crotch for the pelvic opening (ADR-0089) on the [`body`] skeleton: two walls meeting at the midline, weighted about half to each thigh like the owner's model, with a buttock cleft behind, inner-thigh skin in front, a floor above and the outer hips; 9 x 9 vertex sheets, mesh id 7. At size `k`, facing +z (`zs` 1) or -z (-1). `stored_normals`
+/// writes vertex normals into the mesh; else the module derives them.
+pub fn crotch(k: f64, zs: f64, stored_normals: bool) -> Crotch {
+    let mut sc = body(k, zs);
+    let (tl, tr) = (THIGH_L as u32, THIGH_R as u32);
+    let mut positions = Vec::new();
+    let mut normals = Vec::new();
+    let mut weights = Vec::new();
+    let mut indices = Vec::new();
+    let mut parts = Vec::new();
+    // A 9 x 9 sheet over (a, b) in [a0, a1] x [b0, b1], placed by `at`, its
+    // faces wound so their normal is `n` (unit coords, before facing).
+    let mut sheet = |part: CrotchPart, at: &dyn Fn(f64, f64) -> [f64; 3], n: [f64; 3], wt: Vec<Influence>, (a0, a1): (f64, f64), (b0, b1): (f64, f64)| {
+        let base = positions.len() as u32;
+        let steps = 8;
+        for i in 0..=steps {
+            for j in 0..=steps {
+                let p = at(a0 + (a1 - a0) * i as f64 / steps as f64, b0 + (b1 - b0) * j as f64 / steps as f64);
+                positions.push([p[0] * k, p[1] * k, p[2] * k * zs].map(|c| c as f32));
+                normals.push([n[0], n[1], n[2] * zs].map(|c| c as f32));
+                weights.push(wt.clone());
+                parts.push(part);
+            }
+        }
+        // Which winding points along n: check the first triangle.
+        let q = |i: u32| {
+            let p = positions[(base + i) as usize];
+            [p[0] as f64, p[1] as f64, p[2] as f64]
+        };
+        let row = steps + 1;
+        let face = bw_math::cross(bw_math::sub(q(row), q(0)), bw_math::sub(q(1), q(0)));
+        let flip = bw_math::dot(face, [n[0], n[1], n[2] * zs]) < 0.0;
+        for i in 0..steps {
+            for j in 0..steps {
+                let (a, b, c, d) = (base + i * row + j, base + (i + 1) * row + j, base + i * row + j + 1, base + (i + 1) * row + j + 1);
+                if flip {
+                    indices.extend([a, c, b, b, c, d]);
+                } else {
+                    indices.extend([a, b, c, b, d, c]);
+                }
+            }
+        }
+    };
+    let wall_w = |own: u32, other: u32| w(&[(own, 0.45), (other, 0.45), (PELVIS, 0.1)]);
+    let (y, z) = ((0.84, 0.92), (-0.01, 0.07));
+    sheet(CrotchPart::WallL, &|a, b| [CROTCH_WALL_X, a, b], [-1.0, 0.0, 0.0], wall_w(tl, tr), y, z);
+    sheet(CrotchPart::WallR, &|a, b| [-CROTCH_WALL_X, a, b], [1.0, 0.0, 0.0], wall_w(tr, tl), y, z);
+    // Behind: the buttock cleft, the same walls' weights, must not move.
+    sheet(CrotchPart::Cleft, &|a, b| [CROTCH_WALL_X, a, b], [-1.0, 0.0, 0.0], wall_w(tl, tr), y, (-0.10, -0.05));
+    sheet(CrotchPart::Cleft, &|a, b| [-CROTCH_WALL_X, a, b], [1.0, 0.0, 0.0], wall_w(tr, tl), y, (-0.10, -0.05));
+    // In front: the inner thighs touching at the midline, mostly their own leg.
+    sheet(CrotchPart::Thigh, &|a, b| [CROTCH_WALL_X, a, b], [-1.0, 0.0, 0.0], w(&[(tl, 0.85), (PELVIS, 0.15)]), y, (0.08, 0.10));
+    sheet(CrotchPart::Thigh, &|a, b| [-CROTCH_WALL_X, a, b], [1.0, 0.0, 0.0], w(&[(tr, 0.85), (PELVIS, 0.15)]), y, (0.08, 0.10));
+    // Above the walls, across the midline: the opening's floor.
+    sheet(CrotchPart::Floor, &|a, b| [a, 0.93, b], [0.0, -1.0, 0.0], w(&[(PELVIS, 1.0)]), (-0.02, 0.02), z);
+    // The outer hips.
+    sheet(CrotchPart::Outer, &|a, b| [0.15, a, b], [1.0, 0.0, 0.0], w(&[(PELVIS, 0.5), (tl, 0.5)]), y, z);
+    sheet(CrotchPart::Outer, &|a, b| [-0.15, a, b], [-1.0, 0.0, 0.0], w(&[(PELVIS, 0.5), (tr, 0.5)]), y, z);
+    let m = &mut sc.meshes[0];
+    // Not its index: shapes and drivers must name meshes by id.
+    m.id = 7;
+    m.positions = positions;
+    m.normals = if stored_normals { normals } else { Vec::new() };
+    m.indices = indices;
+    m.skin.as_mut().unwrap().influences_per_vertex = weights;
+    Crotch { scene: sc, parts }
+}
