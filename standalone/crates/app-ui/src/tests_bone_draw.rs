@@ -208,6 +208,61 @@ fn two_clicks_make_a_bone_centred_in_the_model_and_drawing_continues() {
     assert!(r.s.doc.scene.skeletons.is_empty());
 }
 
+/// Owner, 1.12.11: with Pose mode or Weight paint on, Draw bones stayed on
+/// and said "click the model", but clicks placed nothing, and Alt+drag on a
+/// joint did nothing. Turning the tool on now leaves those modes, and
+/// entering them turns the tool off.
+#[test]
+fn draw_bones_leaves_pose_mode_and_weight_paint_and_places_bones() {
+    let mut r = rig(Document::from_scene(tube_scene(), None), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 2.0, 0.3));
+    let (a, b, c, e) = (r.at([0.0, 0.3, 0.0]), r.at([0.0, 0.9, 0.0]), r.at([0.0, 1.2, 0.0]), r.at([0.0, 1.7, 0.0]));
+    r.run(vec![key(egui::Key::B)]);
+    r.click(a);
+    r.click(b);
+    r.run(vec![key(egui::Key::Escape)]);
+    r.run(vec![key(egui::Key::Escape)]);
+    assert_eq!(r.s.doc.scene.skeletons[0].bones.len(), 1);
+    // Bind the tube to it, for Weight paint.
+    let sk = &r.s.doc.scene.skeletons[0];
+    let ibm = bw_math::mat4_inverse(&sk.world_rest_matrices()[0]).unwrap();
+    let n = r.s.doc.scene.meshes[0].positions.len();
+    r.s.doc.scene.meshes[0].skin = Some(bw_ir::IrSkinBinding { skeleton: sk.id, influences_per_vertex: vec![vec![bw_ir::Influence { bone_index: 0, weight: 1.0 }]; n], inverse_bind_matrices: vec![ibm] });
+
+    // Pose mode on, then Draw bones: it leaves Pose mode and draws.
+    r.s.set_pose_mode(true);
+    r.run(Vec::new());
+    r.run(vec![key(egui::Key::B)]);
+    assert_eq!(r.s.draw_ui().tool, Some(DrawTool::Bones));
+    assert!(r.s.pose.is_none(), "Pose mode is left");
+    assert!(r.s.status.starts_with("Left Pose mode"), "{}", r.s.status);
+    r.click(c);
+    r.click(e);
+    assert_eq!(r.s.doc.scene.skeletons[0].bones.len(), 2, "a bone is placed: {}", r.s.status);
+    r.run(vec![key(egui::Key::Escape)]);
+
+    // Entering Pose mode turns the tool off (no dead "click the model").
+    r.s.set_pose_mode(true);
+    assert_eq!(r.s.draw_ui().tool, None);
+    r.s.set_pose_mode(false);
+
+    // Weight paint on, then Draw bones: it leaves Weight paint and draws.
+    r.s.doc.selection = Some(crate::document::Selection::Node(2));
+    r.s.set_weight_paint(true);
+    assert!(r.s.paint.is_some(), "{}", r.s.status);
+    r.run(Vec::new());
+    r.run(vec![key(egui::Key::B)]);
+    assert!(r.s.paint.is_none(), "Weight paint is left");
+    assert!(r.s.status.starts_with("Left Weight paint"), "{}", r.s.status);
+    let (f, g) = (r.at([0.0, 0.5, 0.0]), r.at([0.0, 0.7, 0.0]));
+    r.click(f);
+    r.click(g);
+    assert_eq!(r.s.doc.scene.skeletons[0].bones.len(), 3, "a bone is placed: {}", r.s.status);
+    // And the other way: Weight paint turns the tool off.
+    r.s.doc.selection = Some(crate::document::Selection::Node(2));
+    r.s.set_weight_paint(true);
+    assert!(r.s.paint.is_some() && r.s.draw_ui().tool.is_none());
+}
+
 #[test]
 fn clicking_joints_connects_new_bones_to_them() {
     let mut r = rig(Document::from_scene(tube_scene(), None), Vec3::new(-0.3, 0.0, -0.3), Vec3::new(0.3, 2.0, 0.3));

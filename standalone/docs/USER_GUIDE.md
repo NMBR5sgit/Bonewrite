@@ -383,6 +383,16 @@ This works on any skeleton: one you drew, an imported one, or one made by
 **Fit skeleton to model** or the automatic rigger. If the skeleton is already bound to the
 mesh, the mesh keeps its old bind while you move joints. Bind again (Skin panel) when the
 skeleton fits.
+
+These tools edit the rest skeleton, so they do not work in **Pose mode**, **Weight paint**
+or corrective sculpt, where clicks and drags pose the rig or paint. Turning on **Draw bones**,
+**Draw spine** or **Set parent** leaves those modes and the status bar says so (for example
+"Left Pose mode"). Turning one of those modes on turns the drawing tool off. `Alt`+drag on a
+joint also works only outside those modes.
+
+Deleting a bone also removes the pose drivers that read it (for example the pelvic opening
+driver on a thigh), and the status bar lists what was removed. `Ctrl+Z` brings both back.
+
 **Set parent** connects bones that are separate. A hand-drawn rig often ends up with
 several roots: a spine, two legs and two collarbones that do not hang from anything. Then a
 motion moves the hips but leaves the legs behind. Click **Set parent**, click the bone (it

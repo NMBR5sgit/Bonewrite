@@ -132,6 +132,9 @@ impl Studio {
         }
         self.doc.end_edit();
         self.buffers.tx_widget = None;
+        if on {
+            self.draw_off();
+        }
         self.pose = on.then(|| PoseMode::new(&self.doc.scene));
         self.status = if on { "Pose mode: transforms move the pose; constraints are evaluated".into() } else { "Rig mode: transforms edit the rest pose".into() };
     }

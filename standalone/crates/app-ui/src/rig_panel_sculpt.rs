@@ -29,6 +29,7 @@ impl Studio {
         }
         match CorrectiveSculpt::new(&self.doc, mesh, shape) {
             Ok(s) => {
+                self.draw_off();
                 self.paint = None;
                 self.sculpt = Some(s);
                 self.sculpt_drag = None;

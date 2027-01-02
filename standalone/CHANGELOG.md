@@ -5,6 +5,12 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.12 (2027-01-02)
+
+### Fixed
+- Draw bones, Draw spine and Set parent did nothing when Pose mode or Weight paint was on: the tool said "click the model" but placed no bone, and Alt+drag on a joint did not move it (ADR-0083 amendment 3). Turning a tool on now leaves those modes and says so; entering them turns the tool off.
+- Deleting a bone now also removes the pose drivers that read it, with a note, in the same undo step.
+
 ## 1.12.11 (2027-01-02)
 
 ### Added

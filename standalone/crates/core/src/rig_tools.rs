@@ -394,6 +394,12 @@ impl<'a> Scratch<'a> {
             self.push(Cmd::RemoveConstraint { id })?;
             self.note(format!("removed constraint '{name}' owned by a deleted bone"));
         }
+        // A pose driver reads its bone; without it, it would never fire again.
+        let drivers: Vec<(u32, String)> = self.scene.rig.pose_drivers.iter().filter(|d| d.bone == key).map(|d| (d.id, d.name.clone())).collect();
+        for (id, name) in drivers {
+            self.push(Cmd::SetPoseDriver { id, driver: None, index: None })?;
+            self.note(format!("removed pose driver '{name}' read from a deleted bone"));
+        }
         let partners: Vec<u32> = self.sk().bones.iter().filter(|b| b.symmetry_partner == Some(bone)).map(|b| b.id).collect();
         for p in partners {
             self.set_props(p, |pr| pr.symmetry_partner = None)?;

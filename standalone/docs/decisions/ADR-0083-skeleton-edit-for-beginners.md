@@ -187,3 +187,33 @@ puts a 15 cm bulge on the front of the bent tube:
 
 The amendment-1 test now expects the back inset. Swapping `BackAway` for the
 centre fails both tests.
+
+## Amendment 3 (2027-01-01, 1.12.12): the tools leave the modes that take clicks
+
+Owner, 1.12.11: with Pose mode or Weight paint on, Draw bones could be turned
+on and said "click the model", but `draw_input` returned early outside the
+rest pose, so clicks placed nothing and Alt+drag on a joint did nothing. The
+owner deleted two bones to redraw them and then could not place any.
+
+Decision:
+
+* Turning on a Skeleton Edit tool leaves Weight paint, corrective sculpt and
+  Pose mode, and the status says which ("Left Pose mode ...").
+* Entering Pose mode, Weight paint or corrective sculpt turns the tool off
+  (`draw_off`), so the viewport never shows a tool that cannot act.
+* If a click still reaches a tool outside the rest pose, the status says to
+  leave the mode instead of staying silent.
+* `rig_tools::delete_bones` also removes the pose drivers that read a deleted
+  bone (ADR-0078/0089), with a note, in the same undo step. Before, deleting
+  a thigh left a driver pointing at nothing.
+
+Rejected: drawing bones in Pose mode. The tools edit rest and bind locals; in
+Pose mode the viewport shows a pose, so a click would land on the wrong rest
+position.
+
+Tests: `draw_bones_leaves_pose_mode_and_weight_paint_and_places_bones` (pointer
+events: B from Pose mode and from Weight paint places a bone; entering either
+mode turns the tool off) and `delete_cleans_references` (the deleted bone's
+driver goes, another stays, undo restores it in place). Five mutations (each
+leave, each turn-off, the driver filter) each fail a test. On the owner's v6
+file, Draw bones now places a bone from Pose mode and from Weight paint.

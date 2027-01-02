@@ -295,15 +295,49 @@ impl Studio {
         self.draw.depth_grid = None;
         self.draw.parent_child = None;
         self.draw.hover_bone = None;
+        // The tools edit the rest skeleton: leave the modes that take the
+        // viewport's clicks (owner, 1.12.11: Draw bones stayed on in Pose
+        // mode or Weight paint and silently placed nothing).
+        let mut left = Vec::new();
+        if tool.is_some() {
+            if self.paint.is_some() {
+                self.set_weight_paint(false);
+                left.push("Weight paint");
+            }
+            if self.sculpt.take().is_some() {
+                self.sculpt_drag = None;
+                left.push("corrective sculpt");
+            }
+            if self.pose.is_some() {
+                self.set_pose_mode(false);
+                left.push("Pose mode");
+            }
+        }
         self.draw.tool = tool;
         if tool.is_some() {
             self.gizmo_cancel();
             self.workflow.placing = None;
         }
         self.status = match tool {
-            Some(t) => t.help()[0].to_string(),
+            Some(t) if left.is_empty() => t.help()[0].to_string(),
+            Some(t) => format!("Left {} (bones are drawn on the rest skeleton). {}", left.join(" and "), t.help()[0]),
             None => "Skeleton Edit off".into(),
         };
+    }
+
+    /// Turn the Skeleton Edit tool off, quietly (a mode that takes the
+    /// viewport's clicks is starting).
+    pub(crate) fn draw_off(&mut self) {
+        if self.draw.tool.is_some() || self.draw.drag.is_some() {
+            self.joint_drag_cancel();
+            self.draw.cancelled = false;
+            self.draw.pending = None;
+            self.draw.spine_preview.clear();
+            self.draw.parent_child = None;
+            self.draw.hover_bone = None;
+            self.draw.hover_joint = None;
+            self.draw.tool = None;
+        }
     }
 
     /// The skeleton a new bone goes into: the one it starts from, else the
@@ -563,6 +597,10 @@ impl Studio {
             return true;
         }
         if !rest_mode {
+            if resp.clicked() {
+                let mode = if self.pose.is_some() { "Pose mode" } else if self.paint.is_some() { "Weight paint" } else { "corrective sculpt" };
+                self.status = format!("{} edits the rest skeleton: leave {mode} first", tool.help()[0].split(':').next().unwrap_or("Skeleton Edit"));
+            }
             return false;
         }
         if resp.clicked_by(egui::PointerButton::Secondary) && self.draw.parent_child.take().is_some() {
