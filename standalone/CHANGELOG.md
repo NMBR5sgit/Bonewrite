@@ -5,6 +5,19 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.10 (2027-01-02)
+
+### Added
+- **Add soft tissue (breasts, glutes, belly)** in the Skin panel (ADR-0088). It adds jiggle bones with springs inside the breasts, buttocks and belly, so they lag and settle when the body moves. It is one undo step. On the owner's model the breasts swing 12-13 degrees on average in Jumping Jacks and 10 in Jogging.
+
+### Fixed
+- Retarget: collarbones keep their own rest direction and take the motion's shoulder movement from there (`RETARGET_SHOULDERS_KEPT`). Aiming them at the motion's collarbones swung and rolled the owner's shoulders by about 35 degrees in every clip.
+- Soft tissue no longer puts the breast bones on the back of a rig rigged for high heels. Facing is read from the planted foot's shoe tip, not from the toe joint (which is the heel on such a rig).
+- Soft tissue bound meshes by list position, not by id, and failed in scenes whose mesh ids are not 0, 1, 2 and so on.
+
+### Known issue
+- With the arms overhead, the upper back of a slim body whose arms hang close to it still rises with the arms (R-24). This release does not fix it.
+
 ## 1.12.9 (2027-01-01)
 
 ### Fixed

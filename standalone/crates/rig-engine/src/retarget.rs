@@ -653,6 +653,9 @@ pub struct RetargetReport {
     /// shoe's pitch, take the source foot's heading, and their sole bone is
     /// not driven.
     pub heeled_feet: Vec<String>,
+    /// Collarbones that kept their own rest direction on the chest (rest
+    /// alignment does not aim them at the source's shoulder bone).
+    pub shoulders_kept: Vec<String>,
     /// Target bones that got a translation channel besides the root.
     pub copied_translations: usize,
     pub keys: usize,
@@ -1162,6 +1165,7 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
         .and_then(|h| normalize(h.2))
         .map_or(0.0, |d| -dot(d, up_t).clamp(-1.0, 1.0));
     let mut heeled_feet: Vec<String> = Vec::new();
+    let mut shoulders_kept: Vec<String> = Vec::new();
     let mut fixes: Vec<Quat> = vec![QUAT_IDENTITY; tsk.bones.len()];
     let source_rest_ground = lowest_joint(ssk, &ws_rest, &opts.source_ends);
     let source_rest_span = ws_rest.iter().map(|m| m[13]).fold(f64::NEG_INFINITY, f64::max) - source_rest_ground;
@@ -1228,6 +1232,20 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
             heeled_feet.push(tsk.bones[b].name.clone());
             Some(quat_from_to(tip, want))
         });
+        // A collarbone keeps its own rest direction on the chest. Rigs
+        // disagree on where it starts (the owner's runs from the breastbone
+        // back to the shoulder, Mixamo's from the neck base straight out),
+        // so matching the source's direction matches a convention, not a
+        // pose: aimed at Mixamo's, her shoulders turned 34 degrees forward
+        // and down and rolled 35 in every clip, tearing the armpits (owner
+        // report, 1.12.9). Rest poses differ in the upper arm, which is
+        // still aligned.
+        let collarbone = humanoid_explicit(&tsk.bones[b]).map(str::to_string).or_else(|| humanoid_alias(&tsk.bones[b])).is_some_and(|h| h == "leftShoulder" || h == "rightShoulder");
+        if collarbone {
+            fixes[b] = inherited;
+            shoulders_kept.push(tsk.bones[b].name.clone());
+            continue;
+        }
         fixes[b] = match heel.or(measured).or_else(leaf) {
             Some(f) => {
                 if (1.0 - f[3].abs()) > 1e-12 {
@@ -1483,6 +1501,7 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
         aligned,
         torso_upright,
         heeled_feet,
+        shoulders_kept,
         copied_translations: copy.iter().filter(|c| **c).count(),
         keys: times.len(),
         start,

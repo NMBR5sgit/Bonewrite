@@ -516,7 +516,7 @@ fn ribless_body() -> (Document, Vec<usize>) {
     s.nodes.push(node(1, "armature", None, Some(SKEL)));
     s.nodes.push(node(2, "body", Some(MESH), None));
     let mut d = Document::from_scene(s, None);
-    let rows: [(&str, &str, [f64; 3], [f64; 3]); 12] = [
+    let rows: [(&str, &str, [f64; 3], [f64; 3]); 14] = [
         ("spine_01", "hips", [0.0, 1.0, 0.0], [0.0, 1.1, 0.0]),
         ("spine_02", "spine_01", [0.0, 1.1, 0.0], [0.0, 1.2, 0.0]),
         ("spine_03", "spine_02", [0.0, 1.2, 0.0], [0.0, 1.3, 0.0]),
@@ -529,6 +529,8 @@ fn ribless_body() -> (Document, Vec<usize>) {
         ("upperarm_r", "shoulder_r", [-0.14, 1.38, 0.0], [-0.42, 1.38, 0.0]),
         ("thigh_l", "hips", [0.08, 0.9, 0.0], [0.08, 0.5, 0.0]),
         ("thigh_r", "hips", [-0.08, 0.9, 0.0], [-0.08, 0.5, 0.0]),
+        ("shin_l", "thigh_l", [0.08, 0.5, 0.0], [0.08, 0.1, 0.0]),
+        ("shin_r", "thigh_r", [-0.08, 0.5, 0.0], [-0.08, 0.1, 0.0]),
     ];
     for (name, parent, h, t) in rows {
         let pid = d.scene.skeletons[0].bones.iter().find(|b| b.name == parent).unwrap().id;
@@ -576,4 +578,47 @@ fn a_ribcage_from_the_body_shape_gives_the_chest_back_to_the_spine() {
     assert_eq!(d.weights(MESH).unwrap(), &weights_before);
     assert!(d.redo().unwrap());
     assert_eq!(d.scene.skeletons[0].bones.len(), bones_before.len() + 12);
+}
+#[test]
+fn soft_tissue_adds_spring_bones_in_one_undo_step() {
+    let (mut d, _) = ribless_body();
+    let bones_before = d.scene.skeletons[0].bones.clone();
+    let weights_before = d.weights(MESH).unwrap().clone();
+    let constraints_before = d.scene.rig.constraints.len();
+    let steps = d.history.undo_labels().len();
+    let summary = d.add_soft_tissue(SKEL).unwrap();
+    println!("SOFT {summary}");
+    assert_eq!(d.history.undo_labels().len(), steps + 1, "one undo step");
+    let sk = &d.scene.skeletons[0];
+    assert_eq!(&sk.bones[..bones_before.len()], &bones_before[..], "the existing bones are kept");
+    let soft: Vec<bw_ir::IrBone> = sk.bones[bones_before.len()..].to_vec();
+    assert!(!soft.is_empty());
+    assert!(soft.iter().all(|b| b.semantic_tags.iter().any(|t| t == bw_skinning::soft_tissue::SOFT_TISSUE_TAG)));
+    let names: Vec<&str> = soft.iter().map(|b| b.name.as_str()).collect();
+    assert!(names.contains(&"breast_l") && names.contains(&"breast_r"), "{names:?}");
+    // Each breast hangs on a spine bone, one spring per new bone, owned by it.
+    for b in &soft {
+        let parent = &sk.bones[b.parent_index as usize].name;
+        if b.name.starts_with("breast") {
+            assert!(parent.starts_with("spine"), "{} on {parent}", b.name);
+        }
+        let springs: Vec<_> = d.scene.rig.constraints.iter().filter(|c| c.owner.bone == b.id && matches!(c.kind, bw_ir::ConstraintKind::Spring { .. })).collect();
+        assert_eq!(springs.len(), 1, "{}", b.name);
+    }
+    assert_eq!(d.scene.rig.constraints.len(), constraints_before + soft.len());
+    assert_eq!(d.scene.meshes[0].skin.as_ref().unwrap().inverse_bind_matrices.len(), sk.bones.len());
+    let w = d.weights(MESH).unwrap();
+    assert!(sums_to_one(w));
+    let bl = sk.bones.iter().position(|b| b.name == "breast_l").unwrap() as u32;
+    let on = w.iter().filter(|v| v.iter().any(|x| x.bone_index == bl && x.weight > 0.05)).count();
+    assert!(on > 0, "the breast bone carries skin");
+    assert!(summary.contains("breast_l on spine"), "{summary}");
+    assert!(d.reports.last().unwrap().entries.iter().any(|e| e.code == "SOFT_TISSUE_ADDED"));
+    assert_eq!(d.add_soft_tissue(SKEL).err().as_deref(), Some("the skeleton already has soft-tissue bones"));
+    assert!(d.undo().unwrap());
+    assert_eq!(d.scene.skeletons[0].bones, bones_before);
+    assert_eq!(d.weights(MESH).unwrap(), &weights_before);
+    assert_eq!(d.scene.rig.constraints.len(), constraints_before);
+    assert!(d.redo().unwrap());
+    assert_eq!(d.scene.rig.constraints.len(), constraints_before + soft.len());
 }

@@ -823,3 +823,70 @@ fn a_high_heeled_foot_keeps_its_shoe_and_follows_the_source_foot() {
     let flat = retarget_clip(&src, &clip, &biped(0.0, false), &RetargetOptions::default()).unwrap();
     assert!(flat.report.heeled_feet.is_empty());
 }
+/// A biped with collarbones: each runs from `clav` (mirrored for the right)
+/// to the upper arm at `arm`; the forearm starts at `elbow`.
+fn collarbone_rig(clav: Vec3, arm: Vec3, elbow: Vec3) -> IrScene {
+    let m = |v: Vec3| [-v[0], v[1], v[2]];
+    rows(&[
+        ("hips", -1, [0.0, 1.0, 0.0]),
+        ("spine", 0, [0.0, 1.2, 0.0]),
+        ("shoulder.L", 1, clav),
+        ("upperarm.L", 2, arm),
+        ("lowerarm.L", 3, elbow),
+        ("shoulder.R", 1, m(clav)),
+        ("upperarm.R", 5, m(arm)),
+        ("lowerarm.R", 6, m(elbow)),
+        ("neck", 1, [0.0, 1.4, 0.0]),
+        ("head", 8, [0.0, 1.5, 0.0]),
+        ("thigh.L", 0, [0.1, 0.9, 0.0]),
+        ("shin.L", 10, [0.1, 0.5, 0.0]),
+        ("foot.L", 11, [0.1, 0.1, 0.0]),
+        ("toe.L", 12, [0.1, 0.0, 0.15]),
+        ("thigh.R", 0, [-0.1, 0.9, 0.0]),
+        ("shin.R", 14, [-0.1, 0.5, 0.0]),
+        ("foot.R", 15, [-0.1, 0.1, 0.0]),
+        ("toe.R", 16, [-0.1, 0.0, 0.15]),
+    ])
+}
+
+#[test]
+fn a_collarbone_keeps_its_rest_direction_and_takes_the_source_motion() {
+    // The owner's rig: each collarbone starts at the breastbone, in front,
+    // and runs back to the shoulder (level, 30 degrees behind straight out),
+    // arms hanging in an A-pose. Mixamo's starts at the neck base and runs
+    // straight out, 17 degrees down, arms level in a T-pose. At t = 1 the
+    // source shrugs: its collarbone turns 20 degrees up about +Z.
+    let src = collarbone_rig([0.03, 1.38, 0.0], [0.2, 1.33, 0.0], [0.5, 1.33, 0.0]);
+    let back = 30f64.to_radians();
+    let tgt = collarbone_rig([0.01, 1.36, 0.05], [0.01 + 0.15 * back.cos(), 1.36, 0.05 - 0.15 * back.sin()], [0.3, 1.1, -0.03]);
+    let clav_s = bone(&src, "shoulder.L");
+    let clip = IrAnimationClip {
+        name: "shrug".into(),
+        channels: vec![
+            ch(0, AnimPath::Translation, Interpolation::Linear, &[0.0, 1.0], &[0.0, 1.0, 0.0, 0.0, 1.0, 0.0]),
+            ch(clav_s as u32, AnimPath::Rotation, Interpolation::Linear, &[0.0, 1.0], &rot_keys(&[QUAT_IDENTITY, rz(20.0)])),
+        ],
+    };
+    let out = retarget_clip(&src, &clip, &tgt, &RetargetOptions::default()).unwrap();
+    assert_eq!(out.report.shoulders_kept, ["shoulder.L", "shoulder.R"]);
+    let rest = world_pos(&tgt, &IrAnimationClip { name: "rest".into(), channels: vec![] }, 0.0);
+    let (cl, ua, la) = (bone(&tgt, "shoulder.L"), bone(&tgt, "upperarm.L"), bone(&tgt, "lowerarm.L"));
+    let p0 = world_pos(&tgt, &out.clip, 0.0);
+    // At the source's rest the collarbone keeps her direction, placed where it was.
+    assert!(close(p0[ua], rest[ua], 1e-6), "the shoulder joint stays put: {:?} rest {:?}", p0[ua], rest[ua]);
+    assert!(close(dir(&p0, cl, ua), dir(&rest, cl, ua), 1e-6), "the collarbone keeps its rest direction: {:?}", dir(&p0, cl, ua));
+    // The upper arm still takes the source's rest direction (level, out).
+    let sp = world_pos(&src, &IrAnimationClip { name: "rest".into(), channels: vec![] }, 0.0);
+    let (ua_s, la_s) = (bone(&src, "upperarm.L"), bone(&src, "lowerarm.L"));
+    assert!(close(dir(&p0, ua, la), dir(&sp, ua_s, la_s), 1e-6), "the arm is aligned: {:?}", dir(&p0, ua, la));
+    // The shrug carries over: her collarbone turns 20 degrees up about +Z.
+    let p1 = world_pos(&tgt, &out.clip, 1.0);
+    let want = quat_rotate(rz(20.0), dir(&rest, cl, ua));
+    assert!(close(dir(&p1, cl, ua), want, 1e-6), "the collarbone follows the shrug: {:?} want {want:?}", dir(&p1, cl, ua));
+    // The mirrored side too.
+    let (cr, ur) = (bone(&tgt, "shoulder.R"), bone(&tgt, "upperarm.R"));
+    assert!(close(dir(&p0, cr, ur), dir(&rest, cr, ur), 1e-6), "{:?}", dir(&p0, cr, ur));
+    // A rig without collarbones reports none.
+    let plain = retarget_clip(&src, &clip, &torso_rig(1.35, [0.0, 1.5, 0.0]), &RetargetOptions::default()).unwrap();
+    assert!(plain.report.shoulders_kept.is_empty(), "{:?}", plain.report.shoulders_kept);
+}

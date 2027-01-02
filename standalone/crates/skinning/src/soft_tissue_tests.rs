@@ -148,3 +148,39 @@ fn soft_tissue_adds_only_the_parts_asked_for() {
     sc.skeletons[0].bones[10].name = "knee_thing".into();
     assert!(add_soft_tissue(&mut sc, 3, &SoftTissueOptions::default()).unwrap_err().contains("rightLowerLeg"));
 }
+
+#[test]
+fn soft_tissue_reads_a_heeled_foot_by_its_toe_tip() {
+    // The owner's rig in high heels, as in her bind pose: each foot runs
+    // ankle -> heel (the toe joint, behind the ankle) -> shoe tip. The right
+    // foot is planted, its tip ahead (+z). The left leg is raised and bent
+    // back, its tip pointing back and down. She faces +z; the toe joints
+    // alone say -z, and so does the raised foot. The mesh's id is not its
+    // index.
+    let mut sc = body(1.0, 1.0);
+    let sk = &mut sc.skeletons[0];
+    let at = |t: [f64; 3]| bw_math::Trs { t, ..bw_math::Trs::IDENTITY };
+    sk.bones[7].rest_local = at([0.0, -0.3, -0.1]);
+    sk.bones[8].rest_local = at([0.0, -0.05, -0.1]);
+    let id = sk.bones.iter().map(|b| b.id).max().unwrap() + 1;
+    let n = BONES.len() as i32;
+    let mut foot = bw_ir::IrBone::new(id + 1, 10, "foot_r", at([0.0, -0.42, 0.0]), 0.06);
+    foot.standard_map.insert("humanoid".into(), "rightFoot".into());
+    let mut toes = bw_ir::IrBone::new(id + 2, n + 1, "toes_r", at([0.0, -0.06, -0.04]), 0.05);
+    toes.standard_map.insert("humanoid".into(), "rightToes".into());
+    sk.bones.push(bw_ir::IrBone::new(id, 8, "toe_end_l", at([0.0, -0.05, -0.05]), 0.05));
+    sk.bones.push(foot);
+    sk.bones.push(toes);
+    sk.bones.push(bw_ir::IrBone::new(id + 3, n + 2, "toe_end_r", at([0.0, -0.02, 0.19]), 0.05));
+    let ibms = sk.world_rest_matrices().iter().map(|m| bw_math::mat4_inverse(m).unwrap()).collect();
+    sc.meshes[0].skin.as_mut().unwrap().inverse_bind_matrices = ibms;
+    sc.meshes[0].id = 7;
+    let rep = add_soft_tissue(&mut sc, 3, &SoftTissueOptions::default()).unwrap();
+    let (bl, gl) = (&rep.bones[0], &rep.bones[2]);
+    assert!(bl.head[2] > 0.02 && bl.tail[2] > bl.head[2], "breasts in front of her, at +z {bl:?}");
+    assert!(gl.head[2] < -0.02 && gl.tail[2] < gl.head[2], "glutes behind her, at -z {gl:?}");
+    let apex = vertex_near(&sc, [BREAST_AT.0, BREAST_AT.1, 0.3], 1.0, 1.0);
+    assert!(weight_on(&sc, apex, "breast_l") > 0.75, "{}", weight_on(&sc, apex, "breast_l"));
+    let back = vertex_near(&sc, [BREAST_AT.0, BREAST_AT.1, -0.3], 1.0, 1.0);
+    assert_eq!(weight_on(&sc, back, "breast_l"), 0.0, "her back keeps its weights");
+}

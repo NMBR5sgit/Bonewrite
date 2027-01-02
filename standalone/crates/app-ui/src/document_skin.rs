@@ -176,6 +176,37 @@ impl Document {
         Ok(summary)
     }
 
+    /// Breast, glute and belly jiggle bones with springs (ADR-0082) on the
+    /// meshes bound to `skeleton`, each taking a smooth share of the trunk
+    /// weight over its soft mass. One undo step; `Err` when the skeleton
+    /// already has them or lacks the humanoid bones. Returns the summary.
+    pub fn add_soft_tissue(&mut self, skeleton: SkeletonId) -> Result<String, String> {
+        let index = self.scene.skeletons.iter().position(|s| s.id == skeleton).ok_or("no such skeleton")?;
+        let bound: Vec<MeshId> = self.scene.meshes.iter().filter(|m| m.skin.as_ref().is_some_and(|s| s.skeleton == skeleton)).map(|m| m.id).collect();
+        if bound.is_empty() {
+            return Err("no mesh is bound to the skeleton".into());
+        }
+        let mut work = self.scene.clone();
+        work.meshes.retain(|m| bound.contains(&m.id));
+        let before = work.rig.constraints.len();
+        let rep = bw_skinning::soft_tissue::add_soft_tissue(&mut work, skeleton, &bw_skinning::soft_tissue::SoftTissueOptions::default())?;
+        if rep.bones.is_empty() {
+            return Err("no soft mass found on the body".into());
+        }
+        let skins: Vec<(MeshId, Option<bw_ir::IrSkinBinding>)> = work.meshes.iter().map(|m| (m.id, m.skin.clone())).collect();
+        let mut cmds = vec![Cmd::RestoreSkeleton { id: skeleton, index, skeleton: Some(work.skeletons[index].clone()), skins }];
+        cmds.extend(work.rig.constraints[before..].iter().map(|c| Cmd::AddConstraint { constraint: c.clone(), index: None }));
+        self.run(Cmd::Batch { label: "Add soft tissue".into(), cmds })?;
+        let summary = format!(
+            "Soft tissue: {} spring bone(s) ({}); {} vertices weighted",
+            rep.bones.len(),
+            rep.bones.iter().map(|b| format!("{} on {}", b.name, b.parent)).collect::<Vec<_>>().join(", "),
+            rep.bones.iter().map(|b| b.vertices).sum::<usize>()
+        );
+        self.push_skin_report("add soft tissue", &[Note::new(bw_core::Category::Read, "SOFT_TISSUE_ADDED", summary.clone())]);
+        Ok(summary)
+    }
+
     /// Re-capture inverse bind matrices from the current bind pose.
     pub fn rebind_matrices(&mut self, mesh: MeshId) -> Result<(), String> {
         let cmd = bw_skinning::bind::rebind_matrices(&self.scene, mesh).map_err(|e| format!("{}: {}", e.code, e.message))?;

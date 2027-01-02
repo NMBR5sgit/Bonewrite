@@ -440,6 +440,16 @@ impl Studio {
                     Err(m) => self.status = format!("Edit failed: {m}"),
                 }
             }
+            if ui
+                .button("Add soft tissue (breasts, glutes, belly)")
+                .on_hover_text("Adds jiggle bones with springs inside the breasts, buttocks and belly, each taking a smooth share of the trunk weight there, so they lag and settle when the body moves. Played back live and baked to keys on export. One undo step")
+                .clicked()
+            {
+                match self.doc.add_soft_tissue(sel) {
+                    Ok(s) => self.status = s,
+                    Err(m) => self.status = format!("Edit failed: {m}"),
+                }
+            }
         }
         let others: Vec<(MeshId, String)> = self.doc.scene.meshes.iter().filter(|m| m.id != mesh && m.skin.is_some()).map(|m| (m.id, m.name.clone())).collect();
         if !others.is_empty() {

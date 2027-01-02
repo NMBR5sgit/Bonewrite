@@ -702,7 +702,13 @@ Open the **Skin** panel and select a mesh.
    to the skeleton. The weight of each rib goes to its spine bone, so the chest follows the
    spine and you never animate the ribs. It is one undo step. It replaces the weights of those
    meshes, including any you painted.
-4. **Preview** chooses linear blend skinning (LBS) or dual quaternion skinning (DQS) for the
+   **Add soft tissue (breasts, glutes, belly)** adds a jiggle bone with a spring inside each
+   breast, each buttock and the belly, found from the body's shape. Each takes a smooth share
+   of the trunk's weight over its soft mass, so the skin there lags and settles when the body
+   moves; arms and legs keep their weights. The springs play live in the viewport and are
+   baked to keys on export. It needs a humanoid skeleton (hips, neck, upper and lower legs,
+   upper arms) with bound meshes. Run it once, after **Add ribcage from body shape** if you use
+   both. It is one undo step.4. **Preview** chooses linear blend skinning (LBS) or dual quaternion skinning (DQS) for the
    viewport only. Exports always carry LBS weights. **Envelopes** draws the envelope shapes
    of deform bones.
 

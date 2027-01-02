@@ -212,11 +212,36 @@ pub fn add_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &SoftTissue
     let side = sub(add(hd(ul), hd(al)), add(hd(ur), hd(ar)));
     let left = normalize(sub(side, scale(up, dot(side, up)))).ok_or("left and right coincide")?;
     let mut fwd = cross(left, up);
-    // Face the way her feet point (toes ahead of the ankles), whatever the
-    // side labels say.
-    if let (Some(f), Some(t)) = (find("leftFoot"), find("leftToes"))
-        && dot(sub(hd(t), hd(f)), fwd) < 0.0
-    {
+    // Face the way her feet point (toe tips ahead of the ankles), whatever
+    // the side labels say. The tip, not the toe joint: in a high-heeled shoe
+    // rigged ankle -> heel -> shoe tip the toe joint is the heel, behind the
+    // ankle (owner's model, 1.12.10: her breast bones landed on her back and
+    // the glute bones on her front). The tip is the toe's first child, else
+    // its tail, as the retarget reads it. Horizontal means along the ground
+    // (canonical +Y up), not across her trunk (hers leans back 9 degrees).
+    // Of the feet whose tip points clearly along the ground, the planted one
+    // (lowest tip) decides: her bind pose has the left leg bent back, its
+    // shoe pointing down and back. With none, the toe joints.
+    let ground = [0.0, 1.0, 0.0];
+    let flat_of = |v: Vec3| sub(v, scale(ground, dot(v, ground)));
+    let feet: Vec<(usize, usize)> = [("leftFoot", "leftToes"), ("rightFoot", "rightToes")].iter().filter_map(|(f, t)| Some((find(f)?, find(t)?))).collect();
+    let planted = feet
+        .iter()
+        .filter_map(|&(f, t)| {
+            let tip = match (0..nb).find(|&c| sk.bones[c].parent_index == t as i32) {
+                Some(c) => hd(c),
+                None => (sk.bones[t].length > 1e-9).then(|| bw_math::mat4_transform_point(&world[t], [0.0, sk.bones[t].length, 0.0]))?,
+            };
+            let v = sub(tip, hd(f));
+            let h = flat_of(v);
+            (length(h) > 0.3 * length(v)).then_some((tip[1], h))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    let ahead: f64 = match planted {
+        Some((_, h)) => dot(h, fwd),
+        None => feet.iter().map(|&(f, t)| dot(flat_of(sub(hd(t), hd(f))), fwd)).sum(),
+    };
+    if ahead < 0.0 {
         fwd = scale(fwd, -1.0);
     }
     let fr = Frame { o, up, left, fwd };
@@ -256,7 +281,7 @@ pub fn add_soft_tissue(scene: &mut IrScene, sk_id: SkeletonId, opts: &SoftTissue
     let mut offsets = vec![0usize];
     for mi in 0..scene.meshes.len() {
         let skin = scene.meshes[mi].skin.as_ref().filter(|s| s.skeleton == sk_id).ok_or_else(|| format!("mesh {mi} is not skinned to skeleton {sk_id}"))?;
-        let plan = crate::plan_bind(scene, mi as u32, sk_id).map_err(|e| format!("mesh {mi}: {}", e.message))?;
+        let plan = crate::plan_bind(scene, scene.meshes[mi].id, sk_id).map_err(|e| format!("mesh {mi}: {}", e.message))?;
         if plan.positions.len() != skin.influences_per_vertex.len() {
             return Err(format!("mesh {mi}: {} positions but {} weighted vertices", plan.positions.len(), skin.influences_per_vertex.len()));
         }

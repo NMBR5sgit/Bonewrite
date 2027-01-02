@@ -251,7 +251,8 @@ fn head_of(m: &bw_math::Mat4) -> [f64; 3] {
 
 /// The user-reported case: the BVH walk onto a mirrored A-pose rig. Every
 /// transferred segment points where the source's does, seen through the
-/// mirror (and the turn); the head stays upright, nothing flies off, and the
+/// mirror (and the turn), except that the collarbones keep their own rest
+/// direction and turn as the source's do; the head stays upright, nothing flies off, and the
 /// IK constraints leave the transferred pose alone.
 #[test]
 fn bvh_walk_onto_a_mirrored_a_pose_rig_keeps_world_directions() {
@@ -304,6 +305,20 @@ fn bvh_walk_onto_a_mirrored_a_pose_rig_keeps_world_directions() {
             };
             let locals = lt.skeletons[0].locals.clone();
             let seg_t = |a: &str, b: &str| unit(bw_math::sub(pt(b, &locals), pt(a, &locals)));
+            // A collarbone keeps its own rest direction and takes the
+            // source's shoulder rotation from its rest (ADR-0088): its rest
+            // direction, seen in the source's world, turned by the source
+            // collarbone's change since rest.
+            let kept = |s: &str, a: &str, b: &str| {
+                let rest_t: Vec<Trs> = back.skeletons[0].bones.iter().map(|x| x.rest_local).collect();
+                let rest_s: Vec<Trs> = source.skeletons[0].bones.iter().map(|x| x.rest_local).collect();
+                let d = unit(bw_math::sub(pt(b, &rest_t), pt(a, &rest_t)));
+                let r = bw_math::quat_rotate(bw_math::quat_conj(q), d);
+                let u = [-r[0], r[1], r[2]];
+                let (now, rest) = (world_m(&source, &ls, s), world_m(&source, &rest_s, s));
+                let lin = |m: &bw_math::Mat4, v: [f64; 3]| [m[0] * v[0] + m[4] * v[1] + m[8] * v[2], m[1] * v[0] + m[5] * v[1] + m[9] * v[2], m[2] * v[0] + m[6] * v[1] + m[10] * v[2]];
+                unit(lin(&now, lin(&bw_math::mat4_inverse(&rest).unwrap(), u)))
+            };
             let axis_t = |a: &str| {
                 let m = world_m(&back, &locals, a);
                 unit(bw_math::sub(bw_math::mat4_transform_point(&m, [0.0, 1.0, 0.0]), head_of(&m)))
@@ -311,8 +326,8 @@ fn bvh_walk_onto_a_mirrored_a_pose_rig_keeps_world_directions() {
             let checks = [
                 ("neck", seg_t("neck_01", "head_01"), seg_s("Neck", "Head")),
                 ("head", axis_t("head_01"), end_s("Head")),
-                ("clavicle.L", seg_t("clavicle.L", "upperarm.L"), seg_s("LeftShoulder", "LeftArm")),
-                ("clavicle.R", seg_t("clavicle.R", "upperarm.R"), seg_s("RightShoulder", "RightArm")),
+                ("clavicle.L", seg_t("clavicle.L", "upperarm.L"), kept("LeftShoulder", "clavicle.L", "upperarm.L")),
+                ("clavicle.R", seg_t("clavicle.R", "upperarm.R"), kept("RightShoulder", "clavicle.R", "upperarm.R")),
                 ("upperarm.L", seg_t("upperarm.L", "forearm.L"), seg_s("LeftArm", "LeftForeArm")),
                 ("upperarm.R", seg_t("upperarm.R", "forearm.R"), seg_s("RightArm", "RightForeArm")),
                 ("forearm.L", seg_t("forearm.L", "hand.L"), end_s("LeftForeArm")),
@@ -401,8 +416,10 @@ fn bvh_retarget_without_foot_lock_matches_the_recorded_output() {
         })
         .collect();
     // Recorded on x86_64 Windows (other C runtimes may differ in a last bit).
+    // The mirrored rig's was re-recorded in 1.12.10: its collarbones keep
+    // their rest direction (ADR-0088).
     if cfg!(all(windows, target_arch = "x86_64")) {
-        assert_eq!(got, [0x2fa4_5e28_ef39_52d0, 0xe3d8_0019_7c8e_95dc], "{got:x?}");
+        assert_eq!(got, [0x2fa4_5e28_ef39_52d0, 0x418b_4a38_1710_af19], "{got:x?}");
     }
 }
 

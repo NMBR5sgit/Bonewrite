@@ -415,6 +415,15 @@ fn describe(source: &IrScene, clip: &IrAnimationClip, target: &IrScene, r: &Reta
             ),
         );
     }
+    if !r.shoulders_kept.is_empty() {
+        rep.converted(
+            "RETARGET_SHOULDERS_KEPT",
+            format!(
+                "{}: each collarbone keeps its own rest direction and takes the motion's shoulder movement from there (rigs place collarbones differently; the upper arms are aligned)",
+                r.shoulders_kept.join(", ")
+            ),
+        );
+    }
     if !r.torso_upright.is_empty() {
         rep.converted(
             "RETARGET_TORSO_UPRIGHT",
@@ -712,6 +721,16 @@ mod tests {
         let j = result_json(&plan);
         assert_eq!(j["mapped"], 3);
         assert_eq!(j["map"][3]["source"], Value::Null);
+
+        assert!(!codes.contains(&"RETARGET_SHOULDERS_KEPT"), "no collarbones, no note");
+        // A collarbone in the chain keeps its rest direction, and says so.
+        let mut motion = scene(sk(&["Hips", "Spine", "LeftShoulder", "LeftArm"]));
+        motion.animations.push(IrAnimationClip { name: "shrug".into(), channels: vec![rot(2, 20.0)] });
+        let target = scene(sk(&["hips", "spine", "shoulder.L", "upperarm.L"]));
+        let plan = plan_retarget(&motion, pick_clip(&motion, None).unwrap(), &target, &RetargetOptions::default()).unwrap();
+        let note = plan.report.entries.iter().find(|e| e.code == "RETARGET_SHOULDERS_KEPT").expect("collarbone note");
+        assert!(note.message.starts_with("shoulder.L:"), "{}", note.message);
+        assert_eq!(plan.result.shoulders_kept, ["shoulder.L"]);
 
         assert_eq!(pick_clip(&motion, Some("run")).unwrap_err().code, "RETARGET_CLIP_MISSING");
         assert_eq!(error_report(OPERATION, &pick_clip(&IrScene::default(), None).unwrap_err()).entries[0].code, "RETARGET_CLIP_MISSING");
