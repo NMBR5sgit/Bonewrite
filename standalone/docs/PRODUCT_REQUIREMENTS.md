@@ -59,5 +59,9 @@ Modeling/sculpting, texture painting, simulation, physics engine (exception, own
 ## Connecting and naming a rig (owner requirement, 2027-01; ADR-0085)
 - A beginner can fix a hand-made rig in Studio. They can change a bone's parent without moving it (Inspector list, or click the bone and then its parent), and say which body part a bone is (VRM humanoid name, one bone per name), so motions retarget onto any bone names. Each change is one undo step.
 
+## Motions that fit a hand-made rig (owner report, 2027-01; ADR-0086)
+- A retargeted motion faces the same way as the character whatever way its foot bones run, and the torso and head stay upright at rest when the motion file has a misplaced spine, neck or head joint.
+- A body with no rib geometry can get a ribcage read from its shape in one step, so the chest follows the spine and not the arms.
+
 ## Success metric (headline)
 A non-expert rigs a never-seen model (humanoid, vehicle or creature) in < 10 minutes and exports a file that loads correctly in at least 3 target applications (§5.5).

@@ -430,6 +430,16 @@ impl Studio {
                     self.edit(r);
                 }
             });
+            if ui
+                .button("Add ribcage from body shape")
+                .on_hover_text("For a body with no rib geometry whose chest moves with the arms: adds rib bones inside the chest at each upper spine bone and recomputes automatic weights on every mesh bound to this skeleton, so the chest follows the spine. One undo step")
+                .clicked()
+            {
+                match self.doc.add_body_ribcage(sel) {
+                    Ok(s) => self.status = s,
+                    Err(m) => self.status = format!("Edit failed: {m}"),
+                }
+            }
         }
         let others: Vec<(MeshId, String)> = self.doc.scene.meshes.iter().filter(|m| m.id != mesh && m.skin.is_some()).map(|m| (m.id, m.name.clone())).collect();
         if !others.is_empty() {

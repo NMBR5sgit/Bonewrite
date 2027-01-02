@@ -44,6 +44,17 @@ use bw_math::{
 use std::collections::BTreeMap;
 use std::fmt;
 
+/// A torso bone's (spine, chest, upper chest, neck, head) source rest
+/// direction (towards the next midline bone) farther than this from the
+/// source character's up, while the target's is within it, is taken as a
+/// misplaced joint, not a pose: the bone is aligned to the up instead
+/// (owner report, 1.12.7: a Mixamo rig with its `Head` joint 11 cm behind
+/// the neck tipped the neck 77 degrees). Degrees.
+pub const TORSO_REST_MAX_DEGREES: f64 = 45.0;
+
+/// Humanoid names of the torso chain [`TORSO_REST_MAX_DEGREES`] applies to.
+const TORSO: [&str; 5] = ["spine", "chest", "upperChest", "neck", "head"];
+
 /// Most keys a retarget or resample may produce per channel.
 pub const MAX_RETARGET_KEYS: usize = MAX_BAKE_KEYS;
 
@@ -633,6 +644,9 @@ pub struct RetargetReport {
     pub constraints_active: Vec<String>,
     /// Target bones whose rest direction was aligned (`align_rest`).
     pub aligned: usize,
+    /// Torso bones aligned to the character's up because their source's
+    /// rest direction was implausible ([`TORSO_REST_MAX_DEGREES`]).
+    pub torso_upright: Vec<String>,
     /// Target bones that got a translation channel besides the root.
     pub copied_translations: usize,
     pub keys: usize,
@@ -756,8 +770,14 @@ fn flat(v: Vec3, up: Vec3) -> Vec3 {
     sub(v, scale(up, dot(v, up)))
 }
 
-/// Forward from foot-to-toe bones of the rest pose: needs a clearly
-/// horizontal toe direction.
+/// Forward from the rest pose's feet: ankle (foot head) to toe tip. Needs a
+/// clearly horizontal direction.
+///
+/// The tip, not the toe joint: a foot bone may run from the ankle down to
+/// the heel, behind the ankle, with the toe bone pointing forward from there
+/// (owner report, 1.12.7: every Mixamo clip came out mirrored front to back
+/// on such a rig). The tip is the toe's first child, else its tail (local
+/// +Y times its length), else the toe joint.
 fn toe_cue(sk: &IrSkeleton, w: &[Mat4], up: Vec3) -> Option<Vec3> {
     let mut acc = [0.0; 3];
     for f in 0..sk.bones.len() {
@@ -765,7 +785,12 @@ fn toe_cue(sk: &IrSkeleton, w: &[Mat4], up: Vec3) -> Option<Vec3> {
             continue;
         }
         let Some(toe) = first_child(sk, f) else { continue };
-        let v = sub(pos_of(&w[toe]), pos_of(&w[f]));
+        let tip = match first_child(sk, toe) {
+            Some(end) => pos_of(&w[end]),
+            None if sk.bones[toe].length > 1e-9 => mat4_transform_point(&w[toe], [0.0, sk.bones[toe].length, 0.0]),
+            None => pos_of(&w[toe]),
+        };
+        let v = sub(tip, pos_of(&w[f]));
         let h = flat(v, up);
         if length(h) > 0.3 * length(v) {
             acc = add(acc, scale(h, 1.0 / length(h)));
@@ -1028,7 +1053,7 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
     // the frame says which source side drives which target side. Up: root
     // to the mapped unsided bones (spine, neck, head). Forward: toes, else
     // (source only) the root's travel, else the knees' bend, else left x up.
-    let frame = {
+    let (frame, up_t) = {
         let (mut lt, mut ls) = ([0.0; 3], [0.0; 3]);
         for l in 0..tsk.bones.len() {
             let Some((BoneSide::Left, stem)) = sided(&tsk.bones[l]) else { continue };
@@ -1038,12 +1063,18 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
                 ls = add(ls, sub(pos_of(&ws_rest[sl]), pos_of(&ws_rest[sr])));
             }
         }
+        // The head and jaw stay out of it while the spine or neck gives it:
+        // their joints sit off the body's axis (a jaw in front; in some
+        // Mixamo rigs the head joint 11 cm behind the neck).
         let (mut ut, mut us) = ([0.0; 3], [0.0; 3]);
         if let (Some(rt), Some(rs)) = (root_t, root_s) {
+            let upper = |b: usize| src_index[b].is_some() && b != rt && sided(&tsk.bones[b]).is_none();
+            let face = |b: usize| humanoid_explicit(&tsk.bones[b]).map(str::to_string).or_else(|| humanoid_alias(&tsk.bones[b])).is_some_and(|h| h == "head" || h == "jaw");
+            let body_only = (0..tsk.bones.len()).any(|b| upper(b) && !face(b));
             for b in 0..tsk.bones.len() {
                 if let Some(j) = src_index[b]
-                    && b != rt
-                    && sided(&tsk.bones[b]).is_none()
+                    && upper(b)
+                    && !(body_only && face(b))
                 {
                     ut = add(ut, sub(pos_of(&wt_rest[b]), pos_of(&wt_rest[rt])));
                     us = add(us, sub(pos_of(&ws_rest[j]), pos_of(&ws_rest[rs])));
@@ -1062,7 +1093,7 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
                 .or_else(|| root_s.and_then(|rs| travel_cue(ssk, &ws_rest, &frames, rs, u)).map(|c| (c, ForwardCue::Travel)))
                 .or_else(|| knee_cue(ssk, &frames, u).map(|c| (c, ForwardCue::Knees)))
         });
-        match (char_frame(lt, ut, tcue), char_frame(ls, us, scue.map(|c| c.0))) {
+        let m = match (char_frame(lt, ut, tcue), char_frame(ls, us, scue.map(|c| c.0))) {
             (Some((ft, t_cued)), Some((fs, s_cued))) => {
                 // Q = Ft Fs^T: world axis j maps to sum_i fs[i][j] ft[i].
                 let axes = [0, 1, 2].map(|j| (0..3).fold([0.0; 3], |acc, i| add(acc, scale(ft[i], fs[i][j]))));
@@ -1074,7 +1105,9 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
                 Some(FrameMatch { axes, turn_degrees, mirrored, source_forward: cue_s, target_forward: cue_t })
             }
             _ => None,
-        }
+        };
+        // The target's up; the frame maps the source's up onto it.
+        (m, normalize(ut).unwrap_or([0.0, 1.0, 0.0]))
     };
     let fm = frame.unwrap_or(FrameMatch {
         axes: FrameMatch::IDENTITY,
@@ -1090,6 +1123,7 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
     // measures its source's recorded end instead (`source_ends`), else takes
     // its parent's turn, so it keeps its rest angle to it.
     let mut aligned = 0usize;
+    let mut torso_upright: Vec<String> = Vec::new();
     let mut fixes: Vec<Quat> = vec![QUAT_IDENTITY; tsk.bones.len()];
     let source_rest_ground = lowest_joint(ssk, &ws_rest, &opts.source_ends);
     let source_rest_span = ws_rest.iter().map(|m| m[13]).fold(f64::NEG_INFINITY, f64::max) - source_rest_ground;
@@ -1098,11 +1132,24 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
         if !opts.align_rest || opts.source_rest == SourceRest::FirstFrame || Some(b) == root_t {
             continue;
         }
-        let child = (b + 1..tsk.bones.len()).find(|&c| is_ancestor(tsk, b, c) && src_index[c].is_some_and(|cs| is_ancestor(ssk, j, cs)));
+        // A midline bone (spine, neck) measures towards the next midline
+        // bone, not a collarbone that happens to come first.
+        let below = |c: usize| is_ancestor(tsk, b, c) && src_index[c].is_some_and(|cs| is_ancestor(ssk, j, cs));
+        let midline = sided(&tsk.bones[b]).is_none();
+        let child = (b + 1..tsk.bones.len()).filter(|&c| below(c)).find(|&c| !midline || sided(&tsk.bones[c]).is_none()).or_else(|| (b + 1..tsk.bones.len()).find(|&c| below(c)));
+        let torso = humanoid_explicit(&tsk.bones[b]).map(str::to_string).or_else(|| humanoid_alias(&tsk.bones[b])).is_some_and(|h| TORSO.contains(&h.as_str()));
         let measured = child.and_then(|c| {
             let dt = sub(pos_of(&wt_rest[c]), pos_of(&wt_rest[b]));
             // The source direction seen in the target's frame.
-            let ds = fm.apply(sub(pos_of(&ws_rest[src_index[c]?]), pos_of(&ws_rest[j])));
+            let mut ds = fm.apply(sub(pos_of(&ws_rest[src_index[c]?]), pos_of(&ws_rest[j])));
+            // Only along the chain (to a midline bone), and only when the
+            // target's own direction is plausible: two odd rigs alike match.
+            let off_up = |v: Vec3| normalize(v).map_or(0.0, |d| dot(d, up_t).clamp(-1.0, 1.0).acos());
+            let limit = TORSO_REST_MAX_DEGREES.to_radians();
+            if torso && sided(&tsk.bones[c]).is_none() && off_up(dt) <= limit && off_up(ds) > limit {
+                ds = scale(up_t, length(ds));
+                torso_upright.push(tsk.bones[b].name.clone());
+            }
             (length(dt) > 1e-9 && length(ds) > 1e-9).then(|| quat_from_to(dt, ds))
         });
         // Else the nearest mapped ancestor's (an unmapped bone in between,
@@ -1384,6 +1431,7 @@ pub fn retarget_clip(source: &IrScene, clip: &IrAnimationClip, target: &IrScene,
         source_ground,
         target_ground,
         aligned,
+        torso_upright,
         copied_translations: copy.iter().filter(|c| **c).count(),
         keys: times.len(),
         start,

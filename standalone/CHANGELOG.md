@@ -5,6 +5,17 @@ per-milestone log is `PROGRESS.md`.
 
 ## Unreleased
 
+## 1.12.8 (2027-01-01)
+
+### Added
+- **Add ribcage from body shape** in the Skin panel (ADR-0086). Use it on a body without rib geometry whose chest bulges when the arms rise. It adds rib bones inside the chest and recomputes the weights, so the chest follows the spine. On the owner's model the chest drift with the arms up fell from 6.2 % of her height to 0.6 % (p95).
+
+### Fixed
+- Retarget: a motion no longer plays turned round on a rig whose foot bones run from the ankle to the heel. Forward is measured to the tip of the toe.
+- Retarget: the head no longer hangs forward with the chin on the chest when the motion file has a misplaced head joint (some Mixamo downloads). The spine, neck and head stay upright at rest when the motion's bone leans more than 45 degrees (`RETARGET_TORSO_UPRIGHT`).
+- Retarget: the chest follows the motion's chest. It was aimed at a collarbone when one came before the neck in the bone list.
+- Re-weighting after a transplant bound meshes by list position, not by id. It failed in scenes whose mesh ids are not 0, 1, 2 and so on.
+
 ## 1.12.7 (2027-01-01)
 
 ### Added

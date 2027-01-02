@@ -696,6 +696,12 @@ Open the **Skin** panel and select a mesh.
    retopo, shape edit or LOD swap), re-captures the bind matrices and recomputes automatic
    weights in one undo step; bone names, hierarchy and constraints survive.
    **Transfer weights** copies weights from another bound mesh (closest surface within a distance).
+   **Add ribcage from body shape** is for a body that has no rib geometry, when its chest
+   bulges or moves with the arms as they rise. It adds rib bones inside the chest at each upper
+   spine bone, read from the body's shape, and recomputes automatic weights on every mesh bound
+   to the skeleton. The weight of each rib goes to its spine bone, so the chest follows the
+   spine and you never animate the ribs. It is one undo step. It replaces the weights of those
+   meshes, including any you painted.
 4. **Preview** chooses linear blend skinning (LBS) or dual quaternion skinning (DQS) for the
    viewport only. Exports always carry LBS weights. **Envelopes** draws the envelope shapes
    of deform bones.
@@ -970,7 +976,14 @@ its toes and each left source bone drives your character's left-labelled bone. S
 than a BVH capture; the report then says *mirrored* (`RETARGET_FRAME_MATCHED`). Forward is
 read from the toe bones, else from the capture's travel or knee bend. When a skeleton has no
 toes it is assumed (`RETARGET_FACING_ASSUMED`); if your character then walks backwards, its
-left and right labels are swapped.
+left and right labels are swapped. Forward is measured to the tip of the toe, so a foot bone
+that runs from the ankle back to the heel still faces the right way.
+
+**Upright torso.** Some motion files have a misplaced joint in the spine, neck or head (in some
+Mixamo downloads the `Head` joint is 11 cm behind the neck). When such a bone in the motion
+leans more than 45 degrees from upright at rest, but yours does not, your bone is kept upright
+at rest. Otherwise the head would hang forward or back for the whole clip. The report lists the
+bones (`RETARGET_TORSO_UPRIGHT`). The motion still bends and turns them.
 
 **IK controls.** An IK target or pole bone that nothing maps (such as `ik_hand.L`) is keyed
 to follow the retargeted arm or leg, so the IK keeps the transferred pose instead of pulling

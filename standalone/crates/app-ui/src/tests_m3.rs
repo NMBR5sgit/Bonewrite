@@ -487,3 +487,93 @@ fn skin_panel_runs_headless_with_paint_mode() {
     assert!(s.paint.is_none());
     run_ui(&mut s, &ctx, Vec::new());
 }
+
+/// A torso without rib geometry (elliptical tube, 1.7 tall) whose shoulder
+/// bones start inside the chest, as on the owner's hand-rigged model, bound
+/// with automatic weights. Returns the document and the front-chest vertices.
+fn ribless_body() -> (Document, Vec<usize>) {
+    let mut s = IrScene::default();
+    let mut sk = IrSkeleton { id: SKEL, name: "rig".into(), bones: vec![IrBone::new(1, -1, "hips", Trs { t: [0.0, 0.9, 0.0], ..Trs::IDENTITY }, 0.1)], root_count: 0 };
+    sk.recount_roots();
+    s.skeletons.push(sk);
+    let (rings, seg) = (171u32, 48u32);
+    let mut m = IrMesh { id: MESH, name: "body".into(), ..Default::default() };
+    for r in 0..rings {
+        for j in 0..seg {
+            let a = std::f32::consts::TAU * j as f32 / seg as f32;
+            m.positions.push([0.15 * a.cos(), 1.7 * r as f32 / (rings - 1) as f32, 0.1 * a.sin()]);
+        }
+    }
+    for r in 0..rings - 1 {
+        for j in 0..seg {
+            let (a, b, c, e) = (r * seg + j, r * seg + (j + 1) % seg, (r + 1) * seg + j, (r + 1) * seg + (j + 1) % seg);
+            m.indices.extend([a, c, b, b, c, e]);
+        }
+    }
+    m.normals = m.positions.iter().map(|p| [p[0] / 0.15, 0.0, p[2] / 0.1]).collect();
+    s.meshes.push(m);
+    let node = |id, name: &str, mesh, skeleton| IrNode { id, name: name.into(), parent: None, local: Trs::IDENTITY, mesh, skeleton, tags: vec![], visible: true };
+    s.nodes.push(node(1, "armature", None, Some(SKEL)));
+    s.nodes.push(node(2, "body", Some(MESH), None));
+    let mut d = Document::from_scene(s, None);
+    let rows: [(&str, &str, [f64; 3], [f64; 3]); 12] = [
+        ("spine_01", "hips", [0.0, 1.0, 0.0], [0.0, 1.1, 0.0]),
+        ("spine_02", "spine_01", [0.0, 1.1, 0.0], [0.0, 1.2, 0.0]),
+        ("spine_03", "spine_02", [0.0, 1.2, 0.0], [0.0, 1.3, 0.0]),
+        ("spine_04", "spine_03", [0.0, 1.3, 0.0], [0.0, 1.45, 0.0]),
+        ("neck", "spine_04", [0.0, 1.45, 0.0], [0.0, 1.55, 0.0]),
+        ("head", "neck", [0.0, 1.55, 0.0], [0.0, 1.7, 0.0]),
+        ("shoulder_l", "spine_04", [0.02, 1.3, 0.04], [0.14, 1.38, 0.0]),
+        ("upperarm_l", "shoulder_l", [0.14, 1.38, 0.0], [0.42, 1.38, 0.0]),
+        ("shoulder_r", "spine_04", [-0.02, 1.3, 0.04], [-0.14, 1.38, 0.0]),
+        ("upperarm_r", "shoulder_r", [-0.14, 1.38, 0.0], [-0.42, 1.38, 0.0]),
+        ("thigh_l", "hips", [0.08, 0.9, 0.0], [0.08, 0.5, 0.0]),
+        ("thigh_r", "hips", [-0.08, 0.9, 0.0], [-0.08, 0.5, 0.0]),
+    ];
+    for (name, parent, h, t) in rows {
+        let pid = d.scene.skeletons[0].bones.iter().find(|b| b.name == parent).unwrap().id;
+        let out = bw_core::rig_tools::add_bone(&d.scene, SKEL, Some(pid), name, h, t);
+        d.apply_tool(out, &[]).unwrap();
+    }
+    d.bind_auto(MESH, SKEL, &settings(), false).unwrap().expect("computed");
+    let chest = d.scene.meshes[0].positions.iter().enumerate().filter(|(_, p)| (1.2..1.36).contains(&p[1]) && p[2] > 0.05).map(|(i, _)| i).collect();
+    (d, chest)
+}
+
+/// Front-chest vertices whose strongest bone is a spine bone, and the count.
+fn spine_owned(d: &Document, chest: &[usize]) -> (usize, usize) {
+    let sk = &d.scene.skeletons[0];
+    let w = d.weights(MESH).unwrap();
+    let n = chest.iter().filter(|&&v| w[v].iter().max_by(|a, b| a.weight.total_cmp(&b.weight)).is_some_and(|x| sk.bones[x.bone_index as usize].name.starts_with("spine"))).count();
+    (n, chest.len())
+}
+
+#[test]
+fn a_ribcage_from_the_body_shape_gives_the_chest_back_to_the_spine() {
+    let (mut d, chest) = ribless_body();
+    let (before, total) = spine_owned(&d, &chest);
+    let bones_before = d.scene.skeletons[0].bones.clone();
+    let weights_before = d.weights(MESH).unwrap().clone();
+    let steps = d.history.undo_labels().len();
+    let summary = d.add_body_ribcage(SKEL).unwrap();
+    println!("RIB before {before}/{total}; {summary}");
+    assert!(summary.contains("4 rib(s), 12 bone(s) on spine_03, spine_04"), "{summary}");
+    assert_eq!(d.history.undo_labels().len(), steps + 1, "one undo step");
+    let sk = &d.scene.skeletons[0];
+    assert_eq!(&sk.bones[..bones_before.len()], &bones_before[..], "the hand-placed bones are kept");
+    assert_eq!(sk.bones.len(), bones_before.len() + 12);
+    assert_eq!(d.scene.meshes[0].skin.as_ref().unwrap().inverse_bind_matrices.len(), sk.bones.len());
+    let w = d.weights(MESH).unwrap();
+    assert!(sums_to_one(w));
+    assert!(w.iter().flatten().all(|x| !bw_rig_engine::ribcage::is_ribcage_bone(&sk.bones[x.bone_index as usize])), "rib weight goes to the spine");
+    let (after, _) = spine_owned(&d, &chest);
+    assert!(after * 100 >= total * 95, "the spine owns the front chest: {after}/{total} (before {before})");
+    assert!(after > before, "{after} > {before}");
+    assert!(d.reports.last().unwrap().entries.iter().any(|e| e.code == "RIBCAGE_FROM_SURFACE"));
+    assert_eq!(d.add_body_ribcage(SKEL).err().as_deref(), Some("the skeleton already has rib bones"));
+    assert!(d.undo().unwrap());
+    assert_eq!(d.scene.skeletons[0].bones, bones_before);
+    assert_eq!(d.weights(MESH).unwrap(), &weights_before);
+    assert!(d.redo().unwrap());
+    assert_eq!(d.scene.skeletons[0].bones.len(), bones_before.len() + 12);
+}

@@ -258,7 +258,9 @@ pub fn rebind_transplanted(scene: &mut IrScene, sk_id: SkeletonId, source: Optio
     // Seam duplicates weld in the solve and get identical weights.
     let (mut positions, mut indices, mut offsets) = (Vec::new(), Vec::new(), Vec::with_capacity(scene.meshes.len() + 1));
     for mi in 0..scene.meshes.len() {
-        let plan = crate::plan_bind(scene, mi as u32, sk_id).map_err(|e| format!("mesh {mi} could not be bound: {}", e.message))?;
+        // By id: the ids need not be the indices (they were in every
+        // transplant, not in a Studio scene).
+        let plan = crate::plan_bind(scene, scene.meshes[mi].id, sk_id).map_err(|e| format!("mesh '{}' could not be bound: {}", scene.meshes[mi].name, e.message))?;
         let base = positions.len() as u32;
         offsets.push(positions.len());
         indices.extend(plan.indices.iter().map(|&i| i + base));

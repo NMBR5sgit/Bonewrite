@@ -680,3 +680,102 @@ fn ik_targets_follow_and_other_constraints_are_reported() {
         }
     }
 }
+
+#[test]
+fn a_foot_bone_that_runs_to_the_heel_still_faces_the_toes() {
+    // The owner's rig: each foot bone runs from the ankle down and back to
+    // the heel; the toe bone starts there and points forward (+Z). The
+    // ankle-to-toe-joint direction points backward; the toe tips do not.
+    let src = biped(0.0, false);
+    let mut tgt = biped(0.0, false);
+    for side in ["L", "R"] {
+        let t = bone(&tgt, &format!("toe.{side}"));
+        let b = &mut tgt.skeletons[0].bones[t];
+        b.rest_local = Trs { t: [0.0, -0.1, -0.05], r: quat_from_axis_angle([1.0, 0.0, 0.0], 90f64.to_radians()), ..Trs::IDENTITY };
+        b.bind_local = b.rest_local;
+        b.length = 0.2;
+    }
+    let clip = biped_walk();
+    let out = retarget_clip(&src, &clip, &tgt, &RetargetOptions::default()).unwrap();
+    let f = out.report.frame.expect("frame");
+    assert!(!f.mirrored && f.turn_degrees.abs() < 1e-6, "faces its toes, not its heels: {f:?}");
+    assert_eq!(f.target_forward, ForwardCue::Toes);
+    let (p0, p1) = (world_pos(&tgt, &out.clip, 0.0), world_pos(&tgt, &out.clip, 1.0));
+    assert!(close(sub(p1[0], p0[0]), [0.0, 0.0, 1.0], 1e-6), "walks forward, not backward: {:?}", sub(p1[0], p0[0]));
+    let (ua, la) = (bone(&tgt, "upperarm.L"), bone(&tgt, "lowerarm.L"));
+    assert!(close(dir(&p1, ua, la), dir(&world_pos(&src, &clip, 1.0), 3, 4), 1e-6), "the left arm swings as the source's");
+    // A toe with a child: the child is the tip.
+    let mut with_end = tgt.clone();
+    let sk = &mut with_end.skeletons[0];
+    for side in ["L", "R"] {
+        let t = sk.bones.iter().position(|b| b.name == format!("toe.{side}")).unwrap();
+        let id = sk.bones.len() as u32;
+        sk.bones.push(IrBone::new(id, t as i32, format!("toe_end.{side}"), Trs { t: [0.0, 0.2, 0.0], ..Trs::IDENTITY }, 0.0));
+        sk.bones[t].length = 0.0;
+    }
+    sk.recount_roots();
+    let f = retarget_clip(&src, &clip, &with_end, &RetargetOptions::default()).unwrap().report.frame.unwrap();
+    assert!(!f.mirrored && f.turn_degrees.abs() < 1e-6, "{f:?}");
+}
+/// A biped from (name, parent, world head) rows, no rest rotations.
+fn rows(rows: &[(&str, i32, Vec3)]) -> IrScene {
+    let bones = rows
+        .iter()
+        .enumerate()
+        .map(|(i, (name, parent, head))| {
+            let t = if *parent < 0 { *head } else { sub(*head, rows[*parent as usize].2) };
+            IrBone::new(i as u32, *parent, *name, Trs { t, ..Trs::IDENTITY }, 0.1)
+        })
+        .collect();
+    let mut sk = IrSkeleton { id: 0, name: "rows".into(), bones, root_count: 0 };
+    sk.recount_roots();
+    scene(sk, 1.0)
+}
+
+/// The spine's collarbone-level children come before the neck, the arms
+/// start at `arm_y`, the head joint at `head`.
+fn torso_rig(arm_y: f64, head: Vec3) -> IrScene {
+    rows(&[
+        ("hips", -1, [0.0, 1.0, 0.0]),
+        ("spine", 0, [0.0, 1.2, 0.0]),
+        ("upperarm.L", 1, [0.2, arm_y, 0.0]),
+        ("lowerarm.L", 2, [0.5, arm_y, 0.0]),
+        ("upperarm.R", 1, [-0.2, arm_y, 0.0]),
+        ("lowerarm.R", 4, [-0.5, arm_y, 0.0]),
+        ("neck", 1, [0.0, 1.4, 0.0]),
+        ("head", 6, head),
+        ("thigh.L", 0, [0.1, 0.9, 0.0]),
+        ("shin.L", 8, [0.1, 0.5, 0.0]),
+        ("foot.L", 9, [0.1, 0.1, 0.0]),
+        ("toe.L", 10, [0.1, 0.0, 0.15]),
+        ("thigh.R", 0, [-0.1, 0.9, 0.0]),
+        ("shin.R", 12, [-0.1, 0.5, 0.0]),
+        ("foot.R", 13, [-0.1, 0.1, 0.0]),
+        ("toe.R", 14, [-0.1, 0.0, 0.15]),
+    ])
+}
+
+#[test]
+fn the_torso_stays_upright_when_the_motion_has_a_misplaced_head_joint() {
+    // The owner's Mixamo files: `Head` 11 cm behind the neck, so neck-to-head
+    // points 77 degrees back. The target's arms also start lower than the
+    // source's, and come before its neck in the bone list.
+    let src = torso_rig(1.4, [0.0, 1.42, -0.11]);
+    let tgt = torso_rig(1.3, [0.0, 1.5, 0.0]);
+    let clip = IrAnimationClip {
+        name: "hold".into(),
+        channels: vec![ch(0, AnimPath::Translation, Interpolation::Linear, &[0.0, 1.0], &[0.0, 1.0, 0.0, 0.0, 1.0, 0.0])],
+    };
+    let out = retarget_clip(&src, &clip, &tgt, &RetargetOptions::default()).unwrap();
+    assert_eq!(out.report.torso_upright, ["neck"], "the neck's source direction is a misplaced joint");
+    let p = world_pos(&tgt, &out.clip, 0.5);
+    let (sp, nk, hd) = (bone(&tgt, "spine"), bone(&tgt, "neck"), bone(&tgt, "head"));
+    assert!(close(dir(&p, sp, nk), [0.0, 1.0, 0.0], 1e-6), "the spine aims at the neck, not the lower collarbones: {:?}", dir(&p, sp, nk));
+    assert!(close(dir(&p, nk, hd), [0.0, 1.0, 0.0], 1e-6), "the neck stays upright: {:?}", dir(&p, nk, hd));
+    // A plausible source neck (tipped 30 degrees forward) is followed.
+    let src = torso_rig(1.4, [0.0, 1.4 + 0.1 * 30f64.to_radians().cos(), 0.1 * 30f64.to_radians().sin()]);
+    let out = retarget_clip(&src, &clip, &tgt, &RetargetOptions::default()).unwrap();
+    assert!(out.report.torso_upright.is_empty(), "{:?}", out.report.torso_upright);
+    let p = world_pos(&tgt, &out.clip, 0.5);
+    assert!(close(dir(&p, nk, hd), [0.0, 30f64.to_radians().cos(), 30f64.to_radians().sin()], 1e-6), "{:?}", dir(&p, nk, hd));
+}

@@ -655,3 +655,186 @@ fn bw_rig_descendant(sk: &bw_ir::IrSkeleton, ancestor: usize, mut j: usize) -> b
     }
     false
 }
+
+/// Thoracic band: spine bones whose heads lie this far below the neck
+/// (fraction of the mesh height; a ribcage is 15-18 % of the stature).
+pub const THORAX_FRACTION: f64 = 0.16;
+/// Rib joints sit this far in from the body surface (fraction of the
+/// distance from the spine to the surface in that direction).
+pub const SURFACE_INSET: f64 = 0.85;
+/// Angles of the rib joints around the spine, from straight back (0) to
+/// straight front (180): back, side, front.
+pub const SURFACE_RIB_ANGLES: [f64; 3] = [65.0, 115.0, 160.0];
+
+fn side_sign(b: &IrBone) -> f64 {
+    match b.side {
+        bw_ir::BoneSide::Left => return 1.0,
+        bw_ir::BoneSide::Right => return -1.0,
+        _ => {}
+    }
+    let n = b.name.to_ascii_lowercase();
+    if n.starts_with("left") || n.ends_with("_l") || n.ends_with(".l") {
+        1.0
+    } else if n.starts_with("right") || n.ends_with("_r") || n.ends_with(".r") {
+        -1.0
+    } else {
+        0.0
+    }
+}
+
+/// A ribcage for a body without rib geometry (a scanned or generated
+/// character, one skin over everything): rib chains read from the body's
+/// cross-section at each thoracic spine bone.
+///
+/// Why: on such a body the automatic weights give the chest and upper back
+/// to the shoulders (owner report, 1.12.7: her shoulders owned 5,968 of the
+/// 11,157 front-chest vertices, which bulged 6 % of her height away from the
+/// spine whenever the arms rose). [`add_ribcage`] needs rib pieces in the
+/// mesh; this reads the surface instead.
+///
+/// For every spine bone whose head lies within [`THORAX_FRACTION`] of the
+/// height below the neck, and each side: the nearest surface crossing from
+/// the spine in the horizontal directions [`SURFACE_RIB_ANGLES`] around it
+/// (back to front, facing from the left/right bones), and a chain of
+/// [`RIB_SEGMENTS`] bones from the spine through points [`SURFACE_INSET`] of
+/// the way out, tagged `ribcage` and named `rib_NN_[mid_|end_]l/r`
+/// (top-down). The bones get inverse bind matrices on every mesh skinned to
+/// the skeleton and no weight: bind afterwards (`rebind_transplanted` sums
+/// rib weight onto the spine bone each chain hangs on).
+pub fn add_surface_ribcage(scene: &mut IrScene, sk_id: SkeletonId) -> Result<RibcageReport, RibcageError> {
+    let sk = scene.skeleton(sk_id).ok_or(RibcageError::NoSkeleton)?.clone();
+    if sk.bones.iter().any(is_ribcage_bone) || sk.bones.iter().any(|b| b.name.to_ascii_lowercase().starts_with("rib_")) {
+        return Err(RibcageError::AlreadyHasRibs);
+    }
+    let n = sk.bones.len();
+    let bind = sk.world_bind_matrices();
+    // Mesh -> skeleton space per skinned mesh (through any bone's bind).
+    let skins: Vec<(usize, Mat4)> = scene
+        .meshes
+        .iter()
+        .enumerate()
+        .filter_map(|(mi, m)| {
+            let s = m.skin.as_ref()?;
+            (s.skeleton == sk_id && s.inverse_bind_matrices.len() == n && n > 0).then(|| (mi, mat4_mul(&bind[0], &s.inverse_bind_matrices[0])))
+        })
+        .collect();
+    if skins.is_empty() {
+        return Err(RibcageError::NoSkin);
+    }
+    let verts: Vec<Vec3> = skins.iter().flat_map(|&(mi, map)| scene.meshes[mi].positions.iter().map(move |p| mat4_transform_point(&map, [p[0] as f64, p[1] as f64, p[2] as f64]))).collect();
+    let (lo, hi) = verts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[1]), hi.max(p[1])));
+    let height = (hi - lo).max(1e-9);
+    let lname: Vec<String> = sk.bones.iter().map(|b| b.name.to_ascii_lowercase()).collect();
+    let head = |i: usize| [bind[i][12], bind[i][13], bind[i][14]];
+    let is_spine = |i: usize| (lname[i].contains("spine") || lname[i].contains("chest")) && side_sign(&sk.bones[i]) == 0.0;
+    let neck = (0..n).find(|&i| lname[i].contains("neck") && side_sign(&sk.bones[i]) == 0.0).ok_or(RibcageError::NoSpine)?;
+    let neck_y = head(neck)[1];
+    let levels: Vec<usize> = (0..n).filter(|&i| is_spine(i) && head(i)[1] < neck_y && head(i)[1] >= neck_y - THORAX_FRACTION * height).collect();
+    if levels.is_empty() {
+        return Err(RibcageError::NoSpine);
+    }
+    // Facing from the sided bones: left minus right, horizontal.
+    let mean = |s: f64| {
+        let v: Vec<Vec3> = (0..n).filter(|&i| side_sign(&sk.bones[i]) == s).map(head).collect();
+        (!v.is_empty()).then(|| bw_math::scale(v.iter().fold([0.0; 3], |a, p| bw_math::add(a, *p)), 1.0 / v.len() as f64))
+    };
+    let left = match (mean(1.0), mean(-1.0)) {
+        (Some(l), Some(r)) => bw_math::normalize([l[0] - r[0], 0.0, l[2] - r[2]]).unwrap_or([1.0, 0.0, 0.0]),
+        _ => [1.0, 0.0, 0.0],
+    };
+    let up = [0.0, 1.0, 0.0];
+    let forward = bw_math::cross(left, up);
+    let slab = 0.006 * height;
+    let min_reach = 0.004 * height;
+    let wedge = 8f64.to_radians().cos();
+    // Levels top-down, so rib_01 is the highest.
+    let mut order = levels.clone();
+    order.sort_by(|&a, &b| head(b)[1].total_cmp(&head(a)[1]));
+    struct Chain {
+        parent: usize,
+        pts: Vec<Vec3>,
+        name: String,
+        side: bw_ir::BoneSide,
+        sfx: &'static str,
+    }
+    let mut chains: Vec<Chain> = Vec::new();
+    let mut count = [0usize; 2];
+    for &lb in &order {
+        let s = head(lb);
+        let sl: Vec<Vec3> = verts.iter().filter(|p| (p[1] - s[1]).abs() < slab).copied().collect();
+        let hit = |u: Vec3| {
+            sl.iter()
+                .filter_map(|p| {
+                    let v = [p[0] - s[0], 0.0, p[2] - s[2]];
+                    let l = len(v);
+                    (l > min_reach && bw_math::dot(v, u) / l > wedge).then_some(l)
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        for (sign, sfx, side) in [(1.0f64, "l", bw_ir::BoneSide::Left), (-1.0, "r", bw_ir::BoneSide::Right)] {
+            let dirs: Vec<Vec3> = SURFACE_RIB_ANGLES.iter().map(|th| bw_math::add(bw_math::scale(forward, -th.to_radians().cos()), bw_math::scale(left, sign * th.to_radians().sin()))).collect();
+            let mut rs: Vec<f64> = dirs.iter().map(|&u| hit(u)).collect();
+            let found: Vec<usize> = (0..rs.len()).filter(|&k| rs[k].is_finite()).collect();
+            if found.is_empty() {
+                continue;
+            }
+            // A direction with no crossing (a hole, an open mesh) takes the
+            // nearest direction's distance.
+            for k in 0..rs.len() {
+                if !rs[k].is_finite() {
+                    let j = *found.iter().min_by_key(|&&j| j.abs_diff(k)).unwrap();
+                    rs[k] = rs[j];
+                }
+            }
+            let mut pts = vec![s];
+            pts.extend(dirs.iter().zip(&rs).map(|(&u, &r)| bw_math::add(s, bw_math::scale(u, SURFACE_INSET * r))));
+            let k = &mut count[usize::from(sign < 0.0)];
+            *k += 1;
+            chains.push(Chain { parent: lb, pts, name: format!("rib_{:02}", *k), side, sfx });
+        }
+    }
+    if chains.is_empty() {
+        return Err(RibcageError::NoRibs);
+    }
+    let mut report = RibcageReport { height, ..RibcageReport::default() };
+    let mut id = sk.next_bone_id();
+    for c in &chains {
+        let mut parent = c.parent;
+        let mut parent_world = bind[c.parent];
+        let mut rib = Rib { name: format!("{}_{}", c.name, c.sfx), parent: sk.bones[c.parent].name.clone(), head: c.pts[0], tail: *c.pts.last().unwrap(), vertices: 0, segments: Vec::new() };
+        for s in 0..RIB_SEGMENTS.min(c.pts.len() - 1) {
+            let (h, t) = (c.pts[s], c.pts[s + 1]);
+            let out = sub(bw_math::scale(bw_math::add(h, t), 0.5), c.pts[0]);
+            let Some(world) = frame(h, sub(t, h), out) else { break };
+            let name = match s {
+                0 => format!("{}_{}", c.name, c.sfx),
+                s if s + 1 == RIB_SEGMENTS => format!("{}_end_{}", c.name, c.sfx),
+                _ => format!("{}_mid_{}", c.name, c.sfx),
+            };
+            let local = mat4_mul(&mat4_inverse(&parent_world).unwrap_or(bw_math::IDENTITY), &world);
+            let mut tl = Trs::from_mat4(&local).0;
+            tl.s = [1.0; 3];
+            let mut b = IrBone::new(id, parent as i32, name.clone(), tl, len(sub(t, h)));
+            id += 1;
+            b.side = c.side;
+            b.semantic_tags.push("ribcage".into());
+            let index = scene.skeleton(sk_id).unwrap().bones.len();
+            scene.skeleton_mut(sk_id).unwrap().bones.push(b);
+            for &(mi, map) in &skins {
+                let ibm = mat4_mul(&mat4_inverse(&world).unwrap_or(bw_math::IDENTITY), &map);
+                scene.meshes[mi].skin.as_mut().unwrap().inverse_bind_matrices.push(ibm);
+            }
+            rib.segments.push(name);
+            (parent, parent_world) = (index, world);
+        }
+        report.ribs.push(rib);
+    }
+    let skm = scene.skeleton_mut(sk_id).unwrap();
+    skm.recount_roots();
+    let by_name: std::collections::HashMap<String, u32> = skm.bones.iter().map(|b| (b.name.clone(), b.id)).collect();
+    for b in skm.bones.iter_mut().filter(|b| is_ribcage_bone(b)) {
+        let other = if let Some(s) = b.name.strip_suffix("_l") { format!("{s}_r") } else { format!("{}_l", b.name.trim_end_matches("_r")) };
+        b.symmetry_partner = by_name.get(&other).copied();
+    }
+    Ok(report)
+}

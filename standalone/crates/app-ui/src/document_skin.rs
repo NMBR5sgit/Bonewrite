@@ -144,6 +144,38 @@ impl Document {
         Ok(changed)
     }
 
+    /// Rib bones from the body's shape (ADR-0086), then automatic weights
+    /// again on every mesh bound to `skeleton`, the ribs' share going to the
+    /// spine bone each rib hangs on. For a body with no rib geometry, whose
+    /// chest the automatic weights gave to the shoulders (owner report,
+    /// 1.12.7: it bulged whenever the arms rose). One undo step. Returns the
+    /// summary.
+    pub fn add_body_ribcage(&mut self, skeleton: SkeletonId) -> Result<String, String> {
+        let index = self.scene.skeletons.iter().position(|s| s.id == skeleton).ok_or("no such skeleton")?;
+        // Only the meshes bound to the skeleton, solved as one surface.
+        let bound: Vec<MeshId> = self.scene.meshes.iter().filter(|m| m.skin.as_ref().is_some_and(|s| s.skeleton == skeleton)).map(|m| m.id).collect();
+        if bound.is_empty() {
+            return Err("no mesh is bound to the skeleton".into());
+        }
+        let mut work = self.scene.clone();
+        work.meshes.retain(|m| bound.contains(&m.id));
+        let rep = bw_rig_engine::ribcage::add_surface_ribcage(&mut work, skeleton).map_err(|e| e.to_string())?;
+        let rb = bw_skinning::transplant_bind::rebind_transplanted(&mut work, skeleton, None)?;
+        let skins: Vec<(MeshId, Option<bw_ir::IrSkinBinding>)> = work.meshes.iter().map(|m| (m.id, m.skin.clone())).collect();
+        let bones: usize = rep.ribs.iter().map(|r| r.segments.len()).sum();
+        let label = "Add ribcage from body shape".to_string();
+        self.run(Cmd::Batch { label, cmds: vec![Cmd::RestoreSkeleton { id: skeleton, index, skeleton: Some(work.skeletons[index].clone()), skins: skins.clone() }] })?;
+        let summary = format!(
+            "Ribcage from the body shape: {} rib(s), {bones} bone(s) on {}; {} vertices on {} mesh(es) re-weighted",
+            rep.ribs.len(),
+            rep.ribs.iter().map(|r| r.parent.as_str()).collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", "),
+            rb.vertices,
+            skins.len()
+        );
+        self.push_skin_report("add ribcage", &[Note::new(bw_core::Category::Read, "RIBCAGE_FROM_SURFACE", summary.clone())]);
+        Ok(summary)
+    }
+
     /// Re-capture inverse bind matrices from the current bind pose.
     pub fn rebind_matrices(&mut self, mesh: MeshId) -> Result<(), String> {
         let cmd = bw_skinning::bind::rebind_matrices(&self.scene, mesh).map_err(|e| format!("{}: {}", e.code, e.message))?;

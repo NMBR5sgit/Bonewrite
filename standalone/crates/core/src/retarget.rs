@@ -406,6 +406,16 @@ fn describe(source: &IrScene, clip: &IrAnimationClip, target: &IrScene, r: &Reta
             format!("{} target bone(s) turned so their rest direction matches the source's (different rest poses)", r.aligned),
         );
     }
+    if !r.torso_upright.is_empty() {
+        rep.converted(
+            "RETARGET_TORSO_UPRIGHT",
+            format!(
+                "{} aligned to the character's up: the motion's joints there point more than {} degrees off it in its rest pose (a misplaced joint)",
+                r.torso_upright.join(", "),
+                bw_rig_engine::retarget::TORSO_REST_MAX_DEGREES
+            ),
+        );
+    }
     if r.copied_translations > 0 {
         rep.converted("RETARGET_TRANSLATIONS_COPIED", format!("translation offsets of {} non-root bone(s) copied, scaled", r.copied_translations));
     }

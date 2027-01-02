@@ -364,3 +364,120 @@ fn ribcage_refuses_twice_and_without_rib_geometry() {
     }
     assert_eq!(add_ribcage(&mut scene, 0), Err(RibcageError::NoSpine));
 }
+
+/// A body without rib geometry: one elliptical tube (half-widths 0.15 across,
+/// 0.1 deep) 1.7 tall, all skin on the hips, facing +Z turned by `yaw`
+/// degrees about +Y, scaled by `k`. Bones: 0 hips, 1..=4 spine_01..04 (y 1.0
+/// .. 1.3), 5 neck (1.45), 6 head, 7/8 shoulder_l/r, 9/10 thigh_l/r.
+fn tube_body(k: f64, yaw: f64) -> IrScene {
+    let (c, s) = (yaw.to_radians().cos(), yaw.to_radians().sin());
+    let turn = |p: Vec3| [k * (c * p[0] + s * p[2]), k * p[1], k * (-s * p[0] + c * p[2])];
+    let rows: [(&str, i32, Vec3); 11] = [
+        ("hips", -1, [0.0, 0.9, 0.0]),
+        ("spine_01", 0, [0.0, 1.0, 0.0]),
+        ("spine_02", 1, [0.0, 1.1, 0.0]),
+        ("spine_03", 2, [0.0, 1.2, 0.0]),
+        ("spine_04", 3, [0.0, 1.3, 0.0]),
+        ("neck", 4, [0.0, 1.45, 0.0]),
+        ("head", 5, [0.0, 1.55, 0.0]),
+        ("shoulder_l", 4, [0.03, 1.38, 0.02]),
+        ("shoulder_r", 4, [-0.03, 1.38, 0.02]),
+        ("thigh_l", 0, [0.1, 0.85, 0.0]),
+        ("thigh_r", 0, [-0.1, 0.85, 0.0]),
+    ];
+    let mut sk = IrSkeleton { id: 0, name: "body".into(), bones: Vec::new(), root_count: 1 };
+    for (i, (name, parent, at)) in rows.iter().enumerate() {
+        let t = if *parent < 0 { turn(*at) } else { bw_math::sub(turn(*at), turn(rows[*parent as usize].2)) };
+        sk.bones.push(bone(i as u32, *parent, name, t));
+    }
+    let ibm: Vec<Mat4> = sk.world_bind_matrices().iter().map(|m| mat4_inverse(m).unwrap()).collect();
+    let mut m = IrMesh { id: 0, name: "body".into(), ..IrMesh::default() };
+    let (rings, seg) = (341u32, 72u32);
+    for r in 0..rings {
+        for j in 0..seg {
+            let a = std::f64::consts::TAU * j as f64 / seg as f64;
+            let q = turn([0.15 * a.cos(), 1.7 * r as f64 / (rings - 1) as f64, 0.1 * a.sin()]);
+            m.positions.push([q[0] as f32, q[1] as f32, q[2] as f32]);
+        }
+    }
+    for r in 0..rings - 1 {
+        for j in 0..seg {
+            let (a, b, c2, d) = (r * seg + j, r * seg + (j + 1) % seg, (r + 1) * seg + j, (r + 1) * seg + (j + 1) % seg);
+            m.indices.extend([a, b, c2, b, d, c2]);
+        }
+    }
+    let infl = vec![vec![Influence { bone_index: 0, weight: 1.0 }]; m.positions.len()];
+    m.skin = Some(IrSkinBinding { skeleton: 0, influences_per_vertex: infl, inverse_bind_matrices: ibm });
+    IrScene { skeletons: vec![sk], meshes: vec![m], ..IrScene::default() }
+}
+
+#[test]
+fn surface_ribcage_follows_the_body_at_any_size_and_facing() {
+    use crate::ribcage::{SURFACE_INSET, SURFACE_RIB_ANGLES, add_surface_ribcage, is_ribcage_bone};
+    for (k, yaw) in [(1.0, 0.0), (0.01, 0.0), (120.0, 0.0), (1.0, 90.0), (1.0, -135.0)] {
+        let mut scene = tube_body(k, yaw);
+        let before = scene.clone();
+        let rep = add_surface_ribcage(&mut scene, 0).unwrap_or_else(|e| panic!("k={k} yaw={yaw}: {e}"));
+        let sk = &scene.skeletons[0];
+        // Thoracic band: 1.45 - 0.16 * 1.7 = 1.178, so spine_04 then spine_03.
+        let names: Vec<&str> = rep.ribs.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["rib_01_l", "rib_01_r", "rib_02_l", "rib_02_r"], "k={k} yaw={yaw}");
+        let parents: Vec<&str> = rep.ribs.iter().map(|r| r.parent.as_str()).collect();
+        assert_eq!(parents, ["spine_04", "spine_04", "spine_03", "spine_03"]);
+        assert_eq!(sk.bones.len(), 11 + 12);
+        // The original bones, weights and skin are untouched.
+        assert_eq!(&sk.bones[..11], &before.skeletons[0].bones[..]);
+        let (skin, skin0) = (scene.meshes[0].skin.as_ref().unwrap(), before.meshes[0].skin.as_ref().unwrap());
+        assert_eq!(skin.influences_per_vertex, skin0.influences_per_vertex);
+        assert_eq!(&skin.inverse_bind_matrices[..11], &skin0.inverse_bind_matrices[..]);
+        assert_eq!(skin.inverse_bind_matrices.len(), sk.bones.len());
+        let world = sk.world_bind_matrices();
+        let (c, s) = (yaw.to_radians().cos(), yaw.to_radians().sin());
+        // Back into the body's own frame (faces +Z, left +X), unit size.
+        let own = |p: Vec3| [(c * p[0] - s * p[2]) / k, p[1] / k, (s * p[0] + c * p[2]) / k];
+        for (ri, rib) in rep.ribs.iter().enumerate() {
+            let side = if ri % 2 == 0 { 1.0 } else { -1.0 };
+            let spine = if ri < 2 { 4 } else { 3 };
+            assert_eq!(rib.segments.len(), 3);
+            let mut parent = spine;
+            let mut at = head(&world[spine]);
+            for (si, seg) in rib.segments.iter().enumerate() {
+                let b = sk.bones.iter().position(|b| &b.name == seg).unwrap();
+                let bb = &sk.bones[b];
+                assert!(is_ribcage_bone(bb) && bb.semantic_tags.iter().any(|t| t == "ribcage"), "{seg}");
+                assert_eq!(bb.parent_index, parent as i32, "{seg} hangs on the previous segment");
+                assert_eq!(bb.side, if side > 0.0 { bw_ir::BoneSide::Left } else { bw_ir::BoneSide::Right });
+                assert!(dist(head(&world[b]), at) < 1e-9 * k.max(1.0), "{seg} starts where the last one ended");
+                let ident = mat4_mul(&skin.inverse_bind_matrices[b], &world[b]);
+                assert!((0..16).all(|i| (ident[i] - bw_math::IDENTITY[i]).abs() < 1e-9), "{seg} ibm");
+                let tail = mat4_transform_point(&world[b], [0.0, bb.length, 0.0]);
+                // The joint: SURFACE_INSET of the way to the ellipse in its
+                // direction (the mesh's 5-degree facets lie a little inside).
+                let q = own(tail);
+                let th = SURFACE_RIB_ANGLES[si].to_radians();
+                let u = [side * th.sin(), 0.0, -th.cos()];
+                let r = 1.0 / ((u[0] / 0.15).powi(2) + (u[2] / 0.1).powi(2)).sqrt();
+                let want = [SURFACE_INSET * r * u[0], own(head(&world[spine]))[1], SURFACE_INSET * r * u[2]];
+                assert!(dist(q, want) < 0.03 * r, "k={k} yaw={yaw} {seg}: {q:?} want {want:?}");
+                assert!((q[0] / 0.15).powi(2) + (q[2] / 0.1).powi(2) < 0.9, "{seg} inside the body");
+                at = tail;
+                parent = b;
+            }
+            // Partners across the sides.
+            let me = sk.bones.iter().find(|b| b.name == rib.name).unwrap();
+            let other = sk.bones.iter().find(|b| Some(b.id) == me.symmetry_partner).unwrap();
+            assert_eq!(other.name, if side > 0.0 { rib.name.replace("_l", "_r") } else { rib.name.replace("_r", "_l") });
+        }
+        assert_eq!(add_surface_ribcage(&mut scene, 0), Err(RibcageError::AlreadyHasRibs));
+    }
+    let mut scene = tube_body(1.0, 0.0);
+    scene.meshes[0].skin = None;
+    assert_eq!(add_surface_ribcage(&mut scene, 0), Err(RibcageError::NoSkin));
+    assert_eq!(add_surface_ribcage(&mut tube_body(1.0, 0.0), 3), Err(RibcageError::NoSkeleton));
+    let mut scene = tube_body(1.0, 0.0);
+    scene.skeletons[0].bones[5].name = "collar".into();
+    assert_eq!(add_surface_ribcage(&mut scene, 0), Err(RibcageError::NoSpine));
+    let mut scene = tube_body(1.0, 0.0);
+    scene.meshes[0].positions.iter_mut().for_each(|p| p[1] += 10.0);
+    assert_eq!(add_surface_ribcage(&mut scene, 0), Err(RibcageError::NoRibs), "no surface at the spine's height");
+}
