@@ -10,6 +10,7 @@ per-milestone log is `PROGRESS.md`.
 ### Fixed
 - Draw bones, Draw spine and Set parent did nothing when Pose mode or Weight paint was on: the tool said "click the model" but placed no bone, and Alt+drag on a joint did not move it (ADR-0083 amendment 3). Turning a tool on now leaves those modes and says so; entering them turns the tool off.
 - Deleting a bone now also removes the pose drivers that read it, with a note, in the same undo step.
+- Deleting a bone no longer tears the model apart in the viewport. The file was never changed, but the viewport kept the old bone numbers, so vertices were drawn with the wrong bones (12.7 cm off on the owner's model after deleting the glute bones). The viewport now refreshes its skinning after every edit, undo and redo.
 
 ## 1.12.11 (2027-01-02)
 

@@ -217,3 +217,24 @@ mode turns the tool off) and `delete_cleans_references` (the deleted bone's
 driver goes, another stays, undo restores it in place). Five mutations (each
 leave, each turn-off, the driver filter) each fail a test. On the owner's v6
 file, Draw bones now places a bone from Pose mode and from Weight paint.
+
+### Amendment 3, part 2: the viewport refreshes its skinning after every edit
+
+Owner, same session: "if I delete your bones it deforms the model
+drastically". The document was right (deleting the soft-tissue bones moved no
+vertex by more than 2e-7 m, at rest or in a clip). The viewport was wrong:
+`SceneView` kept per-mesh `SkinCache`s holding bone indices and weights, and
+rebuilt them only when a document was opened or the mesh count changed.
+`RemoveBone` renumbers every later bone, so the viewport skinned vertices to
+the wrong bones (or dropped them): 12.7 cm off on the owner's model after
+deleting `glute_l`/`glute_r`, 2.2 m in the test.
+
+Decision: `Studio::evaluate` calls `SceneView::refresh_skins` whenever the
+history revision changed (every edit, undo and redo). It rebuilds the caches
+only, which costs milliseconds at 65k vertices. Rejected: detecting staleness
+from the bone count, because binds and weight edits keep the count but change
+the weights.
+
+Test: `deleting_a_bone_redraws_the_mesh_with_the_new_bone_numbers` (opened
+document, Delete key, undo; the viewport matches a fresh deform within 1e-5 m).
+Removing the call or emptying `refresh_skins` fails it.

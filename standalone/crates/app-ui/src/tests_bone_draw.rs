@@ -642,6 +642,54 @@ fn weighted_to(r: &Rig) -> Vec<String> {
     r.s.doc.scene.meshes[0].skin.as_ref().unwrap().influences_per_vertex.iter().map(|i| sk.bones[i[0].bone_index as usize].name.clone()).collect()
 }
 
+/// Largest gap between what the viewport draws and a fresh deform.
+fn viewport_error(s: &Studio) -> f32 {
+    let pose = bw_rig_engine::ScenePose::rest(&s.doc.scene);
+    let mut worst = 0f32;
+    for (mi, shown) in s.view.deformed.iter().enumerate() {
+        let mut o = bw_rig_engine::Deformed::default();
+        bw_rig_engine::deform_mesh(&s.doc.scene, mi, &pose, None, None, &mut o);
+        assert_eq!(o.positions.len(), shown.positions.len());
+        for (p, q) in o.positions.iter().zip(&shown.positions) {
+            worst = worst.max(Vec3::from_array(*p).distance(Vec3::from_array(*q)));
+        }
+    }
+    worst
+}
+
+/// Owner, 1.12.11: deleting two bones "deforms the model drastically". The
+/// file was fine; the viewport's skin cache kept the old bone numbers, so
+/// every vertex of a later bone was skinned to the wrong one (12.7 cm off on
+/// the owner's model). The cache now follows every document change.
+#[test]
+fn deleting_a_bone_redraws_the_mesh_with_the_new_bone_numbers() {
+    let mut r = two_roots();
+    // Bind the top bone 20 cm lower than it rests, so its vertices visibly
+    // move with it, and build the viewport's caches as opening a file does.
+    r.s.doc.scene.meshes[0].skin.as_mut().unwrap().inverse_bind_matrices[1] = Trs { t: [0.0, -1.0, 0.0], ..Trs::IDENTITY }.to_mat4();
+    let scene = r.s.doc.scene.clone();
+    r.s.adopt(Document::from_scene(scene, None));
+    r.run(Vec::new());
+    let top = r.s.doc.scene.meshes[0].positions.iter().position(|p| p[1] > 1.9).unwrap();
+    assert!((r.s.view.deformed[0].positions[top][1] - r.s.doc.scene.meshes[0].positions[top][1] - 0.2).abs() < 1e-3, "the top follows its bone");
+    assert!(viewport_error(&r.s) < 1e-5);
+
+    // Delete the first bone: the second becomes bone 0.
+    let first = r.bone("bone");
+    r.s.doc.select_keys(&[r.s.doc.bone_key(first).unwrap()]);
+    r.run(vec![key(egui::Key::Delete)]);
+    r.run(Vec::new());
+    assert_eq!(names(&r), ["bone_01"], "{}", r.s.status);
+    assert!(viewport_error(&r.s) < 1e-5, "viewport off by {} m after the delete", viewport_error(&r.s));
+    assert!((r.s.view.deformed[0].positions[top][1] - r.s.doc.scene.meshes[0].positions[top][1] - 0.2).abs() < 1e-3, "the top still follows bone_01");
+
+    // Undo brings the bone back, and the viewport follows again.
+    r.s.doc.undo().unwrap();
+    r.run(Vec::new());
+    assert_eq!(names(&r).len(), 2);
+    assert!(viewport_error(&r.s) < 1e-5, "viewport off by {} m after undo", viewport_error(&r.s));
+}
+
 #[test]
 fn set_parent_connects_a_bone_with_two_clicks_without_moving_anything() {
     let mut r = two_roots();

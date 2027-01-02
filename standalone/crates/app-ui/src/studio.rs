@@ -509,6 +509,9 @@ impl Studio {
         }
         if self.evaluated.is_none_or(|(e, ..)| e != self.epoch) {
             self.view.rebuild(&self.doc.scene);
+        } else if self.evaluated.is_some_and(|(_, r, ..)| r != self.doc.history.revision()) {
+            // The document changed: bones may be renumbered or reweighted.
+            self.view.refresh_skins(&self.doc.scene);
         }
         match &mut self.pose {
             Some(p) => {

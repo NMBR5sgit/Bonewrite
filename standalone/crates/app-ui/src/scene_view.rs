@@ -171,6 +171,21 @@ impl SceneView {
         self.stats = vec![None; scene.meshes.len()];
     }
 
+    /// Rebuild only the skin caches, keeping the output buffers. The caches
+    /// hold bone indices and weights: after any edit that renumbers bones
+    /// (delete, merge) or changes weights (bind, normalise) they are stale,
+    /// and a stale cache skins vertices to the wrong bones (owner, 1.12.11:
+    /// deleting the glute bones tore the model apart in the viewport only).
+    pub fn refresh_skins(&mut self, scene: &IrScene) {
+        if self.caches.len() != scene.meshes.len() {
+            self.rebuild(scene);
+            return;
+        }
+        for (c, m) in self.caches.iter_mut().zip(&scene.meshes) {
+            *c = m.skin.as_ref().and_then(|skin| Some(SkinCache::new(skin, m.positions.len(), scene.skeleton(skin.skeleton)?.bones.len())));
+        }
+    }
+
     /// Evaluate the scene at its rest pose. Bone edits change rest
     /// transforms, so this is what the viewport shows in rig mode.
     pub fn evaluate(&mut self, scene: &IrScene) {
